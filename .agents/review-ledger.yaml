@@ -37,8 +37,8 @@ tasks:
     implementer: "Claude Code"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 2
-    validated_commit: "ef13ecdd648863d8445ce39bd409950ea7bf5ceb"
-    evidence_sha256: "9c09a4c95f05d619f51bef183a368da952c199d122b44490ac4c6c4b47b20f81"
+    validated_commit: "bea1a6f3b9c4b914bc59275b29bdfa99c0c78af4"
+    evidence_sha256: "345edfb996d40a6a49e928d21ebd97d82d4dee0e9086070f435a5f8c37508ca9"
     owned_paths:
       - ".agents/rules"
       - ".github/workflows/governance-pilot.yml"
