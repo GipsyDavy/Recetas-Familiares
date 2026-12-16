@@ -85,14 +85,20 @@ PLANIFICADA → IMPLEMENTADA → VALIDADA → REVISADA → APROBADA        (y el
 - `REVISADA`: terminaron las revisiones programadas, aunque haya hallazgos por resolver.
 - `APROBADA`: veredictos favorables (`APROBADA` o `APROBADA_CON_RESERVAS`) y `blockers_open: 0`.
 - `SUSTITUIDA`: cierre terminal de una tarea reemplazada por otra (`superseded_by`, `end_commit`). No aprueba nada,
-  sale de las colas y no admite más commits.
+  sale de las colas y no admite más commits. El corte queda fijado la primera vez y desciende de `base_commit`. La
+  sucesora cubre todo lo heredado: su `owned_paths` incluye el de la sustituida y su `base_commit` es el de esta o
+  uno anterior. El implementador de la sustituida, si revisa la sucesora, revisa solo el tramo nuevo; el otro revisor
+  cubre el rango completo.
 - «Cerrada», «completada» o «hecha» solo describen una H en `APROBADA`.
 
 **Revisiones.** Cada una declara `agent`, `scope`, `status` y `requested_by`; al terminar, `verdict` y
 `reviewed_commit`. El informe vive en `docs/operations/validation/<tarea>/<agente>.md` y contiene exactamente una línea
 de cada tipo: `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor>`. Lo commitea el agente que revisó, con
-su trailer, o Claude Code en su nombre con `Agent: <revisor>` y la nota en el cuerpo. Un revisor nunca revisa trabajo
-propio. Máximo **3 rondas** por revisor (`round`); después, se escala al usuario.
+su trailer, o Claude Code en su nombre con `Agent: <revisor>` y la nota en el cuerpo. La ruta fija la autoría: cada
+informe, solo con `Task: <tarea>` y `Agent: <agente del archivo>`; la evidencia, solo con el implementador de su tarea.
+Un revisor nunca revisa trabajo propio y un titular no ocupa dos plazas. Máximo **3 rondas** por revisor (`round`,
+1 si falta): una revisión terminada solo vuelve a `PENDIENTE` con la ronda siguiente; después de la 3, se escala al
+usuario. El validador compara las versiones sucesivas del registro para comprobarlo.
 
 **Suplentes por cuota agotada** (solo cuando se comprueba que el titular no tiene cuota):
 

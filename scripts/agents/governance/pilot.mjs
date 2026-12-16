@@ -17,7 +17,8 @@ export function pilotContext(branch, dirty) {
 
 async function checkContext(git) {
   const branch = (await git.run("branch", "--show-current")).trim();
-  const dirty = (await git.run("status", "--porcelain")).trim();
+  // --untracked-files=all: status.showUntrackedFiles=no no puede ocultar archivos sin seguimiento.
+  const dirty = (await git.run("status", "--porcelain", "--untracked-files=all")).trim();
   pilotContext(branch, dirty);
 }
 

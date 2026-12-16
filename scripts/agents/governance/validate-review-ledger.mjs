@@ -94,11 +94,22 @@ const advanced = (task) => statuses.indexOf(task.status) >= statuses.indexOf("VA
 const actor = (review) => review.acting_agent ?? review.agent;
 const evidencePath = (task) => `${EVIDENCE_DIR}/${task.id}.json`;
 const reportPath = (task, review) => `${EVIDENCE_DIR}/${task.id}/${agents.get(actor(review))}.md`;
+const agentBySlug = new Map([...agents].map(([agent, slug]) => [slug, agent]));
+const round = (review) => review.round ?? 1;
+// Evidencia (<tarea>.json) o informe (<tarea>/<agente>.md). La ruta fija la tarea y el autor, con independencia de
+// cómo esté hoy el registro: así un informe de una ronda anterior conserva su autoría.
+const artifactPattern = new RegExp(`^${EVIDENCE_DIR}/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\\.json|/([a-z-]+)\\.md)$`);
+
+function artifactOf(file) {
+  const match = file.match(artifactPattern);
+  return match && { task: match[1], agent: match[2] === undefined ? undefined : agentBySlug.get(match[2]) ?? null };
+}
 
 function checkReviews(task, add) {
   const reviewers = task.reviews ?? [];
   if (task.risk === "H" && reviewers.length < 2) add("una tarea H requiere dos revisores");
   const holders = new Set(reviewers.map((review) => review.agent));
+  if (holders.size !== reviewers.length) add("titular duplicado en las revisiones");
   const seen = new Set();
   for (const review of reviewers) {
     if (!agents.has(review.agent) || !nonempty(review.scope)) add("revisor o alcance inválido");
@@ -115,17 +126,17 @@ function checkReviews(task, add) {
         (!Number.isSafeInteger(review.round) || review.round < 1 || review.round > MAX_ROUNDS)) {
       add(`ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
     }
+    if (!agents.has(review.requested_by)) add("revisión sin requested_by válido");
+    const absent = (...fields) => fields.every((field) => review[field] === undefined);
     if (review.status === "PENDIENTE") {
-      if (!agents.has(review.requested_by) || review.verdict || review.reviewed_commit || review.escalation_reason) {
-        add("revisión pendiente inconsistente");
-      }
+      if (!absent("verdict", "reviewed_commit", "escalation_reason")) add("revisión pendiente inconsistente");
     } else if (review.status === "PENDIENTE_INTERVENCION_HUMANA") {
-      if (!nonempty(review.escalation_reason) || review.verdict || review.reviewed_commit) {
+      if (!nonempty(review.escalation_reason) || !absent("verdict", "reviewed_commit")) {
         add("escalada sin motivo o con veredicto");
       }
     } else if (review.status === "REVISADA") {
       if ((!advanced(task) && task.status !== terminal) || !verdicts.has(review.verdict) ||
-          review.reviewed_commit !== task.validated_commit || review.escalation_reason) {
+          review.reviewed_commit !== task.validated_commit || !absent("escalation_reason")) {
         add("revisión sin veredicto o sobre un commit que no coincide con la validación");
       }
     } else add("estado de revisión inválido");
@@ -142,6 +153,10 @@ function checkReviews(task, add) {
 function checkSuperseded(tasks, errors) {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   for (const task of tasks.filter((item) => item.status === terminal)) {
+    const successor = byId.get(task.superseded_by);
+    if (successor && (task.owned_paths ?? []).some((file) => !covers(file, successor.owned_paths ?? []))) {
+      errors.push(`tarea ${task.id}: la sucesora no cubre el ámbito de la tarea sustituida`);
+    }
     const visited = new Set([task.id]);
     for (let next = task.superseded_by; next !== undefined; next = byId.get(next)?.superseded_by) {
       if (!byId.has(next)) {
@@ -195,13 +210,11 @@ export function validateStructure(ledger, handoff) {
 }
 
 function sameTaskFile(task, file) {
-  return covers(file, task.owned_paths) || coordination.has(file) || file === evidencePath(task) ||
-    task.reviews?.some((review) => reportPath(task, review) === file);
+  return covers(file, task.owned_paths) || coordination.has(file) || artifactOf(file)?.task === task.id;
 }
 
 function changesImplementation(task, file) {
-  return !coordination.has(file) && file !== evidencePath(task) &&
-    !task.reviews?.some((review) => reportPath(task, review) === file);
+  return !coordination.has(file) && artifactOf(file)?.task !== task.id;
 }
 
 export function commitErrors(commits, tasks) {
@@ -226,10 +239,14 @@ export function commitErrors(commits, tasks) {
       continue;
     }
     for (const file of commit.files) {
+      const artifact = artifactOf(file);
+      if (artifact && artifact.task !== taskId) {
+        add(`artefacto de otra tarea: ${file}`);
+        continue;
+      }
       if (!sameTaskFile(task, file)) add(`ruta fuera del alcance de ${taskId}: ${file}`);
       if (changesImplementation(task, file) && task.risk !== "H" && isHighRiskPath(file)) add(`ruta de nivel H: ${file}`);
-      const report = task.reviews?.find((review) => reportPath(task, review) === file);
-      const expected = report ? actor(report) : task.implementer;
+      const expected = artifact?.agent === undefined ? task.implementer : artifact.agent;
       if (!coordination.has(file) && author !== expected) add(`autor no habilitado para ${file}`);
     }
   }
@@ -301,9 +318,14 @@ export async function validateHistory(ledger, git, head, start = START) {
     const range = new Set((await git.commits(task.base_commit, head)).map((commit) => commit.hash));
     if (tagged.some((commit) => !range.has(commit.hash))) add("base_commit excluye commits etiquetados con la tarea");
     if (task.status === terminal) {
-      if (!(await git.ancestor(task.end_commit, head))) {
-        add("end_commit fuera del historial");
+      if (!(await git.ancestor(task.end_commit, head)) || !(await git.ancestor(task.base_commit, task.end_commit))) {
+        add("end_commit fuera del historial o anterior a base_commit");
         continue;
+      }
+      // La sucesora revisa desde la base de la sustituida: así nada de lo heredado queda fuera de su revisión.
+      const successor = ledger.tasks.find((item) => item.id === task.superseded_by);
+      if (!(await git.ancestor(successor.base_commit, task.base_commit))) {
+        add("la sucesora no cubre los cambios heredados: su base_commit debe ser la de la sustituida o anterior");
       }
       const closed = new Set((await git.commits(task.base_commit, task.end_commit)).map((commit) => commit.hash));
       if (tagged.some((commit) => !closed.has(commit.hash))) add("una tarea SUSTITUIDA no admite más commits");
@@ -313,7 +335,46 @@ export async function validateHistory(ledger, git, head, start = START) {
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
     if (advanced(task)) await checkEvidence(task, git, head, own, add);
   }
+  errors.push(...await ledgerTransitions(ledger, git, commits));
   return errors;
+}
+
+// Compara las versiones sucesivas del registro: el corte de una sustitución se fija la primera vez y una revisión
+// solo se reabre con una ronda nueva. Las versiones ilegibles se saltan; se compara con la última legible.
+async function ledgerTransitions(ledger, git, commits) {
+  const errors = [];
+  const versions = [];
+  for (const commit of [...commits].reverse().filter((item) => item.files.includes(".agents/review-ledger.yaml"))) {
+    try {
+      const version = parseLedger(await git.blob(commit.hash, ".agents/review-ledger.yaml"));
+      if (!version.errors.length && version.tasks?.length) versions.push(version);
+    } catch {
+      // Sin registro legible en ese commit.
+    }
+  }
+  versions.push(ledger);
+  const closed = new Map();
+  const previous = new Map();
+  for (const version of versions) {
+    for (const task of version.tasks) {
+      const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
+      const cut = closed.get(task.id);
+      if (cut !== undefined && (task.status !== terminal || task.end_commit !== cut)) {
+        add("una tarea SUSTITUIDA no se reabre ni desplaza su end_commit");
+      } else if (cut === undefined && task.status === terminal) closed.set(task.id, task.end_commit);
+      for (const review of task.reviews ?? []) {
+        const key = `${task.id}\u0000${review.agent}`;
+        const before = previous.get(key);
+        if (before && (round(review) < round(before) ||
+            (before.status === "REVISADA" && review.status === "PENDIENTE" && round(review) <= round(before)))) {
+          add(`${review.agent}: una revisión solo se reabre en una ronda posterior`);
+        }
+        if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
+        previous.set(key, review);
+      }
+    }
+  }
+  return [...new Set(errors)];
 }
 
 export async function main(args, root) {
