@@ -25,6 +25,8 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
     topológico (un merge no oculta versiones intermedias) y un cambio posterior en las rutas de una tarea `APROBADA`
     exige la evidencia vigente de la tarea que lo hace.
   - Pruebas de gobernanza: 42 de 42; 17 mutaciones de los controles nuevos salen en rojo.
+  - Implementación en `4ce69e8`; evidencia vigente en el ledger (`VALIDADA`, `blockers_open: 7` hasta que los
+    revisores confirmen).
 - **Pendiente:**
   - Codex, ronda 2 (tramo nuevo desde `eeea02e`), por el plugin, cuando haya cuota;
   - Antigravity, ronda 2 (rango completo), por su CLI sin interfaz con las entradas preparadas en archivos (`AGENTS.md` §7).
