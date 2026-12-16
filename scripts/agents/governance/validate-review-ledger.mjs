@@ -209,6 +209,10 @@ function checkReviews(task, add) {
       reviewers.some((review) => !acceptedRisk(review) && !["APROBADA", "APROBADA_CON_RESERVAS"].includes(review.verdict)))) {
     add("la aprobación exige cero bloqueantes y veredictos favorables");
   }
+  // El riesgo aceptado nunca sustituye a todas las revisiones: queda al menos una favorable de un revisor.
+  if (task.status === "APROBADA" && !reviewers.some((review) => review.status === "REVISADA")) {
+    add("la aprobación exige al menos una revisión favorable además del riesgo aceptado");
+  }
 }
 
 function checkSuperseded(tasks, errors) {
@@ -455,6 +459,13 @@ export async function validateHistory(ledger, git, head, start = START) {
     const own = tagged.filter((commit) => range.has(commit.hash) && commit.files.some((file) => changesImplementation(task, file)));
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
     if (advanced(task)) await checkEvidence(task, ledger.tasks, git, approvedAt ?? head, own, add);
+    // Aceptar el riesgo solo cabe en una plaza que agotó la última ronda con un veredicto registrado: no sirve para
+    // saltarse una revisión que nunca se hizo.
+    for (const review of (task.reviews ?? []).filter(acceptedRisk)) {
+      if (!transitions.exhausted.has(`${task.id}\u0000${review.agent}`)) {
+        add(`${review.agent}: risk_accepted solo tras agotar la última ronda con veredicto`);
+      }
+    }
   }
   return errors;
 }
@@ -485,6 +496,7 @@ async function ledgerTransitions(ledger, git, start, head) {
   const resolved = new Map();
   const highRisk = new Set();
   const holders = new Map();
+  const exhausted = new Set();
   for (const { hash, ledger: version } of versions) {
     for (const task of version.tasks) {
       const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
@@ -514,6 +526,7 @@ async function ledgerTransitions(ledger, git, start, head) {
         // Agotada la última ronda, la única salida distinta del veredicto es escalar al usuario en esa misma ronda.
         const escalatedAtLimit = done && round(done) === MAX_ROUNDS && round(review) === MAX_ROUNDS &&
           review.status === "PENDIENTE_INTERVENCION_HUMANA";
+        if (escalatedAtLimit) exhausted.add(key);
         const reopened = done && !escalatedAtLimit && round(review) <= round(done) && (review.status !== "REVISADA" ||
           round(review) < round(done) || review.verdict !== done.verdict || review.reviewed_commit !== done.reviewed_commit);
         if ((before && round(review) < round(before)) || reopened) {
@@ -532,7 +545,7 @@ async function ledgerTransitions(ledger, git, start, head) {
       }
     }
   }
-  return { errors: [...new Set(errors)], approvedAt };
+  return { errors: [...new Set(errors)], approvedAt, exhausted };
 }
 
 // Condición para integrar en main, además de un historial válido: ninguna tarea abierta sin aprobar.

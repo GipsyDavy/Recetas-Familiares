@@ -20,8 +20,9 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
   - rondas consecutivas y escalada definitiva en la última ronda;
   - las dos Bajas de Antigravity (plantilla `Task: <id | L | M>` y registro sin `tasks`).
 - **Riesgo residual documentado:** los perfiles de Maven y Gradle no cuentan pruebas (Media de Codex).
-- **Implementación** en `52ec510`: 55 pruebas, 39 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos;
-  evidencia vigente (`VALIDADA`).
+- **Implementación** en `52ec510` y, tras un hallazgo HIGH del plugin de seguridad (`risk_accepted` permitía
+  aprobarse sin revisión), en el commit siguiente: solo tras agotar la ronda 3 con veredicto y con otra revisión
+  favorable real. 56 pruebas, 41 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos.
 - **Pendiente:** ronda 1 de Codex y de Antigravity. Después, integrar en `main` por PR con merge commit
   (orden del usuario) y, si lo decide, marcar el gate como obligatorio.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en

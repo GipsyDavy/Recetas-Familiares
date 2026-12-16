@@ -1078,12 +1078,14 @@ test("la evidencia liga el alcance: cambiar base, ámbito o sustituciones despu�
     /la evidencia no liga el alcance actual/);
 });
 
-const acceptedRisk = (extra) => parseLedger(source.replace('"IMPLEMENTADA"', '"APROBADA"')
+// Tarea aprobada: Claude Code favorable y la plaza de Google Antigravity con los campos dados.
+const acceptedText = (antigravityFields) => source.replace('"IMPLEMENTADA"', '"APROBADA"')
   .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
   .replace('        status: "PENDIENTE"\n        requested_by: "Codex"\n      - agent: "Google Antigravity"',
     `        status: "REVISADA"\n        requested_by: "Codex"\n        verdict: "APROBADA"\n        reviewed_commit: "${work}"\n      - agent: "Google Antigravity"`)
-  .replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
-    `        scope: "Riesgos"\n        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "rondas agotadas"\n${extra}`));
+  .replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n', `        scope: "Riesgos"\n${antigravityFields}`);
+const acceptedRisk = (extra) => parseLedger(acceptedText(
+  `        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "rondas agotadas"\n${extra}`));
 
 test("el usuario puede aceptar el riesgo de una plaza escalada y solo de una escalada", () => {
   assert.deepEqual(validateStructure(acceptedRisk('        risk_accepted: "Orden del usuario: integrar con los Alta como riesgo residual"\n'), handoff), []);
@@ -1111,4 +1113,26 @@ test("las rondas avanzan de una en una desde la primera y escalar en la última 
 test("las plantillas de trailer admiten las tareas M sin registro", () => {
   assert.match(read("AGENTS.md"), /Task: <id \| L \| M>/);
   assert.match(read(".agents/rules/antigravity.md"), /Task: <id \| L \| M>/);
+});
+
+// Hallazgo del plugin de seguridad sobre 52ec510: risk_accepted no puede servir para aprobarse a sí mismo.
+test("aceptar el riesgo exige una revisión favorable real y una plaza que agotó la última ronda con veredicto", async () => {
+  const allAccepted = parseLedger(source.replace('"IMPLEMENTADA"', '"APROBADA"')
+    .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
+    .replaceAll('        status: "PENDIENTE"\n        requested_by: "Codex"\n',
+      '        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "rondas agotadas"\n        risk_accepted: "orden"\n'));
+  assert.match(validateStructure(allAccepted, handoff).join(), /al menos una revisión favorable/);
+  const { at, git } = versioned();
+  const antigravity = (fields) => source.replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
+    `        scope: "Riesgos"\n${fields}`);
+  const resolved = (n) => antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`);
+  const exhausted = [at("1".repeat(40), resolved(3)), at("8".repeat(40), resolved(2)), at("7".repeat(40), resolved(1)), changes()];
+  // Tras el commit validado solo llegan versiones del registro: no caducan la evidencia.
+  const afterValidation = git(exhausted);
+  afterValidation.commits = async (base) => base === work ? exhausted.filter((commit) => commit.files.includes(LEDGER)) : exhausted;
+  assert.deepEqual(await validateHistory(acceptedRisk('        risk_accepted: "orden"\n'), afterValidation, head, start), []);
+  const escalated = '        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        escalation_reason: "sin cuota"\n';
+  const early = parseLedger(acceptedText(`${escalated}        risk_accepted: "orden"\n`));
+  assert.match((await validateHistory(early, git([at("9".repeat(40), antigravity(escalated)), changes()]), head, start)).join(),
+    /risk_accepted solo tras agotar la última ronda con veredicto/);
 });

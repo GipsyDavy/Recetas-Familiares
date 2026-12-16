@@ -129,7 +129,10 @@ El validador comprueba la estructura: suplente de la cadena, motivo y ausencia d
 **Decisión del usuario sobre una escalada.** Tiene dos salidas:
 - aceptar el riesgo: se añade a la plaza escalada `risk_accepted` con su orden literal y el motivo, que solo la registra
   Claude Code con esa orden dada en la sesión actual. Esa plaza cuenta entonces como favorable para `APROBADA`, y el
-  validador lo muestra siempre en `--authorship` y `--gate`. Ninguna comprobación mecánica sustituye esa decisión;
+  validador lo muestra siempre en `--authorship` y `--gate`. Solo cabe en una plaza que agotó la ronda 3 con un
+  veredicto registrado, y la tarea necesita además al menos una revisión favorable real. El campo lo escribe un agente:
+  no prueba por sí solo la decisión del usuario. La barrera es que integrar en `main` también la decide y la hace el
+  usuario;
 - corregir: con su orden, la tarea se cierra como `SUSTITUIDA` y una sucesora H retoma el trabajo con rondas nuevas.
 
 **Relevo por cuota o especialización.** Antes de que se agote la cuota, o al entregar el trabajo:

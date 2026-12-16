@@ -73,7 +73,8 @@ Claude Code con `Agent: <revisor>`.
 Con hallazgos: `blockers_open` > 0, el implementador corrige, se renueva la evidencia y se reabre la revisión con
 `round` + 1 (máximo 3). Con todas las revisiones favorables y `blockers_open: 0`, la tarea pasa a `APROBADA`. Si la
 ronda 3 no aprueba, la revisión pasa a `PENDIENTE_INTERVENCION_HUMANA` en esa ronda y decide el usuario: aceptar el
-riesgo (`risk_accepted` en esa plaza, con su orden literal) o una tarea H sucesora (ver `AGENTS.md` §4).
+riesgo (`risk_accepted` en esa plaza, con su orden literal; exige otra revisión favorable) o una tarea H sucesora (ver
+`AGENTS.md` §4).
 
 ## 4. Integrar en `main`
 
