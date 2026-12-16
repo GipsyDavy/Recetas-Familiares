@@ -1,23 +1,39 @@
 import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 
 export const SHA = /^[a-f0-9]{40}$/;
 const exec = promisify(execFile);
 
 export function createGit(cwd) {
-  const run = async (...args) => (
-    await exec("git", ["--no-optional-locks", "--no-replace-objects", ...args], { cwd, maxBuffer: 8 * 1024 * 1024 })
+  const runWith = async (env, ...args) => (
+    await exec("git", ["--no-optional-locks", "--no-replace-objects", ...args],
+      { cwd, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...env } })
   ).stdout;
+  const run = (...args) => runWith({}, ...args);
   const words = (value) => value.trim().split(/\s+/).filter(Boolean);
   const paths = (value) => value.split("\0").filter(Boolean);
   const ranges = new Map();
   // Un merge es limpio si su árbol es exactamente la fusión automática de sus dos padres: no introduce cambios propios.
+  // merge-tree escribe los objetos que calcula en un almacén temporal (el del repositorio solo se lee), así que no
+  // depende de tener escritura. Código 1 = conflictos, luego no es limpio; cualquier otro fallo es un error, no un «no».
   const cleanMerge = async (hash, [first, second]) => {
+    const objects = (await run("rev-parse", "--path-format=absolute", "--git-path", "objects")).trim();
+    const scratch = await mkdtemp(path.join(tmpdir(), "recetas-merge-tree-"));
     try {
-      const merged = (await run("merge-tree", "--write-tree", first, second)).split("\n")[0].trim();
+      let merged;
+      try {
+        merged = (await runWith({ GIT_OBJECT_DIRECTORY: scratch, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects },
+          "merge-tree", "--write-tree", first, second)).split("\n")[0].trim();
+      } catch (error) {
+        if (error.code === 1) return false;
+        throw new Error(`merge-tree falló al comprobar el merge ${hash.slice(0, 10)}: ${error.message}`);
+      }
       return merged === (await run("rev-parse", `${hash}^{tree}`)).trim();
-    } catch {
-      return false;
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
     }
   };
   return {

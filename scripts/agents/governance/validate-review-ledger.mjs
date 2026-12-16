@@ -20,16 +20,23 @@ export const SUBSTITUTES = new Map([
 ]);
 const verdicts = new Set(["APROBADA", "APROBADA_CON_RESERVAS", "CAMBIOS_REQUERIDOS", "RECHAZADA"]);
 const coordination = new Set([".agents/review-ledger.yaml", "HANDOFF.md"]);
+const unregistered = new Set(["L", "M"]);
 // Perfiles de evidencia: qué suite valida cada parte del repositorio. La tabla vive aquí para que pilot.mjs (que
 // ejecuta) y el validador (que comprueba) no puedan divergir. Una ruta H sin perfil no puede llegar a VALIDADA.
+// `inputs`: archivos que cambian el resultado de la suite aunque queden fuera del ámbito de la tarea (build y
+// configuración); si cambian después del commit validado, la evidencia caduca.
 export const PROFILES = [
   { id: "gobernanza", paths: ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "MACRO-PROMPT-RECETAS-FAMILIA.md", ".agents", "scripts/agents",
-    ".github/workflows/governance-pilot.yml", "docs/operations"], command: SUITE, cwd: ".", tap: true, maxMs: 120000 },
-  { id: "backend", paths: ["backend"], command: "mvn -B -f backend/pom.xml test", cwd: ".", maxMs: 3600000 },
-  { id: "desktop", paths: ["desktop"], command: "mvn -B -f desktop/pom.xml test", cwd: ".", maxMs: 3600000 },
-  { id: "android", paths: ["android"], command: "gradle testDebugUnitTest --rerun-tasks", cwd: "android", maxMs: 3600000 },
+    ".github/workflows/governance-pilot.yml", "docs/operations"], inputs: [".github/workflows/backend-ci-cd.yml"],
+    command: SUITE, cwd: ".", tap: true, maxMs: 120000 },
+  { id: "backend", paths: ["backend"], inputs: ["backend/pom.xml", "backend/.mvn"],
+    command: "mvn -B -f backend/pom.xml test", cwd: ".", maxMs: 3600000 },
+  { id: "desktop", paths: ["desktop"], inputs: ["desktop/pom.xml", "desktop/.mvn"],
+    command: "mvn -B -f desktop/pom.xml test", cwd: ".", maxMs: 3600000 },
+  { id: "android", paths: ["android"], inputs: ["android/build.gradle.kts", "android/settings.gradle.kts",
+    "android/gradle.properties", "android/gradle", "android/app/build.gradle.kts"],
+    command: "gradle testDebugUnitTest --rerun-tasks", cwd: "android", maxMs: 3600000 },
 ];
-const suiteInputs = new Set([".github/workflows/backend-ci-cd.yml"]);
 const scalarTask = new Set(["name", "risk", "subsystem", "status", "implementer", "base_commit", "blockers_open",
   "validated_commit", "evidence_sha256", "superseded_by", "end_commit", "inherited_review"]);
 const scalarReview = new Set(["scope", "status", "verdict", "requested_by", "reviewed_commit", "round",
@@ -112,10 +119,14 @@ function artifactOf(file) {
   return match && { task: match[1], agent: match[2] === undefined ? undefined : agentBySlug.get(match[2]) ?? null };
 }
 
-// Perfiles que exige una tarea por sus owned_paths, o el error de la primera ruta H sin perfil.
+// Ruta que necesita una suite: toda ruta H y, en una tarea H, todo lo que no sea documentación (.md). Así una H de
+// iOS o de código H que el clasificador no reconoce no llega a VALIDADA sin ejecutar nada.
+const needsSuite = (task, file) => isHighRiskPath(file) || (task.risk === "H" && !file.endsWith(".md"));
+
+// Perfiles que exige una tarea por sus owned_paths, o el error de la primera ruta que necesita suite y no tiene perfil.
 export function requiredProfiles(task) {
   const scope = task.owned_paths ?? [];
-  const missing = scope.find((file) => isHighRiskPath(file) &&
+  const missing = scope.find((file) => needsSuite(task, file) &&
     !PROFILES.some((profile) => covers(file, profile.paths) || profile.paths.some((item) => covers(item, [file]))));
   if (missing) return { error: `ruta H sin perfil de evidencia: ${missing}` };
   return { profiles: PROFILES.filter((profile) => scope.some((file) =>
@@ -281,8 +292,9 @@ export function commitErrors(commits, tasks) {
     }
     const [taskId] = commit.tasks;
     const [author] = commit.authors;
-    if (taskId === "L") {
-      if (commit.files.some(isHighRiskPath)) add("una tarea L no puede afectar rutas H");
+    // L, y M sin revisión pedida, no se registran: basta su trailer y no pueden tocar rutas H.
+    if (unregistered.has(taskId)) {
+      if (commit.files.some(isHighRiskPath)) add(`una tarea ${taskId} no puede afectar rutas H`);
       continue;
     }
     const task = taskMap.get(taskId);
@@ -334,9 +346,11 @@ async function checkEvidence(task, git, ceiling, own, add) {
     add("el commit validado no es una implementación de esta tarea");
     return;
   }
-  // Un owned_paths amplio (p. ej. «scripts») no permite cambiar una ruta H que ninguno de sus perfiles prueba.
-  const untested = own.flatMap((commit) => commit.files).find((file) => changesImplementation(task, file) &&
-    isHighRiskPath(file) && !profiles.some((profile) => covers(file, profile.paths)));
+  // Un owned_paths amplio (p. ej. «scripts») no permite cambiar una ruta H que ninguno de sus perfiles prueba. Se mira
+  // todo el rango base_commit..validated_commit dentro del ámbito, también lo heredado de una tarea sustituida.
+  const untested = (await git.commits(task.base_commit, task.validated_commit)).flatMap((commit) => commit.files)
+    .find((file) => covers(file, task.owned_paths) && changesImplementation(task, file) && needsSuite(task, file) &&
+      !profiles.some((profile) => covers(file, profile.paths)));
   if (untested) add(`ruta H sin perfil de evidencia: ${untested}`);
   try {
     const evidence = await git.blob(ceiling, evidencePath(task));
@@ -352,8 +366,9 @@ async function checkEvidence(task, git, ceiling, own, add) {
   }
   // Una tarea APROBADA congela su comprobación en el commit de la aprobación: lo posterior ya es otra tarea.
   const later = await git.commits(task.validated_commit, ceiling);
+  const inputs = profiles.flatMap((profile) => profile.inputs);
   if (later.some((commit) => commit.files.some((file) =>
-    suiteInputs.has(file) || (covers(file, task.owned_paths) && changesImplementation(task, file))))) {
+    covers(file, inputs) || (covers(file, task.owned_paths) && changesImplementation(task, file))))) {
     add("evidencia obsoleta por cambios posteriores");
   }
   // Sin firmas: el informe exacto vinculado al commit y a la evidencia, la autoría por ruta y trailer, y la revisión
@@ -406,8 +421,13 @@ export async function validateHistory(ledger, git, head, start = START) {
       for (const commit of await git.commits(approvedAt, head)) {
         const changed = commit.files.filter((file) => covers(file, task.owned_paths) && changesImplementation(task, file));
         if (!changed.length || commit.tasks.includes(task.id)) continue;
-        if (commit.tasks.length === 1 && commit.tasks[0] === "L" && !changed.some(isHighRiskPath)) continue;
-        const owner = ledger.tasks.find((item) => item.id === commit.tasks[0] && commit.tasks.length === 1);
+        if (commit.tasks.length === 1 && unregistered.has(commit.tasks[0]) && !changed.some(isHighRiskPath)) continue;
+        // Si la tarea del commit se sustituyó, responde su sucesora activa, que cubre todo lo heredado.
+        let owner = ledger.tasks.find((item) => item.id === commit.tasks[0] && commit.tasks.length === 1);
+        for (const visited = new Set(); owner?.status === terminal && !visited.has(owner.id);) {
+          visited.add(owner.id);
+          owner = ledger.tasks.find((item) => item.id === owner.superseded_by);
+        }
         if (!owner || owner.status === terminal || !advanced(owner) || !(await git.ancestor(commit.hash, owner.validated_commit))) {
           add(`cambio posterior a la aprobación sin evidencia de su tarea: ${commit.hash.slice(0, 10)}`);
         }
@@ -444,9 +464,20 @@ async function ledgerTransitions(ledger, git, start, head) {
   const approvedAt = new Map();
   const previous = new Map();
   const resolved = new Map();
+  const highRisk = new Set();
+  const holders = new Map();
   for (const { hash, ledger: version } of versions) {
     for (const task of version.tasks) {
       const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
+      // Una H no baja de nivel y una plaza de revisión no desaparece ni cambia de titular (el suplente va en
+      // acting_agent): así nadie aprueba con un solo revisor borrando al que pidió cambios.
+      if (highRisk.has(task.id) && task.risk !== "H") add("una tarea H no baja de nivel");
+      if (task.risk === "H") highRisk.add(task.id);
+      const current = new Set((task.reviews ?? []).map((review) => review.agent));
+      for (const agent of holders.get(task.id) ?? []) {
+        if (!current.has(agent)) add(`${agent}: una revisión registrada no desaparece ni cambia de titular`);
+      }
+      holders.set(task.id, new Set([...(holders.get(task.id) ?? []), ...current]));
       const cut = closed.get(task.id);
       if (cut !== undefined && (task.status !== terminal || task.end_commit !== cut)) {
         add("una tarea SUSTITUIDA no se reabre ni desplaza su end_commit");
@@ -461,7 +492,10 @@ async function ledgerTransitions(ledger, git, start, head) {
         const key = `${task.id}\u0000${review.agent}`;
         const before = previous.get(key);
         const done = resolved.get(key);
-        const reopened = done && round(review) <= round(done) && (review.status !== "REVISADA" ||
+        // Agotada la última ronda, la única salida distinta del veredicto es escalar al usuario en esa misma ronda.
+        const escalatedAtLimit = done && round(done) === MAX_ROUNDS && round(review) === MAX_ROUNDS &&
+          review.status === "PENDIENTE_INTERVENCION_HUMANA";
+        const reopened = done && !escalatedAtLimit && round(review) <= round(done) && (review.status !== "REVISADA" ||
           round(review) < round(done) || review.verdict !== done.verdict || review.reviewed_commit !== done.reviewed_commit);
         if ((before && round(review) < round(before)) || reopened) {
           add(`${review.agent}: una revisión solo se reabre en una ronda posterior`);
@@ -475,20 +509,35 @@ async function ledgerTransitions(ledger, git, start, head) {
   return { errors: [...new Set(errors)], approvedAt };
 }
 
+// Condición para integrar en main, además de un historial válido: ninguna tarea abierta sin aprobar.
+export function gateErrors(ledger) {
+  return ledger.tasks.filter((task) => task.status !== terminal && task.status !== "APROBADA")
+    .map((task) => `tarea ${task.id}: ${task.status}, sin aprobar: no se integra en main`);
+}
+
 export async function main(args, root) {
   const git = createGit(root);
-  // --informative se conserva como alias de --authorship para la CI.
-  const history = args.length === 1 && ["--authorship", "--informative"].includes(args[0]);
+  // --informative se conserva como alias de --authorship para la CI. --gate es la comprobación previa a integrar en
+  // main: además del historial, exige que toda tarea no sustituida esté APROBADA.
+  const gate = args.length === 1 && args[0] === "--gate";
+  const history = gate || (args.length === 1 && ["--authorship", "--informative"].includes(args[0]));
   const name = args[1]?.trim().toLowerCase();
   const pending = args.length === 2 && args[0] === "--pending" && [...agents.keys()].some((agent) => agent.toLowerCase() === name);
-  if (args.length && !history && !pending) throw new Error("uso: validate-review-ledger.mjs [--authorship | --informative | --pending AGENTE]");
+  if (args.length && !history && !pending) {
+    throw new Error("uso: validate-review-ledger.mjs [--authorship | --informative | --gate | --pending AGENTE]");
+  }
   const head = history ? await git.head() : undefined;
   const load = (file) => history ? git.blob(head, file) : readFile(path.join(root, file), "utf8");
   const ledger = parseLedger(await load(".agents/review-ledger.yaml"));
   const errors = validateStructure(ledger, await load("HANDOFF.md"));
   if (history && !errors.length) errors.push(...await validateHistory(ledger, git, head, START));
-  if (errors.length) throw new Error(errors.join("\n"));
   const open = ledger.tasks.filter((task) => task.status !== terminal);
+  if (gate) errors.push(...gateErrors(ledger));
+  if (errors.length) throw new Error(errors.join("\n"));
+  if (history && !gate) {
+    const unapproved = open.filter((task) => task.status !== "APROBADA").map((task) => `${task.id} (${task.status})`);
+    if (unapproved.length) console.log(`Sin aprobar (no integrable en main): ${unapproved.join("; ")}`);
+  }
   if (pending) {
     for (const task of open) {
       for (const review of task.reviews ?? []) {

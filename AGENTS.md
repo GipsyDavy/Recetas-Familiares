@@ -37,7 +37,7 @@ Cada tarea se clasifica antes de actuar. Ante la duda, el nivel superior. El imp
 | Nivel | Ejemplos en Recetas | Participación | Cierre |
 |---|---|---|---|
 | **L** | Erratas, textos de UI o ayuda, comentarios, estilos sin lógica, recetas de ejemplo, un test aislado | Un agente | Comprobación proporcional. Commit con `Task: L`. Sin registro. |
-| **M** | Pantalla o componente sin datos sensibles, viewmodel local, refactor acotado, mejora de UX | Implementador y revisor especializado si afecta a otra plataforma o a un contrato | Tests del módulo en verde. Registro solo si se pide revisión. |
+| **M** | Pantalla o componente sin datos sensibles, viewmodel local, refactor acotado, mejora de UX | Implementador y revisor especializado si afecta a otra plataforma o a un contrato | Tests del módulo en verde. Registro solo si se pide revisión; sin registro, commit con `Task: M` y sin rutas H. |
 | **H** | Ver lista siguiente | Los tres roles: diseño, implementación y revisión independiente | Evidencia vigente, **dos revisiones independientes favorables**, cero bloqueantes y autorización del usuario para integrar. |
 
 **Siempre H, aunque el diff sea pequeño:**
@@ -95,7 +95,10 @@ PLANIFICADA → IMPLEMENTADA → VALIDADA → REVISADA → APROBADA        (y el
   ajeno a la cadena cubre el rango completo.
 - `APROBADA` congela la tarea: su entrada del registro ya no cambia, no admite más commits y su evidencia se comprueba
   en el commit que la aprobó. Seguir trabajando en las mismas rutas es otra tarea, y cada commit posterior que las
-  cambie necesita la evidencia vigente de esa otra tarea (`VALIDADA` o más) o, fuera de rutas H, `Task: L`.
+  cambie necesita la evidencia vigente de esa otra tarea (`VALIDADA` o más; si se sustituyó, la de su sucesora) o,
+  fuera de rutas H, `Task: L` o `Task: M`.
+- Una tarea H no baja de nivel en el registro, y una plaza de revisión no desaparece ni cambia de titular: quien
+  revisa en lugar del titular va en `acting_agent`.
 - «Cerrada», «completada» o «hecha» solo describen una H en `APROBADA`.
 
 **Revisiones.** Cada una declara `agent`, `scope`, `status` y `requested_by`; al terminar, `verdict` y
@@ -104,8 +107,9 @@ de cada tipo: `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor
 su trailer, o Claude Code en su nombre con `Agent: <revisor>` y la nota en el cuerpo. La ruta fija la autoría: cada
 informe, solo con `Task: <tarea>` y `Agent: <agente del archivo>`; la evidencia, solo con el implementador de su tarea.
 Un revisor nunca revisa trabajo propio y un titular no ocupa dos plazas. Máximo **3 rondas** por revisor (`round`,
-1 si falta): una revisión terminada solo vuelve a `PENDIENTE` con la ronda siguiente; después de la 3, se escala al
-usuario. El validador compara las versiones sucesivas del registro para comprobarlo.
+1 si falta): una revisión terminada solo vuelve a `PENDIENTE` con la ronda siguiente; terminada la 3 sin aprobar, su
+única salida es `PENDIENTE_INTERVENCION_HUMANA` en esa misma ronda. El validador compara las versiones sucesivas del
+registro para comprobarlo.
 
 **Suplentes por cuota agotada** (solo cuando se comprueba que el titular no tiene cuota):
 
@@ -140,8 +144,11 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
   trailers. El validador admite un merge sin trailers solo si su árbol es la fusión automática de sus dos padres; un
   merge con cambios propios se rechaza. Repasa todas las versiones del registro, también las de la rama fusionada, en
   orden topológico: editar el registro en dos ramas paralelas falla cerrado.
+- Antes de integrar: `node scripts/agents/governance/validate-review-ledger.mjs --gate`, que además del historial exige
+  que toda tarea no sustituida esté `APROBADA`. La CI lo ejecuta en cada PR hacia `main`; solo bloquea la integración
+  si el usuario lo marca como check obligatorio en el ruleset de `main`.
 - Todo commit desde la base gobernada lleva **un** `Task: <id | L>` y **un** `Agent: <Claude Code | Codex | Google
-  Antigravity>`. Una tarea L no toca rutas H. Los trailers detectan descuidos, no suplantaciones: la barrera real es
+  Antigravity>`. Una tarea L o M sin registro no toca rutas H. Los trailers detectan descuidos, no suplantaciones: la barrera real es
   la revisión independiente del diff.
 - Commit y push: con petición del usuario o autorización permanente acotada (ver el contexto permanente).
 - La validación del módulo afectado es obligatoria y se declara lo que no se ejecutó:
@@ -159,7 +166,9 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
   con los comandos de pruebas de la tabla) y genera `docs/operations/validation/<id>.json`, que se registra en un commit
   de coordinación con su SHA-256. El validador la da por caducada si cambia después cualquier ruta de la tarea. Una
   ruta H sin perfil (iOS, `infra/`, el workflow de despliegue) no puede llegar a `VALIDADA`: se valida a mano y se
-  declara, o se añade antes su perfil. Una tarea sin rutas con perfil (solo documentación) liga el commit sin suite.
+  declara, o se añade antes su perfil. En una tarea H, todo lo que no sea `.md`, también lo heredado de una tarea
+  sustituida, necesita perfil. Una tarea M solo documental liga el commit sin suite. La evidencia caduca si cambian
+  después su ámbito o los insumos de build de sus perfiles (`pom.xml`, `.mvn`, los `*.gradle.kts`, `gradle/`).
 - Seguridad: lo que exige `CLAUDE.md` (Semgrep y TruffleHog en cada sprint, `/VibeSec` y `/security-review` en H de
   seguridad) rige para los tres agentes con sus herramientas equivalentes.
 

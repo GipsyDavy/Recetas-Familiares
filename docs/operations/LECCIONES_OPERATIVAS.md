@@ -15,7 +15,8 @@ Leerlo al empezar y tras cada compactación de contexto.
 - En `pull_request`, GitHub evalúa los workflows desde la rama de la PR: un arreglo de CI dentro de la PR bloqueada
   se valida a sí mismo.
 - `Dependency Audit` es un cron semanal (lunes), no un check de PR.
-- La CI de gobernanza es informativa y no corre en `main`.
+- La CI de gobernanza no corre en pushes a `main`. En ramas de trabajo es informativa; en las PR hacia `main` ejecuta
+  `--gate`, que solo bloquea si el usuario lo marca como check obligatorio en el ruleset.
 
 ## 2. Pruebas y evidencia
 
