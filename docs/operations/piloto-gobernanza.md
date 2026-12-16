@@ -34,7 +34,7 @@ Ejecuta, en este orden, los perfiles que exigen las `owned_paths` de la tarea (`
 | android | `android` | `gradle testDebugUnitTest --rerun-tasks` en `android/` | 1 h |
 
 Comprueba que ni el commit ni el árbol cambian durante la ejecución y escribe `docs/operations/validation/<id>.json`
-con `commit`, `ran_at` y una entrada en `runs` por perfil (comando, código de salida, duración y, en gobernanza, los
+con `commit`, `ran_at`, `scope` (`base_commit`, `owned_paths` y las tareas que sustituye) y una entrada en `runs` por perfil (comando, código de salida, duración y, en gobernanza, los
 recuentos). Falla si un perfil falla o se pasa de tiempo, en `main`, en `master` o con `HEAD` separado. Una ruta H que
 ningún perfil prueba (iOS, `infra/`, despliegue) bloquea la evidencia, igual que, en una tarea H, cualquier archivo que
 no sea `.md` sin perfil, también el heredado. Una tarea M solo documental la genera sin suite.
@@ -51,7 +51,8 @@ node scripts/agents/governance/validate-review-ledger.mjs --authorship
 
 Cualquier cambio posterior dentro de `owned_paths` (que no sea ledger, relevo, evidencia o informes) o en los insumos de
 build de sus perfiles (`pom.xml`, `.mvn`, los `*.gradle.kts`, `gradle/`) caduca la evidencia y obliga a repetir este
-paso y las revisiones.
+paso y las revisiones. Lo mismo si cambia el alcance de la tarea en el registro (base, ámbito o tareas sustituidas): la
+evidencia ya no lo liga.
 
 ## 3. Revisar
 
@@ -71,7 +72,8 @@ Claude Code con `Agent: <revisor>`.
 
 Con hallazgos: `blockers_open` > 0, el implementador corrige, se renueva la evidencia y se reabre la revisión con
 `round` + 1 (máximo 3). Con todas las revisiones favorables y `blockers_open: 0`, la tarea pasa a `APROBADA`. Si la
-ronda 3 no aprueba, la revisión pasa a `PENDIENTE_INTERVENCION_HUMANA` en esa ronda y decide el usuario.
+ronda 3 no aprueba, la revisión pasa a `PENDIENTE_INTERVENCION_HUMANA` en esa ronda y decide el usuario: aceptar el
+riesgo (`risk_accepted` en esa plaza, con su orden literal) o una tarea H sucesora (ver `AGENTS.md` §4).
 
 ## 4. Integrar en `main`
 
@@ -89,7 +91,10 @@ usuario lo marca como check obligatorio en el ruleset de `main`.
 - Los trailers y el ledger los escribe el propio agente. El validador detecta errores y descuidos, no suplantaciones
   deliberadas; la barrera es la revisión independiente del diff y la autorización humana para integrar.
 - Los perfiles de producto solo registran el código de salida y la duración; los recuentos de Maven y Gradle no se
-  analizan. iOS no tiene perfil (requiere macOS).
+  analizan, así que una ejecución con cero pruebas pasaría (riesgo residual aceptado; hallazgo Media de Codex en la
+  ronda 3 de `gov-2026-12-16`). iOS no tiene perfil (requiere macOS).
+- La clasificación H por ruta es heurística: el validador la aplica a `Task: L` y `Task: M`, pero no deduce el impacto
+  semántico de un archivo con nombre neutro.
 - Los perfiles de backend y Desktop necesitan `mvn` en el `PATH`, y el de Android, `gradle`. Si falta la herramienta,
   el perfil falla y no se genera evidencia (fallo cerrado). A 16-12-2026, en el PC del usuario `mvn` no está en el `PATH`.
 - Una tarea `APROBADA` queda congelada en el commit de la aprobación: el validador comprueba su evidencia ahí y

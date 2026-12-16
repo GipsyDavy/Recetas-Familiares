@@ -42,7 +42,8 @@ tasks:
 `;
 const governanceRun = { profile: "gobernanza", command: SUITE, exit_code: 0, duration_ms: 1000, test_count: 21,
   passed: 21, failed: 0, skipped: 0, todo: 0, cancelled: 0 };
-const validReport = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z", runs: [governanceRun] });
+const validReport = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z",
+  scope: { base_commit: start, owned_paths: ["scripts/agents"], supersedes: [] }, runs: [governanceRun] });
 const LEDGER = ".agents/review-ledger.yaml";
 // Versiones del registro en la cadena de primeros padres, derivadas de los commits que devuelva el doble de Git.
 async function ledgerCommits(base, end) {
@@ -214,6 +215,7 @@ test("una tarea de producto se valida con la ejecución de su perfil", async () 
   ledger.tasks[0].owned_paths = ["backend"];
   const backend = PROFILES.find((profile) => profile.id === "backend");
   const report = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z",
+    scope: { base_commit: start, owned_paths: ["backend"], supersedes: [] },
     runs: [{ profile: "backend", command: backend.command, exit_code: 0, duration_ms: 90000 }] });
   const digestOf = createHash("sha256").update(report).digest("hex");
   ledger.tasks[0].evidence_sha256 = digestOf;
@@ -225,7 +227,8 @@ test("una tarea de producto se valida con la ejecución de su perfil", async () 
     head, start)).join(), /perfiles exigidos/);
   // Una M de solo documentación liga el commit sin suite, pero no puede colar una ejecución que no se le exige.
   Object.assign(ledger.tasks[0], { risk: "M", owned_paths: ["docs/guia.md"] });
-  const bare = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z", runs: [] });
+  const bare = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z",
+    scope: { base_commit: start, owned_paths: ["docs/guia.md"], supersedes: [] }, runs: [] });
   ledger.tasks[0].evidence_sha256 = createHash("sha256").update(bare).digest("hex");
   assert.deepEqual(await validateHistory(ledger, fakeGit([changes({ files: ["docs/guia.md"] })], [], bare), head, start), []);
   ledger.tasks[0].evidence_sha256 = digestOf;
@@ -569,7 +572,8 @@ test("una tarea APROBADA congela su evidencia en la aprobación, no admite más 
   const successor = changes({ hash: head, tasks: ["otra"] });
   assert.match((await validateHistory(ledger, git([changes(), approve, successor]), head, start)).join(),
     /cambio posterior a la aprobación sin evidencia/);
-  const otherReport = JSON.stringify({ commit: head, ran_at: "2026-12-16T18:00:00Z", runs: [governanceRun] });
+  const otherReport = JSON.stringify({ commit: head, ran_at: "2026-12-16T18:00:00Z",
+    scope: { base_commit: start, owned_paths: ["scripts/agents"], supersedes: [] }, runs: [governanceRun] });
   const validatedOther = parseLedger(approvedText + other.replace('"PLANIFICADA"', '"VALIDADA"')
     .replace("    owned_paths:", `    validated_commit: "${head}"\n    evidence_sha256: "${createHash("sha256").update(otherReport).digest("hex")}"\n    owned_paths:`));
   const withOther = git([changes(), approve, successor]);
@@ -586,13 +590,15 @@ test("una tarea APROBADA congela su evidencia en la aprobación, no admite más 
 });
 
 test("la evidencia o el informe de otra tarea no caducan la evidencia propia", async () => {
+  const report = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z",
+    scope: { base_commit: start, owned_paths: ["scripts/agents", "docs/operations"], supersedes: [] }, runs: [governanceRun] });
   const ledger = parseLedger(source.replace('"IMPLEMENTADA"', '"VALIDADA"')
-    .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
+    .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${createHash("sha256").update(report).digest("hex")}"\n    owned_paths:`)
     .replace('      - "scripts/agents"', '      - "scripts/agents"\n      - "docs/operations"'));
   ledger.tasks.push({ ...ledger.tasks[0], id: "otra", risk: "M", status: "PLANIFICADA", owned_paths: ["docs/guia.md"],
     reviews: [], validated_commit: undefined, evidence_sha256: undefined });
   const foreign = changes({ hash: head, tasks: ["otra"], files: ["docs/operations/validation/otra.json"] });
-  assert.deepEqual(await validateHistory(ledger, fakeGit([changes(), foreign], [foreign]), head, start), []);
+  assert.deepEqual(await validateHistory(ledger, fakeGit([changes(), foreign], [foreign], report), head, start), []);
 });
 
 test("un merge de PR solo se admite si no añade nada a la fusión automática y el registro conserva sus versiones intermedias", async () => {
@@ -756,6 +762,7 @@ test("el piloto renueva la evidencia y rechaza cambios concurrentes o destinos e
     assert.equal(first.commit, work);
     assert.deepEqual(ran, ["gobernanza", "android"]);
     assert.deepEqual(first.runs.map((run) => run.profile), ["gobernanza", "android"]);
+    assert.deepEqual(first.scope, { base_commit: start, owned_paths: ["scripts/agents", "android/app"], supersedes: [] });
     await assert.rejects(() => runPilot(fixture, git, "otra", runSuite), /no está en un registro/);
     git.head = async () => head;
     await runPilot(fixture, git, "piloto", runSuite);
@@ -883,8 +890,10 @@ test("agotada la tercera ronda, escalar al usuario no es reabrir; antes de la te
     `        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n      - agent: "Google Antigravity"`);
   const escalatedIn = (n) => source.replace('        status: "PENDIENTE"\n        requested_by: "Codex"\n      - agent: "Google Antigravity"',
     `        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: ${n}\n        escalation_reason: "rondas agotadas"\n      - agent: "Google Antigravity"`);
-  assert.deepEqual(await validateHistory(parseLedger(escalatedIn(3)), git([changes(), at("1".repeat(40), resolvedIn(3))]), head, start), []);
-  assert.match((await validateHistory(parseLedger(escalatedIn(2)), git([changes(), at("2".repeat(40), resolvedIn(2))]), head, start)).join(),
+  // El doble de Git, como git log, devuelve primero lo más reciente.
+  const rounds = [at("1".repeat(40), resolvedIn(3)), at("8".repeat(40), resolvedIn(2)), at("7".repeat(40), resolvedIn(1)), changes()];
+  assert.deepEqual(await validateHistory(parseLedger(escalatedIn(3)), git(rounds), head, start), []);
+  assert.match((await validateHistory(parseLedger(escalatedIn(2)), git([at("2".repeat(40), resolvedIn(2)), at("7".repeat(40), resolvedIn(1)), changes()]), head, start)).join(),
     /ronda posterior/);
 });
 
@@ -904,6 +913,7 @@ test("cambiar el build de un módulo caduca la evidencia aunque quede fuera del 
   ledger.tasks[0].owned_paths = ["desktop/src"];
   const desktop = PROFILES.find((profile) => profile.id === "desktop");
   const report = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z",
+    scope: { base_commit: start, owned_paths: ["desktop/src"], supersedes: [] },
     runs: [{ profile: "desktop", command: desktop.command, exit_code: 0, duration_ms: 60000 }] });
   ledger.tasks[0].evidence_sha256 = sha(report);
   const implementation = changes({ files: ["desktop/src/main/java/Example.java"] });
@@ -943,7 +953,8 @@ test("un cambio posterior a una APROBADA hecho por una tarea luego sustituida lo
     .replaceAll('        status: "PENDIENTE"\n        requested_by: "Codex"\n',
       `        status: "REVISADA"\n        requested_by: "Codex"\n        verdict: "APROBADA"\n        reviewed_commit: "${work}"\n`);
   const middle = "6".repeat(40);
-  const third = JSON.stringify({ commit: head, ran_at: "2026-12-16T18:00:00Z", runs: [governanceRun] });
+  const third = JSON.stringify({ commit: head, ran_at: "2026-12-16T18:00:00Z",
+    scope: { base_commit: start, owned_paths: ["scripts/agents"], supersedes: ["otra"] }, runs: [governanceRun] });
   const later = (successorStatus) => `  - id: "otra"
     name: "Otra"
     risk: "H"
@@ -1014,4 +1025,90 @@ test("comprobar un merge no escribe objetos en el repositorio", async () => {
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
+});
+
+// Tarea sucesora: ronda 3 de Codex y Google Antigravity sobre 5ef42ca.
+test("el control por familia del backend y la conexión de los clientes son H aunque estén organizados por capas", () => {
+  for (const file of ["backend/src/main/java/org/example/recipes/RecipeService.java",
+    "backend/src/main/java/org/example/recipes/RecipeRepository.java",
+    "backend/src/main/java/org/example/notes/FamilyNoteEntity.java",
+    "desktop/src/main/java/org/example/api/ApiClient.java",
+    "desktop/src/main/java/org/example/data/repository/AuthRepository.java",
+    "desktop/src/main/java/org/example/data/repository/SyncRepository.java",
+    "desktop/src/main/java/org/example/core/ImageCache.java",
+    "android/app/src/main/java/org/example/data/remote/AuthInterceptor.kt",
+    "android/app/src/main/java/org/example/data/remote/ChatSocket.kt",
+    "ios/composeApp/src/commonMain/kotlin/org/example/network/ApiClient.kt"]) assert.ok(isHighRiskPath(file), file);
+  for (const file of ["desktop/src/main/java/org/example/data/repository/RecipeRepository.java",
+    "android/app/src/main/java/org/example/ui/RecipeDetailScreen.kt",
+    "ios/composeApp/src/commonMain/kotlin/org/example/menu/MenuRepository.kt"]) assert.ok(!isHighRiskPath(file), file);
+  assert.match(commitErrors([changes({ tasks: ["M"], files: ["backend/src/main/java/org/example/recipes/RecipeService.java"] })], []).join(),
+    /tarea M no puede afectar rutas H/);
+});
+
+const scopedReport = (scope) => JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z", scope, runs: [governanceRun] });
+const pilotScope = { base_commit: start, owned_paths: ["scripts/agents"], supersedes: [] };
+const scopedLedger = (report, edit = (text) => text) => parseLedger(edit(source.replace('"IMPLEMENTADA"', '"VALIDADA"')
+  .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${sha(report)}"\n    owned_paths:`)));
+
+test("la evidencia liga el alcance: cambiar base, ámbito o sustituciones después la invalida", async () => {
+  const report = scopedReport(pilotScope);
+  const git = fakeGit([changes()], [], report);
+  assert.deepEqual(await validateHistory(scopedLedger(report), git, head, start), []);
+  const wider = scopedLedger(report, (text) => text.replace('      - "scripts/agents"\n', '      - "scripts/agents"\n      - "docs/operations"\n'));
+  assert.match((await validateHistory(wider, git, head, start)).join(), /la evidencia no liga el alcance actual/);
+  const moved = scopedLedger(report, (text) => text.replace(`    base_commit: "${start}"`, `    base_commit: "${"d".repeat(40)}"`));
+  assert.match((await validateHistory(moved, git, head, start)).join(), /la evidencia no liga el alcance actual/);
+  const absorbed = scopedLedger(report, (text) => `${text}  - id: "absorbida"
+    name: "Absorbida"
+    risk: "H"
+    subsystem: "gobernanza"
+    status: "SUSTITUIDA"
+    implementer: "Codex"
+    base_commit: "${start}"
+    blockers_open: 0
+    superseded_by: "piloto"
+    end_commit: "${work}"
+    owned_paths:
+      - "scripts/agents"
+`);
+  assert.match((await validateHistory(absorbed, git, head, start)).join(), /la evidencia no liga el alcance actual/);
+  const unscoped = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z", runs: [governanceRun] });
+  assert.match((await validateHistory(scopedLedger(unscoped), fakeGit([changes()], [], unscoped), head, start)).join(),
+    /la evidencia no liga el alcance actual/);
+});
+
+const acceptedRisk = (extra) => parseLedger(source.replace('"IMPLEMENTADA"', '"APROBADA"')
+  .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
+  .replace('        status: "PENDIENTE"\n        requested_by: "Codex"\n      - agent: "Google Antigravity"',
+    `        status: "REVISADA"\n        requested_by: "Codex"\n        verdict: "APROBADA"\n        reviewed_commit: "${work}"\n      - agent: "Google Antigravity"`)
+  .replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
+    `        scope: "Riesgos"\n        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "rondas agotadas"\n${extra}`));
+
+test("el usuario puede aceptar el riesgo de una plaza escalada y solo de una escalada", () => {
+  assert.deepEqual(validateStructure(acceptedRisk('        risk_accepted: "Orden del usuario: integrar con los Alta como riesgo residual"\n'), handoff), []);
+  assert.match(validateStructure(acceptedRisk(""), handoff).join(), /veredictos favorables|pendientes/);
+  const onPending = parseLedger(source.replace('        requested_by: "Codex"\n      - agent: "Google Antigravity"',
+    '        requested_by: "Codex"\n        risk_accepted: "x"\n      - agent: "Google Antigravity"'));
+  assert.match(validateStructure(onPending, handoff).join(), /risk_accepted solo cabe en una revisión escalada/);
+  assert.match(gateErrors(parseLedger("version: 2\n")).join(), /^$/);
+});
+
+test("las rondas avanzan de una en una desde la primera y escalar en la última es definitivo", async () => {
+  const { at, git } = versioned();
+  const reviewIn = (fields) => source.replace('        status: "PENDIENTE"\n        requested_by: "Codex"\n      - agent: "Google Antigravity"',
+    `${fields}      - agent: "Google Antigravity"`);
+  const resolved = (n) => reviewIn(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`);
+  const escalated = reviewIn('        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "rondas agotadas"\n');
+  assert.match((await validateHistory(parseLedger(resolved(3)), git([changes(), at("3".repeat(40), escalated)]), head, start)).join(),
+    /escalada en la última ronda es definitiva/);
+  assert.match((await validateHistory(parseLedger(resolved(3)), git([changes(), at("4".repeat(40), source)]), head, start)).join(),
+    /las rondas avanzan de una en una/);
+  assert.match((await validateHistory(parseLedger(resolved(2)), git([changes()]), head, start)).join(),
+    /las rondas avanzan de una en una/);
+});
+
+test("las plantillas de trailer admiten las tareas M sin registro", () => {
+  assert.match(read("AGENTS.md"), /Task: <id \| L \| M>/);
+  assert.match(read(".agents/rules/antigravity.md"), /Task: <id \| L \| M>/);
 });

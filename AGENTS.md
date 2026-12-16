@@ -53,8 +53,10 @@ Cada tarea se clasifica antes de actuar. Ante la duda, el nivel superior. El imp
 - build, firma, instaladores, CI (`.github/`) y dependencias nuevas;
 - la propia gobernanza: este archivo, los adaptadores, `.agents/`, `scripts/agents/` y `docs/operations/`.
 
-`scripts/agents/governance/risk-surfaces.mjs` clasifica las rutas conocidas. Se complementa con el juicio del impacto
-real: un cambio en una ruta «normal» que toque cualquiera de los puntos anteriores es H.
+`scripts/agents/governance/risk-surfaces.mjs` clasifica las rutas conocidas: en el backend, todo servicio y repositorio;
+en los clientes, lo que nombra autenticación, sesión, chat, familia, sincronización, cliente de API, socket o caché de
+imágenes. Es una heurística por nombre y se complementa con el juicio del impacto real: un cambio en una ruta «normal»
+que toque cualquiera de los puntos anteriores es H.
 
 ## 3. Roles y orden en H
 
@@ -107,9 +109,9 @@ de cada tipo: `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor
 su trailer, o Claude Code en su nombre con `Agent: <revisor>` y la nota en el cuerpo. La ruta fija la autoría: cada
 informe, solo con `Task: <tarea>` y `Agent: <agente del archivo>`; la evidencia, solo con el implementador de su tarea.
 Un revisor nunca revisa trabajo propio y un titular no ocupa dos plazas. Máximo **3 rondas** por revisor (`round`,
-1 si falta): una revisión terminada solo vuelve a `PENDIENTE` con la ronda siguiente; terminada la 3 sin aprobar, su
-única salida es `PENDIENTE_INTERVENCION_HUMANA` en esa misma ronda. El validador compara las versiones sucesivas del
-registro para comprobarlo.
+1 si falta), que avanzan de una en una desde la primera: una revisión terminada solo vuelve a `PENDIENTE` con la ronda
+siguiente; terminada la 3 sin aprobar, su única salida es `PENDIENTE_INTERVENCION_HUMANA` en esa misma ronda, y esa
+escalada es definitiva. El validador compara las versiones sucesivas del registro para comprobarlo.
 
 **Suplentes por cuota agotada** (solo cuando se comprueba que el titular no tiene cuota):
 
@@ -122,8 +124,13 @@ registro para comprobarlo.
 El suplente se registra con `acting_agent` y `substitution_reason`. No puede ser el implementador ni quien ya revisa
 otro ámbito de la tarea. En una H con dos revisores casi nunca queda suplente elegible: entonces la revisión pasa a
 `PENDIENTE_INTERVENCION_HUMANA` con `escalation_reason`, y decide el usuario (esperar a la cuota o aceptar el riesgo).
-El validador comprueba la estructura: suplente de la cadena, motivo y ausencia de veredicto en la escalada. La
-aceptación del riesgo es una decisión del usuario que ninguna comprobación mecánica sustituye.
+El validador comprueba la estructura: suplente de la cadena, motivo y ausencia de veredicto en la escalada.
+
+**Decisión del usuario sobre una escalada.** Tiene dos salidas:
+- aceptar el riesgo: se añade a la plaza escalada `risk_accepted` con su orden literal y el motivo, que solo la registra
+  Claude Code con esa orden dada en la sesión actual. Esa plaza cuenta entonces como favorable para `APROBADA`, y el
+  validador lo muestra siempre en `--authorship` y `--gate`. Ninguna comprobación mecánica sustituye esa decisión;
+- corregir: con su orden, la tarea se cierra como `SUSTITUIDA` y una sucesora H retoma el trabajo con rondas nuevas.
 
 **Relevo por cuota o especialización.** Antes de que se agote la cuota, o al entregar el trabajo:
 
@@ -147,7 +154,7 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
 - Antes de integrar: `node scripts/agents/governance/validate-review-ledger.mjs --gate`, que además del historial exige
   que toda tarea no sustituida esté `APROBADA`. La CI lo ejecuta en cada PR hacia `main`; solo bloquea la integración
   si el usuario lo marca como check obligatorio en el ruleset de `main`.
-- Todo commit desde la base gobernada lleva **un** `Task: <id | L>` y **un** `Agent: <Claude Code | Codex | Google
+- Todo commit desde la base gobernada lleva **un** `Task: <id | L | M>` y **un** `Agent: <Claude Code | Codex | Google
   Antigravity>`. Una tarea L o M sin registro no toca rutas H. Los trailers detectan descuidos, no suplantaciones: la barrera real es
   la revisión independiente del diff.
 - Commit y push: con petición del usuario o autorización permanente acotada (ver el contexto permanente).

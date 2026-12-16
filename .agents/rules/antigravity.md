@@ -15,5 +15,5 @@ Reglas clave:
   contratos, servidor, CI y gobernanza son siempre H.
 - Distintivo al inicio y al cierre con modelo y esfuerzo reales, o `DESCONOCIDO`.
 - Un solo escritor por archivo y dentro de las `owned_paths` de su tarea. Las revisiones son de solo lectura.
-- Commits con `Agent: Google Antigravity` y `Task: <id | L>`.
+- Commits con `Agent: Google Antigravity` y `Task: <id | L | M>`.
 - Nunca inventar resultados de pruebas. No hay `gradlew` en la raíz.

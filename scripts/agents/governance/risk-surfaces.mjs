@@ -5,7 +5,9 @@ const highRisk = [
   /\.(?:entitlements|pbxproj|pem|p12|pfx|key|conf)$/,
   /(?:^|\/)(?:security|auth|identity|family|families|sync|uploads|photos|media|dto|migration|sqldelight|schemas|installer|chat|websocket|wireguard)(?:\/|$)/,
   /(?:^|\/)(?:recetasdatabase\.|tokenvault\.|[^/]*dtos?\.|[^/]*(?:controller|request|response|api|dao)\.(?:java|kt)$)/,
-  /(?:^|\/)[^/]*(?:token|jwt|keystore|keychain|dpapi|cors|websocket|stomp|wireguard|session|server(?:config|url)|appdatabase)[^/]*\.(?:java|kt|swift)$/,
+  /(?:^|\/)[^/]*(?:token|jwt|keystore|keychain|dpapi|cors|websocket|stomp|wireguard|session|server(?:config|url)|appdatabase|auth|chat|famil|sync|apiclient|socket|interceptor|imagecache|member)[^/]*\.(?:java|kt|swift)$/,
+  // En el backend, servicios y repositorios aplican o alimentan el ámbito por familia, con cualquier nombre.
+  /^backend\/src\/main\/.*(?:service|repository)\.java$/,
   /(?:^|\/)(?:pom\.xml|[^/]*\.gradle(?:\.kts)?|gradlew(?:\.bat)?|gradle(?:\/|\.properties$)|libs\.versions\.toml|build-installer\.ps1)/,
   /(?:^|\/)application[^/]*\.(?:ya?ml|properties)$|\.(?:sql|sq|sqm|iss|nsi|jks|keystore)$/,
 ];

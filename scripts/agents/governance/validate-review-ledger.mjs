@@ -40,7 +40,7 @@ export const PROFILES = [
 const scalarTask = new Set(["name", "risk", "subsystem", "status", "implementer", "base_commit", "blockers_open",
   "validated_commit", "evidence_sha256", "superseded_by", "end_commit", "inherited_review"]);
 const scalarReview = new Set(["scope", "status", "verdict", "requested_by", "reviewed_commit", "round",
-  "acting_agent", "substitution_reason", "escalation_reason"]);
+  "acting_agent", "substitution_reason", "escalation_reason", "risk_accepted"]);
 const sections = new Set(["owned_paths", "reviews"]);
 
 function scalar(raw) {
@@ -133,9 +133,9 @@ export function requiredProfiles(task) {
     covers(file, profile.paths) || profile.paths.some((item) => covers(item, [file])))) };
 }
 
-// Agentes que implementaron alguna tarea sustituida, directa o indirectamente, por esta.
-function chainImplementers(task, tasks) {
-  const found = new Set();
+// Tareas sustituidas, directa o indirectamente, por esta.
+function supersededBy(task, tasks) {
+  const found = [];
   const pending = [task.id];
   const seen = new Set();
   while (pending.length) {
@@ -143,12 +143,24 @@ function chainImplementers(task, tasks) {
     if (seen.has(id)) continue;
     seen.add(id);
     for (const item of tasks.filter((candidate) => candidate.status === terminal && candidate.superseded_by === id)) {
-      found.add(item.implementer);
+      found.push(item);
       pending.push(item.id);
     }
   }
   return found;
 }
+
+// Agentes que implementaron alguna tarea sustituida, directa o indirectamente, por esta.
+const chainImplementers = (task, tasks) => new Set(supersededBy(task, tasks).map((item) => item.implementer));
+
+// Alcance que la evidencia liga: base, ámbito y tareas absorbidas. Si cambia, la huella y los informes dejan de valer.
+export function evidenceScope(task, tasks) {
+  return { base_commit: task.base_commit, owned_paths: [...(task.owned_paths ?? [])],
+    supersedes: supersededBy(task, tasks).map((item) => item.id).sort() };
+}
+
+// Una plaza escalada cuyo riesgo aceptó el usuario cuenta como favorable para aprobar.
+const acceptedRisk = (review) => review.status === "PENDIENTE_INTERVENCION_HUMANA" && nonempty(review.risk_accepted);
 
 function checkReviews(task, add) {
   const reviewers = task.reviews ?? [];
@@ -171,6 +183,9 @@ function checkReviews(task, add) {
         (!Number.isSafeInteger(review.round) || review.round < 1 || review.round > MAX_ROUNDS)) {
       add(`ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
     }
+    if (review.risk_accepted !== undefined && review.status !== "PENDIENTE_INTERVENCION_HUMANA") {
+      add("risk_accepted solo cabe en una revisión escalada");
+    }
     if (!agents.has(review.requested_by)) add("revisión sin requested_by válido");
     const absent = (...fields) => fields.every((field) => review[field] === undefined);
     if (review.status === "PENDIENTE") {
@@ -186,11 +201,12 @@ function checkReviews(task, add) {
       }
     } else add("estado de revisión inválido");
   }
-  if (["REVISADA", "APROBADA"].includes(task.status) && reviewers.some((review) => review.status !== "REVISADA")) {
+  if (["REVISADA", "APROBADA"].includes(task.status) &&
+      reviewers.some((review) => review.status !== "REVISADA" && !acceptedRisk(review))) {
     add("quedan revisiones pendientes");
   }
   if (task.status === "APROBADA" && (task.blockers_open !== 0 || !reviewers.length ||
-      reviewers.some((review) => !["APROBADA", "APROBADA_CON_RESERVAS"].includes(review.verdict)))) {
+      reviewers.some((review) => !acceptedRisk(review) && !["APROBADA", "APROBADA_CON_RESERVAS"].includes(review.verdict)))) {
     add("la aprobación exige cero bloqueantes y veredictos favorables");
   }
 }
@@ -336,7 +352,7 @@ function runMatches(run, profile) {
     run.skipped === 0 && run.todo === 0 && run.cancelled === 0;
 }
 
-async function checkEvidence(task, git, ceiling, own, add) {
+async function checkEvidence(task, tasks, git, ceiling, own, add) {
   const { profiles, error } = requiredProfiles(task);
   if (error) {
     add(error);
@@ -360,6 +376,9 @@ async function checkEvidence(task, git, ceiling, own, add) {
         !Array.isArray(record.runs) || record.runs.length !== profiles.length ||
         profiles.some((profile, index) => !runMatches(record.runs[index], profile))) {
       add("la evidencia no coincide con el commit, la huella o los perfiles exigidos");
+    }
+    if (JSON.stringify(record.scope) !== JSON.stringify(evidenceScope(task, tasks))) {
+      add("la evidencia no liga el alcance actual de la tarea (base, ámbito o sustituciones): renovarla y revisar de nuevo");
     }
   } catch {
     add("falta evidencia regular y versionada");
@@ -435,7 +454,7 @@ export async function validateHistory(ledger, git, head, start = START) {
     }
     const own = tagged.filter((commit) => range.has(commit.hash) && commit.files.some((file) => changesImplementation(task, file)));
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
-    if (advanced(task)) await checkEvidence(task, git, approvedAt ?? head, own, add);
+    if (advanced(task)) await checkEvidence(task, ledger.tasks, git, approvedAt ?? head, own, add);
   }
   return errors;
 }
@@ -500,6 +519,13 @@ async function ledgerTransitions(ledger, git, start, head) {
         if ((before && round(review) < round(before)) || reopened) {
           add(`${review.agent}: una revisión solo se reabre en una ronda posterior`);
         }
+        if (round(review) > (before ? round(before) : 0) + 1) {
+          add(`${review.agent}: las rondas avanzan de una en una desde la primera`);
+        }
+        if (before?.status === "PENDIENTE_INTERVENCION_HUMANA" && round(before) === MAX_ROUNDS &&
+            review.status !== "PENDIENTE_INTERVENCION_HUMANA") {
+          add(`${review.agent}: la escalada en la última ronda es definitiva`);
+        }
         if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
         previous.set(key, review);
         if (review.status === "REVISADA" && (!done || round(review) > round(done))) resolved.set(key, review);
@@ -511,7 +537,7 @@ async function ledgerTransitions(ledger, git, start, head) {
 
 // Condición para integrar en main, además de un historial válido: ninguna tarea abierta sin aprobar.
 export function gateErrors(ledger) {
-  return ledger.tasks.filter((task) => task.status !== terminal && task.status !== "APROBADA")
+  return (ledger.tasks ?? []).filter((task) => task.status !== terminal && task.status !== "APROBADA")
     .map((task) => `tarea ${task.id}: ${task.status}, sin aprobar: no se integra en main`);
 }
 
@@ -531,7 +557,7 @@ export async function main(args, root) {
   const ledger = parseLedger(await load(".agents/review-ledger.yaml"));
   const errors = validateStructure(ledger, await load("HANDOFF.md"));
   if (history && !errors.length) errors.push(...await validateHistory(ledger, git, head, START));
-  const open = ledger.tasks.filter((task) => task.status !== terminal);
+  const open = (ledger.tasks ?? []).filter((task) => task.status !== terminal);
   if (gate) errors.push(...gateErrors(ledger));
   if (errors.length) throw new Error(errors.join("\n"));
   if (history && !gate) {
@@ -549,9 +575,12 @@ export async function main(args, root) {
     return;
   }
   const escalated = open.flatMap((task) => (task.reviews ?? [])
-    .filter((review) => review.status === "PENDIENTE_INTERVENCION_HUMANA").map((review) => `${task.id} · ${review.agent}`));
+    .filter((review) => review.status === "PENDIENTE_INTERVENCION_HUMANA" && !acceptedRisk(review)).map((review) => `${task.id} · ${review.agent}`));
   console.log(`Gobernanza: ${ledger.tasks.length} tarea(s). ${history ? "Historial y evidencia comprobados en " + head : "Estructura comprobada."}`);
   if (escalated.length) console.log(`Pendiente de decisión del usuario: ${escalated.join("; ")}`);
+  const accepted = open.flatMap((task) => (task.reviews ?? []).filter(acceptedRisk)
+    .map((review) => `${task.id} · ${review.agent}: ${review.risk_accepted}`));
+  if (accepted.length) console.log(`Riesgo aceptado por el usuario: ${accepted.join("; ")}`);
 }
 
 const script = fileURLToPath(import.meta.url);

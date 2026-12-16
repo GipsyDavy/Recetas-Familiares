@@ -4,7 +4,7 @@ import { lstat, readFile, realpath, rename, unlink, writeFile } from "node:fs/pr
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGit } from "./git.mjs";
-import { EVIDENCE_DIR, parseLedger, requiredProfiles } from "./validate-review-ledger.mjs";
+import { EVIDENCE_DIR, evidenceScope, parseLedger, requiredProfiles } from "./validate-review-ledger.mjs";
 
 const PROTECTED = new Set(["", "main", "master"]);
 const TASK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -84,7 +84,7 @@ export async function runPilot(root, git, taskId, runSuite) {
   }
   if (commit !== await git.head()) throw new Error("el commit cambió durante la ejecución");
   await checkContext(git);
-  const report = { commit, ran_at: ranAt.toISOString(), runs };
+  const report = { commit, ran_at: ranAt.toISOString(), scope: evidenceScope(task, ledger.tasks), runs };
   await registerEvidence(root, taskId, report);
   return report;
 }
