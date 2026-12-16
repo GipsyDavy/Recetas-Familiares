@@ -39,7 +39,8 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
   - `merge-tree` sin escribir en el almacén de Git del repositorio;
   - un cambio posterior a una `APROBADA` hecho por una tarea luego `SUSTITUIDA` se resuelve por su sucesora;
   - una M sin revisión no se puede registrar sin quedar bloqueada (`Task: M` o equivalente).
-- **Ronda 4 de correcciones:** los diez bloqueantes corregidos; 50 pruebas y 29 mutaciones en rojo.
+- **Ronda 4 de correcciones:** los diez bloqueantes corregidos en `5ef42ca`; 50 pruebas y 29 mutaciones en rojo.
+  Evidencia vigente en el ledger (`VALIDADA`).
 - **Pendiente:** ronda 3 de Codex y de Antigravity, la última: si no queda aprobada, se escala al usuario. Después,
   integrar en `main` por PR con merge commit (orden del usuario) y, si lo decide, marcar el gate como obligatorio.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en

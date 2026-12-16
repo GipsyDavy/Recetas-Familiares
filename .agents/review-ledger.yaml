@@ -33,10 +33,12 @@ tasks:
     name: "Adaptación de la gobernanza multiagente a Recetas Familiares"
     risk: "H"
     subsystem: "gobernanza"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 10
+    validated_commit: "5ef42caa25c71bbc44e510a224a714218ffa3aea"
+    evidence_sha256: "21609e48bb6cb2481a17a79501ab233ae6129ff8322b27c13a939d13cc6955ba"
     inherited_review: "Claude Code auditó el piloto heredado de Codex (d40e83a..eeea02e) en docs/operations/auditoria-multiagente-2026-12-16.md y lo reescribió en 14ff559; Antigravity, ajeno a la cadena, revisa el rango completo"
     owned_paths:
       - ".agents/rules"
