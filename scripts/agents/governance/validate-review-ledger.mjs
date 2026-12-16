@@ -339,22 +339,26 @@ export async function validateHistory(ledger, git, head, start = START) {
   return errors;
 }
 
-// Compara las versiones sucesivas del registro: el corte de una sustitución se fija la primera vez y una revisión
-// solo se reabre con una ronda nueva. Las versiones ilegibles se saltan; se compara con la última legible.
+// Compara las versiones sucesivas del registro: el corte de una sustitución se fija la primera vez y, una vez que
+// una revisión termina en una ronda, solo se reabre con una ronda mayor, pase por los estados que pase.
 async function ledgerTransitions(ledger, git, commits) {
   const errors = [];
   const versions = [];
   for (const commit of [...commits].reverse().filter((item) => item.files.includes(".agents/review-ledger.yaml"))) {
+    let version;
     try {
-      const version = parseLedger(await git.blob(commit.hash, ".agents/review-ledger.yaml"));
-      if (!version.errors.length && version.tasks?.length) versions.push(version);
+      version = parseLedger(await git.blob(commit.hash, ".agents/review-ledger.yaml"));
     } catch {
-      // Sin registro legible en ese commit.
+      version = { errors: ["sin registro"] };
     }
+    if (version.errors.length || !version.tasks?.length) {
+      errors.push(`commit ${commit.hash.slice(0, 10)}: registro ilegible en el historial gobernado`);
+    } else versions.push(version);
   }
   versions.push(ledger);
   const closed = new Map();
   const previous = new Map();
+  const resolved = new Map();
   for (const version of versions) {
     for (const task of version.tasks) {
       const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
@@ -365,12 +369,15 @@ async function ledgerTransitions(ledger, git, commits) {
       for (const review of task.reviews ?? []) {
         const key = `${task.id}\u0000${review.agent}`;
         const before = previous.get(key);
-        if (before && (round(review) < round(before) ||
-            (before.status === "REVISADA" && review.status === "PENDIENTE" && round(review) <= round(before)))) {
+        const done = resolved.get(key);
+        const reopened = done && round(review) <= round(done) && (review.status !== "REVISADA" ||
+          round(review) < round(done) || review.verdict !== done.verdict || review.reviewed_commit !== done.reviewed_commit);
+        if ((before && round(review) < round(before)) || reopened) {
           add(`${review.agent}: una revisión solo se reabre en una ronda posterior`);
         }
         if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
         previous.set(key, review);
+        if (review.status === "REVISADA" && (!done || round(review) > round(done))) resolved.set(key, review);
       }
     }
   }

@@ -168,7 +168,9 @@ test("la coordinación posterior no invalida un resultado técnico", async () =>
   const ledger = validated();
   const coordination = changes({ hash: head, files: [".agents/review-ledger.yaml", "HANDOFF.md",
     "docs/operations/validation/piloto.json"] });
-  assert.deepEqual(await validateHistory(ledger, fakeGit([changes(), coordination], [coordination]), head, start), []);
+  const git = fakeGit([changes(), coordination], [coordination]);
+  git.blob = async (_ref, file) => file === ".agents/review-ledger.yaml" ? source : validReport;
+  assert.deepEqual(await validateHistory(ledger, git, head, start), []);
 });
 
 test("una suite de gobernanza no valida un cambio de aplicación", async () => {
@@ -329,6 +331,16 @@ test("el registro no reabre una revisión en la misma ronda ni desplaza el corte
   assert.match((await validateHistory(parseLedger(reopened), git, head, start)).join(), /ronda posterior/);
   const later = reopened.replace("round: 3", "round: 4");
   assert.match((await validateHistory(parseLedger(later), git, head, start)).join(), /ronda fuera/);
+  // Pasar por una escalada no borra la ronda ya resuelta.
+  const escalated = reopened.replace('        status: "PENDIENTE"\n        requested_by: "Codex"\n        round: 3\n',
+    '        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "cuota"\n');
+  const viaEscalation = [commit("1".repeat(40), reopened), commit("3".repeat(40), escalated), commit("2".repeat(40), reviewed), changes()];
+  git.commits = async () => viaEscalation;
+  assert.match((await validateHistory(parseLedger(reopened), git, head, start)).join(), /ronda posterior/);
+  // Un registro ilegible en el historial gobernado es un error, no se salta.
+  ledgerAt.set("4".repeat(40), "no es un registro");
+  git.commits = async () => [changes({ hash: "4".repeat(40), files: [".agents/review-ledger.yaml"] }), ...viaEscalation];
+  assert.match((await validateHistory(parseLedger(reopened), git, head, start)).join(), /registro ilegible/);
 });
 
 test("la sucesora cubre base, ámbito y corte de la tarea sustituida", async () => {

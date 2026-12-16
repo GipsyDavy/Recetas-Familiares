@@ -17,7 +17,9 @@ upstream. Empezar por [AGENTS.md §1](AGENTS.md).
   - Corregido en `ef13ecd`; evidencia de la ronda 2 en `2b74526`, 35 de 35 pruebas. Estado `VALIDADA`,
     `blockers_open: 2` hasta que Codex confirme.
 - **Pendiente:**
-  - revisión de Codex, ronda 2 (tramo nuevo desde `eeea02e`);
+  - revisión de Codex, ronda 2 (tramo nuevo desde `eeea02e`). El intento de las 20:50 falló por cuota agotada hasta
+    las 22:05 (16-12); no se emitió veredicto. No hay suplente elegible (Claude Code implementa y Antigravity ya
+    revisa): reintentar tras las 22:05, o el usuario decide;
   - revisión de Google Antigravity, ronda 1 (rango completo desde `d40e83a`), por bloque de IDE.
 
   Ambas sobre `ef13ecd`, con la `Evidencia-SHA256` que figura en el registro. Registrar cada informe en
