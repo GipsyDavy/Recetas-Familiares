@@ -21,7 +21,7 @@ Este sistema es independiente de cualquier otro proyecto. No lee, importa ni eje
 3. Consultar las colas (Node 24):
 
    ```powershell
-   node scripts/agents/governance/validate-review-ledger.mjs
+   node scripts/agents/governance/validate-review-ledger.mjs --authorship
    node scripts/agents/governance/validate-review-ledger.mjs --pending "Claude Code"
    node scripts/agents/governance/validate-review-ledger.mjs --pending "Codex"
    node scripts/agents/governance/validate-review-ledger.mjs --pending "Google Antigravity"
@@ -48,6 +48,8 @@ Cada tarea se clasifica antes de actuar. Ante la duda, el nivel superior. El imp
 - persistencia: migraciones Flyway, DDL de PostgreSQL y esquemas Room;
 - contratos de API y DTO compartidos entre Backend, Android, Desktop e iOS;
 - servidor y conexión: despliegue en Hetzner, WireGuard, TLS, CORS y configuración de red de los clientes;
+- chat y tiempo real: WebSocket, STOMP y cualquier canal entre miembros de una familia;
+- envío de datos a servicios externos, incluida cualquier IA (OCR, sugerencias): exige consentimiento explícito;
 - build, firma, instaladores, CI (`.github/`) y dependencias nuevas;
 - la propia gobernanza: este archivo, los adaptadores, `.agents/`, `scripts/agents/` y `docs/operations/`.
 
@@ -86,9 +88,13 @@ PLANIFICADA → IMPLEMENTADA → VALIDADA → REVISADA → APROBADA        (y el
 - `APROBADA`: veredictos favorables (`APROBADA` o `APROBADA_CON_RESERVAS`) y `blockers_open: 0`.
 - `SUSTITUIDA`: cierre terminal de una tarea reemplazada por otra (`superseded_by`, `end_commit`). No aprueba nada,
   sale de las colas y no admite más commits. El corte queda fijado la primera vez y desciende de `base_commit`. La
-  sucesora cubre todo lo heredado: su `owned_paths` incluye el de la sustituida y su `base_commit` es el de esta o
-  uno anterior. El implementador de la sustituida, si revisa la sucesora, revisa solo el tramo nuevo; el otro revisor
-  cubre el rango completo.
+  sucesora cubre todo lo heredado: es H si la sustituida lo era, su `owned_paths` incluye el de la sustituida y su
+  `base_commit` es el de esta o uno anterior. Si cambia el implementador, la sucesora declara `inherited_review` (la
+  auditoría del código heredado que hizo su nuevo implementador) y al menos un revisor no ha implementado nada en la
+  cadena de sustituciones. El implementador anterior, si revisa la sucesora, revisa solo el tramo nuevo; el revisor
+  ajeno a la cadena cubre el rango completo.
+- `APROBADA` congela la tarea: su entrada del registro ya no cambia, no admite más commits y su evidencia se comprueba
+  en el commit que la aprobó. Seguir trabajando en las mismas rutas es otra tarea.
 - «Cerrada», «completada» o «hecha» solo describen una H en `APROBADA`.
 
 **Revisiones.** Cada una declara `agent`, `scope`, `status` y `requested_by`; al terminar, `verdict` y
@@ -111,7 +117,8 @@ usuario. El validador compara las versiones sucesivas del registro para comproba
 El suplente se registra con `acting_agent` y `substitution_reason`. No puede ser el implementador ni quien ya revisa
 otro ámbito de la tarea. En una H con dos revisores casi nunca queda suplente elegible: entonces la revisión pasa a
 `PENDIENTE_INTERVENCION_HUMANA` con `escalation_reason`, y decide el usuario (esperar a la cuota o aceptar el riesgo).
-El validador comprueba todo esto.
+El validador comprueba la estructura: suplente de la cadena, motivo y ausencia de veredicto en la escalada. La
+aceptación del riesgo es una decisión del usuario que ninguna comprobación mecánica sustituye.
 
 **Relevo por cuota o especialización.** Antes de que se agote la cuota, o al entregar el trabajo:
 
@@ -128,6 +135,9 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
 
 - Un solo escritor por archivo a la vez. Toda tarea declara `owned_paths` y `base_commit` antes de editar.
 - Trabajo en ramas de trabajo; en paralelo, worktrees distintos. Nunca escribir en `main` sin orden del usuario.
+- Integración en `main` solo por PR con **merge commit**; nada de squash ni rebase, que reescriben los commits con sus
+  trailers. El validador recorre la cadena de primeros padres y admite un merge sin trailers solo si su árbol es la
+  fusión automática de sus dos padres; un merge con cambios propios se rechaza.
 - Todo commit desde la base gobernada lleva **un** `Task: <id | L>` y **un** `Agent: <Claude Code | Codex | Google
   Antigravity>`. Una tarea L no toca rutas H. Los trailers detectan descuidos, no suplantaciones: la barrera real es
   la revisión independiente del diff.
@@ -142,11 +152,12 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
 | iOS | Proyecto Gradle separado en `ios/`, `:composeApp`; requiere macOS | Declarar siempre si no se ejecutó |
 | Gobernanza | `node --test scripts/agents/governance/governance.test.mjs` | `node scripts/agents/governance/validate-review-ledger.mjs --authorship` |
 
-- Evidencia de una tarea de gobernanza: `node scripts/agents/governance/pilot.mjs --task <id>` con el árbol limpio y en
-  una rama de trabajo. Genera `docs/operations/validation/<id>.json`, que se registra en un commit de coordinación con
-  su SHA-256. El validador la da por caducada si cambia después cualquier ruta de la tarea. Las tareas de producto
-  validan con los comandos de la tabla y adjuntan la salida real en el ledger o el informe; todavía no hay perfil
-  mecánico para ellas.
+- Evidencia de una tarea M con revisión o H: `node scripts/agents/governance/pilot.mjs --task <id>` con el árbol limpio y
+  en una rama de trabajo. Ejecuta los perfiles que exigen sus `owned_paths` (gobernanza, backend, desktop y android,
+  con los comandos de pruebas de la tabla) y genera `docs/operations/validation/<id>.json`, que se registra en un commit
+  de coordinación con su SHA-256. El validador la da por caducada si cambia después cualquier ruta de la tarea. Una
+  ruta H sin perfil (iOS, `infra/`, el workflow de despliegue) no puede llegar a `VALIDADA`: se valida a mano y se
+  declara, o se añade antes su perfil. Una tarea sin rutas con perfil (solo documentación) liga el commit sin suite.
 - Seguridad: lo que exige `CLAUDE.md` (Semgrep y TruffleHog en cada sprint, `/VibeSec` y `/security-review` en H de
   seguridad) rige para los tres agentes con sus herramientas equivalentes.
 
@@ -177,8 +188,11 @@ veredicto, hallazgos con severidad y `archivo:línea` con propuesta mínima, val
 
 - **Codex:** por el plugin oficial de Codex de Claude Code cuando está disponible en la sesión (revisión en solo
   lectura). Si no lo está, un bloque autocontenido para el chat del IDE de Codex.
-- **Google Antigravity:** bloque autocontenido para su IDE. Desde su IDE, Antigravity lee el registro y commitea su
-  informe con su trailer; si no puede ejecutar git, Claude Code lo commitea en su nombre y lo declara.
+- **Google Antigravity:** su CLI sin interfaz, lanzada por Claude Code en modo `plan` y `--sandbox`, con una lista de
+  comandos permitidos y nunca `--dangerously-skip-permissions`. Cualquier comando fuera de la lista aborta la
+  ejecución, así que Claude Code prepara antes el diff, el log y la salida de las pruebas en archivos y Antigravity solo
+  lee. Claude Code commitea el informe literal en su nombre y lo declara. De respaldo, un bloque autocontenido para su
+  IDE, donde Antigravity commitea él mismo con su trailer.
 - **Claude Code desatendido:** `scripts/agents/Invoke-ClaudeCode.ps1`, consulta restringida sin herramientas y con
   huella SHA-256 del resumen aprobado por el usuario.
 - Todo encargo indica agente, tarea, nivel, modelo y esfuerzo recomendados, alcance, restricción de solo lectura,

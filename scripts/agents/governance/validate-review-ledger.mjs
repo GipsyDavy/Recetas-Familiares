@@ -20,11 +20,18 @@ export const SUBSTITUTES = new Map([
 ]);
 const verdicts = new Set(["APROBADA", "APROBADA_CON_RESERVAS", "CAMBIOS_REQUERIDOS", "RECHAZADA"]);
 const coordination = new Set([".agents/review-ledger.yaml", "HANDOFF.md"]);
-const pilotScope = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents", "scripts/agents",
-  ".github/workflows/governance-pilot.yml", "docs/operations"];
+// Perfiles de evidencia: qué suite valida cada parte del repositorio. La tabla vive aquí para que pilot.mjs (que
+// ejecuta) y el validador (que comprueba) no puedan divergir. Una ruta H sin perfil no puede llegar a VALIDADA.
+export const PROFILES = [
+  { id: "gobernanza", paths: ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "MACRO-PROMPT-RECETAS-FAMILIA.md", ".agents", "scripts/agents",
+    ".github/workflows/governance-pilot.yml", "docs/operations"], command: SUITE, cwd: ".", tap: true, maxMs: 120000 },
+  { id: "backend", paths: ["backend"], command: "mvn -B -f backend/pom.xml test", cwd: ".", maxMs: 3600000 },
+  { id: "desktop", paths: ["desktop"], command: "mvn -B -f desktop/pom.xml test", cwd: ".", maxMs: 3600000 },
+  { id: "android", paths: ["android"], command: "gradle testDebugUnitTest --rerun-tasks", cwd: "android", maxMs: 3600000 },
+];
 const suiteInputs = new Set([".github/workflows/backend-ci-cd.yml"]);
 const scalarTask = new Set(["name", "risk", "subsystem", "status", "implementer", "base_commit", "blockers_open",
-  "validated_commit", "evidence_sha256", "superseded_by", "end_commit"]);
+  "validated_commit", "evidence_sha256", "superseded_by", "end_commit", "inherited_review"]);
 const scalarReview = new Set(["scope", "status", "verdict", "requested_by", "reviewed_commit", "round",
   "acting_agent", "substitution_reason", "escalation_reason"]);
 const sections = new Set(["owned_paths", "reviews"]);
@@ -105,6 +112,33 @@ function artifactOf(file) {
   return match && { task: match[1], agent: match[2] === undefined ? undefined : agentBySlug.get(match[2]) ?? null };
 }
 
+// Perfiles que exige una tarea por sus owned_paths, o el error de la primera ruta H sin perfil.
+export function requiredProfiles(task) {
+  const scope = task.owned_paths ?? [];
+  const missing = scope.find((file) => isHighRiskPath(file) &&
+    !PROFILES.some((profile) => covers(file, profile.paths) || profile.paths.some((item) => covers(item, [file]))));
+  if (missing) return { error: `ruta H sin perfil de evidencia: ${missing}` };
+  return { profiles: PROFILES.filter((profile) => scope.some((file) =>
+    covers(file, profile.paths) || profile.paths.some((item) => covers(item, [file])))) };
+}
+
+// Agentes que implementaron alguna tarea sustituida, directa o indirectamente, por esta.
+function chainImplementers(task, tasks) {
+  const found = new Set();
+  const pending = [task.id];
+  const seen = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const item of tasks.filter((candidate) => candidate.status === terminal && candidate.superseded_by === id)) {
+      found.add(item.implementer);
+      pending.push(item.id);
+    }
+  }
+  return found;
+}
+
 function checkReviews(task, add) {
   const reviewers = task.reviews ?? [];
   if (task.risk === "H" && reviewers.length < 2) add("una tarea H requiere dos revisores");
@@ -157,6 +191,9 @@ function checkSuperseded(tasks, errors) {
     if (successor && (task.owned_paths ?? []).some((file) => !covers(file, successor.owned_paths ?? []))) {
       errors.push(`tarea ${task.id}: la sucesora no cubre el ámbito de la tarea sustituida`);
     }
+    if (successor && task.risk === "H" && successor.risk !== "H") {
+      errors.push(`tarea ${task.id}: una H solo se sustituye por otra H`);
+    }
     const visited = new Set([task.id]);
     for (let next = task.superseded_by; next !== undefined; next = byId.get(next)?.superseded_by) {
       if (!byId.has(next)) {
@@ -199,6 +236,18 @@ export function validateStructure(ledger, handoff) {
       add("falta evidencia vinculada al commit o su SHA-256");
     }
     checkReviews(task, add);
+    if (task.status !== terminal) {
+      // El código heredado de otros implementadores necesita también dos miradas ajenas a quien lo escribió: la
+      // auditoría declarada del nuevo implementador y un revisor que no haya implementado nada en la cadena.
+      const inherited = chainImplementers(task, ledger.tasks);
+      inherited.delete(task.implementer);
+      if (inherited.size) {
+        if (!nonempty(task.inherited_review)) add("falta inherited_review: el implementador debe auditar el código heredado");
+        if (!(task.reviews ?? []).some((review) => !inherited.has(actor(review)))) {
+          add("falta un revisor ajeno a toda la cadena de sustituciones");
+        }
+      } else if (task.inherited_review !== undefined) add("inherited_review solo cabe en una sucesora de otro implementador");
+    }
   }
   checkSuperseded(ledger.tasks ?? [], errors);
   const markers = [...handoff.matchAll(/^\*\*Tarea activa:\*\* `([a-z0-9-]+)`\s*$/gm)];
@@ -213,8 +262,9 @@ function sameTaskFile(task, file) {
   return covers(file, task.owned_paths) || coordination.has(file) || artifactOf(file)?.task === task.id;
 }
 
+// Ni la coordinación ni la evidencia o los informes de cualquier tarea son implementación.
 function changesImplementation(task, file) {
-  return !coordination.has(file) && artifactOf(file)?.task !== task.id;
+  return !coordination.has(file) && !artifactOf(file);
 }
 
 export function commitErrors(commits, tasks) {
@@ -222,6 +272,8 @@ export function commitErrors(commits, tasks) {
   const taskMap = new Map(tasks.map((task) => [task.id, task]));
   for (const commit of commits) {
     const add = (error) => errors.push(`commit ${commit.hash.slice(0, 10)}: ${error}`);
+    // Merge de una PR: se admite si no añade nada a la fusión automática. Sus commits se validan uno a uno.
+    if (commit.parents.length === 2 && commit.cleanMerge === true) continue;
     if (commit.parents.length !== 1 || commit.tasks.length !== 1 || commit.authors.length !== 1 ||
         !agents.has(commit.authors[0])) {
       add("se requiere un commit lineal con un único Task y Agent reconocidos");
@@ -263,39 +315,52 @@ function matchingReview(report, review, evidenceDigest) {
     verdict.length === 1 && verdict[0] === `Veredicto: ${review.verdict}`;
 }
 
-async function checkEvidence(task, git, head, own, add) {
-  if (task.subsystem !== "gobernanza" || task.owned_paths.some((file) => !covers(file, pilotScope))) {
-    add("la suite de gobernanza solo admite evidencia de gobernanza; falta un perfil autorizado para este módulo");
+// Una ejecución por perfil exigido, en el orden de PROFILES, con el comando exacto y sin fallos ni omisiones.
+function runMatches(run, profile) {
+  if (!run || run.profile !== profile.id || run.command !== profile.command || run.exit_code !== 0 ||
+      !Number.isInteger(run.duration_ms) || run.duration_ms < 0 || run.duration_ms > profile.maxMs) return false;
+  if (!profile.tap) return true;
+  return Number.isInteger(run.test_count) && run.test_count >= 1 && run.passed === run.test_count && run.failed === 0 &&
+    run.skipped === 0 && run.todo === 0 && run.cancelled === 0;
+}
+
+async function checkEvidence(task, git, ceiling, own, add) {
+  const { profiles, error } = requiredProfiles(task);
+  if (error) {
+    add(error);
     return;
   }
   if (!own.some((commit) => commit.hash === task.validated_commit)) {
     add("el commit validado no es una implementación de esta tarea");
     return;
   }
+  // Un owned_paths amplio (p. ej. «scripts») no permite cambiar una ruta H que ninguno de sus perfiles prueba.
+  const untested = own.flatMap((commit) => commit.files).find((file) => changesImplementation(task, file) &&
+    isHighRiskPath(file) && !profiles.some((profile) => covers(file, profile.paths)));
+  if (untested) add(`ruta H sin perfil de evidencia: ${untested}`);
   try {
-    const evidence = await git.blob(head, evidencePath(task));
+    const evidence = await git.blob(ceiling, evidencePath(task));
     const record = JSON.parse(evidence);
     if (createHash("sha256").update(evidence).digest("hex") !== task.evidence_sha256 ||
-        record.commit !== task.validated_commit || record.command !== SUITE || record.exit_code !== 0 ||
-        !Number.isFinite(Date.parse(record.ran_at)) || !Number.isInteger(record.test_count) ||
-        record.test_count < 1 || record.passed !== record.test_count || record.failed !== 0 ||
-        record.skipped !== 0 || record.todo !== 0 || record.cancelled !== 0 ||
-        !Number.isInteger(record.duration_ms) || record.duration_ms < 0 || record.duration_ms > 120000) {
-      add("la evidencia no coincide con el commit, la huella o los criterios de la suite");
+        record.commit !== task.validated_commit || !Number.isFinite(Date.parse(record.ran_at)) ||
+        !Array.isArray(record.runs) || record.runs.length !== profiles.length ||
+        profiles.some((profile, index) => !runMatches(record.runs[index], profile))) {
+      add("la evidencia no coincide con el commit, la huella o los perfiles exigidos");
     }
   } catch {
     add("falta evidencia regular y versionada");
   }
-  const later = await git.commits(task.validated_commit, head);
+  // Una tarea APROBADA congela su comprobación en el commit de la aprobación: lo posterior ya es otra tarea.
+  const later = await git.commits(task.validated_commit, ceiling);
   if (later.some((commit) => commit.files.some((file) =>
     suiteInputs.has(file) || (covers(file, task.owned_paths) && changesImplementation(task, file))))) {
     add("evidencia obsoleta por cambios posteriores");
   }
-  // Sin firmas: el informe exacto vinculado al commit y a la evidencia, la autoría por trailer y la revisión
+  // Sin firmas: el informe exacto vinculado al commit y a la evidencia, la autoría por ruta y trailer, y la revisión
   // independiente del diff son la barrera. Los trailers detectan errores, no suplantaciones deliberadas.
   for (const review of (task.reviews ?? []).filter((item) => item.status === "REVISADA")) {
     try {
-      if (!matchingReview(await git.blob(head, reportPath(task, review)), review, task.evidence_sha256)) {
+      if (!matchingReview(await git.blob(ceiling, reportPath(task, review)), review, task.evidence_sha256)) {
         add(`informe ambiguo o discrepante de ${actor(review)}`);
       }
     } catch {
@@ -308,6 +373,8 @@ export async function validateHistory(ledger, git, head, start = START) {
   if (!(await git.ancestor(start, head))) return ["el historial no contiene la base de adopción"];
   const commits = await git.commits(start, head);
   const errors = commitErrors(commits, ledger.tasks);
+  const transitions = await ledgerTransitions(ledger, git, start, head);
+  errors.push(...transitions.errors);
   for (const task of ledger.tasks) {
     const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
     if (!(await git.ancestor(start, task.base_commit)) || !(await git.ancestor(task.base_commit, head))) {
@@ -331,41 +398,54 @@ export async function validateHistory(ledger, git, head, start = START) {
       if (tagged.some((commit) => !closed.has(commit.hash))) add("una tarea SUSTITUIDA no admite más commits");
       continue;
     }
+    const approvedAt = task.status === "APROBADA" ? transitions.approvedAt.get(task.id) : undefined;
+    if (approvedAt) {
+      const sealed = new Set((await git.commits(task.base_commit, approvedAt)).map((commit) => commit.hash));
+      if (tagged.some((commit) => !sealed.has(commit.hash))) add("una tarea APROBADA no admite más commits");
+    }
     const own = tagged.filter((commit) => range.has(commit.hash) && commit.files.some((file) => changesImplementation(task, file)));
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
-    if (advanced(task)) await checkEvidence(task, git, head, own, add);
+    if (advanced(task)) await checkEvidence(task, git, approvedAt ?? head, own, add);
   }
-  errors.push(...await ledgerTransitions(ledger, git, commits));
   return errors;
 }
 
-// Compara las versiones sucesivas del registro: el corte de una sustitución se fija la primera vez y, una vez que
-// una revisión termina en una ronda, solo se reabre con una ronda mayor, pase por los estados que pase.
-async function ledgerTransitions(ledger, git, commits) {
+// Recorre las versiones del registro en la cadena de primeros padres (un merge de PR cuenta como una versión): el
+// corte de una sustitución se fija la primera vez, una tarea APROBADA no cambia y, una vez que una revisión termina en
+// una ronda, solo se reabre con una ronda mayor, pase por los estados que pase.
+async function ledgerTransitions(ledger, git, start, head) {
   const errors = [];
   const versions = [];
-  for (const commit of [...commits].reverse().filter((item) => item.files.includes(".agents/review-ledger.yaml"))) {
+  for (const hash of await git.ledgerCommits(start, head)) {
     let version;
     try {
-      version = parseLedger(await git.blob(commit.hash, ".agents/review-ledger.yaml"));
+      version = parseLedger(await git.blob(hash, ".agents/review-ledger.yaml"));
     } catch {
       version = { errors: ["sin registro"] };
     }
     if (version.errors.length || !version.tasks?.length) {
-      errors.push(`commit ${commit.hash.slice(0, 10)}: registro ilegible en el historial gobernado`);
-    } else versions.push(version);
+      errors.push(`commit ${hash.slice(0, 10)}: registro ilegible en el historial gobernado`);
+    } else versions.push({ hash, ledger: version });
   }
-  versions.push(ledger);
+  versions.push({ hash: undefined, ledger });
   const closed = new Map();
+  const approved = new Map();
+  const approvedAt = new Map();
   const previous = new Map();
   const resolved = new Map();
-  for (const version of versions) {
+  for (const { hash, ledger: version } of versions) {
     for (const task of version.tasks) {
       const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
       const cut = closed.get(task.id);
       if (cut !== undefined && (task.status !== terminal || task.end_commit !== cut)) {
         add("una tarea SUSTITUIDA no se reabre ni desplaza su end_commit");
       } else if (cut === undefined && task.status === terminal) closed.set(task.id, task.end_commit);
+      const sealed = approved.get(task.id);
+      if (sealed !== undefined && JSON.stringify(task) !== sealed) add("una tarea APROBADA no cambia en el registro");
+      else if (sealed === undefined && task.status === "APROBADA") {
+        approved.set(task.id, JSON.stringify(task));
+        if (hash) approvedAt.set(task.id, hash);
+      }
       for (const review of task.reviews ?? []) {
         const key = `${task.id}\u0000${review.agent}`;
         const before = previous.get(key);
@@ -381,7 +461,7 @@ async function ledgerTransitions(ledger, git, commits) {
       }
     }
   }
-  return [...new Set(errors)];
+  return { errors: [...new Set(errors)], approvedAt };
 }
 
 export async function main(args, root) {
@@ -401,8 +481,8 @@ export async function main(args, root) {
   if (pending) {
     for (const task of open) {
       for (const review of task.reviews ?? []) {
-        if (review.status === "PENDIENTE" && review.agent.toLowerCase() === name) {
-          console.log(`${task.id} · ${review.agent} · ${review.scope}`);
+        if (review.status === "PENDIENTE" && actor(review).toLowerCase() === name) {
+          console.log(`${task.id} · ${actor(review)} · ${review.scope}`);
         }
       }
     }

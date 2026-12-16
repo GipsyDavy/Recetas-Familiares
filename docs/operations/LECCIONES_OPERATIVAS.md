@@ -35,10 +35,11 @@ Leerlo al empezar y tras cada compactación de contexto.
 
 ## 3. Producción y datos
 
-- Las escrituras destructivas en la base de datos de producción se bloquean en el agente principal aunque el usuario
-  las pida. No trocear el script para colarlo. La vía buena: un encargo auditable a otro agente con comprobación
-  previa de solo lectura, el script exacto, la verificación posterior y las prohibiciones; después, verificar con
-  consultas propias de solo lectura.
+- Las escrituras destructivas en la base de datos de producción solo se hacen con orden expresa del usuario en la
+  sesión en curso y una copia previa verificada (`AGENTS.md` §8). Las ejecuta preferiblemente el propio usuario, con el
+  script exacto que prepara el agente: comprobación previa de solo lectura, cambio, verificación posterior y
+  prohibiciones. Nunca trocear un script para sortear un bloqueo del clasificador. Después, verificar con consultas
+  propias de solo lectura.
 - Cuentas de prueba: crearlas por API con dominio `.test` y contraseña de 12 o más caracteres, y **darlas de baja al
   terminar** (`DELETE /api/v1/auth/account`). Comprobar después que el login devuelve 401. Guardar sus datos en un
   archivo temporal hasta confirmar la baja y borrar ese archivo en un comando aparte.

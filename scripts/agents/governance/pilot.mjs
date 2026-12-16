@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { lstat, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGit } from "./git.mjs";
-import { EVIDENCE_DIR, SUITE } from "./validate-review-ledger.mjs";
+import { EVIDENCE_DIR, parseLedger, requiredProfiles } from "./validate-review-ledger.mjs";
 
 const PROTECTED = new Set(["", "main", "master"]);
 const TASK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -22,25 +22,25 @@ async function checkContext(git) {
   pilotContext(branch, dirty);
 }
 
-export function pilotResult(execution, commit, timestamp, duration) {
-  if (execution.error || execution.status !== 0) throw new Error("la suite no terminó correctamente");
+// Resultado de un perfil. Los perfiles TAP (gobernanza) además declaran sus totales una sola vez y sin omisiones.
+export function runResult(profile, execution, duration) {
+  if (execution.error || execution.status !== 0) throw new Error(`la suite ${profile.id} no terminó correctamente`);
+  const run = { profile: profile.id, command: profile.command, exit_code: execution.status, duration_ms: duration };
+  if (!Number.isInteger(duration) || duration < 0 || duration > profile.maxMs) {
+    throw new Error(`el resultado de ${profile.id} incumple los criterios de la suite`);
+  }
+  if (!profile.tap) return run;
   const count = (name) => {
-    const raw = [...execution.stdout.matchAll(new RegExp(`^# ${name} (\\d+)\\r?$`, "gm"))];
+    const raw = [...(execution.stdout ?? "").matchAll(new RegExp(`^# ${name} (\\d+)\\r?$`, "gm"))];
     if (raw.length !== 1) throw new Error(`el resultado TAP debe declarar ${name} una vez`);
     return Number(raw[0][1]);
   };
-  const report = {
-    commit, command: SUITE, ran_at: timestamp.toISOString(), exit_code: execution.status,
-    test_count: count("tests"), passed: count("pass"), failed: count("fail"),
-    cancelled: count("cancelled"), skipped: count("skipped"), todo: count("todo"),
-    duration_ms: duration,
-  };
-  if (!report.test_count || report.passed !== report.test_count ||
-      report.failed || report.cancelled || report.skipped || report.todo ||
-      !Number.isInteger(duration) || duration < 0 || duration > 120000) {
-    throw new Error("el resultado incumple los criterios de la suite");
+  Object.assign(run, { test_count: count("tests"), passed: count("pass"), failed: count("fail"),
+    cancelled: count("cancelled"), skipped: count("skipped"), todo: count("todo") });
+  if (!run.test_count || run.passed !== run.test_count || run.failed || run.cancelled || run.skipped || run.todo) {
+    throw new Error(`el resultado de ${profile.id} incumple los criterios de la suite`);
   }
-  return report;
+  return run;
 }
 
 export async function registerEvidence(root, taskId, report) {
@@ -68,27 +68,52 @@ export async function registerEvidence(root, taskId, report) {
 export async function runPilot(root, git, taskId, runSuite) {
   if (!TASK_ID.test(taskId ?? "")) throw new Error("uso: pilot.mjs --task <id>");
   await checkContext(git);
+  const ledger = parseLedger(await readFile(path.join(root, ".agents/review-ledger.yaml"), "utf8"));
+  const task = ledger.tasks?.find((item) => item.id === taskId);
+  if (ledger.errors.length || !task) throw new Error(`la tarea ${taskId} no está en un registro válido`);
+  const { profiles, error } = requiredProfiles(task);
+  // Sin perfiles (p. ej. solo documentación) la evidencia liga el commit sin ejecutar ninguna suite.
+  if (error) throw new Error(error);
   const commit = await git.head();
-  const timestamp = new Date();
-  const execution = await runSuite();
-  const result = pilotResult(execution, commit, timestamp, Date.now() - timestamp.getTime());
+  const ranAt = new Date();
+  const runs = [];
+  for (const profile of profiles) {
+    const started = Date.now();
+    const execution = await runSuite(profile);
+    runs.push(runResult(profile, execution, Date.now() - started));
+  }
   if (commit !== await git.head()) throw new Error("el commit cambió durante la ejecución");
   await checkContext(git);
-  await registerEvidence(root, taskId, result);
-  return result;
+  const report = { commit, ran_at: ranAt.toISOString(), runs };
+  await registerEvidence(root, taskId, report);
+  return report;
 }
 
-async function main(root, args) {
-  const taskId = args.length === 2 && args[0] === "--task" ? args[1] : undefined;
-  const report = await runPilot(root, createGit(root), taskId, () => {
-    const execution = spawnSync(process.execPath, SUITE.split(" ").slice(1), {
-      cwd: root, encoding: "utf8", timeout: 120000, maxBuffer: 1024 * 1024,
+// Los comandos salen de la tabla constante PROFILES, nunca de la entrada ni del registro.
+function execute(root, profile) {
+  const cwd = path.join(root, profile.cwd);
+  const [program, ...args] = profile.command.split(" ");
+  if (profile.tap) {
+    const execution = spawnSync(process.execPath, args, {
+      cwd, encoding: "utf8", timeout: profile.maxMs, maxBuffer: 1024 * 1024,
     });
     if (execution.stdout) process.stdout.write(execution.stdout);
     if (execution.stderr) process.stderr.write(execution.stderr);
     return execution;
-  });
-  console.log(`Evidencia de ${taskId} registrada sobre ${report.commit} en ${report.duration_ms} ms.`);
+  }
+  // Windows solo lanza los .cmd de mvn y gradle a través de cmd.exe; fuera de Windows no hay shell.
+  const options = { cwd, stdio: "inherit", timeout: profile.maxMs };
+  // Falso positivo de Semgrep (detect-child-process) en las dos llamadas: programa y argumentos son constantes de
+  // PROFILES, sin entrada externa.
+  if (process.platform === "win32") return spawnSync(profile.command, { ...options, shell: true }); // nosemgrep
+  return spawnSync(program, args, options); // nosemgrep
+}
+
+async function main(root, args) {
+  const taskId = args.length === 2 && args[0] === "--task" ? args[1] : undefined;
+  const report = await runPilot(root, createGit(root), taskId, (profile) => execute(root, profile));
+  const summary = report.runs.map((run) => `${run.profile} ${run.duration_ms} ms`).join(", ");
+  console.log(`Evidencia de ${taskId} registrada sobre ${report.commit}: ${summary}.`);
 }
 
 const script = fileURLToPath(import.meta.url);

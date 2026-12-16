@@ -1,7 +1,8 @@
 # Recetas Familiares — reglas para Google Antigravity
 
 Este espacio de trabajo es **Recetas Familiares**: Backend Spring Boot + PostgreSQL (Maven), Android nativo (Kotlin +
-Compose, Gradle desde `android/`), Desktop JavaFX (Maven) e iOS con Kotlin Multiplatform (`ios/` y `shared/`).
+Compose, Gradle desde `android/`), Desktop JavaFX (Maven) e iOS con Kotlin Multiplatform (`ios/composeApp`; el módulo
+`shared/` está previsto, pero todavía no existe).
 
 Antes de actuar, leer en este orden:
 1. `AGENTS.md` — norma común.

@@ -1,10 +1,11 @@
-# Validación de la gobernanza
+# Validación de tareas registradas
 
-Procedimiento para validar y revisar las tareas de gobernanza (`scripts/agents/`, `AGENTS.md`, adaptadores y
-`docs/operations/`). La norma está en [AGENTS.md](../../AGENTS.md); aquí están los pasos.
+Procedimiento para validar y revisar las tareas del registro: gobernanza (`scripts/agents/`, `AGENTS.md`, adaptadores
+y `docs/operations/`) y producto (backend, Desktop y Android). La norma está en [AGENTS.md](../../AGENTS.md); aquí
+están los pasos.
 
-Requiere Node 24, Git y PowerShell 7. Ningún comando de este procedimiento usa red, llama a modelos ni lee otros
-repositorios.
+Requiere Node 24, Git y PowerShell 7; los perfiles de producto, además, Maven o Gradle. Ningún comando de gobernanza
+usa red, llama a modelos ni lee otros repositorios.
 
 ## 1. Implementar
 
@@ -22,9 +23,20 @@ Con el árbol limpio:
 node scripts/agents/governance/pilot.mjs --task <id>
 ```
 
-Ejecuta la suite completa, comprueba que ni el commit ni el árbol cambian durante la ejecución y escribe
-`docs/operations/validation/<id>.json` con el commit probado, el comando, los recuentos y la duración (máximo 120 s).
-Falla si hay fallos, omisiones o cancelaciones, en `main`, en `master` o con `HEAD` separado.
+Ejecuta, en este orden, los perfiles que exigen las `owned_paths` de la tarea (`PROFILES` en
+`validate-review-ledger.mjs`):
+
+| Perfil | Rutas | Comando | Límite |
+|---|---|---|---|
+| gobernanza | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MACRO-PROMPT-RECETAS-FAMILIA.md`, `.agents`, `scripts/agents`, workflow de gobernanza, `docs/operations` | suite de Node con TAP (recuentos exactos) | 120 s |
+| backend | `backend` | `mvn -B -f backend/pom.xml test` | 1 h |
+| desktop | `desktop` | `mvn -B -f desktop/pom.xml test` | 1 h |
+| android | `android` | `gradle testDebugUnitTest --rerun-tasks` en `android/` | 1 h |
+
+Comprueba que ni el commit ni el árbol cambian durante la ejecución y escribe `docs/operations/validation/<id>.json`
+con `commit`, `ran_at` y una entrada en `runs` por perfil (comando, código de salida, duración y, en gobernanza, los
+recuentos). Falla si un perfil falla o se pasa de tiempo, en `main`, en `master` o con `HEAD` separado. Una ruta H que
+ningún perfil prueba (iOS, `infra/`, despliegue) bloquea la evidencia; una tarea solo documental la genera sin suite.
 
 Después, en un commit de coordinación con el mismo `Task:` y `Agent:`:
 - el JSON;
@@ -62,7 +74,13 @@ Con hallazgos: `blockers_open` > 0, el implementador corrige, se renueva la evid
 
 - Los trailers y el ledger los escribe el propio agente. El validador detecta errores y descuidos, no suplantaciones
   deliberadas; la barrera es la revisión independiente del diff y la autorización humana para integrar.
-- El validador solo tiene perfil de evidencia para gobernanza. Las tareas de producto validan con los comandos de
-  `AGENTS.md` §5 y adjuntan la salida real; un perfil mecánico por módulo es trabajo futuro.
+- Los perfiles de producto solo registran el código de salida y la duración; los recuentos de Maven y Gradle no se
+  analizan. iOS no tiene perfil (requiere macOS).
+- Los perfiles de backend y Desktop necesitan `mvn` en el `PATH`, y el de Android, `gradle`. Si falta la herramienta,
+  el perfil falla y no se genera evidencia (fallo cerrado). A 16-12-2026, en el PC del usuario `mvn` no está en el `PATH`.
+- Una tarea `APROBADA` queda congelada en el commit de la aprobación: el validador comprueba su evidencia ahí y
+  rechaza commits posteriores con su `Task:`.
+- Integración en `main` solo por PR con merge commit. El validador acepta el merge si su árbol es la fusión automática
+  de sus padres (`git merge-tree --write-tree`) y lee el registro por la cadena de primeros padres.
 - La CI de gobernanza (`.github/workflows/governance-pilot.yml`) es informativa, de solo lectura y no corre en `main`,
   cuyo historial anterior tiene merges sin trailers.

@@ -8,8 +8,10 @@ explícita del usuario.
 Especialista preferente en contexto amplio, modelo de dominio familiar, threat modeling y desafío de diseño. En
 Recetas eso significa sobre todo:
 - aislamiento entre familias: que ninguna consulta, caché, sincronización o URL de foto filtre datos de otra familia;
-- sincronización offline entre Backend, Android (Room), Desktop (JavaFX con caché local) e iOS (SQLDelight en `shared/`);
-- exposición del servidor: la URL pública que usa Android y el túnel WireGuard que usa Desktop.
+- sincronización offline entre Backend, Android (Room), Desktop (JavaFX con caché local) e iOS (KMP en `ios/composeApp`;
+  el módulo `shared/` está previsto, pero todavía no existe);
+- exposición del servidor: la URL pública HTTPS que usan Android y Desktop. WireGuard solo da acceso de administración
+  y a la base de datos.
 
 En H revisa en solo lectura o, si se le asigna, implementa como único escritor. Nunca revisa trabajo propio.
 
@@ -33,8 +35,9 @@ Si el entorno no permite ejecutar comandos, pedir esa salida al usuario o a Clau
 
 - Informe en `docs/operations/validation/<tarea>/antigravity.md` con las líneas `Commit:`, `Evidencia-SHA256:` y
   `Veredicto:` del procedimiento ([piloto-gobernanza.md](docs/operations/piloto-gobernanza.md)).
-- Commit con `Agent: Google Antigravity` y `Task: <id>`. Si no puede ejecutar git, entrega el informe completo en la
-  respuesta y Claude Code lo commitea en su nombre, literal, declarándolo en el cuerpo del commit.
+- Commit con `Agent: Google Antigravity` y `Task: <id>`. Por la CLI sin interfaz (canal habitual, `AGENTS.md` §7) no
+  ejecuta comandos: lee los archivos preparados, entrega el informe completo en la respuesta y Claude Code lo commitea
+  en su nombre, literal, declarándolo en el cuerpo del commit.
 - Modelo y esfuerzo: tabla de [modelos-multiagente.md](docs/operations/modelos-multiagente.md). Mínimo en H: Neon
   `high` o Carbon `high`. Declararlos en el informe, o `DESCONOCIDO`.
 

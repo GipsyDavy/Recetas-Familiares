@@ -13,11 +13,14 @@ algo; se retira cuando deja de aplicar. Sin secretos.
   autorización del usuario para integrar.
 - **Modelo y esfuerzo:** antes de cada tarea, indicar los adecuados. Si no son los seleccionados, esperar a que el
   usuario los cambie; si ya lo son, seguir sin pedir confirmación.
-- **Canales:** Codex por el plugin de Claude Code cuando esté disponible; Antigravity, con un bloque autocontenido para
-  su IDE.
+- **Canales:** Codex por el plugin de Claude Code cuando esté disponible. Antigravity lo invoca Claude Code por su CLI
+  sin interfaz (orden del usuario del 16-12), en modo `plan` y sin omitir permisos; el bloque para su IDE queda de
+  respaldo.
+- **Integración en `main`:** por PR con merge commit, sin squash ni rebase. La fusión la ordena el usuario.
 - **Revisiones:** cumplirlas estrictamente según `AGENTS.md`.
 - **Prioridad del producto:** la aplicación debe estar lista pronto. Después de la gobernanza va la revisión de la
-  conexión: Desktop entra por WireGuard y Android por una URL pública.
+  conexión (revisada el 16-12: Desktop y Android usan por defecto la URL pública HTTPS; WireGuard queda para
+  administración y base de datos).
 - Los datos de despliegue de Hetzner están en la carpeta del proyecto (no versionada) y los agentes están autorizados a
   leerlos para revisar la seguridad. Nunca se copian a documentos, encargos ni respuestas.
 

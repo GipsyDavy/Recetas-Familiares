@@ -8,8 +8,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isHighRiskPath } from "./risk-surfaces.mjs";
 import { createGit } from "./git.mjs";
-import { pilotContext, pilotResult, registerEvidence, runPilot } from "./pilot.mjs";
-import { commitErrors, main, parseLedger, SUITE, validateHistory, validateStructure } from "./validate-review-ledger.mjs";
+import { pilotContext, registerEvidence, runPilot, runResult } from "./pilot.mjs";
+import { commitErrors, main, parseLedger, PROFILES, requiredProfiles, SUITE, validateHistory, validateStructure }
+  from "./validate-review-ledger.mjs";
 
 const start = "a".repeat(40);
 const work = "b".repeat(40);
@@ -39,10 +40,15 @@ tasks:
         status: "PENDIENTE"
         requested_by: "Codex"
 `;
-const validReport = JSON.stringify({
-  commit: work, command: SUITE, ran_at: "2026-12-16T17:00:00Z", exit_code: 0, test_count: 21,
-  passed: 21, failed: 0, skipped: 0, todo: 0, cancelled: 0, duration_ms: 1000,
-});
+const governanceRun = { profile: "gobernanza", command: SUITE, exit_code: 0, duration_ms: 1000, test_count: 21,
+  passed: 21, failed: 0, skipped: 0, todo: 0, cancelled: 0 };
+const validReport = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z", runs: [governanceRun] });
+const LEDGER = ".agents/review-ledger.yaml";
+// Versiones del registro en la cadena de primeros padres, derivadas de los commits que devuelva el doble de Git.
+async function ledgerCommits(base, end) {
+  return (await this.commits(base, end)).filter((commit) => commit.files.includes(LEDGER)).reverse()
+    .map((commit) => commit.hash);
+}
 const digest = createHash("sha256").update(validReport).digest("hex");
 const reviewReport = `Commit: ${work}\nVeredicto: APROBADA\nEvidencia-SHA256: ${digest}\n`;
 const implemented = () => parseLedger(source);
@@ -54,6 +60,7 @@ const changes = (overrides = {}) => ({
 });
 const fakeGit = (commits = [changes()], later = [], blob = validReport) => ({
   ancestor: async () => true,
+  ledgerCommits,
   commits: async (base) => base === work ? later : commits,
   blob: async () => {
     if (blob === null) throw new Error("archivo ausente");
@@ -106,8 +113,13 @@ test("aplica clasificación H a las superficies reales y conserva documentación
     "infra/backend/recetas-backend.service", "HANDOFF.md", "database/example.sql",
     "android/app/src/main/AndroidManifest.xml", "ios/Info.plist", "ios/project.pbxproj", "ios/app.entitlements",
     "backend/Dockerfile", "android/local.properties", "android/app/src/main/res/xml/network_security_config.xml",
-    ".env", "ops/ca.pem", "ops/key.key", "ios/signing.p12"]) assert.ok(isHighRiskPath(file), file);
-  for (const file of ["docs/guia.md", "docs/gradle.md", "docs/media/guia.md", "docs/family/flujos.md", "docs/exampleDto.md"]) {
+    ".env", "ops/ca.pem", "ops/key.key", "ios/signing.p12",
+    "android/app/src/main/java/org/example/data/remote/RecetasApi.kt", "android/app/src/main/java/org/example/data/local/RecipeDao.kt",
+    "desktop/src/main/java/org/example/service/TokenStore.java", "backend/src/main/java/org/example/config/CorsConfig.java",
+    "backend/src/main/java/org/example/chat/ChatHandler.java", "backend/src/main/java/org/example/config/WebSocketConfig.java",
+    "herztner/notas.txt", "infra/wg0.conf", "ios/composeApp/src/iosMain/kotlin/KeychainStore.kt"]) assert.ok(isHighRiskPath(file), file);
+  for (const file of ["docs/guia.md", "docs/gradle.md", "docs/media/guia.md", "docs/family/flujos.md", "docs/exampleDto.md",
+    "docs/chat/guia.md", "android/app/src/main/java/org/example/ui/RecipeCard.kt"]) {
     assert.equal(isHighRiskPath(file), false, file);
   }
   const ledger = implemented();
@@ -173,11 +185,52 @@ test("la coordinación posterior no invalida un resultado técnico", async () =>
   assert.deepEqual(await validateHistory(ledger, git, head, start), []);
 });
 
-test("una suite de gobernanza no valida un cambio de aplicación", async () => {
+test("una suite de gobernanza no valida un cambio de aplicación y una ruta H sin perfil no se valida", async () => {
   const ledger = validated();
   ledger.tasks[0].owned_paths = ["android/app"];
   const git = fakeGit([changes({ files: ["android/app/example.kt"] })]);
-  assert.match((await validateHistory(ledger, git, head, start)).join(), /falta un perfil autorizado/);
+  assert.match((await validateHistory(ledger, git, head, start)).join(), /perfiles exigidos/);
+  ledger.tasks[0].owned_paths = ["infra/backend"];
+  assert.match((await validateHistory(ledger, fakeGit([changes({ files: ["infra/backend/x"] })]), head, start)).join(),
+    /sin perfil de evidencia: infra\/backend/);
+  // Un ámbito amplio validado por gobernanza no cubre un script de despliegue que esa suite no prueba.
+  ledger.tasks[0].owned_paths = ["scripts"];
+  const deploy = changes({ files: ["scripts/agents/example.mjs", "scripts/backend/deploy-backend-ci.sh"] });
+  assert.match((await validateHistory(ledger, fakeGit([deploy]), head, start)).join(),
+    /sin perfil de evidencia: scripts\/backend\/deploy-backend-ci.sh/);
+});
+
+test("cada parte del repositorio exige su perfil y la documentación ligera no exige ninguno", () => {
+  const ids = (paths) => requiredProfiles({ owned_paths: paths }).profiles?.map((profile) => profile.id);
+  assert.deepEqual(ids(["backend", "docs/guia.md"]), ["backend"]);
+  assert.deepEqual(ids(["android/app", "desktop/src", "scripts"]), ["gobernanza", "desktop", "android"]);
+  assert.deepEqual(ids(["docs/guia.md"]), []);
+  assert.match(requiredProfiles({ owned_paths: ["ios/composeApp/src/iosMain/kotlin/KeychainStore.kt"] }).error, /KeychainStore/);
+  assert.match(requiredProfiles({ owned_paths: [".github/workflows/backend-ci-cd.yml"] }).error, /sin perfil/);
+});
+
+test("una tarea de producto se valida con la ejecución de su perfil", async () => {
+  const ledger = validated();
+  ledger.tasks[0].owned_paths = ["backend"];
+  const backend = PROFILES.find((profile) => profile.id === "backend");
+  const report = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z",
+    runs: [{ profile: "backend", command: backend.command, exit_code: 0, duration_ms: 90000 }] });
+  const digestOf = createHash("sha256").update(report).digest("hex");
+  ledger.tasks[0].evidence_sha256 = digestOf;
+  const git = fakeGit([changes({ files: ["backend/src/Example.java"] })], [], report);
+  assert.deepEqual(await validateHistory(ledger, git, head, start), []);
+  const failed = report.replace('"exit_code":0', '"exit_code":1');
+  ledger.tasks[0].evidence_sha256 = createHash("sha256").update(failed).digest("hex");
+  assert.match((await validateHistory(ledger, fakeGit([changes({ files: ["backend/src/Example.java"] })], [], failed),
+    head, start)).join(), /perfiles exigidos/);
+  // Una M de solo documentación liga el commit sin suite, pero no puede colar una ejecución que no se le exige.
+  Object.assign(ledger.tasks[0], { risk: "M", owned_paths: ["docs/guia.md"] });
+  const bare = JSON.stringify({ commit: work, ran_at: "2026-12-16T17:00:00Z", runs: [] });
+  ledger.tasks[0].evidence_sha256 = createHash("sha256").update(bare).digest("hex");
+  assert.deepEqual(await validateHistory(ledger, fakeGit([changes({ files: ["docs/guia.md"] })], [], bare), head, start), []);
+  ledger.tasks[0].evidence_sha256 = digestOf;
+  assert.match((await validateHistory(ledger, fakeGit([changes({ files: ["docs/guia.md"] })], [], report), head, start)).join(),
+    /perfiles exigidos/);
 });
 
 test("Git conserva la atribución por commit y detecta renombres como rutas antiguas y nuevas", async () => {
@@ -304,7 +357,7 @@ test("aprobación completa con dos informes comprometidos por sus revisores, y f
   const reports = (antigravity) => [changes(),
     changes({ hash: "d".repeat(40), authors: ["Claude Code"], files: ["docs/operations/validation/piloto/claude-code.md"] }),
     changes({ hash: "e".repeat(40), authors: [antigravity], files: ["docs/operations/validation/piloto/antigravity.md"] })];
-  const git = (commits) => ({ ancestor: async () => true, commits: async (base) => base === work ? commits.slice(1) : commits,
+  const git = (commits) => ({ ancestor: async () => true, ledgerCommits, commits: async (base) => base === work ? commits.slice(1) : commits,
     blob: async (_ref, file) => {
       if (!(file in files)) throw new Error("archivo ausente");
       return files[file];
@@ -326,7 +379,7 @@ test("el registro no reabre una revisión en la misma ronda ni desplaza el corte
   const reopened = reviewed.replace(/        status: "REVISADA"\n        requested_by: "Codex"\n        round: 3\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "[a-f0-9]+"\n/,
     '        status: "PENDIENTE"\n        requested_by: "Codex"\n        round: 3\n');
   const history = [commit("1".repeat(40), reopened), commit("2".repeat(40), reviewed), changes()];
-  const git = { ancestor: async () => true, commits: async () => history,
+  const git = { ancestor: async () => true, ledgerCommits, commits: async () => history,
     blob: async (ref, file) => ledgerAt.get(ref) ?? (file.endsWith(".json") ? validReport : reviewReport) };
   assert.match((await validateHistory(parseLedger(reopened), git, head, start)).join(), /ronda posterior/);
   const later = reopened.replace("round: 3", "round: 4");
@@ -352,6 +405,7 @@ test("la sucesora cubre base, ámbito y corte de la tarea sustituida", async () 
     implementer: "Claude Code"
     base_commit: "${start}"
     blockers_open: 0
+    inherited_review: "Auditado el tramo heredado del piloto"
     owned_paths:
       - "scripts"
     reviews:
@@ -372,12 +426,12 @@ test("la sucesora cubre base, ámbito y corte de la tarea sustituida", async () 
     /no cubre el ámbito/);
   const ledgerAt = new Map([["1".repeat(40), closed(work)]]);
   const history = [changes({ hash: "1".repeat(40), files: [".agents/review-ledger.yaml"] }), changes()];
-  const git = { ancestor: async (base, end) => !(base === work && end === start),
+  const git = { ancestor: async (base, end) => !(base === work && end === start), ledgerCommits,
     commits: async () => history, blob: async (ref) => ledgerAt.get(ref) ?? validReport };
   assert.deepEqual(await validateHistory(parseLedger(closed(work)), git, head, start), []);
   assert.match((await validateHistory(parseLedger(closed(head)), git, head, start)).join(), /desplaza su end_commit/);
-  const late = parseLedger(closed(work).replace(`    base_commit: "${start}"\n    blockers_open: 0\n    owned_paths:\n      - "scripts"`,
-    `    base_commit: "${work}"\n    blockers_open: 0\n    owned_paths:\n      - "scripts"`));
+  const late = parseLedger(closed(work).replace(`    base_commit: "${start}"\n    blockers_open: 0\n    inherited_review: "Auditado el tramo heredado del piloto"\n    owned_paths:\n      - "scripts"`,
+    `    base_commit: "${work}"\n    blockers_open: 0\n    inherited_review: "Auditado el tramo heredado del piloto"\n    owned_paths:\n      - "scripts"`));
   git.ancestor = async (base, end) => !(base === work && end === start);
   assert.match((await validateHistory(late, git, head, start)).join(), /no cubre los cambios heredados/);
   git.ancestor = async (base, end) => !(base === start && end === work);
@@ -393,6 +447,7 @@ test("una tarea SUSTITUIDA exige destino existente sin ciclos, sale de la cola y
     implementer: "Claude Code"
     base_commit: "${start}"
     blockers_open: 0
+    inherited_review: "Auditado el tramo heredado del piloto"
     owned_paths:
       - "scripts"
     reviews:
@@ -440,6 +495,186 @@ test("una tarea SUSTITUIDA exige destino existente sin ciclos, sale de la cola y
   }
 });
 
+test("una H solo se sustituye por otra H y lo heredado exige auditoría propia y un revisor ajeno a la cadena", () => {
+  const replacement = `  - id: "nueva"
+    name: "Nueva"
+    risk: "H"
+    subsystem: "gobernanza"
+    status: "PLANIFICADA"
+    implementer: "Claude Code"
+    base_commit: "${start}"
+    blockers_open: 0
+    inherited_review: "Auditado el tramo heredado del piloto"
+    owned_paths:
+      - "scripts"
+    reviews:
+      - agent: "Codex"
+        scope: "Tramo nuevo"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
+      - agent: "Google Antigravity"
+        scope: "Rango completo"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
+`;
+  const closed = source.replace('"IMPLEMENTADA"', '"SUSTITUIDA"')
+    .replace("    owned_paths:", `    superseded_by: "nueva"\n    end_commit: "${work}"\n    owned_paths:`);
+  const active = "**Tarea activa:** `nueva`\n";
+  assert.deepEqual(validateStructure(parseLedger(closed + replacement), active), []);
+  assert.match(validateStructure(parseLedger(closed + replacement.replace('    risk: "H"', '    risk: "M"')), active).join(),
+    /solo se sustituye por otra H/);
+  assert.match(validateStructure(parseLedger(closed + replacement.replace(/    inherited_review: .*\n/, "")), active).join(),
+    /falta inherited_review/);
+  // Cadena previa (Antigravity) → piloto (Codex) → nueva (Claude Code): sus dos revisores ya implementaron algo.
+  const chained = parseLedger(closed + replacement);
+  chained.tasks.push({ ...chained.tasks[0], id: "previa", implementer: "Google Antigravity", superseded_by: "piloto" });
+  assert.match(validateStructure(chained, active).join(), /revisor ajeno a toda la cadena/);
+  const plain = implemented();
+  plain.tasks[0].inherited_review = "nada que heredar";
+  assert.match(validateStructure(plain, handoff).join(), /solo cabe en una sucesora/);
+});
+
+test("una tarea APROBADA congela su evidencia en la aprobación, no admite más commits y no cambia en el registro", async () => {
+  const approvedText = source.replace('"IMPLEMENTADA"', '"APROBADA"')
+    .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
+    .replaceAll('        status: "PENDIENTE"\n        requested_by: "Codex"\n',
+      `        status: "REVISADA"\n        requested_by: "Codex"\n        verdict: "APROBADA"\n        reviewed_commit: "${work}"\n`);
+  const other = `  - id: "otra"
+    name: "Otra"
+    risk: "H"
+    subsystem: "gobernanza"
+    status: "PLANIFICADA"
+    implementer: "Codex"
+    base_commit: "${start}"
+    blockers_open: 0
+    owned_paths:
+      - "scripts/agents"
+`;
+  const ledgerAt = new Map();
+  const approval = "5".repeat(40);
+  ledgerAt.set(approval, approvedText + other);
+  const approve = changes({ hash: approval, files: [LEDGER] });
+  const chain = (list) => async (base, end) => {
+    const hashes = list.map((commit) => commit.hash);
+    const from = base === start ? 0 : hashes.indexOf(base) + 1;
+    const to = hashes.includes(end) ? hashes.indexOf(end) + 1 : list.length;
+    return list.slice(from, to).reverse();
+  };
+  const git = (list) => ({ ancestor: async () => true, ledgerCommits, commits: chain(list),
+    blob: async (ref, file) => file === LEDGER ? ledgerAt.get(ref) : file.endsWith(".json") ? validReport : reviewReport });
+  const ledger = parseLedger(approvedText + other);
+  assert.deepEqual(await validateHistory(ledger, git([changes(), approve]), head, start), []);
+  // Otra tarea sigue trabajando sobre las mismas rutas: la evidencia aprobada no caduca con retroactividad.
+  const successor = changes({ hash: head, tasks: ["otra"] });
+  assert.deepEqual(await validateHistory(ledger, git([changes(), approve, successor]), head, start), []);
+  assert.match((await validateHistory(ledger, git([changes(), approve, changes({ hash: head })]), head, start)).join(),
+    /APROBADA no admite más commits/);
+  const edited = parseLedger((approvedText + other).replace('name: "Piloto"', 'name: "Piloto retocado"'));
+  assert.match((await validateHistory(edited, git([changes(), approve]), head, start)).join(), /APROBADA no cambia/);
+});
+
+test("la evidencia o el informe de otra tarea no caducan la evidencia propia", async () => {
+  const ledger = parseLedger(source.replace('"IMPLEMENTADA"', '"VALIDADA"')
+    .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
+    .replace('      - "scripts/agents"', '      - "scripts/agents"\n      - "docs/operations"'));
+  ledger.tasks.push({ ...ledger.tasks[0], id: "otra", risk: "M", status: "PLANIFICADA", owned_paths: ["docs/guia.md"],
+    reviews: [], validated_commit: undefined, evidence_sha256: undefined });
+  const foreign = changes({ hash: head, tasks: ["otra"], files: ["docs/operations/validation/otra.json"] });
+  assert.deepEqual(await validateHistory(ledger, fakeGit([changes(), foreign], [foreign]), head, start), []);
+});
+
+test("un merge de PR solo se admite si no añade nada a la fusión automática y el registro sigue la cadena principal", async () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-merge-"));
+  try {
+    const run = (...args) => execFileSync("git", [
+      "-c", "user.name=Piloto local", "-c", "user.email=piloto@example.invalid", "-c", "commit.gpgsign=false",
+      "-c", `core.hooksPath=${path.join(fixture, "sin-hooks")}`, ...args,
+    ], { cwd: fixture, encoding: "utf8" }).trim();
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
+      writeFileSync(path.join(fixture, file), text);
+    };
+    const commit = (message) => run("commit", "--quiet", "-m", message, "-m", "Agent: Codex\nTask: piloto");
+    run("init", "--quiet", "--template=");
+    write("base.md", "base\n");
+    run("add", "--all");
+    run("commit", "--quiet", "-m", "Base");
+    const base = run("rev-parse", "HEAD");
+    const trunk = run("branch", "--show-current");
+    run("switch", "--quiet", "-c", "tema");
+    for (const step of ["1", "2"]) {
+      write(LEDGER, `version: 2\n# ${step}\n`);
+      run("add", "--all");
+      commit(`Registro ${step}`);
+    }
+    run("switch", "--quiet", trunk);
+    write("otro.md", "otro\n");
+    run("add", "--all");
+    commit("Otro");
+    run("merge", "--quiet", "--no-ff", "--no-edit", "tema");
+    const clean = run("rev-parse", "HEAD");
+    const git = createGit(fixture);
+    const merged = (await git.commits(base, clean)).find((item) => item.hash === clean);
+    assert.equal(merged.cleanMerge, true);
+    assert.deepEqual(commitErrors([merged], []), []);
+    assert.deepEqual(await git.ledgerCommits(base, clean), [clean]);
+    run("reset", "--quiet", "--hard", "HEAD^");
+    run("merge", "--quiet", "--no-ff", "--no-commit", "tema");
+    write("oculto.md", "cambio sin revisar\n");
+    run("add", "--all");
+    run("commit", "--quiet", "--no-edit");
+    const evil = run("rev-parse", "HEAD");
+    const hidden = (await git.commits(base, evil)).find((item) => item.hash === evil);
+    assert.equal(hidden.cleanMerge, false);
+    assert.match(commitErrors([hidden], []).join(), /lineal/);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test("la cola de un suplente la ve el suplente, no el titular", async () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-suplente-"));
+  try {
+    mkdirSync(path.join(fixture, ".agents"));
+    writeFileSync(path.join(fixture, LEDGER), `version: 2
+tasks:
+  - id: "piloto"
+    name: "Piloto"
+    risk: "M"
+    subsystem: "producto"
+    status: "IMPLEMENTADA"
+    implementer: "Claude Code"
+    base_commit: "${start}"
+    blockers_open: 0
+    owned_paths:
+      - "docs/guia.md"
+    reviews:
+      - agent: "Codex"
+        scope: "Textos"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
+        acting_agent: "Google Antigravity"
+        substitution_reason: "cuota agotada"
+`);
+    writeFileSync(path.join(fixture, "HANDOFF.md"), handoff);
+    const queue = async (agent) => {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(line);
+      try {
+        await main(["--pending", agent], fixture);
+      } finally {
+        console.log = original;
+      }
+      return lines;
+    };
+    assert.deepEqual(await queue("Google Antigravity"), ["piloto · Google Antigravity · Textos"]);
+    assert.deepEqual(await queue("Codex"), []);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
 test("un informe contradictorio o un veredicto desfavorable nunca acreditan una aprobación", async () => {
   const ledger = validated();
   const review = ledger.tasks[0].reviews[0];
@@ -474,12 +709,16 @@ test("la evidencia solo se genera en una rama de trabajo con el árbol limpio", 
 
 test("el resultado TAP exige un total único, cero omisiones y tiempo dentro del límite", () => {
   const stdout = "# tests 3\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n";
-  const time = new Date();
-  assert.equal(pilotResult({ status: 0, stdout }, work, time, 30).passed, 3);
-  assert.throws(() => pilotResult({ status: 0, stdout: stdout + "# pass 3\n" }, work, time, 30), /declara.*una vez/);
-  assert.throws(() => pilotResult({ status: 0, stdout: stdout.replace("# skipped 0", "# skipped 1") }, work, time, 30), /incumple/);
-  assert.throws(() => pilotResult({ status: 0, stdout }, work, time, 120001), /incumple/);
-  assert.throws(() => pilotResult({ status: 1, stdout }, work, time, 30), /no terminó/);
+  const [governance] = PROFILES;
+  assert.equal(runResult(governance, { status: 0, stdout }, 30).passed, 3);
+  assert.throws(() => runResult(governance, { status: 0, stdout: stdout + "# pass 3\n" }, 30), /declarar.*una vez/);
+  assert.throws(() => runResult(governance, { status: 0, stdout: stdout.replace("# skipped 0", "# skipped 1") }, 30), /incumple/);
+  assert.throws(() => runResult(governance, { status: 0, stdout }, 120001), /incumple/);
+  assert.throws(() => runResult(governance, { status: 1, stdout }, 30), /no terminó/);
+  const android = PROFILES.find((profile) => profile.id === "android");
+  assert.deepEqual(runResult(android, { status: 0 }, 5000),
+    { profile: "android", command: android.command, exit_code: 0, duration_ms: 5000 });
+  assert.throws(() => runResult(android, { status: 1 }, 5000), /android no terminó/);
 });
 
 test("el piloto renueva la evidencia y rechaza cambios concurrentes o destinos enlazados", async () => {
@@ -488,10 +727,20 @@ test("el piloto renueva la evidencia y rechaza cambios concurrentes o destinos e
     const directory = path.join(fixture, "docs/operations/validation");
     mkdirSync(directory, { recursive: true });
     const record = path.join(directory, "piloto.json");
-    const runSuite = () => ({ status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n" });
+    mkdirSync(path.join(fixture, ".agents"));
+    writeFileSync(path.join(fixture, LEDGER), source.replace('      - "scripts/agents"', '      - "scripts/agents"\n      - "android/app"'));
+    const ran = [];
+    const runSuite = (profile) => {
+      ran.push(profile.id);
+      return { status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n" };
+    };
     const git = { run: async (cmd) => cmd === "branch" ? "gov/adaptacion-recetas" : "", head: async () => work };
     await runPilot(fixture, git, "piloto", runSuite);
-    assert.equal(JSON.parse(readFileSync(record, "utf8")).commit, work);
+    const first = JSON.parse(readFileSync(record, "utf8"));
+    assert.equal(first.commit, work);
+    assert.deepEqual(ran, ["gobernanza", "android"]);
+    assert.deepEqual(first.runs.map((run) => run.profile), ["gobernanza", "android"]);
+    await assert.rejects(() => runPilot(fixture, git, "otra", runSuite), /no está en un registro/);
     git.head = async () => head;
     await runPilot(fixture, git, "piloto", runSuite);
     assert.equal(JSON.parse(readFileSync(record, "utf8")).commit, head);

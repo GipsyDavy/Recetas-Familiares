@@ -33,18 +33,18 @@ tasks:
     name: "Adaptación de la gobernanza multiagente a Recetas Familiares"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 7
-    validated_commit: "bea1a6f3b9c4b914bc59275b29bdfa99c0c78af4"
-    evidence_sha256: "345edfb996d40a6a49e928d21ebd97d82d4dee0e9086070f435a5f8c37508ca9"
+    inherited_review: "Claude Code auditó el piloto heredado de Codex (d40e83a..eeea02e) en docs/operations/auditoria-multiagente-2026-12-16.md y lo reescribió en 14ff559; Antigravity, ajeno a la cadena, revisa el rango completo"
     owned_paths:
       - ".agents/rules"
       - ".github/workflows/governance-pilot.yml"
       - "AGENTS.md"
       - "CLAUDE.md"
       - "GEMINI.md"
+      - "MACRO-PROMPT-RECETAS-FAMILIA.md"
       - "docs/operations"
       - "scripts/agents"
     reviews:
@@ -55,8 +55,6 @@ tasks:
         round: 2
       - agent: "Google Antigravity"
         scope: "Rango completo desde la base del piloto. Diseño y riesgo H: adaptación al dominio familiar, lista siempre H, relevos, modelos y coherencia de AGENTS, adaptadores y documentos"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "bea1a6f3b9c4b914bc59275b29bdfa99c0c78af4"
+        round: 2
