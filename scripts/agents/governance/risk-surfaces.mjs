@@ -8,6 +8,8 @@ const highRisk = [
   /(?:^|\/)[^/]*(?:token|jwt|keystore|keychain|dpapi|cors|websocket|stomp|wireguard|session|server(?:config|url)|appdatabase|auth|chat|famil|sync|apiclient|socket|interceptor|imagecache|member)[^/]*\.(?:java|kt|swift)$/,
   // En el backend, servicios y repositorios aplican o alimentan el ámbito por familia, con cualquier nombre.
   /^backend\/src\/main\/.*(?:service|repository)\.java$/,
+  // Nombres neutros con control H dentro: composición de red y sesión en Android, subida de fotos en Desktop.
+  /(?:^|\/)(?:appcontainer|repositories)\.kt$|^desktop\/.*\/data\/repository\/reciperepository\.java$/,
   /(?:^|\/)(?:pom\.xml|[^/]*\.gradle(?:\.kts)?|gradlew(?:\.bat)?|gradle(?:\/|\.properties$)|libs\.versions\.toml|build-installer\.ps1)/,
   /(?:^|\/)application[^/]*\.(?:ya?ml|properties)$|\.(?:sql|sq|sqm|iss|nsi|jks|keystore)$/,
 ];

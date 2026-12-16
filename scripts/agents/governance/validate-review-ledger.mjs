@@ -429,8 +429,18 @@ export async function validateHistory(ledger, git, head, start = START) {
       }
       // La sucesora revisa desde la base de la sustituida: así nada de lo heredado queda fuera de su revisión.
       const successor = ledger.tasks.find((item) => item.id === task.superseded_by);
+      if (!successor) {
+        add("superseded_by apunta a una tarea inexistente");
+        continue;
+      }
       if (!(await git.ancestor(successor.base_commit, task.base_commit))) {
         add("la sucesora no cubre los cambios heredados: su base_commit debe ser la de la sustituida o anterior");
+      }
+      // Una sucesora abre rondas nuevas: con el mismo implementador y revisiones ya terminadas, solo tras agotar la
+      // última ronda de alguna plaza (la escalada que decide el usuario), para no reiniciar el contador a voluntad.
+      if (successor.implementer === task.implementer && transitions.reviewed.has(task.id) &&
+          ![...transitions.exhausted.keys()].some((key) => key.startsWith(`${task.id}\u0000`))) {
+        add("sustituirse a sí mismo tras revisiones terminadas exige haber agotado la última ronda de una plaza");
       }
       const closed = new Set((await git.commits(task.base_commit, task.end_commit)).map((commit) => commit.hash));
       if (tagged.some((commit) => !closed.has(commit.hash))) add("una tarea SUSTITUIDA no admite más commits");
@@ -462,9 +472,23 @@ export async function validateHistory(ledger, git, head, start = START) {
     // Aceptar el riesgo solo cabe en una plaza que agotó la última ronda con un veredicto registrado: no sirve para
     // saltarse una revisión que nunca se hizo.
     for (const review of (task.reviews ?? []).filter(acceptedRisk)) {
-      if (!transitions.exhausted.has(`${task.id}\u0000${review.agent}`)) {
+      const done = transitions.exhausted.get(`${task.id}\u0000${review.agent}`);
+      if (!done) {
         add(`${review.agent}: risk_accepted solo tras agotar la última ronda con veredicto`);
+        continue;
       }
+      // El riesgo aceptado es el que el revisor señaló sobre esta evidencia: con otro commit, otra decisión.
+      if (done.reviewed_commit !== task.validated_commit) {
+        add(`${review.agent}: el riesgo aceptado no cubre la evidencia vigente`);
+        continue;
+      }
+      let report = "";
+      try {
+        report = await git.blob(approvedAt ?? head, reportPath(task, done));
+      } catch {
+        report = "";
+      }
+      if (!matchingReview(report, done, task.evidence_sha256)) add(`falta el informe de la ronda agotada de ${actor(done)}`);
     }
   }
   return errors;
@@ -496,7 +520,8 @@ async function ledgerTransitions(ledger, git, start, head) {
   const resolved = new Map();
   const highRisk = new Set();
   const holders = new Map();
-  const exhausted = new Set();
+  const exhausted = new Map();
+  const reviewed = new Set();
   for (const { hash, ledger: version } of versions) {
     for (const task of version.tasks) {
       const add = (error) => errors.push(`tarea ${task.id}: ${error}`);
@@ -510,9 +535,9 @@ async function ledgerTransitions(ledger, git, start, head) {
       }
       holders.set(task.id, new Set([...(holders.get(task.id) ?? []), ...current]));
       const cut = closed.get(task.id);
-      if (cut !== undefined && (task.status !== terminal || task.end_commit !== cut)) {
-        add("una tarea SUSTITUIDA no se reabre ni desplaza su end_commit");
-      } else if (cut === undefined && task.status === terminal) closed.set(task.id, task.end_commit);
+      if (cut !== undefined && (task.status !== terminal || `${task.end_commit}\u0000${task.superseded_by}` !== cut)) {
+        add("una tarea SUSTITUIDA no se reabre ni desplaza su end_commit ni su sucesora");
+      } else if (cut === undefined && task.status === terminal) closed.set(task.id, `${task.end_commit}\u0000${task.superseded_by}`);
       const sealed = approved.get(task.id);
       if (sealed !== undefined && JSON.stringify(task) !== sealed) add("una tarea APROBADA no cambia en el registro");
       else if (sealed === undefined && task.status === "APROBADA") {
@@ -526,7 +551,7 @@ async function ledgerTransitions(ledger, git, start, head) {
         // Agotada la última ronda, la única salida distinta del veredicto es escalar al usuario en esa misma ronda.
         const escalatedAtLimit = done && round(done) === MAX_ROUNDS && round(review) === MAX_ROUNDS &&
           review.status === "PENDIENTE_INTERVENCION_HUMANA";
-        if (escalatedAtLimit) exhausted.add(key);
+        if (escalatedAtLimit) exhausted.set(key, done);
         const reopened = done && !escalatedAtLimit && round(review) <= round(done) && (review.status !== "REVISADA" ||
           round(review) < round(done) || review.verdict !== done.verdict || review.reviewed_commit !== done.reviewed_commit);
         if ((before && round(review) < round(before)) || reopened) {
@@ -535,17 +560,19 @@ async function ledgerTransitions(ledger, git, start, head) {
         if (round(review) > (before ? round(before) : 0) + 1) {
           add(`${review.agent}: las rondas avanzan de una en una desde la primera`);
         }
-        if (before?.status === "PENDIENTE_INTERVENCION_HUMANA" && round(before) === MAX_ROUNDS &&
+        // Definitiva solo la escalada que siguió a un veredicto de la última ronda; la de cuota puede volver a pendiente.
+        if (before?.status === "PENDIENTE_INTERVENCION_HUMANA" && exhausted.has(key) &&
             review.status !== "PENDIENTE_INTERVENCION_HUMANA") {
           add(`${review.agent}: la escalada en la última ronda es definitiva`);
         }
         if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
         previous.set(key, review);
+        if (review.status === "REVISADA") reviewed.add(task.id);
         if (review.status === "REVISADA" && (!done || round(review) > round(done))) resolved.set(key, review);
       }
     }
   }
-  return { errors: [...new Set(errors)], approvedAt, exhausted };
+  return { errors: [...new Set(errors)], approvedAt, exhausted, reviewed };
 }
 
 // Condición para integrar en main, además de un historial válido: ninguna tarea abierta sin aprobar.

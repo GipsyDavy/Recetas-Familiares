@@ -55,7 +55,8 @@ Cada tarea se clasifica antes de actuar. Ante la duda, el nivel superior. El imp
 
 `scripts/agents/governance/risk-surfaces.mjs` clasifica las rutas conocidas: en el backend, todo servicio y repositorio;
 en los clientes, lo que nombra autenticación, sesión, chat, familia, sincronización, cliente de API, socket o caché de
-imágenes. Es una heurística por nombre y se complementa con el juicio del impacto real: un cambio en una ruta «normal»
+imágenes, más algunos archivos de nombre neutro con control H dentro (`AppContainer.kt`, `Repositories.kt`, el
+`RecipeRepository.java` de Desktop). Es una heurística por nombre y se complementa con el juicio del impacto real: un cambio en una ruta «normal»
 que toque cualquiera de los puntos anteriores es H.
 
 ## 3. Roles y orden en H
@@ -123,17 +124,21 @@ escalada es definitiva. El validador compara las versiones sucesivas del registr
 
 El suplente se registra con `acting_agent` y `substitution_reason`. No puede ser el implementador ni quien ya revisa
 otro ámbito de la tarea. En una H con dos revisores casi nunca queda suplente elegible: entonces la revisión pasa a
-`PENDIENTE_INTERVENCION_HUMANA` con `escalation_reason`, y decide el usuario (esperar a la cuota o aceptar el riesgo).
+`PENDIENTE_INTERVENCION_HUMANA` con `escalation_reason`, y decide el usuario: esperar a la cuota (la plaza vuelve a
+`PENDIENTE` en esa ronda) o abrir una sucesora. Aceptar el riesgo solo cabe tras agotar la ronda 3 con veredicto.
 El validador comprueba la estructura: suplente de la cadena, motivo y ausencia de veredicto en la escalada.
 
 **Decisión del usuario sobre una escalada.** Tiene dos salidas:
 - aceptar el riesgo: se añade a la plaza escalada `risk_accepted` con su orden literal y el motivo, que solo la registra
   Claude Code con esa orden dada en la sesión actual. Esa plaza cuenta entonces como favorable para `APROBADA`, y el
   validador lo muestra siempre en `--authorship` y `--gate`. Solo cabe en una plaza que agotó la ronda 3 con un
-  veredicto registrado, y la tarea necesita además al menos una revisión favorable real. El campo lo escribe un agente:
+  veredicto registrado sobre la evidencia vigente, cuyo informe sigue versionado; si después cambia el código o la
+  evidencia, hace falta otra decisión. La tarea necesita además al menos una revisión favorable real. El campo lo escribe un agente:
   no prueba por sí solo la decisión del usuario. La barrera es que integrar en `main` también la decide y la hace el
   usuario;
 - corregir: con su orden, la tarea se cierra como `SUSTITUIDA` y una sucesora H retoma el trabajo con rondas nuevas.
+  Con el mismo implementador y revisiones ya terminadas, el validador solo lo admite si alguna plaza agotó la ronda 3:
+  sustituirse a sí mismo no reinicia el contador a voluntad. La sucesora y el corte quedan fijados al registrarse.
 
 **Relevo por cuota o especialización.** Antes de que se agote la cuota, o al entregar el trabajo:
 

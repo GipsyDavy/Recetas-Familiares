@@ -23,7 +23,11 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
 - **Implementación** en `52ec510` y, tras un hallazgo HIGH del plugin de seguridad (`risk_accepted` permitía
   aprobarse sin revisión), en el commit siguiente: solo tras agotar la ronda 3 con veredicto y con otra revisión
   favorable real. 56 pruebas, 41 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `3532430` (`VALIDADA`).
-- **Pendiente:** ronda 1 de Codex y de Antigravity. Después, integrar en `main` por PR con merge commit
+- **Ronda 1 de revisiones (sobre `3532430`):** Codex `CAMBIOS_REQUERIDOS` (dos Alta: `risk_accepted` sin ligar al
+  informe ni a la evidencia; `AppContainer.kt`, `Repositories.kt` y el `RecipeRepository.java` de Desktop fuera de H) y
+  Antigravity `APROBADA_CON_RESERVAS` (dos Medias y una Baja). Corregidos en la ronda 2 de correcciones: 60 pruebas, 47
+  mutaciones en rojo, Semgrep y TruffleHog sin hallazgos.
+- **Pendiente:** ronda 2 de Codex y de Antigravity. Después, integrar en `main` por PR con merge commit
   (orden del usuario) y, si lo decide, marcar el gate como obligatorio.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`.

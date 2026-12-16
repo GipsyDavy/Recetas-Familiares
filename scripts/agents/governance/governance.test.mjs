@@ -1039,7 +1039,7 @@ test("el control por familia del backend y la conexión de los clientes son H au
     "android/app/src/main/java/org/example/data/remote/AuthInterceptor.kt",
     "android/app/src/main/java/org/example/data/remote/ChatSocket.kt",
     "ios/composeApp/src/commonMain/kotlin/org/example/network/ApiClient.kt"]) assert.ok(isHighRiskPath(file), file);
-  for (const file of ["desktop/src/main/java/org/example/data/repository/RecipeRepository.java",
+  for (const file of ["desktop/src/main/java/org/example/data/repository/MenuRepository.java",
     "android/app/src/main/java/org/example/ui/RecipeDetailScreen.kt",
     "ios/composeApp/src/commonMain/kotlin/org/example/menu/MenuRepository.kt"]) assert.ok(!isHighRiskPath(file), file);
   assert.match(commitErrors([changes({ tasks: ["M"], files: ["backend/src/main/java/org/example/recipes/RecipeService.java"] })], []).join(),
@@ -1102,7 +1102,9 @@ test("las rondas avanzan de una en una desde la primera y escalar en la última 
     `${fields}      - agent: "Google Antigravity"`);
   const resolved = (n) => reviewIn(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`);
   const escalated = reviewIn('        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "rondas agotadas"\n');
-  assert.match((await validateHistory(parseLedger(resolved(3)), git([changes(), at("3".repeat(40), escalated)]), head, start)).join(),
+  const afterVerdict = [at("3".repeat(40), escalated), at("2".repeat(40), resolved(3)), at("8".repeat(40), resolved(2)),
+    at("7".repeat(40), resolved(1)), changes()];
+  assert.match((await validateHistory(parseLedger(resolved(3)), git(afterVerdict), head, start)).join(),
     /escalada en la última ronda es definitiva/);
   assert.match((await validateHistory(parseLedger(resolved(3)), git([changes(), at("4".repeat(40), source)]), head, start)).join(),
     /las rondas avanzan de una en una/);
@@ -1130,9 +1132,87 @@ test("aceptar el riesgo exige una revisión favorable real y una plaza que agot�
   // Tras el commit validado solo llegan versiones del registro: no caducan la evidencia.
   const afterValidation = git(exhausted);
   afterValidation.commits = async (base) => base === work ? exhausted.filter((commit) => commit.files.includes(LEDGER)) : exhausted;
+  const blob = afterValidation.blob;
+  afterValidation.blob = async (ref, file) => file.endsWith("/antigravity.md")
+    ? `Commit: ${work}\nVeredicto: CAMBIOS_REQUERIDOS\nEvidencia-SHA256: ${digest}\n` : blob(ref, file);
   assert.deepEqual(await validateHistory(acceptedRisk('        risk_accepted: "orden"\n'), afterValidation, head, start), []);
   const escalated = '        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        escalation_reason: "sin cuota"\n';
   const early = parseLedger(acceptedText(`${escalated}        risk_accepted: "orden"\n`));
   assert.match((await validateHistory(early, git([at("9".repeat(40), antigravity(escalated)), changes()]), head, start)).join(),
     /risk_accepted solo tras agotar la última ronda con veredicto/);
+});
+
+// Ronda 1 de gov-2026-12-16-cierre (Codex y Google Antigravity sobre 3532430).
+test("la composición de clientes Android y la subida de fotos de Desktop son H", () => {
+  for (const file of ["android/app/src/main/java/org/example/core/AppContainer.kt",
+    "android/app/src/main/java/org/example/data/repository/Repositories.kt",
+    "desktop/src/main/java/org/example/data/repository/RecipeRepository.java"]) assert.ok(isHighRiskPath(file), file);
+  assert.match(commitErrors([changes({ tasks: ["M"], files: ["android/app/src/main/java/org/example/core/AppContainer.kt"] })], []).join(),
+    /tarea M no puede afectar rutas H/);
+});
+
+test("el riesgo aceptado se liga al informe de la ronda agotada y a la evidencia vigente", async () => {
+  const { at, git } = versioned();
+  const antigravity = (fields) => source.replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
+    `        scope: "Riesgos"\n${fields}`);
+  const resolved = (n, commit = work) => antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${commit}"\n`);
+  const run = async (third, reports) => {
+    const history = [at("1".repeat(40), third), at("8".repeat(40), resolved(2)), at("7".repeat(40), resolved(1)), changes()];
+    const fake = git(history);
+    fake.commits = async (base) => base === work ? history.filter((commit) => commit.files.includes(LEDGER)) : history;
+    const blob = fake.blob;
+    fake.blob = async (ref, file) => file.endsWith("/antigravity.md") ? reports(ref) : blob(ref, file);
+    return (await validateHistory(acceptedRisk('        risk_accepted: "orden"\n'), fake, head, start)).join();
+  };
+  const unfavourable = `Commit: ${work}\nVeredicto: CAMBIOS_REQUERIDOS\nEvidencia-SHA256: ${digest}\n`;
+  assert.equal(await run(resolved(3), () => unfavourable), "");
+  assert.match(await run(resolved(3), () => { throw new Error("ausente"); }), /falta el informe de la ronda agotada de Google Antigravity/);
+  assert.match(await run(resolved(3), () => reviewReport), /falta el informe de la ronda agotada de Google Antigravity/);
+  assert.match(await run(resolved(3, "e".repeat(40)), () => unfavourable), /Google Antigravity: el riesgo aceptado no cubre la evidencia vigente/);
+});
+
+test("sustituirse a sí mismo tras revisiones terminadas exige haber agotado una ronda, y el destino queda fijado", async () => {
+  const { at, git } = versioned();
+  const own = (status, by = "piloto") => `  - id: "previa"
+    name: "Previa"
+    risk: "H"
+    subsystem: "gobernanza"
+    status: "${status}"
+    implementer: "Codex"
+    base_commit: "${start}"
+    blockers_open: 1
+    validated_commit: "${work}"
+    evidence_sha256: "${digest}"
+${status === "SUSTITUIDA" ? `    superseded_by: "${by}"\n    end_commit: "${work}"\n` : ""}    owned_paths:
+      - "scripts/agents"
+    reviews:
+      - agent: "Claude Code"
+        scope: "Integración"
+        status: "REVISADA"
+        requested_by: "Codex"
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "${work}"
+      - agent: "Google Antigravity"
+        scope: "Riesgos"
+        status: "PENDIENTE"
+        requested_by: "Codex"
+`;
+  const history = [at("2".repeat(40), source + own("VALIDADA")), changes()];
+  assert.match((await validateHistory(parseLedger(source + own("SUSTITUIDA")), git(history), head, start)).join(),
+    /previa: sustituirse a sí mismo tras revisiones terminadas exige haber agotado la última ronda/);
+  const moved = [at("3".repeat(40), source + own("SUSTITUIDA")), changes()];
+  assert.match((await validateHistory(parseLedger(source + own("SUSTITUIDA", "otra")), git(moved), head, start)).join(),
+    /no se reabre ni desplaza su end_commit ni su sucesora/);
+});
+
+test("una escalada por cuota en la última ronda, sin veredicto, puede volver a pendiente", async () => {
+  const { at, git } = versioned();
+  const antigravity = (fields) => source.replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
+    `        scope: "Riesgos"\n${fields}`);
+  const pending3 = antigravity('        status: "PENDIENTE"\n        requested_by: "Codex"\n        round: 3\n');
+  const quota = antigravity('        status: "PENDIENTE_INTERVENCION_HUMANA"\n        requested_by: "Codex"\n        round: 3\n        escalation_reason: "sin cuota"\n');
+  const second = antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: 2\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`);
+  const first = second.replace("        round: 2\n", "        round: 1\n");
+  const history = [at("4".repeat(40), quota), at("5".repeat(40), pending3), at("6".repeat(40), second), at("7".repeat(40), first), changes()];
+  assert.deepEqual(await validateHistory(parseLedger(pending3), git(history), head, start), []);
 });

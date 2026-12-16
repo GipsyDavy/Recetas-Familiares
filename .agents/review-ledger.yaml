@@ -69,12 +69,10 @@ tasks:
     name: "Cierre de la gobernanza multiagente tras la ronda 3"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 2
-    validated_commit: "353243070f7c1be9f08d417a811d19d5b80b625a"
-    evidence_sha256: "089b1bcf88b239ad20289d3da893a9fffc8d2ed83d683a48b75329ccee59a466"
     inherited_review: "Sucesora de gov-2026-12-16 por orden del usuario tras escalar la ronda 3. Claude Code auditó el piloto heredado de Codex (d40e83a..eeea02e) en docs/operations/auditoria-multiagente-2026-12-16.md y lo reescribió en 14ff559; Antigravity, ajeno a la cadena, revisa el rango completo"
     owned_paths:
       - ".agents/rules"
@@ -88,13 +86,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Tramo nuevo desde eeea02e (Codex implementó el piloto), con foco en las correcciones a su ronda 3 de gov-2026-12-16: clasificador, alcance ligado a la evidencia, risk_accepted y rondas"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "353243070f7c1be9f08d417a811d19d5b80b625a"
+        round: 2
       - agent: "Google Antigravity"
         scope: "Rango completo desde la base del piloto. Diseño y riesgo H: coherencia de AGENTS, adaptadores y documentos, y la decisión del usuario sobre una escalada"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "353243070f7c1be9f08d417a811d19d5b80b625a"
+        round: 2
