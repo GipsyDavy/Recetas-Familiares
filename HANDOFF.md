@@ -30,7 +30,7 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
 - **Ronda 2 de revisiones (sobre `f2645ff`):** Antigravity `APROBADA_CON_RESERVAS` (dos Bajas); Codex
   `CAMBIOS_REQUERIDOS` (un Alta: el autor histórico de la ronda agotada no se comprobaba; una Media: la huella de la
   evidencia). Corregidos, junto con las Bajas (`AppContext.java` y `UserRepository.java` de Desktop son H): 61
-  pruebas, 50 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos.
+  pruebas, 50 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `3427006`.
 - **Pendiente:** ronda 3 de Codex y de Antigravity, la última. Si no aprueba, se escala al usuario, que ya puede
   aceptar el riesgo de forma registrada (`risk_accepted`). Después, integrar en `main` por PR con merge commit
   (orden del usuario) y, si lo decide, marcar el gate como obligatorio.

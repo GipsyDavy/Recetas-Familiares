@@ -1,6 +1,6 @@
 {
-  "commit": "f2645ff4942d1e85e62e90527d34044ad597575a",
-  "ran_at": "2026-12-16T23:29:58.092Z",
+  "commit": "3427006cd8401a95b08c02568704a5a1add83fb5",
+  "ran_at": "2026-12-16T23:56:17.675Z",
   "scope": {
     "base_commit": "d40e83a2121df53090581043d36a6491422614ec",
     "owned_paths": [
@@ -23,9 +23,9 @@
       "profile": "gobernanza",
       "command": "node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs",
       "exit_code": 0,
-      "duration_ms": 11710,
-      "test_count": 60,
-      "passed": 60,
+      "duration_ms": 11589,
+      "test_count": 61,
+      "passed": 61,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,

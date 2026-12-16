@@ -69,10 +69,12 @@ tasks:
     name: "Cierre de la gobernanza multiagente tras la ronda 3"
     risk: "H"
     subsystem: "gobernanza"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 2
+    validated_commit: "3427006cd8401a95b08c02568704a5a1add83fb5"
+    evidence_sha256: "96baca80e17bc0a9c7aabe6fd7f080b7b312bdb96f3260971906ad715dd2cae3"
     inherited_review: "Sucesora de gov-2026-12-16 por orden del usuario tras escalar la ronda 3. Claude Code auditó el piloto heredado de Codex (d40e83a..eeea02e) en docs/operations/auditoria-multiagente-2026-12-16.md y lo reescribió en 14ff559; Antigravity, ajeno a la cadena, revisa el rango completo"
     owned_paths:
       - ".agents/rules"
