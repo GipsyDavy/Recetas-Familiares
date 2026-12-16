@@ -477,9 +477,14 @@ export async function validateHistory(ledger, git, head, start = START) {
         add(`${review.agent}: risk_accepted solo tras agotar la última ronda con veredicto`);
         continue;
       }
-      // El riesgo aceptado es el que el revisor señaló sobre esta evidencia: con otro commit, otra decisión.
-      if (done.reviewed_commit !== task.validated_commit) {
+      // El riesgo aceptado es el que el revisor señaló sobre esta evidencia: con otro commit u otra huella, otra
+      // decisión. Y lo señaló quien ocupa la plaza, cuya independencia comprueba el registro vigente.
+      if (done.reviewed_commit !== task.validated_commit || done.evidence_sha256 !== task.evidence_sha256) {
         add(`${review.agent}: el riesgo aceptado no cubre la evidencia vigente`);
+        continue;
+      }
+      if (actor(done) !== actor(review)) {
+        add(`${review.agent}: el autor de la ronda agotada no es el de la plaza`);
         continue;
       }
       let report = "";
@@ -568,7 +573,9 @@ async function ledgerTransitions(ledger, git, start, head) {
         if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
         previous.set(key, review);
         if (review.status === "REVISADA") reviewed.add(task.id);
-        if (review.status === "REVISADA" && (!done || round(review) > round(done))) resolved.set(key, review);
+        if (review.status === "REVISADA" && (!done || round(review) > round(done))) {
+          resolved.set(key, { ...review, evidence_sha256: task.evidence_sha256 });
+        }
       }
     }
   }

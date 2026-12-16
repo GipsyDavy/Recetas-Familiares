@@ -1078,6 +1078,9 @@ test("la evidencia liga el alcance: cambiar base, ámbito o sustituciones despu�
     /la evidencia no liga el alcance actual/);
 });
 
+// Versión del registro con la evidencia vigente en ese momento.
+const withEvidence = (text, evidence = digest) => text.replace("    owned_paths:",
+  `    validated_commit: "${work}"\n    evidence_sha256: "${evidence}"\n    owned_paths:`);
 // Tarea aprobada: Claude Code favorable y la plaza de Google Antigravity con los campos dados.
 const acceptedText = (antigravityFields) => source.replace('"IMPLEMENTADA"', '"APROBADA"')
   .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`)
@@ -1127,7 +1130,7 @@ test("aceptar el riesgo exige una revisión favorable real y una plaza que agot�
   const { at, git } = versioned();
   const antigravity = (fields) => source.replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
     `        scope: "Riesgos"\n${fields}`);
-  const resolved = (n) => antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`);
+  const resolved = (n) => withEvidence(antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`));
   const exhausted = [at("1".repeat(40), resolved(3)), at("8".repeat(40), resolved(2)), at("7".repeat(40), resolved(1)), changes()];
   // Tras el commit validado solo llegan versiones del registro: no caducan la evidencia.
   const afterValidation = git(exhausted);
@@ -1155,7 +1158,7 @@ test("el riesgo aceptado se liga al informe de la ronda agotada y a la evidencia
   const { at, git } = versioned();
   const antigravity = (fields) => source.replace('        scope: "Riesgos"\n        status: "PENDIENTE"\n        requested_by: "Codex"\n',
     `        scope: "Riesgos"\n${fields}`);
-  const resolved = (n, commit = work) => antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${commit}"\n`);
+  const resolved = (n, commit = work, evidence = digest, acting = "") => withEvidence(antigravity(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${commit}"\n${acting}`), evidence);
   const run = async (third, reports) => {
     const history = [at("1".repeat(40), third), at("8".repeat(40), resolved(2)), at("7".repeat(40), resolved(1)), changes()];
     const fake = git(history);
@@ -1169,6 +1172,11 @@ test("el riesgo aceptado se liga al informe de la ronda agotada y a la evidencia
   assert.match(await run(resolved(3), () => { throw new Error("ausente"); }), /falta el informe de la ronda agotada de Google Antigravity/);
   assert.match(await run(resolved(3), () => reviewReport), /falta el informe de la ronda agotada de Google Antigravity/);
   assert.match(await run(resolved(3, "e".repeat(40)), () => unfavourable), /Google Antigravity: el riesgo aceptado no cubre la evidencia vigente/);
+  // Misma evidencia renovada (otra huella sobre el mismo commit): la decisión era sobre la anterior.
+  assert.match(await run(resolved(3, work, "f".repeat(64)), () => unfavourable), /Google Antigravity: el riesgo aceptado no cubre la evidencia vigente/);
+  // La ronda agotada la firmó otro agente efectivo (aquí, quien ocupa la otra plaza): no cuenta para esta plaza.
+  const foreign = resolved(3, work, digest, '        acting_agent: "Claude Code"\n        substitution_reason: "sin cuota"\n');
+  assert.match(await run(foreign, () => unfavourable), /Google Antigravity: el autor de la ronda agotada no es el de la plaza/);
 });
 
 test("sustituirse a sí mismo tras revisiones terminadas exige haber agotado una ronda, y el destino queda fijado", async () => {
@@ -1215,4 +1223,9 @@ test("una escalada por cuota en la última ronda, sin veredicto, puede volver a 
   const first = second.replace("        round: 2\n", "        round: 1\n");
   const history = [at("4".repeat(40), quota), at("5".repeat(40), pending3), at("6".repeat(40), second), at("7".repeat(40), first), changes()];
   assert.deepEqual(await validateHistory(parseLedger(pending3), git(history), head, start), []);
+});
+
+test("el control de familia activa y el avatar de Desktop son H", () => {
+  for (const file of ["desktop/src/main/java/org/example/core/AppContext.java",
+    "desktop/src/main/java/org/example/data/repository/UserRepository.java"]) assert.ok(isHighRiskPath(file), file);
 });
