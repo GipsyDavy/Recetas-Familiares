@@ -6,23 +6,32 @@
 
 ## Retomar aquí
 
-Rama local `gov/adaptacion-recetas` en el checkout principal (`C:\Users\GipsyDavy\MAVEN\Recetas Familiares`), creada
-sobre `codex/piloto-gobernanza-sin-despliegue` (`eeea02e`). Sin upstream. Empezar por [AGENTS.md §1](AGENTS.md).
+Rama local `gov/adaptacion-recetas` en el checkout principal (`C:\Users\GipsyDavy\MAVEN\Recetas Familiares`), sin
+upstream. Empezar por [AGENTS.md §1](AGENTS.md).
 
-- **Hecho:** `gov-2026-09-17` cerrada como `SUSTITUIDA`. La nueva `gov-2026-12-16` adapta el sistema a Recetas:
-  retira firmas SSH y custodias, añade `SUSTITUIDA`, suplentes por cuota, rondas (máx. 3), escaladas al usuario,
-  evidencia por tarea (`pilot.mjs --task`), CI informativa en ramas de trabajo, adaptadores de Antigravity,
-  lecciones operativas y contexto permanente. Auditoría previa: [auditoria-multiagente-2026-12-16.md](docs/operations/auditoria-multiagente-2026-12-16.md).
-- **Siguiente acción:** ver el estado de la tarea en el [registro](.agents/review-ledger.yaml). Si está `VALIDADA`,
-  lanzar las dos revisiones pendientes (Codex por plugin, Antigravity con bloque de IDE) según
-  [el procedimiento](docs/operations/piloto-gobernanza.md) §3. Modelo recomendado: Codex `gpt-6.2-sol` `high`;
-  Antigravity `gemini-4-carbon` `high`.
-- **Después:** revisión de seguridad de la conexión (Desktop por WireGuard, Android por URL pública), Hetzner y CI/CD,
-  y estudio de WireGuard embebido en los instaladores como mejora. Claude Code, `claude-opus-5-5` `high`.
+- **Hecho:**
+  - `gov-2026-09-17` cerrada como `SUSTITUIDA`.
+  - `gov-2026-12-16` adapta el sistema a Recetas: sin firmas SSH, con `SUSTITUIDA`, suplentes, rondas (máx. 3),
+    escaladas, evidencia por tarea, CI informativa y adaptadores de Antigravity.
+  - Codex ronda 1: `CAMBIOS_REQUERIDOS` (informe en `docs/operations/validation/gov-2026-12-16/codex.md`).
+  - Corregido en `ef13ecd`; evidencia de la ronda 2 en `2b74526`, 35 de 35 pruebas. Estado `VALIDADA`,
+    `blockers_open: 2` hasta que Codex confirme.
+- **Pendiente:**
+  - revisión de Codex, ronda 2 (tramo nuevo desde `eeea02e`);
+  - revisión de Google Antigravity, ronda 1 (rango completo desde `d40e83a`), por bloque de IDE.
+
+  Ambas sobre `ef13ecd`, con la `Evidencia-SHA256` que figura en el registro. Registrar cada informe en
+  `docs/operations/validation/gov-2026-12-16/<agente>.md` con `Task: gov-2026-12-16` y `Agent: <revisor>`.
+  Modelos: Codex `gpt-6.2-sol` `high`; Antigravity `gemini-4-carbon` `high`.
+- **Seguridad de la conexión:** el informe está fuera de Git, en `.security-reports/2026-12-16-conexion-hetzner-cicd.md`,
+  porque el repo es público. Acciones del usuario:
+  - contraseña de Hetzner con 2FA;
+  - endurecer SSH;
+  - mover los secretos de despliegue al entorno `production`;
+  - valorar un dominio propio.
 
 ## Avisos
 
 - La rama `archivo/gov-antigravity-2026-09-17` es histórica: no ejecutar sus scripts (su lanzador omite permisos).
 - `main` no contiene esta gobernanza. Integrarla requiere la orden del usuario.
-- `CONTINUAR.md` mantiene el estado del producto; pendiente de producto conocido: la ayuda de Android promete un icono
-  que ya no existe (ver `CONTINUAR.md`).
+- Retirar la variable de sistema `GRADLE_USER_HOME` que apunta a otro proyecto (la de usuario ya es la buena).
