@@ -564,9 +564,21 @@ test("una tarea APROBADA congela su evidencia en la aprobación, no admite más 
     blob: async (ref, file) => file === LEDGER ? ledgerAt.get(ref) : file.endsWith(".json") ? validReport : reviewReport });
   const ledger = parseLedger(approvedText + other);
   assert.deepEqual(await validateHistory(ledger, git([changes(), approve]), head, start), []);
-  // Otra tarea sigue trabajando sobre las mismas rutas: la evidencia aprobada no caduca con retroactividad.
+  // Otra tarea trabaja después sobre las mismas rutas: sin evidencia propia vigente, el cambio se rechaza; con ella, la
+  // evidencia aprobada no caduca con retroactividad.
   const successor = changes({ hash: head, tasks: ["otra"] });
-  assert.deepEqual(await validateHistory(ledger, git([changes(), approve, successor]), head, start), []);
+  assert.match((await validateHistory(ledger, git([changes(), approve, successor]), head, start)).join(),
+    /cambio posterior a la aprobación sin evidencia/);
+  const otherReport = JSON.stringify({ commit: head, ran_at: "2026-12-16T18:00:00Z", runs: [governanceRun] });
+  const validatedOther = parseLedger(approvedText + other.replace('"PLANIFICADA"', '"VALIDADA"')
+    .replace("    owned_paths:", `    validated_commit: "${head}"\n    evidence_sha256: "${createHash("sha256").update(otherReport).digest("hex")}"\n    owned_paths:`));
+  const withOther = git([changes(), approve, successor]);
+  const blob = withOther.blob;
+  withOther.blob = async (ref, file) => file.endsWith("/otra.json") ? otherReport : blob(ref, file);
+  assert.deepEqual(await validateHistory(validatedOther, withOther, head, start), []);
+  // Evidencia de la otra tarea anterior al cambio: no lo cubre.
+  withOther.ancestor = async (descendant, ancestorOf) => !(descendant === head && ancestorOf === head);
+  assert.match((await validateHistory(validatedOther, withOther, head, start)).join(), /cambio posterior a la aprobación sin evidencia/);
   assert.match((await validateHistory(ledger, git([changes(), approve, changes({ hash: head })]), head, start)).join(),
     /APROBADA no admite más commits/);
   const edited = parseLedger((approvedText + other).replace('name: "Piloto"', 'name: "Piloto retocado"'));
@@ -583,7 +595,7 @@ test("la evidencia o el informe de otra tarea no caducan la evidencia propia", a
   assert.deepEqual(await validateHistory(ledger, fakeGit([changes(), foreign], [foreign]), head, start), []);
 });
 
-test("un merge de PR solo se admite si no añade nada a la fusión automática y el registro sigue la cadena principal", async () => {
+test("un merge de PR solo se admite si no añade nada a la fusión automática y el registro conserva sus versiones intermedias", async () => {
   const fixture = mkdtempSync(path.join(tmpdir(), "recetas-merge-"));
   try {
     const run = (...args) => execFileSync("git", [
@@ -595,6 +607,7 @@ test("un merge de PR solo se admite si no añade nada a la fusión automática y
       writeFileSync(path.join(fixture, file), text);
     };
     const commit = (message) => run("commit", "--quiet", "-m", message, "-m", "Agent: Codex\nTask: piloto");
+    const side = [];
     run("init", "--quiet", "--template=");
     write("base.md", "base\n");
     run("add", "--all");
@@ -606,6 +619,7 @@ test("un merge de PR solo se admite si no añade nada a la fusión automática y
       write(LEDGER, `version: 2\n# ${step}\n`);
       run("add", "--all");
       commit(`Registro ${step}`);
+      side.push(run("rev-parse", "HEAD"));
     }
     run("switch", "--quiet", trunk);
     write("otro.md", "otro\n");
@@ -617,7 +631,9 @@ test("un merge de PR solo se admite si no añade nada a la fusión automática y
     const merged = (await git.commits(base, clean)).find((item) => item.hash === clean);
     assert.equal(merged.cleanMerge, true);
     assert.deepEqual(commitErrors([merged], []), []);
-    assert.deepEqual(await git.ledgerCommits(base, clean), [clean]);
+    // Las dos versiones de la rama lateral cuentan, en orden: el merge no oculta la intermedia.
+    const versions = await git.ledgerCommits(base, clean);
+    assert.deepEqual(versions.filter((hash) => side.includes(hash)), side);
     run("reset", "--quiet", "--hard", "HEAD^");
     run("merge", "--quiet", "--no-ff", "--no-commit", "tema");
     write("oculto.md", "cambio sin revisar\n");

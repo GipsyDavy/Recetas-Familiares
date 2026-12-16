@@ -79,8 +79,10 @@ Con hallazgos: `blockers_open` > 0, el implementador corrige, se renueva la evid
 - Los perfiles de backend y Desktop necesitan `mvn` en el `PATH`, y el de Android, `gradle`. Si falta la herramienta,
   el perfil falla y no se genera evidencia (fallo cerrado). A 16-12-2026, en el PC del usuario `mvn` no está en el `PATH`.
 - Una tarea `APROBADA` queda congelada en el commit de la aprobación: el validador comprueba su evidencia ahí y
-  rechaza commits posteriores con su `Task:`.
+  rechaza commits posteriores con su `Task:`. Un cambio posterior en sus rutas exige la evidencia vigente de la tarea
+  que lo hace.
 - Integración en `main` solo por PR con merge commit. El validador acepta el merge si su árbol es la fusión automática
-  de sus padres (`git merge-tree --write-tree`) y lee el registro por la cadena de primeros padres.
+  de sus padres (`git merge-tree --write-tree`) y repasa todas las versiones del registro en orden topológico, incluidas
+  las de la rama fusionada.
 - La CI de gobernanza (`.github/workflows/governance-pilot.yml`) es informativa, de solo lectura y no corre en `main`,
   cuyo historial anterior tiene merges sin trailers.

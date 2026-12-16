@@ -402,6 +402,16 @@ export async function validateHistory(ledger, git, head, start = START) {
     if (approvedAt) {
       const sealed = new Set((await git.commits(task.base_commit, approvedAt)).map((commit) => commit.hash));
       if (tagged.some((commit) => !sealed.has(commit.hash))) add("una tarea APROBADA no admite más commits");
+      // Su evidencia se congela, pero lo que cambie después en sus rutas debe llevar evidencia vigente de otra tarea.
+      for (const commit of await git.commits(approvedAt, head)) {
+        const changed = commit.files.filter((file) => covers(file, task.owned_paths) && changesImplementation(task, file));
+        if (!changed.length || commit.tasks.includes(task.id)) continue;
+        if (commit.tasks.length === 1 && commit.tasks[0] === "L" && !changed.some(isHighRiskPath)) continue;
+        const owner = ledger.tasks.find((item) => item.id === commit.tasks[0] && commit.tasks.length === 1);
+        if (!owner || owner.status === terminal || !advanced(owner) || !(await git.ancestor(commit.hash, owner.validated_commit))) {
+          add(`cambio posterior a la aprobación sin evidencia de su tarea: ${commit.hash.slice(0, 10)}`);
+        }
+      }
     }
     const own = tagged.filter((commit) => range.has(commit.hash) && commit.files.some((file) => changesImplementation(task, file)));
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
@@ -410,7 +420,8 @@ export async function validateHistory(ledger, git, head, start = START) {
   return errors;
 }
 
-// Recorre las versiones del registro en la cadena de primeros padres (un merge de PR cuenta como una versión): el
+// Recorre todas las versiones del registro en orden topológico, incluidas las de ramas fusionadas (ediciones paralelas
+// del registro en ramas distintas fallan cerradas): el
 // corte de una sustitución se fija la primera vez, una tarea APROBADA no cambia y, una vez que una revisión termina en
 // una ronda, solo se reabre con una ronda mayor, pase por los estados que pase.
 async function ledgerTransitions(ledger, git, start, head) {

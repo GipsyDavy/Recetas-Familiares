@@ -94,7 +94,8 @@ PLANIFICADA → IMPLEMENTADA → VALIDADA → REVISADA → APROBADA        (y el
   cadena de sustituciones. El implementador anterior, si revisa la sucesora, revisa solo el tramo nuevo; el revisor
   ajeno a la cadena cubre el rango completo.
 - `APROBADA` congela la tarea: su entrada del registro ya no cambia, no admite más commits y su evidencia se comprueba
-  en el commit que la aprobó. Seguir trabajando en las mismas rutas es otra tarea.
+  en el commit que la aprobó. Seguir trabajando en las mismas rutas es otra tarea, y cada commit posterior que las
+  cambie necesita la evidencia vigente de esa otra tarea (`VALIDADA` o más) o, fuera de rutas H, `Task: L`.
 - «Cerrada», «completada» o «hecha» solo describen una H en `APROBADA`.
 
 **Revisiones.** Cada una declara `agent`, `scope`, `status` y `requested_by`; al terminar, `verdict` y
@@ -136,8 +137,9 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
 - Un solo escritor por archivo a la vez. Toda tarea declara `owned_paths` y `base_commit` antes de editar.
 - Trabajo en ramas de trabajo; en paralelo, worktrees distintos. Nunca escribir en `main` sin orden del usuario.
 - Integración en `main` solo por PR con **merge commit**; nada de squash ni rebase, que reescriben los commits con sus
-  trailers. El validador recorre la cadena de primeros padres y admite un merge sin trailers solo si su árbol es la
-  fusión automática de sus dos padres; un merge con cambios propios se rechaza.
+  trailers. El validador admite un merge sin trailers solo si su árbol es la fusión automática de sus dos padres; un
+  merge con cambios propios se rechaza. Repasa todas las versiones del registro, también las de la rama fusionada, en
+  orden topológico: editar el registro en dos ramas paralelas falla cerrado.
 - Todo commit desde la base gobernada lleva **un** `Task: <id | L>` y **un** `Agent: <Claude Code | Codex | Google
   Antigravity>`. Una tarea L no toca rutas H. Los trailers detectan descuidos, no suplantaciones: la barrera real es
   la revisión independiente del diff.

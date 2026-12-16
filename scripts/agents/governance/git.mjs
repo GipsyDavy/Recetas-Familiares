@@ -48,9 +48,10 @@ export function createGit(cwd) {
       }
       return ranges.get(range);
     },
-    // Commits de la cadena de primeros padres que cambian el registro, del más antiguo al más reciente.
+    // Todos los commits que cambian el registro, también los de ramas fusionadas, en orden topológico del más antiguo
+    // al más reciente: un merge no puede ocultar versiones intermedias del registro.
     async ledgerCommits(base, end) {
-      return words(await run("log", "--first-parent", "--reverse", "--format=%H", `${base}..${end}`, "--",
+      return words(await run("log", "--full-history", "--topo-order", "--reverse", "--format=%H", `${base}..${end}`, "--",
         ".agents/review-ledger.yaml"));
     },
     async blob(ref, file) {
