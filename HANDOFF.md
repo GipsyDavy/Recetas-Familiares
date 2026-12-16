@@ -14,7 +14,7 @@ upstream. Empezar por [AGENTS.md §1](AGENTS.md).
   - `gov-2026-12-16` adapta el sistema a Recetas: sin firmas SSH, con `SUSTITUIDA`, suplentes, rondas (máx. 3),
     escaladas, evidencia por tarea, CI informativa y adaptadores de Antigravity.
   - Codex ronda 1: `CAMBIOS_REQUERIDOS` (informe en `docs/operations/validation/gov-2026-12-16/codex.md`).
-  - Corregido en `ef13ecd`; evidencia de la ronda 2 en `2b74526`, 35 de 35 pruebas. Estado `VALIDADA`,
+  - Corregido en `ef13ecd` y `bea1a6f`; evidencia vigente en `9aeb7d8`, 35 de 35 pruebas. Estado `VALIDADA`,
     `blockers_open: 2` hasta que Codex confirme.
 - **Pendiente:**
   - revisión de Codex, ronda 2 (tramo nuevo desde `eeea02e`). El intento de las 20:50 falló por cuota agotada hasta
@@ -22,7 +22,7 @@ upstream. Empezar por [AGENTS.md §1](AGENTS.md).
     revisa): reintentar tras las 22:05, o el usuario decide;
   - revisión de Google Antigravity, ronda 1 (rango completo desde `d40e83a`), por bloque de IDE.
 
-  Ambas sobre `ef13ecd`, con la `Evidencia-SHA256` que figura en el registro. Registrar cada informe en
+  Ambas sobre `bea1a6f` (evidencia renovada en `9aeb7d8`), con la `Evidencia-SHA256` que figura en el registro. Registrar cada informe en
   `docs/operations/validation/gov-2026-12-16/<agente>.md` con `Task: gov-2026-12-16` y `Agent: <revisor>`.
   Modelos: Codex `gpt-6.2-sol` `high`; Antigravity `gemini-4-carbon` `high`.
 - **Seguridad de la conexión:** el informe está fuera de Git, en `.security-reports/2026-12-16-conexion-hetzner-cicd.md`,
