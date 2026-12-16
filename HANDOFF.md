@@ -21,9 +21,9 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
     - cola por suplente;
     - superficies H ampliadas;
     - documentos corregidos.
-  - Pruebas de gobernanza: 42 de 42.
+  - Pruebas de gobernanza: 42 de 42. Implementación en `a19eb82`; evidencia vigente registrada en el ledger
+    (`VALIDADA`, `blockers_open: 7` hasta que los revisores confirmen).
 - **Pendiente:**
-  - renovar la evidencia con `pilot.mjs --task gov-2026-12-16` y pasar a `VALIDADA`;
   - Codex, ronda 2 (tramo nuevo desde `eeea02e`), por el plugin, cuando haya cuota;
   - Antigravity, ronda 2 (rango completo), por su CLI sin interfaz con las entradas preparadas en archivos (`AGENTS.md` §7).
 
