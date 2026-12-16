@@ -1,17 +1,19 @@
-name: Piloto de gobernanza
+name: Gobernanza multiagente
 
+# Solo lectura e informativa: no bloquea PR (no es un check obligatorio) ni accede a despliegue.
+# main queda fuera porque su historial anterior a la gobernanza tiene merges sin trailers.
 on:
   push:
-    branches:
-      - codex/piloto-gobernanza-sin-despliegue
+    branches-ignore:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  pilot:
-    if: github.ref == 'refs/heads/codex/piloto-gobernanza-sin-despliegue'
+  governance:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

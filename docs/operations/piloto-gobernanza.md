@@ -1,47 +1,68 @@
-# Piloto local de gobernanza multiagente
+# Validación de la gobernanza
 
-El responsable humano de autorizar una ampliación es el usuario. Para la ejecución inicial aprobó un ciclo local de gobernanza, el 100 % de los casos obligatorios correctos, cero falsos bloqueos en los casos válidos y un máximo de 120 segundos por ejecución automatizada. Se registra la duración y se distingue la ejecución de los ensayos previos y de los cambios necesarios después de registrar evidencia.
+Procedimiento para validar y revisar las tareas de gobernanza (`scripts/agents/`, `AGENTS.md`, adaptadores y
+`docs/operations/`). La norma está en [AGENTS.md](../../AGENTS.md); aquí están los pasos.
 
-## Límites
+Requiere Node 24, Git y PowerShell 7. Ningún comando de este procedimiento usa red, llama a modelos ni lee otros
+repositorios.
 
-- Rama local `codex/piloto-gobernanza-sin-despliegue`, sin upstream ni publicación durante el piloto. El ejecutor verifica rama, upstream y árbol limpio antes y después de la suite. No invoca GitHub Actions, despliegues, servicios externos ni herramientas de escritura desatendida. Estos controles delimitan el ejecutor local. La autorización y la protección del entorno remoto deben resolverse por separado.
-- La CI del piloto se limita a contenido de solo lectura, sin secretos, entorno de producción, publicación ni credenciales Git persistentes. El modo `--informative` comprueba historia, evidencia y formato de los informes y declara que las firmas quedaron sin verificar. Antes de un piloto remoto debe confirmarse, con autorización, que la política del entorno de producción excluye la rama y que la CI sigue siendo informativa.
-- El lanzador comprueba que los bytes del resumen coinciden con la huella SHA-256 previamente aprobada por una persona. Calcular esa huella por sí solo no concede autorización de envío. Tanto la escritura como la reanudación desatendida quedan fuera de su interfaz. Las consultas y respuestas permanecen en `.gradle/agent-consultations`. El relevo manual se registra y mantiene los controles intactos. `-Risk` aplica el perfil de Claude de la [política de modelos](modelos-multiagente.md).
-- Los dos revisores ratificaron el diseño a partir de un resumen autorizado. Su revisión técnica del commit requiere acceso de solo lectura autorizado al contenido y una identidad de revisión acreditada. No se convierte el acuerdo de diseño en aprobación de implementación.
+## 1. Implementar
 
-## Ejecución y evidencia
+1. Registrar la tarea en el ledger con `status: "PLANIFICADA"`, `base_commit` (SHA completo), `owned_paths` y las dos
+   revisiones `PENDIENTE` con `requested_by`.
+2. Escribir el cambio dentro de `owned_paths`, en una rama de trabajo.
+3. Commit con exactamente `Task: <id>` y `Agent: <implementador>`. Pasar la tarea a `IMPLEMENTADA` en ese mismo
+   commit o en uno de coordinación.
 
-Con Node 24, Git, OpenSSH y PowerShell 7, revisar primero el estado y alcance. En Windows se usa OpenSSH nativo para las firmas. Las pruebas de enlaces requieren permiso local para crear enlaces en un directorio temporal. El commit de implementación lleva `Task: gov-2026-09-17` y su `Agent:` real. El registro mantiene `IMPLEMENTADA` hasta incorporar la evidencia.
+## 2. Generar la evidencia
+
+Con el árbol limpio:
+
+```powershell
+node scripts/agents/governance/pilot.mjs --task <id>
+```
+
+Ejecuta la suite completa, comprueba que ni el commit ni el árbol cambian durante la ejecución y escribe
+`docs/operations/validation/<id>.json` con el commit probado, el comando, los recuentos y la duración (máximo 120 s).
+Falla si hay fallos, omisiones o cancelaciones, en `main`, en `master` o con `HEAD` separado.
+
+Después, en un commit de coordinación con el mismo `Task:` y `Agent:`:
+- el JSON;
+- en el ledger: `status: "VALIDADA"`, `validated_commit` (el del JSON) y `evidence_sha256` (SHA-256 del archivo tal
+  como queda en Git);
+- `HANDOFF.md` con el siguiente paso.
 
 ```powershell
 node scripts/agents/governance/validate-review-ledger.mjs --authorship
-node scripts/agents/governance/pilot.mjs
 ```
 
-El segundo comando ejecuta los casos obligatorios, verifica que el árbol sigue limpio y guarda el resultado con el commit y duración en `docs/operations/validation/gov-2026-09-17.json`. Un nuevo piloto sustituye de forma atómica un archivo anterior regular, y Git conserva la versión previa. El resultado debe tener salida 0, sin fallos, omisiones, cancelaciones ni casos pendientes. Una persona revisa el resultado. El implementador registra el resultado, el commit probado y el SHA-256 del JSON en un commit de coordinación posterior. El coordinador puede actualizar el ledger y el relevo. El validador histórico aplica el hash y caduca la evidencia si cambian rutas de la tarea o insumos que usa la suite, incluido el workflow de producción que se inspecciona.
+Cualquier cambio posterior dentro de `owned_paths` (que no sea ledger, relevo, evidencia o informes) caduca la
+evidencia y obliga a repetir este paso y las revisiones.
 
-```powershell
-node scripts/agents/governance/validate-review-ledger.mjs --authorship
-```
+## 3. Revisar
 
-La validación con evidencia permite `VALIDADA` y deja pendientes las revisiones. El perfil del piloto admite únicamente tareas de gobernanza en sus rutas definidas. Incorporar evidencias de la aplicación requiere perfiles específicos y una ampliación autorizada.
-
-Un informe completado incluye exactamente una línea canónica de cada tipo, `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor>`, en `docs/operations/validation/<tarea>/<agente>.md`. Cambiar la sangría, la capitalización o los espacios ante los dos puntos no evita que se detecte un duplicado. Los identificadores admitidos son `claude-code`, `codex` y `antigravity`. El responsable entrega al verificador de confianza un `allowedSigners` como archivo regular, sin enlaces y fuera del directorio Git y de todos los worktrees registrados. El responsable verifica la procedencia de las claves y custodia el archivo con permisos que impidan su modificación por los implementadores. Cada entrada contiene un principal, el literal `ssh-ed25519` y su clave pública. Los principales y las claves del implementador, de los revisores y del `responsable` deben ser distintos.
-
-```powershell
-node scripts/agents/governance/validate-review-ledger.mjs --authorship --trust-file RUTA_ABSOLUTA_AUTORIZADA
-```
-
-El verificador estricto compara la firma SSH del commit que introdujo el informe vigente con el principal autorizado y el trailer. Cada commit de implementación firmado debe estar acreditado por la clave del implementador. Para los commits sin firma, el responsable comprueba su autoría por un canal independiente y registra `docs/operations/validation/<tarea>/autoria-sin-firma.txt`. Debe firmar con su clave SSH un commit dedicado a ese único archivo con `Agent: Responsable` y `Task: <tarea>`. La constancia usa este formato exacto, con todos los SHA sin firma ordenados alfabéticamente y un salto de línea final.
+Cada revisor recibe un encargo con la tarea, el rango `base_commit..validated_commit`, su ámbito, el modelo y el
+esfuerzo recomendados y la prohibición de modificar archivos. Su informe, en
+`docs/operations/validation/<id>/<claude-code|codex|antigravity>.md`, lleva exactamente:
 
 ```text
-Task: <id>
-Implementador: <nombre que figura en el registro>
-Base: <base_commit>
-Validado: <validated_commit>
-Commit sin firma: <sha completo>
+Commit: <validated_commit>
+Evidencia-SHA256: <evidence_sha256>
+Veredicto: <APROBADA | APROBADA_CON_RESERVAS | CAMBIOS_REQUERIDOS | RECHAZADA>
 ```
 
-La constancia acredita la autoría declarada ante el responsable y mantiene separados a los revisores. Una firma presente pero inválida o no acreditada impide la revisión y queda fuera de esta vía. Sin ancla confiable o sin constancia válida cuando corresponda, el verificador no acredita revisiones. La custodia del ancla y el entorno de ejecución dependen del responsable. `APROBADA` expresa el estado de revisión. La autorización para integrar es una decisión humana separada. El piloto no aprovisiona firmantes ni configura reglas remotas.
+seguido de los hallazgos (severidad, `archivo:línea`, propuesta mínima) y de la validación ejecutada y no ejecutada.
+La revisión pasa a `REVISADA` con `verdict` y `reviewed_commit`. El informe lo commitea el revisor o, en su nombre,
+Claude Code con `Agent: <revisor>`.
 
-La suite comprueba estados o campos duplicados, evidencia ausente, alterada u obsoleta, autorrevisión, firma ausente, atribución por tarea, rutas ajenas, bloqueo del modo de escritura y aislamiento del piloto. Los controles HTTP de la aplicación quedan fuera de alcance. Ningún proyecto externo es necesario para ejecutar estos comandos.
+Con hallazgos: `blockers_open` > 0, el implementador corrige, se renueva la evidencia y se reabre la revisión con
+`round` + 1 (máximo 3). Con todas las revisiones favorables y `blockers_open: 0`, la tarea pasa a `APROBADA`.
+
+## 4. Límites conocidos
+
+- Los trailers y el ledger los escribe el propio agente. El validador detecta errores y descuidos, no suplantaciones
+  deliberadas; la barrera es la revisión independiente del diff y la autorización humana para integrar.
+- El validador solo tiene perfil de evidencia para gobernanza. Las tareas de producto validan con los comandos de
+  `AGENTS.md` §5 y adjuntan la salida real; un perfil mecánico por módulo es trabajo futuro.
+- La CI de gobernanza (`.github/workflows/governance-pilot.yml`) es informativa, de solo lectura y no corre en `main`,
+  cuyo historial anterior tiene merges sin trailers.

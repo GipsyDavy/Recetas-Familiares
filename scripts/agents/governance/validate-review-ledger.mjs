@@ -2,21 +2,31 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGit, reviewerTrust, SHA } from "./git.mjs";
+import { createGit, SHA } from "./git.mjs";
 import { isHighRiskPath } from "./risk-surfaces.mjs";
 
 export const START = "d40e83a2121df53090581043d36a6491422614ec";
 export const EVIDENCE_DIR = "docs/operations/validation";
 export const SUITE = "node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs";
+export const MAX_ROUNDS = 3;
 const statuses = ["PLANIFICADA", "IMPLEMENTADA", "VALIDADA", "REVISADA", "APROBADA"];
+const terminal = "SUSTITUIDA";
 const agents = new Map([["Claude Code", "claude-code"], ["Codex", "codex"], ["Google Antigravity", "antigravity"]]);
+// Cadena de suplentes por cuota agotada del titular, en orden de preferencia.
+export const SUBSTITUTES = new Map([
+  ["Codex", ["Claude Code", "Google Antigravity"]],
+  ["Claude Code", ["Codex", "Google Antigravity"]],
+  ["Google Antigravity", ["Claude Code", "Codex"]],
+]);
 const verdicts = new Set(["APROBADA", "APROBADA_CON_RESERVAS", "CAMBIOS_REQUERIDOS", "RECHAZADA"]);
 const coordination = new Set([".agents/review-ledger.yaml", "HANDOFF.md"]);
 const pilotScope = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents", "scripts/agents",
   ".github/workflows/governance-pilot.yml", "docs/operations"];
 const suiteInputs = new Set([".github/workflows/backend-ci-cd.yml"]);
-const scalarTask = new Set(["name", "risk", "subsystem", "status", "implementer", "base_commit", "blockers_open", "validated_commit", "evidence_sha256"]);
-const scalarReview = new Set(["scope", "status", "verdict", "requested_by", "reviewed_commit"]);
+const scalarTask = new Set(["name", "risk", "subsystem", "status", "implementer", "base_commit", "blockers_open",
+  "validated_commit", "evidence_sha256", "superseded_by", "end_commit"]);
+const scalarReview = new Set(["scope", "status", "verdict", "requested_by", "reviewed_commit", "round",
+  "acting_agent", "substitution_reason", "escalation_reason"]);
 const sections = new Set(["owned_paths", "reviews"]);
 
 function scalar(raw) {
@@ -42,7 +52,7 @@ export function parseLedger(text) {
   let task;
   let section;
   let review;
-  for (const [index, raw] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
+  for (const [index, raw] of text.replace(/^﻿/, "").split(/\r?\n/).entries()) {
     if (!raw.trim() || raw.trimStart().startsWith("#")) continue;
     const line = raw.trimEnd();
     try {
@@ -81,23 +91,41 @@ const canonical = (file) => nonempty(file) && file === file.trim() &&
   !/[\\:*?"<>|\u0000-\u001f]/.test(file) && file.split("/").every((part) =>
     part && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
 const advanced = (task) => statuses.indexOf(task.status) >= statuses.indexOf("VALIDADA");
+const actor = (review) => review.acting_agent ?? review.agent;
 const evidencePath = (task) => `${EVIDENCE_DIR}/${task.id}.json`;
-const reportPath = (task, reviewer) => `${EVIDENCE_DIR}/${task.id}/${agents.get(reviewer.agent)}.md`;
-const authorshipPath = (task) => `${EVIDENCE_DIR}/${task.id}/autoria-sin-firma.txt`;
-const custodian = "Responsable";
+const reportPath = (task, review) => `${EVIDENCE_DIR}/${task.id}/${agents.get(actor(review))}.md`;
 
 function checkReviews(task, add) {
   const reviewers = task.reviews ?? [];
   if (task.risk === "H" && reviewers.length < 2) add("una tarea H requiere dos revisores");
+  const holders = new Set(reviewers.map((review) => review.agent));
   const seen = new Set();
   for (const review of reviewers) {
     if (!agents.has(review.agent) || !nonempty(review.scope)) add("revisor o alcance inválido");
-    if (review.agent === task.implementer || seen.has(review.agent)) add("revisión no independiente");
-    seen.add(review.agent);
+    if (review.acting_agent !== undefined) {
+      if (!SUBSTITUTES.get(review.agent)?.includes(review.acting_agent) || !nonempty(review.substitution_reason)) {
+        add("suplente fuera de la cadena o sin motivo declarado");
+      }
+      if (holders.has(review.acting_agent)) add("el suplente ya revisa otro ámbito de la tarea");
+    } else if (review.substitution_reason !== undefined) add("motivo de suplencia sin suplente");
+    const acting = actor(review);
+    if (acting === task.implementer || seen.has(acting)) add("revisión no independiente");
+    seen.add(acting);
+    if (review.round !== undefined &&
+        (!Number.isSafeInteger(review.round) || review.round < 1 || review.round > MAX_ROUNDS)) {
+      add(`ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
+    }
     if (review.status === "PENDIENTE") {
-      if (!agents.has(review.requested_by) || review.verdict || review.reviewed_commit) add("revisión pendiente inconsistente");
+      if (!agents.has(review.requested_by) || review.verdict || review.reviewed_commit || review.escalation_reason) {
+        add("revisión pendiente inconsistente");
+      }
+    } else if (review.status === "PENDIENTE_INTERVENCION_HUMANA") {
+      if (!nonempty(review.escalation_reason) || review.verdict || review.reviewed_commit) {
+        add("escalada sin motivo o con veredicto");
+      }
     } else if (review.status === "REVISADA") {
-      if (!advanced(task) || !verdicts.has(review.verdict) || review.reviewed_commit !== task.validated_commit) {
+      if ((!advanced(task) && task.status !== terminal) || !verdicts.has(review.verdict) ||
+          review.reviewed_commit !== task.validated_commit || review.escalation_reason) {
         add("revisión sin veredicto o sobre un commit que no coincide con la validación");
       }
     } else add("estado de revisión inválido");
@@ -111,6 +139,24 @@ function checkReviews(task, add) {
   }
 }
 
+function checkSuperseded(tasks, errors) {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  for (const task of tasks.filter((item) => item.status === terminal)) {
+    const visited = new Set([task.id]);
+    for (let next = task.superseded_by; next !== undefined; next = byId.get(next)?.superseded_by) {
+      if (!byId.has(next)) {
+        errors.push(`tarea ${task.id}: superseded_by apunta a una tarea inexistente`);
+        break;
+      }
+      if (visited.has(next)) {
+        errors.push(`tarea ${task.id}: ciclo de sustituciones`);
+        break;
+      }
+      visited.add(next);
+    }
+  }
+}
+
 export function validateStructure(ledger, handoff) {
   const errors = [...ledger.errors];
   if (ledger.version !== 2 || !ledger.tasks?.length) errors.push("registro versión 2 sin tareas válidas");
@@ -120,9 +166,16 @@ export function validateStructure(ledger, handoff) {
     if (!idPattern.test(task.id) || ids.has(task.id)) add("identificador inválido o duplicado");
     ids.add(task.id);
     if (!nonempty(task.name) || !nonempty(task.subsystem) || !agents.has(task.implementer) ||
-        !["M", "H"].includes(task.risk) || !statuses.includes(task.status) ||
+        !["M", "H"].includes(task.risk) || ![...statuses, terminal].includes(task.status) ||
         !Number.isSafeInteger(task.blockers_open) || task.blockers_open < 0 || !SHA.test(task.base_commit)) {
       add("metadatos obligatorios inválidos");
+    }
+    if (task.status === terminal) {
+      if (!SHA.test(task.end_commit) || !nonempty(task.superseded_by) || task.superseded_by === task.id) {
+        add("SUSTITUIDA exige end_commit y superseded_by hacia otra tarea");
+      }
+    } else if (task.superseded_by !== undefined || task.end_commit !== undefined) {
+      add("superseded_by y end_commit solo caben en una tarea SUSTITUIDA");
     }
     const scope = task.owned_paths ?? [];
     if (!scope.length || scope.some((file) => !canonical(file)) || new Set(scope).size !== scope.length) add("owned_paths inválidas");
@@ -132,19 +185,22 @@ export function validateStructure(ledger, handoff) {
     }
     checkReviews(task, add);
   }
+  checkSuperseded(ledger.tasks ?? [], errors);
   const markers = [...handoff.matchAll(/^\*\*Tarea activa:\*\* `([a-z0-9-]+)`\s*$/gm)];
-  if (markers.length !== 1 || !ids.has(markers[0][1])) errors.push("HANDOFF.md requiere una única tarea activa registrada");
+  const active = ledger.tasks?.find((task) => task.id === markers[0]?.[1]);
+  if (markers.length !== 1 || !active || active.status === terminal) {
+    errors.push("HANDOFF.md requiere una única tarea activa registrada y no sustituida");
+  }
   return errors;
 }
 
 function sameTaskFile(task, file) {
-  return covers(file, task.owned_paths) || coordination.has(file) ||
-    file === evidencePath(task) || file === authorshipPath(task) ||
+  return covers(file, task.owned_paths) || coordination.has(file) || file === evidencePath(task) ||
     task.reviews?.some((review) => reportPath(task, review) === file);
 }
 
 function changesImplementation(task, file) {
-  return !coordination.has(file) && file !== evidencePath(task) && file !== authorshipPath(task) &&
+  return !coordination.has(file) && file !== evidencePath(task) &&
     !task.reviews?.some((review) => reportPath(task, review) === file);
 }
 
@@ -154,14 +210,13 @@ export function commitErrors(commits, tasks) {
   for (const commit of commits) {
     const add = (error) => errors.push(`commit ${commit.hash.slice(0, 10)}: ${error}`);
     if (commit.parents.length !== 1 || commit.tasks.length !== 1 || commit.authors.length !== 1 ||
-        (!agents.has(commit.authors[0]) && commit.authors[0] !== custodian)) {
+        !agents.has(commit.authors[0])) {
       add("se requiere un commit lineal con un único Task y Agent reconocidos");
       continue;
     }
     const [taskId] = commit.tasks;
     const [author] = commit.authors;
     if (taskId === "L") {
-      if (author === custodian) add("el responsable solo registra constancias de autoría");
       if (commit.files.some(isHighRiskPath)) add("una tarea L no puede afectar rutas H");
       continue;
     }
@@ -170,17 +225,12 @@ export function commitErrors(commits, tasks) {
       add(`Task desconocida ${taskId}`);
       continue;
     }
-    if (author === custodian && (commit.files.length !== 1 || commit.files[0] !== authorshipPath(task))) {
-      add("el responsable solo registra la constancia de autoría de la tarea");
-    }
     for (const file of commit.files) {
       if (!sameTaskFile(task, file)) add(`ruta fuera del alcance de ${taskId}: ${file}`);
-      if (!coordination.has(file) && task.risk !== "H" && isHighRiskPath(file)) add(`ruta de nivel H: ${file}`);
+      if (changesImplementation(task, file) && task.risk !== "H" && isHighRiskPath(file)) add(`ruta de nivel H: ${file}`);
       const report = task.reviews?.find((review) => reportPath(task, review) === file);
-      const expected = file === authorshipPath(task) ? custodian : report?.agent ?? task.implementer;
-      if (!coordination.has(file) && author !== expected) {
-        add(`autor no habilitado para ${file}`);
-      }
+      const expected = report ? actor(report) : task.implementer;
+      if (!coordination.has(file) && author !== expected) add(`autor no habilitado para ${file}`);
     }
   }
   return errors;
@@ -196,26 +246,9 @@ function matchingReview(report, review, evidenceDigest) {
     verdict.length === 1 && verdict[0] === `Veredicto: ${review.verdict}`;
 }
 
-export function unsignedStatement(task, unsigned) {
-  return [`Task: ${task.id}`, `Implementador: ${task.implementer}`, `Base: ${task.base_commit}`,
-    `Validado: ${task.validated_commit}`, ...[...unsigned].sort().map((commit) => `Commit sin firma: ${commit}`), ""].join("\n");
-}
-
-async function checkImplementationIdentity(task, git, head, own, trust) {
-  if (!trust) throw new Error("falta un ancla confiable para acreditar autoría y revisión");
-  const unsigned = await git.unsignedImplementation(own, task.implementer, agents.get(task.implementer), trust);
-  if (!unsigned.length) return;
-  const file = authorshipPath(task);
-  const statement = await git.blob(head, file).catch(() => null);
-  if (statement?.replaceAll("\r\n", "\n") !== unsignedStatement(task, unsigned) ||
-      !(await git.attestedFile(head, file, custodian, "responsable", trust))) {
-    throw new Error("los commits sin firma requieren una constancia exacta y firmada por el responsable");
-  }
-}
-
-async function checkEvidence(task, git, head, own, add, { trust, informative }) {
+async function checkEvidence(task, git, head, own, add) {
   if (task.subsystem !== "gobernanza" || task.owned_paths.some((file) => !covers(file, pilotScope))) {
-    add("el piloto solo admite evidencia de gobernanza; falta un perfil autorizado para este módulo");
+    add("la suite de gobernanza solo admite evidencia de gobernanza; falta un perfil autorizado para este módulo");
     return;
   }
   if (!own.some((commit) => commit.hash === task.validated_commit)) {
@@ -231,7 +264,7 @@ async function checkEvidence(task, git, head, own, add, { trust, informative }) 
         record.test_count < 1 || record.passed !== record.test_count || record.failed !== 0 ||
         record.skipped !== 0 || record.todo !== 0 || record.cancelled !== 0 ||
         !Number.isInteger(record.duration_ms) || record.duration_ms < 0 || record.duration_ms > 120000) {
-      add("la evidencia no coincide con el commit, la huella o los criterios del piloto");
+      add("la evidencia no coincide con el commit, la huella o los criterios de la suite");
     }
   } catch {
     add("falta evidencia regular y versionada");
@@ -241,29 +274,20 @@ async function checkEvidence(task, git, head, own, add, { trust, informative }) 
     suiteInputs.has(file) || (covers(file, task.owned_paths) && changesImplementation(task, file))))) {
     add("evidencia obsoleta por cambios posteriores");
   }
-  const completed = (task.reviews ?? []).filter((review) => review.status === "REVISADA");
-  if (completed.length && !informative) {
+  // Sin firmas: el informe exacto vinculado al commit y a la evidencia, la autoría por trailer y la revisión
+  // independiente del diff son la barrera. Los trailers detectan errores, no suplantaciones deliberadas.
+  for (const review of (task.reviews ?? []).filter((item) => item.status === "REVISADA")) {
     try {
-      await checkImplementationIdentity(task, git, head, own, trust);
-    } catch (error) {
-      add(`autoría no acreditada: ${error.message}`);
-    }
-  }
-  for (const review of completed) {
-    const file = reportPath(task, review);
-    try {
-      const report = await git.blob(head, file);
-      if (!matchingReview(report, review, task.evidence_sha256)) add(`informe ambiguo o discrepante de ${review.agent}`);
-      else if (!informative && !(await git.attestedFile(head, file, review.agent, agents.get(review.agent), trust))) {
-        add(`revisión sin firma confiable de ${review.agent}`);
+      if (!matchingReview(await git.blob(head, reportPath(task, review)), review, task.evidence_sha256)) {
+        add(`informe ambiguo o discrepante de ${actor(review)}`);
       }
     } catch {
-      add(`falta informe de ${review.agent}`);
+      add(`falta informe de ${actor(review)}`);
     }
   }
 }
 
-export async function validateHistory(ledger, git, head, start = START, reviewPolicy = {}) {
+export async function validateHistory(ledger, git, head, start = START) {
   if (!(await git.ancestor(start, head))) return ["el historial no contiene la base de adopción"];
   const commits = await git.commits(start, head);
   const errors = commitErrors(commits, ledger.tasks);
@@ -276,41 +300,50 @@ export async function validateHistory(ledger, git, head, start = START, reviewPo
     const tagged = commits.filter((commit) => commit.tasks.includes(task.id));
     const range = new Set((await git.commits(task.base_commit, head)).map((commit) => commit.hash));
     if (tagged.some((commit) => !range.has(commit.hash))) add("base_commit excluye commits etiquetados con la tarea");
+    if (task.status === terminal) {
+      if (!(await git.ancestor(task.end_commit, head))) {
+        add("end_commit fuera del historial");
+        continue;
+      }
+      const closed = new Set((await git.commits(task.base_commit, task.end_commit)).map((commit) => commit.hash));
+      if (tagged.some((commit) => !closed.has(commit.hash))) add("una tarea SUSTITUIDA no admite más commits");
+      continue;
+    }
     const own = tagged.filter((commit) => range.has(commit.hash) && commit.files.some((file) => changesImplementation(task, file)));
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
-    if (advanced(task)) await checkEvidence(task, git, head, own, add, reviewPolicy);
+    if (advanced(task)) await checkEvidence(task, git, head, own, add);
   }
   return errors;
 }
 
 export async function main(args, root) {
   const git = createGit(root);
-  const informative = args.length === 1 && args[0] === "--informative";
-  const trustPath = args[0] === "--authorship" && args[1] === "--trust-file" && args.length === 3 ? args[2] : null;
-  const history = informative || (args[0] === "--authorship" && (args.length === 1 || trustPath));
+  // --informative se conserva como alias de --authorship para la CI.
+  const history = args.length === 1 && ["--authorship", "--informative"].includes(args[0]);
   const name = args[1]?.trim().toLowerCase();
   const pending = args.length === 2 && args[0] === "--pending" && [...agents.keys()].some((agent) => agent.toLowerCase() === name);
-  if (args.length && !history && !pending) throw new Error("uso: validate-review-ledger.mjs [--authorship [--trust-file ARCHIVO] | --informative | --pending AGENTE]");
+  if (args.length && !history && !pending) throw new Error("uso: validate-review-ledger.mjs [--authorship | --informative | --pending AGENTE]");
   const head = history ? await git.head() : undefined;
   const load = (file) => history ? git.blob(head, file) : readFile(path.join(root, file), "utf8");
   const ledger = parseLedger(await load(".agents/review-ledger.yaml"));
   const errors = validateStructure(ledger, await load("HANDOFF.md"));
-  if (history && !errors.length) {
-    const trust = trustPath ? await reviewerTrust(trustPath, root, git) : undefined;
-    errors.push(...await validateHistory(ledger, git, head, START, { informative, trust }));
-  }
+  if (history && !errors.length) errors.push(...await validateHistory(ledger, git, head, START));
   if (errors.length) throw new Error(errors.join("\n"));
+  const open = ledger.tasks.filter((task) => task.status !== terminal);
   if (pending) {
-    for (const task of ledger.tasks) {
+    for (const task of open) {
       for (const review of task.reviews ?? []) {
         if (review.status === "PENDIENTE" && review.agent.toLowerCase() === name) {
           console.log(`${task.id} · ${review.agent} · ${review.scope}`);
         }
       }
     }
-  } else if (informative) {
-    console.log(`Comprobación informativa en ${head}: historial, evidencia y formato de informes. Firmas de revisión no verificadas.`);
-  } else console.log(`Gobernanza: ${ledger.tasks.length} tarea(s). ${history ? "Historial y evidencia comprobados en " + head : "Estructura comprobada."}`);
+    return;
+  }
+  const escalated = open.flatMap((task) => (task.reviews ?? [])
+    .filter((review) => review.status === "PENDIENTE_INTERVENCION_HUMANA").map((review) => `${task.id} · ${review.agent}`));
+  console.log(`Gobernanza: ${ledger.tasks.length} tarea(s). ${history ? "Historial y evidencia comprobados en " + head : "Estructura comprobada."}`);
+  if (escalated.length) console.log(`Pendiente de decisión del usuario: ${escalated.join("; ")}`);
 }
 
 const script = fileURLToPath(import.meta.url);

@@ -27,6 +27,7 @@ Despues del paso 0, leer en la sesion actual los archivos de contexto que exista
 
 1. `AGENTS.md`, `HANDOFF.md` y `.agents/review-ledger.yaml` - gobernanza, relevo y revisiones.
 2. `CONTINUAR.md` y `CLAUDE.md` - estado del producto y reglas tecnicas de Claude Code.
+   `docs/operations/LECCIONES_OPERATIVAS.md` y `docs/operations/CONTEXTO_PERMANENTE_AGENTES.md` - lecciones y decisiones del usuario.
 3. Documentacion relevante en `docs/` cuando la tarea afecte arquitectura, contratos API, UX o seguridad.
 4. Archivos fuente directamente implicados antes de proponer o aplicar cambios.
 5. `MACRO-PROMPT-RECETAS-FAMILIA.md` cuando el sprint requiera apoyo de otro agente IA o segunda opinion.
@@ -74,6 +75,8 @@ Reglas:
 - Claude Code coordina la revision. El usuario conserva la autorizacion de integracion y publicacion.
 - Consultar y registrar los encargos segun `AGENTS.md`. El relevo manual es auditable si un agente no esta disponible.
 - Las revisiones aplican permisos efectivos de solo lectura. El lanzador exige la huella SHA-256 del resumen autorizado por una persona y carece de modo de escritura o reanudacion. Aplicar la [politica de modelos y esfuerzo](docs/operations/modelos-multiagente.md).
+- Modelo y esfuerzo: antes de cada tarea, indicar los recomendados. Si coinciden con los seleccionados, seguir sin pedir confirmacion; si no, recomendar el cambio en una linea y esperar a que el usuario lo haga (`AGENTS.md` §6).
+- Canales: Codex por el plugin de Codex de Claude Code cuando este disponible en la sesion; si no, y siempre para Google Antigravity, bloque autocontenido para el chat de su IDE (`AGENTS.md` §7).
 - Los bloques para otros agentes deben ser concretos, autocontenidos y basados en `MACRO-PROMPT-RECETAS-FAMILIA.md`.
 - Cada bloque debe indicar agente destinatario, objetivo, alcance de archivos o areas, restriccion de solo lectura o con cambios, criterios de revision, formato esperado de respuesta y prohibicion expresa de modificar archivos si la tarea es solo auditoria.
 - Si una skill o agente no esta disponible, documentar el motivo. Una validacion alternativa no sustituye una revision independiente obligatoria.

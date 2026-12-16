@@ -1,22 +1,207 @@
 # Gobernanza multiagente de Recetas Familiares
 
-Claude Code coordina e integra. Codex aporta revisión técnica o implementación. Google Antigravity aporta revisión transversal. Cada tarea tiene un solo implementador y revisores con permisos efectivos de solo lectura. Declarar el nivel, el modelo y el esfuerzo de acuerdo con la [política de modelos](docs/operations/modelos-multiagente.md).
+Documento común para Claude Code, Codex y Google Antigravity, en cualquier herramienta. Manda siempre la instrucción
+explícita del usuario en la sesión actual. Los adaptadores ([CLAUDE.md](CLAUDE.md), [GEMINI.md](GEMINI.md) y
+[.agents/rules/antigravity.md](.agents/rules/antigravity.md)) solo añaden lo propio de cada herramienta.
 
-Al empezar, leer [HANDOFF.md](HANDOFF.md), el [registro](.agents/review-ledger.yaml), [CONTINUAR.md](CONTINUAR.md) y el contexto relevante. El registro gobierna estados y revisiones. El relevo indica el corte y la siguiente acción. CONTINUAR conserva el estado del producto. Las reglas técnicas específicas de Claude y la plantilla de consulta complementan este documento.
+Recetas Familiares guarda recetas, menús, stock, listas de la compra, fotos, notas y chat **de una familia**. No trata
+datos de alto riesgo, pero sí datos personales: emails, contraseñas cifradas, fotos y conversaciones familiares. El
+riesgo central del producto es que **una familia vea o cambie datos de otra**, o que un cliente pierda datos al
+sincronizar. La gobernanza se dimensiona a eso: rigor en lo que puede romper el aislamiento familiar, la
+sincronización o el servidor, y poca ceremonia en el resto.
 
-| Nivel | Ejemplos | Cierre |
+Este sistema es independiente de cualquier otro proyecto. No lee, importa ni ejecuta nada de fuera de este repositorio.
+
+## 1. Al empezar una sesión
+
+1. Leer [HANDOFF.md](HANDOFF.md), el [registro](.agents/review-ledger.yaml), [CONTINUAR.md](CONTINUAR.md) (estado del
+   producto) y [las lecciones operativas](docs/operations/LECCIONES_OPERATIVAS.md). Las decisiones permanentes del
+   usuario están en [CONTEXTO_PERMANENTE_AGENTES.md](docs/operations/CONTEXTO_PERMANENTE_AGENTES.md).
+2. Si la rama tiene upstream: `git fetch` y `git pull --ff-only`.
+3. Consultar las colas (Node 24):
+
+   ```powershell
+   node scripts/agents/governance/validate-review-ledger.mjs
+   node scripts/agents/governance/validate-review-ledger.mjs --pending "Claude Code"
+   node scripts/agents/governance/validate-review-ledger.mjs --pending "Codex"
+   node scripts/agents/governance/validate-review-ledger.mjs --pending "Google Antigravity"
+   ```
+
+4. Atender primero la cola propia por prioridad H. Después, continuar con la tarea activa.
+5. Comprobar modelo y esfuerzo (§6) antes de empezar la tarea.
+
+## 2. Niveles L, M y H
+
+Cada tarea se clasifica antes de actuar. Ante la duda, el nivel superior. El implementador no puede rebajar el nivel.
+
+| Nivel | Ejemplos en Recetas | Participación | Cierre |
+|---|---|---|---|
+| **L** | Erratas, textos de UI o ayuda, comentarios, estilos sin lógica, recetas de ejemplo, un test aislado | Un agente | Comprobación proporcional. Commit con `Task: L`. Sin registro. |
+| **M** | Pantalla o componente sin datos sensibles, viewmodel local, refactor acotado, mejora de UX | Implementador y revisor especializado si afecta a otra plataforma o a un contrato | Tests del módulo en verde. Registro solo si se pide revisión. |
+| **H** | Ver lista siguiente | Los tres roles: diseño, implementación y revisión independiente | Evidencia vigente, **dos revisiones independientes favorables**, cero bloqueantes y autorización del usuario para integrar. |
+
+**Siempre H, aunque el diff sea pequeño:**
+- aislamiento entre familias: ownership, roles, invitaciones y cualquier consulta filtrada por familia;
+- autenticación y sesión: JWT, refresh, logout, borrado de cuenta y almacenamiento de tokens (DPAPI, Keystore, Keychain);
+- fotos y archivos: subida, validación, almacenamiento, borrado y URLs;
+- sincronización offline: `syncVersion`, soft delete, conflictos y cachés locales (Room, SQLDelight);
+- persistencia: migraciones Flyway, DDL de PostgreSQL y esquemas Room;
+- contratos de API y DTO compartidos entre Backend, Android, Desktop e iOS;
+- servidor y conexión: despliegue en Hetzner, WireGuard, TLS, CORS y configuración de red de los clientes;
+- build, firma, instaladores, CI (`.github/`) y dependencias nuevas;
+- la propia gobernanza: este archivo, los adaptadores, `.agents/`, `scripts/agents/` y `docs/operations/`.
+
+`scripts/agents/governance/risk-surfaces.mjs` clasifica las rutas conocidas. Se complementa con el juicio del impacto
+real: un cambio en una ruta «normal» que toque cualquiera de los puntos anteriores es H.
+
+## 3. Roles y orden en H
+
+| Capacidad | Agente preferente |
+|---|---|
+| Dirección técnica, integración entre plataformas, UI y UX, gate final | Claude Code |
+| Persistencia, sincronización, seguridad de bajo nivel, scripts, build y regresiones | Codex |
+| Contexto amplio, modelo de dominio familiar, threat modeling y desafío de diseño | Google Antigravity |
+
+Son preferencias, no dependencias. Lidera quien asigne el usuario o el relevo; sin asignación, Claude Code. Orden
+mínimo en H:
+
+1. El líder fija alcance, nivel, contratos y `owned_paths`.
+2. Antigravity, o el agente de contexto, desafía el diseño antes de codificar cuando el diseño sea nuevo.
+3. Un único implementador escribe y aporta la evidencia ejecutada.
+4. Revisan los otros dos, cada uno en su ámbito, en solo lectura.
+5. Se resuelven los hallazgos y la tarea pasa a `APROBADA`. Integrar en `main` sigue requiriendo la orden del usuario.
+
+## 4. Registro, estados y relevos
+
+[.agents/review-ledger.yaml](.agents/review-ledger.yaml) es la única fuente de verdad de tareas M con revisión y de todas
+las H. `HANDOFF.md` solo guarda la tarea activa, el punto de corte y la siguiente acción. `CONTINUAR.md` guarda el
+estado del producto. Ninguno copia colas ni veredictos.
+
+```text
+PLANIFICADA → IMPLEMENTADA → VALIDADA → REVISADA → APROBADA        (y el estado terminal SUSTITUIDA)
+```
+
+- `VALIDADA`: evidencia ejecutada y vinculada al commit (`validated_commit` y `evidence_sha256`).
+- `REVISADA`: terminaron las revisiones programadas, aunque haya hallazgos por resolver.
+- `APROBADA`: veredictos favorables (`APROBADA` o `APROBADA_CON_RESERVAS`) y `blockers_open: 0`.
+- `SUSTITUIDA`: cierre terminal de una tarea reemplazada por otra (`superseded_by`, `end_commit`). No aprueba nada,
+  sale de las colas y no admite más commits.
+- «Cerrada», «completada» o «hecha» solo describen una H en `APROBADA`.
+
+**Revisiones.** Cada una declara `agent`, `scope`, `status` y `requested_by`; al terminar, `verdict` y
+`reviewed_commit`. El informe vive en `docs/operations/validation/<tarea>/<agente>.md` y contiene exactamente una línea
+de cada tipo: `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor>`. Lo commitea el agente que revisó, con
+su trailer, o Claude Code en su nombre con `Agent: <revisor>` y la nota en el cuerpo. Un revisor nunca revisa trabajo
+propio. Máximo **3 rondas** por revisor (`round`); después, se escala al usuario.
+
+**Suplentes por cuota agotada** (solo cuando se comprueba que el titular no tiene cuota):
+
+| Titular | Suplente 1 | Suplente 2 |
 |---|---|---|
-| L | Erratas, texto y cambios aislados sin efecto en contratos ni controles | Comprobación proporcional. Un agente y trailer `Task: L`. |
-| M | Funcionalidad ordinaria o refactor local | Evidencia del módulo y revisión especializada cuando afecte otra plataforma o contrato. |
-| H | Seguridad, autenticación, aislamiento familiar, datos, persistencia, sincronización, contratos compartidos, build, firma, CI, despliegue y gobernanza | Evidencia vigente, dos revisiones independientes, cero bloqueantes y autorización humana para integrar. |
+| Codex | Claude Code | Google Antigravity |
+| Claude Code | Codex | Google Antigravity |
+| Google Antigravity | Claude Code | Codex |
 
-El clasificador H cubre rutas conocidas y se complementa con la evaluación del impacto. Si hay duda, aplicar H. El implementador no puede decidir una rebaja de riesgo. Una discrepancia o un bloqueo se eleva al responsable humano y queda pendiente.
+El suplente se registra con `acting_agent` y `substitution_reason`. No puede ser el implementador ni quien ya revisa
+otro ámbito de la tarea. En una H con dos revisores casi nunca queda suplente elegible: entonces la revisión pasa a
+`PENDIENTE_INTERVENCION_HUMANA` con `escalation_reason`, y decide el usuario (esperar a la cuota o aceptar el riesgo).
+El validador comprueba todo esto.
 
-### Trabajo y validación
+**Relevo por cuota o especialización.** Antes de que se agote la cuota, o al entregar el trabajo:
 
-- Trabajar en una rama de alcance declarado. Si hay concurrencia entre tareas, usar worktrees distintos. Registrar `owned_paths` y la base de Git antes de editar. El alcance se revisa antes de ampliarlo.
-- Registrar cada commit con un solo `Task: <id>` y `Agent: <nombre>`. Son trazabilidad declarada. Las revisiones completadas requieren un informe inequívoco vinculado al commit y a la evidencia, y firmado con una clave SSH acreditada. El responsable custodia el ancla sin enlaces, fuera de Git y de todos los worktrees. La autoría se demuestra mediante firmas SSH acreditadas del implementador o mediante una constancia firmada por el responsable para los commits sin firma. Las claves del implementador, del responsable y de los revisores son distintas.
-- Una tarea nueva empieza `PLANIFICADA`. `IMPLEMENTADA` exige commits propios, `VALIDADA` exige evidencia, `REVISADA` exige las revisiones programadas y `APROBADA` exige veredictos favorables y cero bloqueantes. Los cambios posteriores dentro del alcance o en los insumos de la suite requieren renovar la evidencia y las revisiones antes del cierre. La integración requiere además autorización humana expresa y separada.
-- La cola de cada agente se consulta con `node scripts/agents/governance/validate-review-ledger.mjs --pending "Claude Code"` o el nombre correspondiente. Ante indisponibilidad, usar un relevo humano auditable sin relajar permisos. No enviar código, secretos ni datos familiares a servicios externos sin autorización para esa información.
-- Ejecutar la validación del módulo afectado. Backend y Desktop usan `mvn -B -f backend/pom.xml test` y `mvn -B -f desktop/pom.xml test`. Android usa `gradle testDebugUnitTest` y `gradle assembleDebug` desde `android/`. iOS es un proyecto Gradle separado en `ios/`, módulo `:composeApp`. Declarar cuáles de sus compilaciones, pruebas y comprobaciones en macOS, simulador o dispositivo se ejecutaron.
-- La gobernanza se prueba con [el procedimiento del piloto](docs/operations/piloto-gobernanza.md). Publicar, fusionar a una rama de producción, desplegar o cambiar permisos remotos requiere la autorización correspondiente.
+1. Dejar el código compilando y las pruebas en un estado coherente.
+2. Actualizar `HANDOFF.md`: punto de corte exacto, archivos tocados y pendientes, pruebas ejecutadas y no
+   ejecutadas, siguiente acción y modelo y esfuerzo recomendados para ella.
+3. Registrar en el ledger lo que quede `PENDIENTE` con `requested_by`.
+4. Commit local con los trailers. Quien retoma empieza por §1.
+
+Cambiar de implementador a mitad de una tarea H no se hace en la misma tarea: se cierra como `SUSTITUIDA` y se abre
+otra con su nuevo implementador, para que siempre queden dos revisores independientes.
+
+## 5. Escritura, commits y validación
+
+- Un solo escritor por archivo a la vez. Toda tarea declara `owned_paths` y `base_commit` antes de editar.
+- Trabajo en ramas de trabajo; en paralelo, worktrees distintos. Nunca escribir en `main` sin orden del usuario.
+- Todo commit desde la base gobernada lleva **un** `Task: <id | L>` y **un** `Agent: <Claude Code | Codex | Google
+  Antigravity>`. Una tarea L no toca rutas H. Los trailers detectan descuidos, no suplantaciones: la barrera real es
+  la revisión independiente del diff.
+- Commit y push: con petición del usuario o autorización permanente acotada (ver el contexto permanente).
+- La validación del módulo afectado es obligatoria y se declara lo que no se ejecutó:
+
+| Módulo | Pruebas | Compilación |
+|---|---|---|
+| Backend | `mvn -B -f backend/pom.xml test` (necesita `DB_TEST_*`) | `mvn -B -f backend/pom.xml -DskipTests package` |
+| Desktop (JavaFX) | `mvn -B -f desktop/pom.xml test` | `mvn -B -f desktop/pom.xml -DskipTests compile` |
+| Android | `gradle testDebugUnitTest --rerun-tasks` desde `android/` | `gradle :app:clean assembleDebug` desde `android/` |
+| iOS | Proyecto Gradle separado en `ios/`, `:composeApp`; requiere macOS | Declarar siempre si no se ejecutó |
+| Gobernanza | `node --test scripts/agents/governance/governance.test.mjs` | `node scripts/agents/governance/validate-review-ledger.mjs --authorship` |
+
+- Evidencia de una tarea de gobernanza: `node scripts/agents/governance/pilot.mjs --task <id>` con el árbol limpio y en
+  una rama de trabajo. Genera `docs/operations/validation/<id>.json`, que se registra en un commit de coordinación con
+  su SHA-256. El validador la da por caducada si cambia después cualquier ruta de la tarea. Las tareas de producto
+  validan con los comandos de la tabla y adjuntan la salida real en el ledger o el informe; todavía no hay perfil
+  mecánico para ellas.
+- Seguridad: lo que exige `CLAUDE.md` (Semgrep y TruffleHog en cada sprint, `/VibeSec` y `/security-review` en H de
+  seguridad) rige para los tres agentes con sus herramientas equivalentes.
+
+## 6. Modelo, esfuerzo y comunicación
+
+- La tabla por agente y nivel está en [modelos-multiagente.md](docs/operations/modelos-multiagente.md). L usa un modelo
+  ligero, M uno medio o alto, y H el máximo recomendado. La calidad prevalece sobre el ahorro de cuota.
+- **Antes de cada tarea** el agente compara el modelo y el esfuerzo seleccionados con la tabla. Si coinciden, sigue sin
+  preguntar. Si difieren, recomienda ambos con su motivo en una línea y no empieza hasta que el usuario confirme el
+  cambio. Si el host no permite comprobar el esfuerzo, lo declara `DESCONOCIDO` y sigue cuando el usuario ya ha dicho
+  que lo tiene seleccionado.
+- Nunca se baja de modelo ni de esfuerzo para cerrar una H. Cada agente usa solo modelos de su proveedor.
+- No participan funciones del host que lancen trabajo fuera del registro (subagentes paralelos, automatizaciones,
+  ramas o PR automáticas, búsquedas externas con datos del proyecto) sin orden expresa. Ningún modelo recibe datos
+  reales de las familias, secretos ni el contenido de `herztner/`.
+
+Distintivo al inicio y al cierre de una tarea, al cambiar de rol y en turnos H relevantes:
+
+```text
+> **[Agente: <Nombre> | Modelo: <Modelo o DESCONOCIDO> | Esfuerzo: <Nivel o DESCONOCIDO> | Nivel: L|M|H]**
+```
+
+En el chat y en los encargos entre agentes solo se escribe: bloqueos, evidencia (incluido lo no ejecutado), riesgos,
+decisiones, revisiones pendientes (tarea, ámbito y agente, o «Ninguna») y un cierre breve. Informe de revisión:
+veredicto, hallazgos con severidad y `archivo:línea` con propuesta mínima, validación ejecutada y no ejecutada.
+
+## 7. Canales entre agentes
+
+- **Codex:** por el plugin oficial de Codex de Claude Code cuando está disponible en la sesión (revisión en solo
+  lectura). Si no lo está, un bloque autocontenido para el chat del IDE de Codex.
+- **Google Antigravity:** bloque autocontenido para su IDE. Desde su IDE, Antigravity lee el registro y commitea su
+  informe con su trailer; si no puede ejecutar git, Claude Code lo commitea en su nombre y lo declara.
+- **Claude Code desatendido:** `scripts/agents/Invoke-ClaudeCode.ps1`, consulta restringida sin herramientas y con
+  huella SHA-256 del resumen aprobado por el usuario.
+- Todo encargo indica agente, tarea, nivel, modelo y esfuerzo recomendados, alcance, restricción de solo lectura,
+  criterios, formato de respuesta y la prohibición de modificar archivos si es una revisión.
+
+## 8. Decisiones reservadas al usuario
+
+Solo con orden expresa en la sesión en curso:
+- fusionar en `main`, publicar una release o repartir APK e instaladores a la familia;
+- desplegar en Hetzner, tocar su configuración, WireGuard o el firewall, o aplicar migraciones en producción;
+- crear, rotar o mover credenciales y secretos (las contraseñas y la firma las introduce el usuario);
+- borrados o conversiones en la base de datos de producción, siempre con copia previa;
+- aceptar el riesgo de una revisión escalada.
+
+Los agentes sí preparan builds, checksums, notas y borradores, y se detienen antes de publicar o desplegar. Toda
+pantalla nueva o rediseño sustantivo necesita un diseño o unos criterios visuales aprobados por el usuario antes de
+codificar; quedan exentas las correcciones, la accesibilidad, los textos y las tareas L.
+
+## 9. Contradicciones
+
+Si dos documentos, o un documento y el código, se contradicen: el hecho técnico del repositorio manda sobre la
+documentación, que se corrige. Si la contradicción afecta a arquitectura, producto, seguridad o UX, se detiene la
+tarea y se pide decisión al usuario con este formato:
+
+```text
+Archivo A / Archivo B / Contradicción / Impacto / Propuesta mínima
+```
+
+## 10. Principio
+
+> ¿Esto ayuda a que una familia guarde y comparta su cocina de forma sencilla, sin perder datos y sin que nadie de
+> fuera los vea?

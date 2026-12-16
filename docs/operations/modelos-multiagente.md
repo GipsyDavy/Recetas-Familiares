@@ -1,18 +1,58 @@
-# Selección de modelo y esfuerzo
+# Modelo y esfuerzo por agente y encargo
 
-Referencia de operación para Recetas Familiares, revisada el 16 de diciembre de 2026. La selección busca la mejor calidad para el encargo con el menor gasto compatible. Los identificadores son candidatos por herramienta. Confirmar que el host los ofrece en la sesión y declarar el modelo efectivo cuando el proveedor lo devuelva. El catálogo del entorno de agentes Codex, el de su aplicación interactiva y el de su CLI pueden diferir.
+Revisada el 2026-12-16. La norma común está en [AGENTS.md §6](../../AGENTS.md). Aquí está la tabla práctica. Se busca
+la mejor calidad para el encargo con el menor gasto compatible; ante conflicto, prevalece la calidad.
 
-| Nivel y encargo | Claude Code | Codex | Google Antigravity |
+Los identificadores son los observados en cada host en la fecha indicada y **deben confirmarse en la sesión**: el
+catálogo cambia y puede diferir entre la aplicación, el IDE y la CLI de un mismo agente. Si el host no confirma el
+modelo o el esfuerzo efectivo, se declara `DESCONOCIDO`.
+
+## Claude Code
+
+| Encargo | Modelo | Esfuerzo |
+|---|---|---|
+| H: diseño, integración, contratos, gate final, seguridad y revisiones H | `claude-opus-5-5` | `high` (`xhigh` solo con incertidumbre documentada) |
+| M: implementación normal, revisión acotada, regresión delimitada | `claude-sonnet-5-5` | `high` |
+| L: texto, comprobación o trabajo mecánico | `claude-haiku-5-5` | `medium` |
+
+- Mínimo para H: `claude-opus-5-5` con `high`.
+- Sesión interactiva: el usuario elige el modelo en la aplicación y el esfuerzo con `/effort`. Antes de cada tarea,
+  Claude Code compara lo seleccionado con esta tabla: si coincide, sigue; si no, recomienda el cambio en una línea y
+  espera. El lanzador desatendido aplica el perfil con `-Risk`.
+
+## Codex
+
+| Encargo | Modelo titular | Suplente de modelo | Esfuerzo |
 |---|---|---|---|
-| L, texto, comprobación o trabajo mecánico | `claude-haiku-5-5` · `medium` | `gpt-6-luna` · `medium` | `gemini-4-hydrogen` · `medium` |
-| M, revisión enfocada, implementación normal o regresión delimitada | `claude-sonnet-5-5` · `high` | `gpt-6.2-sol` · `medium` | `gemini-4-neon` · `medium` |
-| H, gobernanza, contratos o revisión técnica independiente | `claude-opus-5-5` · `high` | `gpt-6.2-sol` · `high` | `gemini-4-neon` · `high` para código, `gemini-4-carbon` · `high` para normativa o diseño |
-| H, seguridad o bajo nivel con incertidumbre real | `claude-opus-5-5` · `high` | `gpt-6.3-astra` · `high` | `gemini-4-neon` · `high`, `xhigh` si la revisión requiere varios pasos complejos |
+| H de seguridad o bajo nivel: aislamiento familiar, JWT, Flyway, sincronización, servidor | `gpt-6.3-astra` | `gpt-6-astra` | `high` |
+| H de gobernanza, contratos, scripts, build; implementación H | `gpt-6.2-sol` | `gpt-6.1-sol` | `high` |
+| M: revisión enfocada o implementación normal | `gpt-6.2-sol` | `gpt-6.1-sol` | `medium` |
+| L: documentación o renombrados | `gpt-6-luna` | — | `medium` |
 
-- En Codex, si el host ofrece la generación anterior, `gpt-6.1-sol` sirve para M/H con el mismo esfuerzo y `gpt-6-astra` para H de seguridad. Las alternativas modernas `gpt-6.2-sol` y `gpt-6.3-astra` figuran en el host consultado. Su ahorro o mejora relativa frente a las anteriores sigue sin medirse aquí. `gpt-6.1-terra` queda para apoyo visual. La familia GPT-5.6 se excluye de la política aunque algún host aún muestre variantes.
-- En Antigravity, Hydrogen `high` puede cubrir M si Neon no está disponible. H exige Neon `high` o `xhigh`, o Carbon `high`. Argon y Gemini 3.8 Flash quedan fuera. Cuando ACP permita elegir modelo y esfuerzo por separado, confirmar ambos antes de enviar el encargo.
-- En Claude, el lanzador selecciona el perfil por `-Risk`. En una sesión interactiva, ajustar la selección solo cuando el nivel o la especialidad lo justifiquen. El prefijo recomendado no certifica el modelo de una ejecución.
-- Reservar `xhigh` o un modelo más costoso para incertidumbre técnica documentada. Compartir con cada revisor el diff autorizado y el contexto estrictamente necesario. Reutilizar la evidencia común sin convertir una segunda lectura en una repetición de la implementación.
-- Registrar agente, nivel, modelo y esfuerzo solicitados, modelo efectivo si el host lo informa, y resultado. La cuota y las diferencias de coste se declaran desconocidas cuando el host no aporta una medición. Ante un fallo de disponibilidad o cuota confirmado, usar a lo sumo un reemplazo de capacidad equivalente anunciado por el host. Nunca reducir silenciosamente el mínimo de una tarea H ni sustituir a un revisor por el implementador.
+- Mínimo para H: familia Sol o Astra con `high`. Luna y Terra no cierran una H. `gpt-6.1-terra` solo para apoyo visual
+  con capturas.
+- La cuota de Codex suele ser común a sus modelos: el suplente de modelo sirve cuando el titular no está en el
+  catálogo, no cuando se agota la cuota. Con la cuota agotada rige la cadena de suplentes de agente.
+- Excluidos: familia `gpt-5.6` (retirada por el proveedor), `ultra`, `codex-auto-review`, Codex Cloud y las
+  automatizaciones, que trabajan fuera del registro.
 
-Recetas Familiares mantiene esta política y su configuración localmente. La selección se apoyó en una referencia consultada en solo lectura y en la disponibilidad observada en los hosts. El flujo no lee otros repositorios en ejecución.
+## Google Antigravity
+
+| Encargo | Modelo titular | Suplente si falta cuota |
+|---|---|---|
+| H de diseño, normativa, gobernanza o cruce de varios documentos | `gemini-4-carbon` · `high` | `gemini-4-neon` · `high` |
+| H adversarial, threat modeling o revisión de código | `gemini-4-neon` · `high` | `gemini-4-carbon` · `high` |
+| H de código crítico de varios pasos (sincronización, auth, migraciones) | `gemini-4-neon` · `xhigh` | `gemini-4-carbon` · `high` |
+| M: revisión acotada | `gemini-4-neon` · `medium` | `gemini-4-hydrogen` · `high` |
+| L | `gemini-4-hydrogen` · `medium` | `gemini-4-hydrogen` · `low` |
+
+- Mínimo para H: Neon con `high` o `xhigh`, o Carbon con `high`. Hydrogen no cierra una H.
+- Excluidos: Gemini 4 Argon y 3.8 Flash (retirados), los modelos de otros proveedores dentro de Antigravity (romperían
+  la independencia entre revisores), el Orquestador, `/swarm`, `/schedule`, los agentes personalizados y Browser QA
+  con datos reales.
+
+## Registro
+
+El encargo indica el modelo y el esfuerzo recomendados. El informe declara los usados y el modelo efectivo si el host
+lo informa. Una discrepancia se anota; si queda por debajo del mínimo de H, la revisión no vale salvo aceptación
+expresa del usuario. Nunca se sustituye a un revisor por el implementador ni se reduce el mínimo para cerrar.
