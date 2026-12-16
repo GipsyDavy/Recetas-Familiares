@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { isHighRiskPath } from "./risk-surfaces.mjs";
 import { createGit, OPENSSH_KEYGEN, reviewerTrust } from "./git.mjs";
 import { pilotContext, pilotResult, PILOT_BRANCH, registerEvidence, runPilot } from "./pilot.mjs";
-import { commitErrors, main, parseLedger, SUITE, validateHistory, validateStructure } from "./validate-review-ledger.mjs";
+import { commitErrors, main, parseLedger, SUITE, unsignedStatement, validateHistory, validateStructure } from "./validate-review-ledger.mjs";
 
 const start = "a".repeat(40);
 const work = "b".repeat(40);
@@ -59,7 +59,8 @@ const fakeGit = (commits = [changes()], later = [], blob = validReport) => ({
     if (blob === null) throw new Error("archivo ausente");
     return blob;
   },
-  attestedReview: async () => false,
+  unsignedImplementation: async () => [],
+  attestedFile: async () => false,
 });
 
 test("admite tareas planificadas sin implementación y valida un relevo único", async () => {
@@ -212,9 +213,11 @@ test("un veredicto declarado o un trailer sin firma no acredita a un revisor", a
   Object.assign(review, { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
   const git = fakeGit();
   git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport;
-  assert.match((await validateHistory(ledger, git, head, start)).join(), /firma confiable/);
-  git.attestedReview = async () => true;
-  assert.deepEqual(await validateHistory(ledger, git, head, start), []);
+  const policy = { trust: {} };
+  assert.match((await validateHistory(ledger, git, head, start, policy)).join(), /firma confiable/);
+  git.attestedFile = async () => true;
+  assert.deepEqual(await validateHistory(ledger, git, head, start, policy), []);
+  assert.match((await validateHistory(ledger, git, head, start)).join(), /falta un ancla confiable/);
 });
 
 test("un informe contradictorio o un veredicto desfavorable nunca acreditan una aprobación", async () => {
@@ -222,21 +225,49 @@ test("un informe contradictorio o un veredicto desfavorable nunca acreditan una 
   const review = ledger.tasks[0].reviews[0];
   Object.assign(review, { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
   const git = fakeGit();
-  git.attestedReview = async () => true;
-  for (const line of ["Veredicto: RECHAZADA", "Veredicto: APROBADA", `Commit: ${work}`, `Evidencia-SHA256: ${digest}`]) {
+  git.attestedFile = async () => true;
+  for (const line of ["Veredicto: RECHAZADA", "Veredicto: APROBADA", `Commit: ${work}`, `Evidencia-SHA256: ${digest}`,
+    "\tveredicto : RECHAZADA", `  COMMIT: ${head}`, ` evidencia-sha256 : ${digest}`]) {
     git.blob = async (_head, file) => file.endsWith(".json") ? validReport : `${reviewReport}${line}\n`;
     assert.match((await validateHistory(ledger, git, head, start)).join(), /informe ambiguo/);
   }
+  git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport.replaceAll("\n", "\r") + "veredicto: RECHAZADA\r";
+  assert.match((await validateHistory(ledger, git, head, start)).join(), /informe ambiguo/);
   git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport.replace(digest, "a".repeat(64));
   assert.match((await validateHistory(ledger, git, head, start)).join(), /informe ambiguo/);
   git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport;
   assert.deepEqual(await validateHistory(ledger, git, head, start, { informative: true }), []);
+  git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport.replace("Veredicto:", "veredicto:");
+  assert.match((await validateHistory(ledger, git, head, start, { informative: true })).join(), /informe ambiguo/);
   ledger.tasks[0].status = "APROBADA";
   Object.assign(ledger.tasks[0].reviews[1], { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
   for (const verdict of ["RECHAZADA", "CAMBIOS_REQUERIDOS"]) {
     review.verdict = verdict;
     assert.match(validateStructure(ledger, handoff).join(), /veredictos favorables/);
   }
+});
+
+test("una revisión de implementación sin firma necesita una constancia exacta e independiente", async () => {
+  const ledger = validated();
+  const task = ledger.tasks[0];
+  const proofFile = "docs/operations/validation/piloto/autoria-sin-firma.txt";
+  Object.assign(task.reviews[0], { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
+  const proofCommit = changes({ hash: head, authors: ["Responsable"], files: [proofFile] });
+  const git = fakeGit([changes(), proofCommit], [proofCommit]);
+  // Solo el responsable puede registrar la constancia y no puede usar ese rol para tocar implementación.
+  assert.deepEqual(commitErrors([proofCommit], [task]), []);
+  assert.match(commitErrors([changes({ files: [proofFile] })], [task]).join(), /autor no habilitado/);
+  assert.match(commitErrors([changes({ authors: ["Responsable"] })], [task]).join(), /solo registra la constancia/);
+  git.unsignedImplementation = async () => [work];
+  git.attestedFile = async (_head, _file, _name, principal) => principal === "claude-code";
+  let proof = unsignedStatement(task, [work]);
+  git.blob = async (_head, file) => file === proofFile ? proof : file.endsWith(".json") ? validReport : reviewReport;
+  const policy = { trust: {} };
+  assert.match((await validateHistory(ledger, git, head, start, policy)).join(), /constancia exacta y firmada/);
+  git.attestedFile = async (_head, _file, _name, principal) => ["responsable", "claude-code"].includes(principal);
+  assert.deepEqual(await validateHistory(ledger, git, head, start, policy), []);
+  proof = proof.replace(work, head);
+  assert.match((await validateHistory(ledger, git, head, start, policy)).join(), /constancia exacta y firmada/);
 });
 
 test("Git real comprueba identidad SSH, ancla externa, claves únicas y separación del firmante", async () => {
@@ -255,45 +286,67 @@ test("Git real comprueba identidad SSH, ancla externa, claves únicas y separaci
     };
     const reviewer = generate("revisor");
     const other = generate("otro");
+    const owner = generate("responsable");
     const anchor = path.join(fixture, "allowed-signers");
-    const gitDir = path.join(repository, ".git");
     run("init", "--quiet", "--template=");
-    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\nantigravity ${other.publicKey}\n`);
-    const trust = await reviewerTrust(anchor, repository, gitDir);
     const git = createGit(repository);
+    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\ncodex ${other.publicKey}\n`);
+    const trust = await reviewerTrust(anchor, repository, git);
     const report = "review.md";
     let number = 0;
-    const commit = (signer, agents = "Agent: Claude Code") => {
-      writeFileSync(path.join(repository, report), `Informe ${++number}\n`);
-      run("add", "--", report);
+    const commit = (signer, agents = "Agent: Claude Code", file = report, content = `Informe ${++number}\n`) => {
+      writeFileSync(path.join(repository, file), content);
+      run("add", "--", file);
       const signing = signer ? ["-c", "gpg.format=ssh", "-c", `gpg.ssh.program=${OPENSSH_KEYGEN}`,
         "-c", `user.signingkey=${signer.key}`, "commit", "-S"] : ["commit"];
       run(...signing, "--quiet", "-m", "Informe", "-m", `${agents}\nTask: piloto`);
       return run("rev-parse", "HEAD");
     };
-    const attest = (revision, implementations = [], anchorTrust = trust) =>
-      git.attestedReview(revision, report, "Claude Code", "claude-code", implementations, anchorTrust);
-    assert.equal(await attest(commit(null)), false);
-    const foreign = commit(other);
+    const attest = (revision, anchorTrust = trust) =>
+      git.attestedFile(revision, report, "Claude Code", "claude-code", anchorTrust);
+    const unsigned = commit(null);
+    assert.equal(await attest(unsigned), false);
+    const foreign = commit(other, "Agent: Codex");
     assert.equal(await attest(foreign), false);
     const signed = commit(reviewer);
     assert.equal(await attest(signed), true);
     writeFileSync(anchor, `antigravity ${other.publicKey}\n`);
-    const withoutReviewer = await reviewerTrust(anchor, repository, gitDir);
-    assert.equal(await attest(signed, [], withoutReviewer), false);
+    const withoutReviewer = await reviewerTrust(anchor, repository, git);
+    assert.equal(await attest(signed, withoutReviewer), false);
     writeFileSync(anchor, `claude-code ${other.publicKey}\n`);
-    const wrongKey = await reviewerTrust(anchor, repository, gitDir);
-    assert.equal(await attest(signed, [], wrongKey), false);
-    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\nantigravity ${other.publicKey}\n`);
-    assert.equal(await attest(signed, [{ hash: signed }]), false);
-    assert.equal(await attest(signed, [{ hash: foreign }]), true);
+    const wrongKey = await reviewerTrust(anchor, repository, git);
+    assert.equal(await attest(signed, wrongKey), false);
+    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\ncodex ${other.publicKey}\n`);
+    await assert.rejects(() => git.unsignedImplementation([{ hash: signed }], "Codex", "codex", trust), /no confiable/);
+    assert.deepEqual(await git.unsignedImplementation([{ hash: foreign }, { hash: unsigned }], "Codex", "codex", trust), [unsigned]);
     assert.equal(await attest(commit(reviewer, "Agent: Google Antigravity")), false);
     assert.equal(await attest(commit(reviewer, "Agent: Claude Code\nAgent: Claude Code")), false);
     const localAnchor = path.join(repository, "allowed-signers");
     copyFileSync(anchor, localAnchor);
-    await assert.rejects(() => reviewerTrust(localAnchor, repository, gitDir), /fuera del worktree/);
+    await assert.rejects(() => reviewerTrust(localAnchor, repository, git), /fuera de todos/);
+    const linked = path.join(fixture, "worktree enlazado");
+    run("worktree", "add", "--quiet", "--detach", linked);
+    const linkedAnchor = path.join(linked, "allowed-signers");
+    copyFileSync(anchor, linkedAnchor);
+    await assert.rejects(() => reviewerTrust(linkedAnchor, repository, git), /fuera de todos/);
+    const linkedOutside = path.join(fixture, "ancla-enlazada");
+    linkSync(localAnchor, linkedOutside);
+    await assert.rejects(() => reviewerTrust(linkedOutside, repository, git), /sin enlaces/);
+    rmSync(linkedOutside);
+    const alias = path.join(fixture, "directorio-enlazado");
+    symlinkSync(repository, alias, "junction");
+    await assert.rejects(() => reviewerTrust(path.join(alias, "allowed-signers"), repository, git), /atravesar enlaces/);
+    writeFileSync(anchor, `responsable ${owner.publicKey}\nclaude-code ${reviewer.publicKey}\ncodex ${other.publicKey}\n`);
+    const ownerTrust = await reviewerTrust(anchor, repository, git);
+    const proof = "autoria-sin-firma.txt";
+    const text = unsignedStatement({ ...validated().tasks[0], validated_commit: unsigned }, [unsigned]);
+    const authority = commit(owner, "Agent: Responsable", proof, text);
+    assert.equal(await git.blob(authority, proof), text);
+    assert.equal(await git.attestedFile(authority, proof, "Responsable", "responsable", ownerTrust), true);
+    const untrusted = commit(reviewer, "Agent: Responsable", proof, text + "\n");
+    assert.equal(await git.attestedFile(untrusted, proof, "Responsable", "responsable", ownerTrust), false);
     writeFileSync(anchor, `claude-code ${reviewer.publicKey}\nantigravity ${reviewer.publicKey}\n`);
-    await assert.rejects(() => reviewerTrust(anchor, repository, gitDir), /duplicados/);
+    await assert.rejects(() => reviewerTrust(anchor, repository, git), /duplicados/);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

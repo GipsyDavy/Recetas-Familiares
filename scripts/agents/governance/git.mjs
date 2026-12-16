@@ -15,17 +15,32 @@ function contains(directory, file) {
   return relative === "" || (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`));
 }
 
-export async function reviewerTrust(file, root, commonGitDir) {
-  if (!path.isAbsolute(file) || (await lstat(file)).isSymbolicLink()) throw new Error("el ancla debe ser un archivo absoluto sin enlace");
+export async function reviewerTrust(file, root, git) {
+  if (!path.isAbsolute(file)) throw new Error("el ancla debe usar una ruta absoluta");
+  const stat = await lstat(file);
+  if (!stat.isFile() || stat.nlink !== 1) throw new Error("el ancla debe ser un archivo regular sin enlaces");
+  for (let directory = path.dirname(file); directory !== path.dirname(directory); directory = path.dirname(directory)) {
+    if ((await lstat(directory)).isSymbolicLink()) throw new Error("la ruta del ancla no puede atravesar enlaces");
+  }
   const resolved = await realpath(file);
-  const gitDir = await realpath(commonGitDir);
-  const repository = path.basename(gitDir).toLowerCase() === ".git" ? path.dirname(gitDir) : gitDir;
-  if (contains(await realpath(root), resolved) || contains(repository, resolved) ||
-      !(await lstat(resolved)).isFile()) throw new Error("el ancla debe estar fuera del worktree y del directorio Git");
+  const gitDir = (await git.run("rev-parse", "--path-format=absolute", "--git-common-dir")).trim();
+  const worktrees = (await git.run("worktree", "list", "--porcelain", "-z")).split("\0")
+    .filter((entry) => entry.startsWith("worktree ")).map((entry) => entry.slice(9));
+  if (!worktrees.length || worktrees.some((directory) => !path.isAbsolute(directory))) {
+    throw new Error("no se pudo identificar la lista de worktrees");
+  }
+  for (const directory of new Set([root, gitDir, ...worktrees])) {
+    if (contains(directory, resolved)) throw new Error("el ancla debe estar fuera de todos los worktrees y de Git");
+    try {
+      if (contains(await realpath(directory), resolved)) throw new Error("el ancla debe estar fuera de todos los worktrees y de Git");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
   const fingerprints = new Map();
   for (const line of (await readFile(resolved, "utf8")).split(/\r?\n/)) {
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const match = /^(claude-code|antigravity|codex)[ \t]+ssh-ed25519[ \t]+([A-Za-z0-9+/]+={0,2})$/.exec(line.trimEnd());
+    const match = /^(claude-code|antigravity|codex|responsable)[ \t]+ssh-ed25519[ \t]+([A-Za-z0-9+/]+={0,2})$/.exec(line.trimEnd());
     if (!match) throw new Error("entrada de firmante inválida en el ancla");
     const [, principal, encoded] = match;
     const publicKey = Buffer.from(encoded, "base64");
@@ -50,12 +65,19 @@ export function createGit(cwd) {
   const ranges = new Map();
   async function signature(commit, trust) {
     const object = await run("cat-file", "commit", commit);
-    if (!/^gpgsig -----BEGIN SSH SIGNATURE-----$/m.test(object.split("\n\n", 1)[0])) return null;
+    const headers = object.split("\n\n", 1)[0];
+    if (!/^gpgsig(?:-sha256)? /m.test(headers)) return null;
+    if (!/^gpgsig -----BEGIN SSH SIGNATURE-----$/m.test(headers)) return { status: "E" };
     const result = await run("-c", "gpg.format=ssh", "-c", `gpg.ssh.program=${OPENSSH_KEYGEN}`,
       "-c", `gpg.ssh.allowedSignersFile=${trust.file}`, "show", "-s",
       "--format=%G?%x1f%GS%x1f%GF%x1f%(trailers:key=Agent,valueonly,separator=%x1e)", commit);
     const [status, principal, fingerprint, author] = result.trimEnd().split("\x1f");
     return { status, principal, fingerprint, author };
+  }
+  function trustedSignature(signed, agent, principal, trust) {
+    const expected = trust?.fingerprints.get(principal);
+    return signed?.status === "G" && signed.principal === principal && signed.author === agent &&
+      Boolean(expected) && signed.fingerprint === expected;
   }
   return {
     run,
@@ -88,16 +110,23 @@ export function createGit(cwd) {
       if (!/^100(?:644|755) blob /.test(mode)) throw new Error(`No es un archivo regular en ${ref}: ${file}`);
       return run("show", `${ref}:${file}`);
     },
-    async attestedReview(head, file, agent, principal, implementation, trust) {
+    async unsignedImplementation(implementation, agent, principal, trust) {
+      const unsigned = [];
+      for (const { hash } of implementation) {
+        const signed = await signature(hash, trust);
+        if (signed === null) unsigned.push(hash);
+        else if (!trustedSignature(signed, agent, principal, trust)) {
+          throw new Error(`firma de implementación no confiable en ${hash}`);
+        }
+      }
+      return unsigned;
+    },
+    async attestedFile(head, file, agent, principal, trust) {
       if (!trust?.fingerprints.has(principal)) return false;
       try {
         const commit = (await run("log", "-1", "--format=%H", head, "--", `:(literal)${file}`)).trim();
         if (!SHA.test(commit)) return false;
-        const signed = await signature(commit, trust);
-        if (signed?.status !== "G" || signed.principal !== principal || signed.author !== agent ||
-            signed.fingerprint !== trust.fingerprints.get(principal)) return false;
-        const authors = await Promise.all(implementation.map((item) => signature(item.hash, trust)));
-        return authors.every((item) => item?.fingerprint !== signed.fingerprint);
+        return trustedSignature(await signature(commit, trust), agent, principal, trust);
       } catch {
         return false;
       }

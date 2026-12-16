@@ -83,6 +83,8 @@ const canonical = (file) => nonempty(file) && file === file.trim() &&
 const advanced = (task) => statuses.indexOf(task.status) >= statuses.indexOf("VALIDADA");
 const evidencePath = (task) => `${EVIDENCE_DIR}/${task.id}.json`;
 const reportPath = (task, reviewer) => `${EVIDENCE_DIR}/${task.id}/${agents.get(reviewer.agent)}.md`;
+const authorshipPath = (task) => `${EVIDENCE_DIR}/${task.id}/autoria-sin-firma.txt`;
+const custodian = "Responsable";
 
 function checkReviews(task, add) {
   const reviewers = task.reviews ?? [];
@@ -137,11 +139,12 @@ export function validateStructure(ledger, handoff) {
 
 function sameTaskFile(task, file) {
   return covers(file, task.owned_paths) || coordination.has(file) ||
-    evidencePath(task) === file || task.reviews?.some((review) => reportPath(task, review) === file);
+    file === evidencePath(task) || file === authorshipPath(task) ||
+    task.reviews?.some((review) => reportPath(task, review) === file);
 }
 
 function changesImplementation(task, file) {
-  return !coordination.has(file) && file !== evidencePath(task) &&
+  return !coordination.has(file) && file !== evidencePath(task) && file !== authorshipPath(task) &&
     !task.reviews?.some((review) => reportPath(task, review) === file);
 }
 
@@ -151,13 +154,14 @@ export function commitErrors(commits, tasks) {
   for (const commit of commits) {
     const add = (error) => errors.push(`commit ${commit.hash.slice(0, 10)}: ${error}`);
     if (commit.parents.length !== 1 || commit.tasks.length !== 1 || commit.authors.length !== 1 ||
-        !agents.has(commit.authors[0])) {
+        (!agents.has(commit.authors[0]) && commit.authors[0] !== custodian)) {
       add("se requiere un commit lineal con un único Task y Agent reconocidos");
       continue;
     }
     const [taskId] = commit.tasks;
     const [author] = commit.authors;
     if (taskId === "L") {
+      if (author === custodian) add("el responsable solo registra constancias de autoría");
       if (commit.files.some(isHighRiskPath)) add("una tarea L no puede afectar rutas H");
       continue;
     }
@@ -166,11 +170,15 @@ export function commitErrors(commits, tasks) {
       add(`Task desconocida ${taskId}`);
       continue;
     }
+    if (author === custodian && (commit.files.length !== 1 || commit.files[0] !== authorshipPath(task))) {
+      add("el responsable solo registra la constancia de autoría de la tarea");
+    }
     for (const file of commit.files) {
       if (!sameTaskFile(task, file)) add(`ruta fuera del alcance de ${taskId}: ${file}`);
       if (!coordination.has(file) && task.risk !== "H" && isHighRiskPath(file)) add(`ruta de nivel H: ${file}`);
       const report = task.reviews?.find((review) => reportPath(task, review) === file);
-      if (report ? report.agent !== author : !coordination.has(file) && author !== task.implementer) {
+      const expected = file === authorshipPath(task) ? custodian : report?.agent ?? task.implementer;
+      if (!coordination.has(file) && author !== expected) {
         add(`autor no habilitado para ${file}`);
       }
     }
@@ -179,13 +187,30 @@ export function commitErrors(commits, tasks) {
 }
 
 function matchingReview(report, review, evidenceDigest) {
-  const lines = report.replaceAll("\r\n", "\n").split("\n");
-  const commits = lines.filter((line) => line.startsWith("Commit:"));
-  const verdict = lines.filter((line) => line.startsWith("Veredicto:"));
-  const hashes = lines.filter((line) => line.startsWith("Evidencia-SHA256:"));
+  const lines = report.split(/\r\n?|\n/);
+  const commits = lines.filter((line) => /^\s*Commit\s*:/i.test(line));
+  const verdict = lines.filter((line) => /^\s*Veredicto\s*:/i.test(line));
+  const hashes = lines.filter((line) => /^\s*Evidencia-SHA256\s*:/i.test(line));
   return commits.length === 1 && commits[0] === `Commit: ${review.reviewed_commit}` &&
     hashes.length === 1 && hashes[0] === `Evidencia-SHA256: ${evidenceDigest}` &&
     verdict.length === 1 && verdict[0] === `Veredicto: ${review.verdict}`;
+}
+
+export function unsignedStatement(task, unsigned) {
+  return [`Task: ${task.id}`, `Implementador: ${task.implementer}`, `Base: ${task.base_commit}`,
+    `Validado: ${task.validated_commit}`, ...[...unsigned].sort().map((commit) => `Commit sin firma: ${commit}`), ""].join("\n");
+}
+
+async function checkImplementationIdentity(task, git, head, own, trust) {
+  if (!trust) throw new Error("falta un ancla confiable para acreditar autoría y revisión");
+  const unsigned = await git.unsignedImplementation(own, task.implementer, agents.get(task.implementer), trust);
+  if (!unsigned.length) return;
+  const file = authorshipPath(task);
+  const statement = await git.blob(head, file).catch(() => null);
+  if (statement?.replaceAll("\r\n", "\n") !== unsignedStatement(task, unsigned) ||
+      !(await git.attestedFile(head, file, custodian, "responsable", trust))) {
+    throw new Error("los commits sin firma requieren una constancia exacta y firmada por el responsable");
+  }
 }
 
 async function checkEvidence(task, git, head, own, add, { trust, informative }) {
@@ -216,13 +241,20 @@ async function checkEvidence(task, git, head, own, add, { trust, informative }) 
     suiteInputs.has(file) || (covers(file, task.owned_paths) && changesImplementation(task, file))))) {
     add("evidencia obsoleta por cambios posteriores");
   }
-  for (const review of task.reviews ?? []) {
-    if (review.status !== "REVISADA") continue;
+  const completed = (task.reviews ?? []).filter((review) => review.status === "REVISADA");
+  if (completed.length && !informative) {
+    try {
+      await checkImplementationIdentity(task, git, head, own, trust);
+    } catch (error) {
+      add(`autoría no acreditada: ${error.message}`);
+    }
+  }
+  for (const review of completed) {
     const file = reportPath(task, review);
     try {
       const report = await git.blob(head, file);
       if (!matchingReview(report, review, task.evidence_sha256)) add(`informe ambiguo o discrepante de ${review.agent}`);
-      else if (!informative && !(await git.attestedReview(head, file, review.agent, agents.get(review.agent), own, trust))) {
+      else if (!informative && !(await git.attestedFile(head, file, review.agent, agents.get(review.agent), trust))) {
         add(`revisión sin firma confiable de ${review.agent}`);
       }
     } catch {
@@ -264,8 +296,7 @@ export async function main(args, root) {
   const ledger = parseLedger(await load(".agents/review-ledger.yaml"));
   const errors = validateStructure(ledger, await load("HANDOFF.md"));
   if (history && !errors.length) {
-    const trust = trustPath ? await reviewerTrust(trustPath, root,
-      (await git.run("rev-parse", "--path-format=absolute", "--git-common-dir")).trim()) : undefined;
+    const trust = trustPath ? await reviewerTrust(trustPath, root, git) : undefined;
     errors.push(...await validateHistory(ledger, git, head, START, { informative, trust }));
   }
   if (errors.length) throw new Error(errors.join("\n"));

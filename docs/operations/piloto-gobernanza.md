@@ -26,12 +26,22 @@ node scripts/agents/governance/validate-review-ledger.mjs --authorship
 
 La validación con evidencia permite `VALIDADA` y deja pendientes las revisiones. El perfil del piloto admite únicamente tareas de gobernanza en sus rutas definidas. Incorporar evidencias de la aplicación requiere perfiles específicos y una ampliación autorizada.
 
-Un informe completado incluye exactamente una línea de cada tipo, `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor>`, en `docs/operations/validation/<tarea>/<agente>.md`. Los identificadores admitidos son `claude-code`, `codex` y `antigravity`. El responsable entrega al verificador de confianza un `allowedSigners` externo a los checkouts y a Git, custodiado con permisos que impidan su modificación por los implementadores. Cada entrada contiene un principal, `ssh-ed25519` y su clave pública, con un principal y una clave distintos por revisor. El responsable verifica el origen de las claves antes de aceptarlas.
+Un informe completado incluye exactamente una línea canónica de cada tipo, `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor>`, en `docs/operations/validation/<tarea>/<agente>.md`. Cambiar la sangría, la capitalización o los espacios ante los dos puntos no evita que se detecte un duplicado. Los identificadores admitidos son `claude-code`, `codex` y `antigravity`. El responsable entrega al verificador de confianza un `allowedSigners` como archivo regular, sin enlaces y fuera del directorio Git y de todos los worktrees registrados. El responsable verifica la procedencia de las claves y custodia el archivo con permisos que impidan su modificación por los implementadores. Cada entrada contiene un principal, el literal `ssh-ed25519` y su clave pública. Los principales y las claves del implementador, de los revisores y del `responsable` deben ser distintos.
 
 ```powershell
 node scripts/agents/governance/validate-review-ledger.mjs --authorship --trust-file RUTA_ABSOLUTA_AUTORIZADA
 ```
 
-El verificador estricto compara el firmante SSH del commit que introdujo el informe vigente, el principal autorizado, el trailer y las huellas de los commits de implementación con firma SSH. Sin un ancla confiable no acredita revisiones. La verificación depende de que el invocador y el ancla estén bajo control del responsable. Una ejecución del propio implementador con un ancla de su elección no autoriza el cierre. `APROBADA` expresa el estado de revisión. La autorización para integrar es una decisión humana separada. El piloto no aprovisiona firmantes ni configura reglas remotas.
+El verificador estricto compara la firma SSH del commit que introdujo el informe vigente con el principal autorizado y el trailer. Cada commit de implementación firmado debe estar acreditado por la clave del implementador. Para los commits sin firma, el responsable comprueba su autoría por un canal independiente y registra `docs/operations/validation/<tarea>/autoria-sin-firma.txt`. Debe firmar con su clave SSH un commit dedicado a ese único archivo con `Agent: Responsable` y `Task: <tarea>`. La constancia usa este formato exacto, con todos los SHA sin firma ordenados alfabéticamente y un salto de línea final.
+
+```text
+Task: <id>
+Implementador: <nombre que figura en el registro>
+Base: <base_commit>
+Validado: <validated_commit>
+Commit sin firma: <sha completo>
+```
+
+La constancia acredita la autoría declarada ante el responsable y mantiene separados a los revisores. Una firma presente pero inválida o no acreditada impide la revisión y queda fuera de esta vía. Sin ancla confiable o sin constancia válida cuando corresponda, el verificador no acredita revisiones. La custodia del ancla y el entorno de ejecución dependen del responsable. `APROBADA` expresa el estado de revisión. La autorización para integrar es una decisión humana separada. El piloto no aprovisiona firmantes ni configura reglas remotas.
 
 La suite comprueba estados o campos duplicados, evidencia ausente, alterada u obsoleta, autorrevisión, firma ausente, atribución por tarea, rutas ajenas, bloqueo del modo de escritura y aislamiento del piloto. Los controles HTTP de la aplicación quedan fuera de alcance. Ningún proyecto externo es necesario para ejecutar estos comandos.

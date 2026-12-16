@@ -4,12 +4,10 @@ tasks:
     name: "Piloto de gobernanza multiagente"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "IMPLEMENTADA"
     implementer: "Codex"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 0
-    validated_commit: "7e4425ace3f794ea829207b94d40e40a3f769599"
-    evidence_sha256: "bc6fe65d30caf48410fa935505be3c6c89b3dd88c6ddfb7c1d0a57f58cae47d6"
     owned_paths:
       - ".github/workflows/governance-pilot.yml"
       - "AGENTS.md"
