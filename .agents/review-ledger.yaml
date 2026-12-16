@@ -52,9 +52,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Tramo nuevo desde eeea02e (Codex implementó el piloto). Validador, pilot.mjs, git.mjs, pruebas y workflow: SUSTITUIDA, suplentes, rondas, escaladas y retirada de firmas sin abrir huecos"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
         round: 3
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "5ef42caa25c71bbc44e510a224a714218ffa3aea"
       - agent: "Google Antigravity"
         scope: "Rango completo desde la base del piloto. Diseño y riesgo H: adaptación al dominio familiar, lista siempre H, relevos, modelos y coherencia de AGENTS, adaptadores y documentos"
         status: "PENDIENTE"
