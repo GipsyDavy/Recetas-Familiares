@@ -5,8 +5,13 @@ param(
     [ValidatePattern('\A[a-z0-9][a-z0-9-]{0,80}\z')]
     [string]$Name,
 
-    [ValidateSet('opus', 'sonnet')]
-    [string]$Model = 'opus'
+    [Parameter(Mandatory)]
+    [ValidateSet('L', 'M', 'H')]
+    [string]$Risk,
+
+    [Parameter(Mandatory)]
+    [ValidatePattern('\A[a-fA-F0-9]{64}\z')]
+    [string]$ApprovedSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,13 +31,25 @@ $prompt = Get-Item -LiteralPath $promptPath -Force
 if ($prompt.PSIsContainer -or ($prompt.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $prompt.Length -gt 32768) {
     throw 'El resumen de consulta debe ser un archivo regular de hasta 32 KiB.'
 }
-$text = Get-Content -LiteralPath $promptPath -Raw -Encoding utf8
+$bytes = [IO.File]::ReadAllBytes($promptPath)
+$digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+if ($bytes.Length -gt 32768 -or $digest -ne $ApprovedSha256) {
+    throw 'La huella aprobada no coincide con los bytes de la consulta.'
+}
+$text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+$profiles = @{
+    'L' = @{ Model = 'claude-haiku-5-5'; Effort = 'medium' }
+    'M' = @{ Model = 'claude-sonnet-5-5'; Effort = 'high' }
+    'H' = @{ Model = 'claude-opus-5-5'; Effort = 'high' }
+}
+$profile = $profiles[$Risk]
+$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
 $claude = (Get-Command claude -CommandType Application).Source
 $log = [IO.File]::Open($logPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
 $writer = [IO.StreamWriter]::new($log, [Text.UTF8Encoding]::new($false))
 Push-Location -LiteralPath ([IO.Path]::GetTempPath())
 try {
-    $text | & $claude -p --restricted --tools '' --strict-mcp-config --disable-slash-commands --no-session-persistence --model $Model --effort high --output-format json |
+    $text | & $claude -p --restricted --tools '' --strict-mcp-config --disable-slash-commands --no-session-persistence --model $profile.Model --effort $profile.Effort --output-format json |
         ForEach-Object { $writer.WriteLine($_) }
     $result = $LASTEXITCODE
 } finally {

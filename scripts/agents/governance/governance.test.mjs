@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isHighRiskPath } from "./risk-surfaces.mjs";
-import { createGit } from "./git.mjs";
-import { pilotContext, PILOT_BRANCH } from "./pilot.mjs";
-import { commitErrors, parseLedger, SUITE, validateHistory, validateStructure } from "./validate-review-ledger.mjs";
+import { createGit, OPENSSH_KEYGEN, reviewerTrust } from "./git.mjs";
+import { pilotContext, pilotResult, PILOT_BRANCH, registerEvidence, runPilot } from "./pilot.mjs";
+import { commitErrors, main, parseLedger, SUITE, validateHistory, validateStructure } from "./validate-review-ledger.mjs";
 
 const start = "a".repeat(40);
 const work = "b".repeat(40);
@@ -44,6 +44,7 @@ const validReport = JSON.stringify({
   passed: 21, failed: 0, skipped: 0, todo: 0, cancelled: 0, duration_ms: 1000,
 });
 const digest = createHash("sha256").update(validReport).digest("hex");
+const reviewReport = `Commit: ${work}\nVeredicto: APROBADA\nEvidencia-SHA256: ${digest}\n`;
 const implemented = () => parseLedger(source);
 const validated = () => parseLedger(source.replace('"IMPLEMENTADA"', '"VALIDADA"')
   .replace("    owned_paths:", `    validated_commit: "${work}"\n    evidence_sha256: "${digest}"\n    owned_paths:`));
@@ -103,8 +104,13 @@ test("aplica clasificación H a las superficies reales y conserva documentación
     "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/RecetasDatabase.kt",
     "android/app/schemas/org.example.Room/3.json", "docs/operations/validation/task.json",
     "desktop/src/main/java/org/example/api/dto/StockDtos.java", "ios/gradle/libs.versions.toml",
-    "infra/backend/recetas-backend.service", "HANDOFF.md", "database/example.sql"]) assert.ok(isHighRiskPath(file), file);
-  assert.equal(isHighRiskPath("docs/guia.md"), false);
+    "infra/backend/recetas-backend.service", "HANDOFF.md", "database/example.sql",
+    "android/app/src/main/AndroidManifest.xml", "ios/Info.plist", "ios/project.pbxproj", "ios/app.entitlements",
+    "backend/Dockerfile", "android/local.properties", "android/app/src/main/res/xml/network_security_config.xml",
+    ".env", "ops/ca.pem", "ops/key.key", "ios/signing.p12"]) assert.ok(isHighRiskPath(file), file);
+  for (const file of ["docs/guia.md", "docs/gradle.md", "docs/media/guia.md", "docs/family/flujos.md", "docs/exampleDto.md"]) {
+    assert.equal(isHighRiskPath(file), false, file);
+  }
   const ledger = implemented();
   ledger.tasks[0].risk = "M";
   assert.match(validateStructure(ledger, handoff).join(), /ruta de nivel H/);
@@ -149,6 +155,14 @@ test("rechaza evidencia obsoleta aunque el cambio posterior llegue con otra etiq
   const later = changes({ hash: head, tasks: ["otra"] });
   const errors = await validateHistory(validated(), fakeGit([changes()], [later]), head, start);
   assert.match(errors.join(), /evidencia obsoleta/);
+});
+
+test("cambios en los insumos de la suite caducan la evidencia y la base no puede excluir commits", async () => {
+  const ledger = validated();
+  const workflow = changes({ hash: head, tasks: ["otra"], files: [".github/workflows/backend-ci-cd.yml"] });
+  assert.match((await validateHistory(ledger, fakeGit([changes()], [workflow]), head, start)).join(), /evidencia obsoleta/);
+  ledger.tasks[0].base_commit = work;
+  assert.match((await validateHistory(ledger, fakeGit([changes()]), head, start)).join(), /base_commit excluye/);
 });
 
 test("la coordinación posterior no invalida un resultado técnico", async () => {
@@ -197,10 +211,92 @@ test("un veredicto declarado o un trailer sin firma no acredita a un revisor", a
   const review = ledger.tasks[0].reviews[0];
   Object.assign(review, { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
   const git = fakeGit();
-  git.blob = async (_head, file) => file.endsWith(".json") ? validReport : `Commit: ${work}\nVeredicto: APROBADA\n`;
+  git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport;
   assert.match((await validateHistory(ledger, git, head, start)).join(), /firma confiable/);
   git.attestedReview = async () => true;
   assert.deepEqual(await validateHistory(ledger, git, head, start), []);
+});
+
+test("un informe contradictorio o un veredicto desfavorable nunca acreditan una aprobación", async () => {
+  const ledger = validated();
+  const review = ledger.tasks[0].reviews[0];
+  Object.assign(review, { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
+  const git = fakeGit();
+  git.attestedReview = async () => true;
+  for (const line of ["Veredicto: RECHAZADA", "Veredicto: APROBADA", `Commit: ${work}`, `Evidencia-SHA256: ${digest}`]) {
+    git.blob = async (_head, file) => file.endsWith(".json") ? validReport : `${reviewReport}${line}\n`;
+    assert.match((await validateHistory(ledger, git, head, start)).join(), /informe ambiguo/);
+  }
+  git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport.replace(digest, "a".repeat(64));
+  assert.match((await validateHistory(ledger, git, head, start)).join(), /informe ambiguo/);
+  git.blob = async (_head, file) => file.endsWith(".json") ? validReport : reviewReport;
+  assert.deepEqual(await validateHistory(ledger, git, head, start, { informative: true }), []);
+  ledger.tasks[0].status = "APROBADA";
+  Object.assign(ledger.tasks[0].reviews[1], { status: "REVISADA", verdict: "APROBADA", reviewed_commit: work });
+  for (const verdict of ["RECHAZADA", "CAMBIOS_REQUERIDOS"]) {
+    review.verdict = verdict;
+    assert.match(validateStructure(ledger, handoff).join(), /veredictos favorables/);
+  }
+});
+
+test("Git real comprueba identidad SSH, ancla externa, claves únicas y separación del firmante", async () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-firma-"));
+  const repository = path.join(fixture, "repo");
+  mkdirSync(repository);
+  try {
+    const run = (...args) => execFileSync("git", [
+      "-c", "user.name=Prueba", "-c", "user.email=prueba@example.invalid",
+      "-c", "commit.gpgsign=false", "-c", `core.hooksPath=${path.join(fixture, "sin-hooks")}`, ...args,
+    ], { cwd: repository, encoding: "utf8" }).trim();
+    const generate = (name) => {
+      const key = path.join(fixture, name);
+      execFileSync(OPENSSH_KEYGEN, ["-q", "-t", "ed25519", "-N", "", "-f", key]);
+      return { key, publicKey: readFileSync(key + ".pub", "utf8").trim().split(/\s+/).slice(0, 2).join(" ") };
+    };
+    const reviewer = generate("revisor");
+    const other = generate("otro");
+    const anchor = path.join(fixture, "allowed-signers");
+    const gitDir = path.join(repository, ".git");
+    run("init", "--quiet", "--template=");
+    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\nantigravity ${other.publicKey}\n`);
+    const trust = await reviewerTrust(anchor, repository, gitDir);
+    const git = createGit(repository);
+    const report = "review.md";
+    let number = 0;
+    const commit = (signer, agents = "Agent: Claude Code") => {
+      writeFileSync(path.join(repository, report), `Informe ${++number}\n`);
+      run("add", "--", report);
+      const signing = signer ? ["-c", "gpg.format=ssh", "-c", `gpg.ssh.program=${OPENSSH_KEYGEN}`,
+        "-c", `user.signingkey=${signer.key}`, "commit", "-S"] : ["commit"];
+      run(...signing, "--quiet", "-m", "Informe", "-m", `${agents}\nTask: piloto`);
+      return run("rev-parse", "HEAD");
+    };
+    const attest = (revision, implementations = [], anchorTrust = trust) =>
+      git.attestedReview(revision, report, "Claude Code", "claude-code", implementations, anchorTrust);
+    assert.equal(await attest(commit(null)), false);
+    const foreign = commit(other);
+    assert.equal(await attest(foreign), false);
+    const signed = commit(reviewer);
+    assert.equal(await attest(signed), true);
+    writeFileSync(anchor, `antigravity ${other.publicKey}\n`);
+    const withoutReviewer = await reviewerTrust(anchor, repository, gitDir);
+    assert.equal(await attest(signed, [], withoutReviewer), false);
+    writeFileSync(anchor, `claude-code ${other.publicKey}\n`);
+    const wrongKey = await reviewerTrust(anchor, repository, gitDir);
+    assert.equal(await attest(signed, [], wrongKey), false);
+    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\nantigravity ${other.publicKey}\n`);
+    assert.equal(await attest(signed, [{ hash: signed }]), false);
+    assert.equal(await attest(signed, [{ hash: foreign }]), true);
+    assert.equal(await attest(commit(reviewer, "Agent: Google Antigravity")), false);
+    assert.equal(await attest(commit(reviewer, "Agent: Claude Code\nAgent: Claude Code")), false);
+    const localAnchor = path.join(repository, "allowed-signers");
+    copyFileSync(anchor, localAnchor);
+    await assert.rejects(() => reviewerTrust(localAnchor, repository, gitDir), /fuera del worktree/);
+    writeFileSync(anchor, `claude-code ${reviewer.publicKey}\nantigravity ${reviewer.publicKey}\n`);
+    await assert.rejects(() => reviewerTrust(anchor, repository, gitDir), /duplicados/);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
 });
 
 test("el proceso del piloto se limita a su rama local sin upstream y a un árbol limpio", () => {
@@ -210,12 +306,63 @@ test("el proceso del piloto se limita a su rama local sin upstream y a un árbol
   assert.throws(() => pilotContext(PILOT_BRANCH, " M AGENTS.md", ""), /árbol limpio/);
 });
 
+test("el resultado TAP exige un total único, cero omisiones y tiempo dentro del límite", () => {
+  const stdout = "# tests 3\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n";
+  const time = new Date();
+  assert.equal(pilotResult({ status: 0, stdout }, work, time, 30).passed, 3);
+  assert.throws(() => pilotResult({ status: 0, stdout: stdout + "# pass 3\n" }, work, time, 30), /declara.*una vez/);
+  assert.throws(() => pilotResult({ status: 0, stdout: stdout.replace("# skipped 0", "# skipped 1") }, work, time, 30), /incumple/);
+  assert.throws(() => pilotResult({ status: 0, stdout }, work, time, 120001), /incumple/);
+  assert.throws(() => pilotResult({ status: 1, stdout }, work, time, 30), /no completó/);
+});
+
+test("el piloto renueva la evidencia y rechaza cambios concurrentes o destinos enlazados", async () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-piloto-"));
+  try {
+    const directory = path.join(fixture, "docs/operations/validation");
+    mkdirSync(directory, { recursive: true });
+    const record = path.join(directory, "gov-2026-09-17.json");
+    const runSuite = () => ({ status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n" });
+    const git = { run: async (cmd) => cmd === "branch" ? PILOT_BRANCH : "", head: async () => work };
+    await runPilot(fixture, git, runSuite);
+    assert.equal(JSON.parse(readFileSync(record, "utf8")).commit, work);
+    git.head = async () => head;
+    await runPilot(fixture, git, runSuite);
+    assert.equal(JSON.parse(readFileSync(record, "utf8")).commit, head);
+    let calls = 0;
+    git.head = async () => ++calls === 1 ? work : head;
+    await assert.rejects(() => runPilot(fixture, git, runSuite), /commit cambió/);
+    rmSync(record);
+    const elsewhere = path.join(fixture, "protegido.json");
+    writeFileSync(elsewhere, "protegido");
+    linkSync(elsewhere, record);
+    await assert.rejects(() => registerEvidence(fixture, { commit: work }), /sin enlaces/);
+    assert.equal(readFileSync(elsewhere, "utf8"), "protegido");
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test("la CLI lee el relevo y la cola solo con una identidad completa del agente", async () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-cola-"));
+  try {
+    mkdirSync(path.join(fixture, ".agents"));
+    writeFileSync(path.join(fixture, ".agents/review-ledger.yaml"), source);
+    writeFileSync(path.join(fixture, "HANDOFF.md"), handoff);
+    await assert.rejects(() => main(["--pending", "co"], fixture), /uso:/);
+    await main(["--pending", "Claude Code"], fixture);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
 test("el workflow del piloto es informativo, sin permisos de escritura ni acceso a despliegue", () => {
   const workflow = read(".github/workflows/governance-pilot.yml");
   assert.match(workflow, /^permissions:\n  contents: read\n\njobs:/m);
   assert.match(workflow, new RegExp(`^      - ${PILOT_BRANCH}$`, "m"));
   assert.match(workflow, new RegExp(`^    if: github.ref == 'refs/heads/${PILOT_BRANCH}'$`, "m"));
   assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /validate-review-ledger\.mjs --informative/);
   assert.doesNotMatch(workflow, /pull_request_target|write-all|: write|secrets\.|environment:|upload-artifact|git push|scripts\/backend/);
   const deploy = read(".github/workflows/backend-ci-cd.yml");
   assert.match(deploy, /^  push:\n    branches:\n      - main\n    paths:/m);
@@ -230,9 +377,43 @@ test("el lanzador solo tiene el modo restringido y el binding deniega escritura 
   // La CI de Ubuntu también ofrece PowerShell 7 preinstalado.
   for (const option of ["-Write", "-Resume"]) {
     const result = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-File", "scripts/agents/Invoke-ClaudeCode.ps1",
-      "-Name", "prueba-gobernanza", option], { cwd: fileURLToPath(root), encoding: "utf8", timeout: 10000 });
+      "-Name", "prueba-gobernanza", "-Risk", "H", "-ApprovedSha256", "a".repeat(64), option],
+    { cwd: fileURLToPath(root), encoding: "utf8", timeout: 10000 });
     assert.equal(result.error, undefined);
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, new RegExp(`parameter.*'${option.slice(1)}'`, "is"));
+    assert.match(result.stderr, new RegExp(`['"]${option.slice(1)}['"]`, "i"));
+  }
+});
+
+test("el lanzador deniega rutas enlazadas, nombres inválidos, tamaño excesivo y huella incorrecta sin invocar un modelo", () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-lanzador-"));
+  try {
+    const scripts = path.join(fixture, "scripts", "agents");
+    mkdirSync(scripts, { recursive: true });
+    const script = path.join(scripts, "Invoke-ClaudeCode.ps1");
+    copyFileSync(new URL("scripts/agents/Invoke-ClaudeCode.ps1", root), script);
+    const check = (name, message) => {
+      const result = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-File", script,
+        "-Name", name, "-Risk", "L", "-ApprovedSha256", "a".repeat(64)], { encoding: "utf8", timeout: 10000 });
+      assert.equal(result.error, undefined);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, message);
+    };
+    const real = path.join(fixture, "directorio");
+    mkdirSync(path.join(real, "agent-consultations"), { recursive: true });
+    const build = path.join(fixture, ".gradle");
+    symlinkSync(real, build, "junction");
+    check("resumen", /no atravesar enlaces/);
+    rmSync(build);
+    const consultations = path.join(build, "agent-consultations");
+    mkdirSync(consultations, { recursive: true });
+    check("../invalido", /Name/);
+    const prompt = path.join(consultations, "resumen.txt");
+    writeFileSync(prompt, "x".repeat(32769));
+    check("resumen", /hasta 32 KiB/);
+    writeFileSync(prompt, "contenido local");
+    check("resumen", /huella aprobada no coincide/);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
 });

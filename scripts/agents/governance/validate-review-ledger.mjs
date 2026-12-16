@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGit, SHA } from "./git.mjs";
+import { createGit, reviewerTrust, SHA } from "./git.mjs";
 import { isHighRiskPath } from "./risk-surfaces.mjs";
 
 export const START = "d40e83a2121df53090581043d36a6491422614ec";
@@ -14,6 +14,7 @@ const verdicts = new Set(["APROBADA", "APROBADA_CON_RESERVAS", "CAMBIOS_REQUERID
 const coordination = new Set([".agents/review-ledger.yaml", "HANDOFF.md"]);
 const pilotScope = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents", "scripts/agents",
   ".github/workflows/governance-pilot.yml", "docs/operations"];
+const suiteInputs = new Set([".github/workflows/backend-ci-cd.yml"]);
 const scalarTask = new Set(["name", "risk", "subsystem", "status", "implementer", "base_commit", "blockers_open", "validated_commit", "evidence_sha256"]);
 const scalarReview = new Set(["scope", "status", "verdict", "requested_by", "reviewed_commit"]);
 const sections = new Set(["owned_paths", "reviews"]);
@@ -177,7 +178,17 @@ export function commitErrors(commits, tasks) {
   return errors;
 }
 
-async function checkEvidence(task, git, head, own, add) {
+function matchingReview(report, review, evidenceDigest) {
+  const lines = report.replaceAll("\r\n", "\n").split("\n");
+  const commits = lines.filter((line) => line.startsWith("Commit:"));
+  const verdict = lines.filter((line) => line.startsWith("Veredicto:"));
+  const hashes = lines.filter((line) => line.startsWith("Evidencia-SHA256:"));
+  return commits.length === 1 && commits[0] === `Commit: ${review.reviewed_commit}` &&
+    hashes.length === 1 && hashes[0] === `Evidencia-SHA256: ${evidenceDigest}` &&
+    verdict.length === 1 && verdict[0] === `Veredicto: ${review.verdict}`;
+}
+
+async function checkEvidence(task, git, head, own, add, { trust, informative }) {
   if (task.subsystem !== "gobernanza" || task.owned_paths.some((file) => !covers(file, pilotScope))) {
     add("el piloto solo admite evidencia de gobernanza; falta un perfil autorizado para este módulo");
     return;
@@ -202,22 +213,25 @@ async function checkEvidence(task, git, head, own, add) {
   }
   const later = await git.commits(task.validated_commit, head);
   if (later.some((commit) => commit.files.some((file) =>
-    covers(file, task.owned_paths) && changesImplementation(task, file)))) add("evidencia obsoleta por cambios posteriores");
+    suiteInputs.has(file) || (covers(file, task.owned_paths) && changesImplementation(task, file))))) {
+    add("evidencia obsoleta por cambios posteriores");
+  }
   for (const review of task.reviews ?? []) {
     if (review.status !== "REVISADA") continue;
     const file = reportPath(task, review);
     try {
       const report = await git.blob(head, file);
-      const lines = report.replaceAll("\r\n", "\n").split("\n");
-      if (!lines.includes(`Commit: ${review.reviewed_commit}`) || !lines.includes(`Veredicto: ${review.verdict}`) ||
-          !(await git.attestedReview(head, file, review.agent))) add(`revisión sin informe o firma confiable de ${review.agent}`);
+      if (!matchingReview(report, review, task.evidence_sha256)) add(`informe ambiguo o discrepante de ${review.agent}`);
+      else if (!informative && !(await git.attestedReview(head, file, review.agent, agents.get(review.agent), own, trust))) {
+        add(`revisión sin firma confiable de ${review.agent}`);
+      }
     } catch {
       add(`falta informe de ${review.agent}`);
     }
   }
 }
 
-export async function validateHistory(ledger, git, head, start = START) {
+export async function validateHistory(ledger, git, head, start = START, reviewPolicy = {}) {
   if (!(await git.ancestor(start, head))) return ["el historial no contiene la base de adopción"];
   const commits = await git.commits(start, head);
   const errors = commitErrors(commits, ledger.tasks);
@@ -232,31 +246,39 @@ export async function validateHistory(ledger, git, head, start = START) {
     if (tagged.some((commit) => !range.has(commit.hash))) add("base_commit excluye commits etiquetados con la tarea");
     const own = tagged.filter((commit) => range.has(commit.hash) && commit.files.some((file) => changesImplementation(task, file)));
     if (task.status !== "PLANIFICADA" && !own.length) add("no hay commits de implementación para la tarea");
-    if (advanced(task)) await checkEvidence(task, git, head, own, add);
+    if (advanced(task)) await checkEvidence(task, git, head, own, add, reviewPolicy);
   }
   return errors;
 }
 
 export async function main(args, root) {
   const git = createGit(root);
-  const history = args.length === 1 && args[0] === "--authorship";
-  const pending = args.length === 2 && args[0] === "--pending" && nonempty(args[1]);
-  if (args.length && !history && !pending) throw new Error("uso: validate-review-ledger.mjs [--authorship | --pending AGENTE]");
+  const informative = args.length === 1 && args[0] === "--informative";
+  const trustPath = args[0] === "--authorship" && args[1] === "--trust-file" && args.length === 3 ? args[2] : null;
+  const history = informative || (args[0] === "--authorship" && (args.length === 1 || trustPath));
+  const name = args[1]?.trim().toLowerCase();
+  const pending = args.length === 2 && args[0] === "--pending" && [...agents.keys()].some((agent) => agent.toLowerCase() === name);
+  if (args.length && !history && !pending) throw new Error("uso: validate-review-ledger.mjs [--authorship [--trust-file ARCHIVO] | --informative | --pending AGENTE]");
   const head = history ? await git.head() : undefined;
   const load = (file) => history ? git.blob(head, file) : readFile(path.join(root, file), "utf8");
   const ledger = parseLedger(await load(".agents/review-ledger.yaml"));
   const errors = validateStructure(ledger, await load("HANDOFF.md"));
-  if (history && !errors.length) errors.push(...await validateHistory(ledger, git, head));
+  if (history && !errors.length) {
+    const trust = trustPath ? await reviewerTrust(trustPath, root,
+      (await git.run("rev-parse", "--path-format=absolute", "--git-common-dir")).trim()) : undefined;
+    errors.push(...await validateHistory(ledger, git, head, START, { informative, trust }));
+  }
   if (errors.length) throw new Error(errors.join("\n"));
   if (pending) {
-    const name = args[1].toLowerCase();
     for (const task of ledger.tasks) {
       for (const review of task.reviews ?? []) {
-        if (review.status === "PENDIENTE" && review.agent.toLowerCase().includes(name)) {
+        if (review.status === "PENDIENTE" && review.agent.toLowerCase() === name) {
           console.log(`${task.id} · ${review.agent} · ${review.scope}`);
         }
       }
     }
+  } else if (informative) {
+    console.log(`Comprobación informativa en ${head}: historial, evidencia y formato de informes. Firmas de revisión no verificadas.`);
   } else console.log(`Gobernanza: ${ledger.tasks.length} tarea(s). ${history ? "Historial y evidencia comprobados en " + head : "Estructura comprobada."}`);
 }
 

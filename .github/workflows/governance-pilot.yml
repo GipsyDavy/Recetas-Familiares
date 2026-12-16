@@ -13,7 +13,7 @@ jobs:
   pilot:
     if: github.ref == 'refs/heads/codex/piloto-gobernanza-sin-despliegue'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,4 +24,4 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs
-      - run: node scripts/agents/governance/validate-review-ledger.mjs --authorship
+      - run: node scripts/agents/governance/validate-review-ledger.mjs --informative

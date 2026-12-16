@@ -73,7 +73,7 @@ Usar apoyo de agentes IA cuando el sprint incluya:
 Reglas:
 - Claude Code coordina la revision. El usuario conserva la autorizacion de integracion y publicacion.
 - Consultar y registrar los encargos segun `AGENTS.md`. El relevo manual es auditable si un agente no esta disponible.
-- Las revisiones aplican permisos efectivos de solo lectura. El lanzador desatendido solo consulta un resumen autorizado y carece de modo de escritura o reanudacion.
+- Las revisiones aplican permisos efectivos de solo lectura. El lanzador exige la huella SHA-256 del resumen autorizado por una persona y carece de modo de escritura o reanudacion. Aplicar la [politica de modelos y esfuerzo](docs/operations/modelos-multiagente.md).
 - Los bloques para otros agentes deben ser concretos, autocontenidos y basados en `MACRO-PROMPT-RECETAS-FAMILIA.md`.
 - Cada bloque debe indicar agente destinatario, objetivo, alcance de archivos o areas, restriccion de solo lectura o con cambios, criterios de revision, formato esperado de respuesta y prohibicion expresa de modificar archivos si la tarea es solo auditoria.
 - Si una skill o agente no esta disponible, documentar el motivo. Una validacion alternativa no sustituye una revision independiente obligatoria.
