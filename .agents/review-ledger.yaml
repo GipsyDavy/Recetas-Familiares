@@ -33,10 +33,12 @@ tasks:
     name: "Adaptación de la gobernanza multiagente a Recetas Familiares"
     risk: "H"
     subsystem: "gobernanza"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "d40e83a2121df53090581043d36a6491422614ec"
     blockers_open: 2
+    validated_commit: "ef13ecdd648863d8445ce39bd409950ea7bf5ceb"
+    evidence_sha256: "9c09a4c95f05d619f51bef183a368da952c199d122b44490ac4c6c4b47b20f81"
     owned_paths:
       - ".agents/rules"
       - ".github/workflows/governance-pilot.yml"
