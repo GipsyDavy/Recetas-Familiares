@@ -25,8 +25,8 @@ Si el plugin no esta instalado/activo en la sesion, o la tarea es puramente docu
 
 Despues del paso 0, leer en la sesion actual los archivos de contexto que existan y apliquen:
 
-1. `continuar.md` - estado actual del proyecto, sprint en curso, deuda tecnica, decisiones pendientes.
-2. `CLAUDE.md` - reglas del proyecto.
+1. `AGENTS.md`, `HANDOFF.md` y `.agents/review-ledger.yaml` - gobernanza, relevo y revisiones.
+2. `CONTINUAR.md` y `CLAUDE.md` - estado del producto y reglas tecnicas de Claude Code.
 3. Documentacion relevante en `docs/` cuando la tarea afecte arquitectura, contratos API, UX o seguridad.
 4. Archivos fuente directamente implicados antes de proponer o aplicar cambios.
 5. `MACRO-PROMPT-RECETAS-FAMILIA.md` cuando el sprint requiera apoyo de otro agente IA o segunda opinion.
@@ -71,11 +71,12 @@ Usar apoyo de agentes IA cuando el sprint incluya:
 - cualquier punto donde una segunda opinion reduzca riesgo real.
 
 Reglas:
-- El agente lider sigue siendo responsable de la decision final y de integrar solo cambios verificados.
-- Si Claude Code no puede invocar directamente a Codex o Gemini, debe preparar bloques de instrucciones listos para que el usuario los copie y pegue en el agente IA correspondiente.
+- Claude Code coordina la revision. El usuario conserva la autorizacion de integracion y publicacion.
+- Consultar y registrar los encargos segun `AGENTS.md`. El relevo manual es auditable si un agente no esta disponible.
+- Las revisiones aplican permisos efectivos de solo lectura. El lanzador desatendido solo consulta un resumen autorizado y carece de modo de escritura o reanudacion.
 - Los bloques para otros agentes deben ser concretos, autocontenidos y basados en `MACRO-PROMPT-RECETAS-FAMILIA.md`.
 - Cada bloque debe indicar agente destinatario, objetivo, alcance de archivos o areas, restriccion de solo lectura o con cambios, criterios de revision, formato esperado de respuesta y prohibicion expresa de modificar archivos si la tarea es solo auditoria.
-- Si una skill o agente no esta disponible, documentar el motivo y aplicar una validacion alternativa razonable.
+- Si una skill o agente no esta disponible, documentar el motivo. Una validacion alternativa no sustituye una revision independiente obligatoria.
 - No afirmar que un agente, skill o herramienta reviso algo si no ocurrio realmente en la sesion.
 - La trazabilidad del cierre debe indicar agentes consultados, skills usadas, motivo, resultado y riesgo residual.
 

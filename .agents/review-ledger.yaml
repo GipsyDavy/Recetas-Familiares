@@ -1,0 +1,26 @@
+version: 2
+tasks:
+  - id: "gov-2026-09-17"
+    name: "Piloto de gobernanza multiagente"
+    risk: "H"
+    subsystem: "gobernanza"
+    status: "IMPLEMENTADA"
+    implementer: "Codex"
+    base_commit: "d40e83a2121df53090581043d36a6491422614ec"
+    blockers_open: 0
+    owned_paths:
+      - ".github/workflows/governance-pilot.yml"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "docs/operations/piloto-gobernanza.md"
+      - "docs/operations/validation/.gitkeep"
+      - "scripts/agents"
+    reviews:
+      - agent: "Claude Code"
+        scope: "Integración del procedimiento, identidad de revisión y aislamiento de despliegue"
+        status: "PENDIENTE"
+        requested_by: "Codex"
+      - agent: "Google Antigravity"
+        scope: "Riesgo H, evidencia, límites de permisos y pruebas negativas"
+        status: "PENDIENTE"
+        requested_by: "Codex"
