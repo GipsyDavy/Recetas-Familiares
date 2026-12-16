@@ -1,0 +1,13 @@
+{
+  "commit": "d974900c07a87f224f0d49bde6166959a81c51ab",
+  "command": "node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs",
+  "ran_at": "2026-12-16T16:56:25.369Z",
+  "exit_code": 0,
+  "test_count": 19,
+  "passed": 19,
+  "failed": 0,
+  "cancelled": 0,
+  "skipped": 0,
+  "todo": 0,
+  "duration_ms": 4577
+}

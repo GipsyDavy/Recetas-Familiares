@@ -4,4 +4,6 @@
 
 Rama local `codex/piloto-gobernanza-sin-despliegue`. Codex es el único implementador. Claude Code y Google Antigravity ratificaron el diseño y conservan sus revisiones de implementación en la cola del [registro](.agents/review-ledger.yaml).
 
-La tarea se limita a gobernanza. El siguiente paso es ejecutar el [piloto local autorizado](docs/operations/piloto-gobernanza.md) sobre un commit de implementación limpio y registrar su evidencia. Los estados de validación y revisión se consultan en el registro.
+El [piloto local](docs/operations/piloto-gobernanza.md) completó 19 casos obligatorios sin fallos ni omisiones en 4,577 s sobre `d974900`. El resultado versionado está en [la evidencia del piloto](docs/operations/validation/gov-2026-09-17.json).
+
+Siguiente acción de revisión, registrar dos revisiones independientes de la implementación cuando los revisores tengan acceso de solo lectura autorizado al contenido y una identidad de revisión acreditada. El registro conserva ambas revisiones pendientes. La CI de GitHub y la política del entorno de producción quedan fuera de esta ejecución local.
