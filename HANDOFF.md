@@ -27,12 +27,20 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
   - Pruebas de gobernanza: 42 de 42; 17 mutaciones de los controles nuevos salen en rojo.
   - Implementación en `4ce69e8`; evidencia vigente en el ledger (`VALIDADA`, `blockers_open: 7` hasta que los
     revisores confirmen).
-- **Pendiente:**
-  - Codex, ronda 2 (tramo nuevo desde `eeea02e`), por el plugin, cuando haya cuota;
-  - Antigravity, ronda 2 (rango completo), por su CLI sin interfaz con las entradas preparadas en archivos (`AGENTS.md` §7).
-
-  Registrar cada informe en `docs/operations/validation/gov-2026-12-16/<agente>.md` con `Task: gov-2026-12-16` y
-  `Agent: <revisor>`. Modelos: Codex `gpt-6.2-sol` `high`; Antigravity `gemini-4-carbon` `high`.
+- **Ronda 2 de revisiones (sobre `4ce69e8`):** Codex y Antigravity, `CAMBIOS_REQUERIDOS`. Antigravity da por resueltos
+  sus 9 hallazgos de la ronda 1; Codex, 6 de 7. Diez bloqueantes abiertos (`blockers_open: 10`):
+  - comprobación previa al merge (`--gate`) que exija `APROBADA` y evidencia vigente antes de integrar en `main`;
+    hacerla obligatoria en el ruleset lo decide el usuario;
+  - la configuración de servidor de los clientes (`ServerConfig`, `ServerUrlStore`, `ServerUrlPreference`) no es H;
+  - una tarea H no puede validarse sin suite: iOS y rutas semánticas H, y rutas H heredadas por una sucesora;
+  - el registro no puede rebajar una H a M ni borrar una revisión ya registrada;
+  - la evidencia caduca si cambian los insumos de su perfil (`pom.xml`, Gradle);
+  - las rondas van con la plaza, no con el titular, y la escalada tras la ronda 3 se admite;
+  - `merge-tree` sin escribir en el almacén de Git del repositorio;
+  - un cambio posterior a una `APROBADA` hecho por una tarea luego `SUSTITUIDA` se resuelve por su sucesora;
+  - una M sin revisión no se puede registrar sin quedar bloqueada (`Task: M` o equivalente).
+- **Pendiente:** ronda 4 de correcciones y la ronda 3 de cada revisor, que es la última: si no queda aprobada,
+  se escala al usuario.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`.
 
