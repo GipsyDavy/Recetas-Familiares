@@ -1281,4 +1281,8 @@ test("una plaza solo pasa de ronda tras un veredicto en la anterior", async () =
   assert.match(skipped.join(), /Claude Code: una plaza solo pasa de ronda tras un veredicto en la anterior/);
   const ordered = await validateHistory(parseLedger(pending(2)), git([at("2".repeat(40), pending(2)), at("8".repeat(40), resolved(1)), changes()]), head, start);
   assert.doesNotMatch(ordered.join(), /solo pasa de ronda/);
+  // Una REVISADA sin veredicto (ronda 1 de Codex de gov-2026-12-17-merges) no cuenta como resuelta.
+  const silent = reviewIn(`        status: "REVISADA"\n        requested_by: "Codex"\n        reviewed_commit: "${work}"\n`);
+  const unresolved = await validateHistory(parseLedger(pending(2)), git([at("2".repeat(40), pending(2)), at("8".repeat(40), silent), changes()]), head, start);
+  assert.match(unresolved.join(), /Claude Code: una plaza solo pasa de ronda tras un veredicto en la anterior/);
 });

@@ -104,12 +104,10 @@ tasks:
     name: "Rutas de los merges y avance de ronda con veredicto"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "58ea7f8c83cc59eabd06b4d4af1228229a148774"
     blockers_open: 0
-    validated_commit: "d1e907f11f16183768a4be96690384c782434d58"
-    evidence_sha256: "74dbe75a640bfccc66aa39b00d8fb8f878753ce678855415d7d7e03e4d379b9d"
     owned_paths:
       - "AGENTS.md"
       - "docs/operations"
@@ -117,10 +115,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Riesgo aceptado en gov-2026-12-16-cierre (su Alta y su Baja de la ronda 3): que el validador vea las rutas que un merge cambia respecto de ambos padres y que una plaza no avance de ronda sin veredicto"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "d1e907f11f16183768a4be96690384c782434d58"
+        round: 2
       - agent: "Google Antigravity"
         scope: "Coherencia de AGENTS.md y del piloto con la regla nueva de merges, y proporcionalidad para una app familiar"
         status: "PENDIENTE"

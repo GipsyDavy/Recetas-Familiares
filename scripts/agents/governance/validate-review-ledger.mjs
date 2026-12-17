@@ -580,7 +580,8 @@ async function ledgerTransitions(ledger, git, start, head) {
         if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
         previous.set(key, review);
         if (review.status === "REVISADA") reviewed.add(task.id);
-        if (review.status === "REVISADA" && (!done || round(review) > round(done))) {
+        // Solo un veredicto válido resuelve la ronda: una REVISADA sin él no la consume.
+        if (review.status === "REVISADA" && verdicts.has(review.verdict) && (!done || round(review) > round(done))) {
           resolved.set(key, { ...review, evidence_sha256: task.evidence_sha256 });
         }
       }
