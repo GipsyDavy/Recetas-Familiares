@@ -112,10 +112,13 @@ Las maquetas enseñan funciones que hoy no están en las apps. Cada tablero las 
     corregidos.
   - El borde exterior de la rueda de C en oscuro (2,62:1) es decorativo: la rueda se reconoce por el mando y el
     arco.
-- **Detector de `impeccable`:** sus avisos de «relleno escaso» y «tarjetas anidadas» son falsos positivos. Señalan
-  contenedores de icono, pastillas y casillas de tamaño fijo, el marco de teléfono o ventana que envuelve cada
-  pantalla y, en la galería, bandas con relleno vertical calculado con `clamp()`. El aviso de ilustración ensamblada
-  con formas en B es la baldosa generada, que es el gesto firma.
+- **Detector de `impeccable`:** de sus avisos de «relleno escaso», uno era real. En el sello «HOY · JUE 17» de D, la
+  fecha casi tocaba el anillo punteado; ya está corregido.
+  - El resto, y los de «tarjetas anidadas», son falsos positivos. Señalan contenedores de icono, pastillas y casillas
+    de tamaño fijo, el marco de teléfono o ventana que envuelve cada pantalla y, en la galería, bandas con relleno
+    vertical calculado con `clamp()`.
+  - Los de relleno quedan anotados, con su motivo, en `.impeccable/config.json`.
+  - El aviso de ilustración ensamblada con formas en B es la baldosa generada, que es el gesto firma.
 - **Imágenes:** sin EXIF ni GPS (solo las tablas de cuantización y la densidad JFIF).
 
 No se ha hecho: código de producto, builds, pruebas en dispositivo, lectores de pantalla reales ni texto al 150 %.
