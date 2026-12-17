@@ -85,6 +85,7 @@ public final class AppContext {
         recipeRepository.clearCache();
         stockRepository.clearCache();
         menuRepository.clearCache();
+        shoppingListRepository.clearCache();
         favoriteRepository.clearCache();
         noteRepository.clearCache();
         chatRepository.resetPrivateChatState();

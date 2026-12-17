@@ -124,6 +124,19 @@ public final class SyncDtos {
                 int position, String name, Double quantity,
                 String unit, boolean checked, String note
         ) {}
+
+        public record CreateShoppingListItemRequest(
+                int position, String name, Double quantity,
+                String unit, boolean checked, String note
+        ) {}
+
+        public record CreateShoppingListRequest(
+                String name, String plannedFrom, String plannedTo, String note, boolean completed
+        ) {}
+
+        public record UpdateShoppingListRequest(
+                String name, String plannedFrom, String plannedTo, String note, boolean completed
+        ) {}
     }
 
     public static final class FavoriteDtos {
