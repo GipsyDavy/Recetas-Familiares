@@ -19,7 +19,9 @@ Rama `gov/merges-rondas` desde `main` (`58ea7f8`, PR #31 fusionada). Empezar por
 - **Ronda 1 de Codex (sobre `d1e907f`):** `CAMBIOS_REQUERIDOS`: el Alta de merges resuelto; la Baja de rondas parcial
   (una `REVISADA` sin veredicto aún resolvía la ronda). Corregido: solo un veredicto válido resuelve una ronda. 63
   pruebas, 54 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `5ebacb4`. Antigravity no llegó a revisar: cuota agotada.
-- **Pendiente:** ronda 2 de Codex y ronda 1 de Google Antigravity.
+- **Revisiones:** Codex `APROBADA` en ronda 2; Google Antigravity `APROBADA_CON_RESERVAS` en ronda 1 (una Baja: un
+  merge limpio que combina rutas no H bajo una tarea aprobada falla cerrado; basta rebasar la rama). Tarea `APROBADA`.
+- **Pendiente:** integrar en `main` por PR con merge commit (autorizado por el usuario).
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`. Aplazadas por el usuario.
 
