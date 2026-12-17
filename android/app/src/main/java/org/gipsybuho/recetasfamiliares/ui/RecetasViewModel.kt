@@ -88,6 +88,10 @@ import java.util.concurrent.TimeUnit
 private const val CHAT_POLL_MS = 15_000L
 
 /** Cantidad escrita a mano: admite coma o punto; vacía, no numérica o negativa → sin cantidad. */
+internal const val INVALID_SHOPPING_ITEM =
+    "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
+internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
+
 internal fun parseQuantity(text: String): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
 
@@ -793,9 +797,24 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { shoppingWrite { container.shoppingListRepository.deleteList(list) } }
     }
 
+    /** Cantidad escrita: vacía es «sin cantidad»; algo que no es un número se avisa y no se guarda. */
+    private suspend fun shoppingQuantity(text: String): Result<Double?> {
+        if (text.isBlank()) return Result.success(null)
+        val parsed = parseQuantity(text) ?: run {
+            _userMessage.emit(INVALID_SHOPPING_QUANTITY)
+            return Result.failure(IllegalArgumentException(INVALID_SHOPPING_QUANTITY))
+        }
+        return Result.success(parsed)
+    }
+
+    private suspend fun reportInvalid(saved: Boolean?) {
+        if (saved == false) _userMessage.emit(INVALID_SHOPPING_ITEM)
+    }
+
     fun addShoppingItem(listId: String, name: String, quantityText: String, unit: String?, note: String?) {
         viewModelScope.launch {
-            shoppingWrite { container.shoppingListRepository.addItem(listId, name, parseQuantity(quantityText), unit, note) }
+            val quantity = shoppingQuantity(quantityText).getOrElse { return@launch }
+            reportInvalid(shoppingWrite { container.shoppingListRepository.addItem(listId, name, quantity, unit, note) })
         }
     }
 
@@ -809,12 +828,16 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun updateShoppingItem(item: ShoppingListItemEntity, name: String, quantityText: String, unit: String?, note: String?) {
         viewModelScope.launch {
-            shoppingWrite { container.shoppingListRepository.updateItem(item, name, parseQuantity(quantityText), unit, note) }
+            val quantity = shoppingQuantity(quantityText).getOrElse { return@launch }
+            reportInvalid(shoppingWrite { container.shoppingListRepository.updateItem(item, name, quantity, unit, note) })
         }
     }
 
-    fun deleteShoppingItem(item: ShoppingListItemEntity) {
-        viewModelScope.launch { shoppingWrite { container.shoppingListRepository.deleteItem(item) } }
+    /** [onDeleted] solo corre si el producto se ha quitado: «Deshacer» no se ofrece sobre un fallo. */
+    fun deleteShoppingItem(item: ShoppingListItemEntity, onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (shoppingWrite { container.shoppingListRepository.deleteItem(item) } != null) onDeleted()
+        }
     }
 
     /** «Deshacer» tras quitar un producto: vuelve a añadirlo con los mismos datos. */

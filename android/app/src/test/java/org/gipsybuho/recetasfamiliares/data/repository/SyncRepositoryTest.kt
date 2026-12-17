@@ -8,6 +8,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteDao
@@ -280,11 +281,11 @@ class SyncRepositoryTest {
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL")
     }
 
-    @Test
     /**
-     * La versión de una lista sube cada vez que alguien toca un producto, así que no sirve para
-     * detectar conflictos de nombre: renombrar gana la última escritura. Borrar sí lleva su versión.
+     * Renombrar lleva su versión base: sin ella el servidor resucitaría una lista que otro miembro
+     * borró. Si la versión quedó vieja, el 409 trae el estado del servidor y se pierde el cambio de nombre.
      */
+    @Test
     fun `push incluye listas pendientes nuevas y borradas`() = runTest {
         stubNoOtherPending()
         coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(
@@ -299,7 +300,7 @@ class SyncRepositoryTest {
 
         val byId = pushed.captured.shoppingLists!!.associateBy { it.id }
         assertNull(byId.getValue("l-new").baseSyncVersion)
-        assertNull(byId.getValue("l-renamed").baseSyncVersion)
+        assertEquals(5L, byId.getValue("l-renamed").baseSyncVersion)
         assertEquals("Fiesta", byId.getValue("l-renamed").name)
         assertEquals("Semana", byId.getValue("l-new").name)
         assertEquals(false, byId.getValue("l-new").deleted)
@@ -332,6 +333,8 @@ class SyncRepositoryTest {
     @Test
     fun `push sin pendientes de compra manda shoppingLists y shoppingListItems null`() = runTest {
         stubNoOtherPending()
+        // Algo pendiente fuera de la compra: sin nada pendiente ya no hay push
+        coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns listOf(stockEntity("s-new", syncVersion = 0L))
         val pushed = slot<SyncPushRequestDto>()
         coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
 
@@ -370,6 +373,145 @@ class SyncRepositoryTest {
 
         assertEquals(listOf("l-clean"), upserted.captured.map { it.id })
     }
+
+    /** Un MEMBER no puede escribir: sin pendientes no hay push que dé 403 y le impida traer cambios. */
+    @Test
+    fun `sin pendientes no hace push y trae cambios`() = runTest {
+        stubNoOtherPending()
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 0) { api.pushSync(any(), any()) }
+        assertEquals("T-PULL", savedLastSyncTime)
+    }
+
+    @Test
+    fun `push rechazado con 403 trae cambios y relanza`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(403)
+
+        val error = runCatching { repository.pushThenPull() }.exceptionOrNull()
+
+        assertTrue(error is retrofit2.HttpException)
+        assertEquals("T-PULL", savedLastSyncTime)
+    }
+
+    /** Un pull protegido pudo adelantar el cursor sobre filas pendientes: un 409 se resuelve trayendo todo. */
+    @Test
+    fun `un 409 trae todo desde el principio aunque haya cursor`() = runTest {
+        stubNoOtherPending()
+        every { sessionStore.lastSyncTimeFor(FAMILY_ID) } returns "T-OLD"
+        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns
+            listOf(shoppingListEntity("l-del", -3L, deleted = true))
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
+        assertEquals("T-PULL", savedLastSyncTime)
+    }
+
+    @Test
+    fun `el ACK no pisa una lista renombrada mientras subia`() = runTest {
+        stubNoOtherPending()
+        val sent = shoppingListEntity("l-new", 0L)
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(sent)
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns
+            listOf(sent.copy(name = "Fiesta", updatedAt = "2026-01-02T00:00:00Z"))
+        coEvery { api.pushSync(FAMILY_ID, any()) } returns
+            emptyPull(serverTime = "T-PUSH", shoppingLists = listOf(shoppingListDto("l-new")))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pushThenPull()
+
+        val acked = upserts.flatten().single { it.id == "l-new" }
+        assertEquals("Fiesta", acked.name)
+        assertEquals(-1L, acked.syncVersion)
+    }
+
+    @Test
+    fun `el ACK de una lista borrada mientras subia queda como borrado pendiente`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns emptyList()
+        coEvery { api.pushSync(FAMILY_ID, any()) } returns
+            emptyPull(serverTime = "T-PUSH", shoppingLists = listOf(shoppingListDto("l-new")))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pushThenPull()
+
+        val acked = upserts.flatten().single { it.id == "l-new" }
+        assertTrue(acked.deleted)
+        assertEquals(-1L, acked.syncVersion)
+    }
+
+    @Test
+    fun `el ACK sin cambios locales se aplica tal cual`() = runTest {
+        stubNoOtherPending()
+        val sent = shoppingListEntity("l-new", 0L)
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(sent)
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns listOf(sent)
+        coEvery { api.pushSync(FAMILY_ID, any()) } returns
+            emptyPull(serverTime = "T-PUSH", shoppingLists = listOf(shoppingListDto("l-new")))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pushThenPull()
+
+        assertEquals(1L, upserts.flatten().single { it.id == "l-new" }.syncVersion)
+    }
+
+    @Test
+    fun `el ACK no pisa un producto marcado mientras subia`() = runTest {
+        stubNoOtherPending()
+        val sent = shoppingItemEntity("li-1", 0L).copy(checked = false)
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns listOf(sent)
+        coEvery { shoppingListItemDao.findByIds(listOf("li-1")) } returns listOf(sent.copy(checked = true))
+        coEvery { api.pushSync(FAMILY_ID, any()) } returns emptyPull(serverTime = "T-PUSH").copy(
+            shoppingListItems = listOf(shoppingItemDto("li-1"))
+        )
+        val upserts = mutableListOf<List<ShoppingListItemEntity>>()
+        coEvery { shoppingListItemDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pushThenPull()
+
+        val acked = upserts.flatten().single { it.id == "li-1" }
+        assertTrue(acked.checked)
+        assertEquals(-1L, acked.syncVersion)
+    }
+
+    /** El worker y «Actualizar» pueden coincidir: dos push con la misma cola duplicarían o pisarían ACKs. */
+    @Test
+    fun `dos sincronizaciones a la vez no se solapan`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var inFlight = 0
+        var maxInFlight = 0
+        coEvery { api.pushSync(FAMILY_ID, any()) } coAnswers {
+            inFlight++
+            maxInFlight = maxOf(maxInFlight, inFlight)
+            gate.await()
+            inFlight--
+            emptyPull(serverTime = "T-PUSH")
+        }
+
+        val first = launch { repository.pushThenPull() }
+        val second = launch { repository.pushThenPull() }
+        testScheduler.advanceUntilIdle()
+        gate.complete(Unit)
+        first.join()
+        second.join()
+
+        assertEquals(1, maxInFlight)
+    }
+
+    private fun httpError(code: Int) = retrofit2.HttpException(
+        retrofit2.Response.error<Any>(code, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
+    )
 
     private companion object {
         const val FAMILY_ID = "fam-1"
@@ -433,6 +575,13 @@ class SyncRepositoryTest {
         fun shoppingListDto(id: String) = ShoppingListDto(
             id = id, familyId = FAMILY_ID, name = "Semana", plannedFrom = null, plannedTo = null,
             note = null, completed = false,
+            createdAt = "2026-01-01T00:00:00Z", updatedAt = "2026-01-01T00:00:00Z",
+            syncVersion = 1L, deleted = false
+        )
+
+        fun shoppingItemDto(id: String) = org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto(
+            id = id, shoppingListId = "list-1", position = 1, name = "Pan",
+            quantity = 1.0, unit = "ud", checked = false, note = null,
             createdAt = "2026-01-01T00:00:00Z", updatedAt = "2026-01-01T00:00:00Z",
             syncVersion = 1L, deleted = false
         )

@@ -173,30 +173,72 @@ class ShoppingListRepositoryOfflineTest {
     }
 
     /**
-     * El servidor borra en cascada los productos al borrar la lista y les sube la versión:
-     * si además se subieran sus borrados con la versión vieja darían 409 y bloquearían el push.
+     * Sin red no se tocan los productos sincronizados: si el servidor rechaza el borrado, la lista
+     * vuelve entera. Las colas excluyen los productos de listas borradas, así que no dan 409.
      */
     @Test
-    fun `deleteList sincronizada offline deja pendiente solo la lista, no sus productos`() = runTest {
+    fun `deleteList sincronizada offline deja pendiente solo la lista y no toca sus productos`() = runTest {
         coEvery { api.deleteShoppingList(any(), any()) } throws IOException("sin red")
         coEvery { itemDao.findByList(LIST_ID) } returns listOf(
             item("i1", syncVersion = 3L), item("i2", syncVersion = 0L), item("i3", syncVersion = -4L)
         )
         val lists = slot<List<ShoppingListEntity>>()
         coEvery { listDao.upsertAll(capture(lists)) } just Runs
-        val items = slot<List<ShoppingListItemEntity>>()
-        coEvery { itemDao.upsertAll(capture(items)) } just Runs
 
         repository.deleteList(list(syncVersion = 7L))
 
         assertTrue(lists.captured.single().deleted)
         assertEquals(-7L, lists.captured.single().syncVersion)
-        val byId = items.captured.associateBy { it.id }
-        assertEquals(setOf("i1", "i3"), byId.keys)
-        assertTrue(byId.values.all { it.deleted })
-        assertEquals(3L, byId.getValue("i1").syncVersion)
-        assertEquals(4L, byId.getValue("i3").syncVersion)
+        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
         coVerify { itemDao.deleteById("i2") }
+    }
+
+    /** Con el borrado confirmado no queda nada pendiente: ni la lista ni un producto editado sin red. */
+    @Test
+    fun `deleteList con red deja la lista y sus productos borrados sin pendientes`() = runTest {
+        coEvery { api.deleteShoppingList(any(), any()) } just Runs
+        coEvery { itemDao.findByList(LIST_ID) } returns listOf(item("i1", syncVersion = 3L), item("i3", syncVersion = -4L))
+        val lists = slot<List<ShoppingListEntity>>()
+        coEvery { listDao.upsertAll(capture(lists)) } just Runs
+        val items = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(items)) } just Runs
+
+        repository.deleteList(list(syncVersion = -7L))
+
+        assertEquals(7L, lists.captured.single().syncVersion)
+        assertTrue(items.captured.all { it.deleted && it.syncVersion > 0 })
+    }
+
+    @Test
+    fun `deleteItem con red no deja pendiente un producto editado sin red`() = runTest {
+        coEvery { api.deleteShoppingListItem(any(), any(), any()) } just Runs
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
+
+        repository.deleteItem(item("i1", syncVersion = -4L))
+
+        assertTrue(saved.captured.single().deleted)
+        assertEquals(4L, saved.captured.single().syncVersion)
+    }
+
+    /** El servidor aún no conoce un producto creado sin red: marcarlo se queda en local hasta el push. */
+    @Test
+    fun `checkItem de un producto sin subir solo cambia en local`() = runTest {
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
+
+        repository.checkItem(item("i1", syncVersion = 0L), true)
+
+        assertTrue(saved.captured.single().checked)
+        assertEquals(0L, saved.captured.single().syncVersion)
+        coVerify(exactly = 0) { api.updateShoppingListItem(any(), any(), any(), any()) }
+    }
+
+    /** numeric(10,3): lo que al redondear a tres decimales pasa de 9.999.999,999 no cabe. */
+    @Test
+    fun `la cantidad se valida tras redondear a tres decimales`() {
+        assertTrue(validItemFields(null, null, 9_999_999.999))
+        assertFalse(validItemFields(null, null, 9_999_999.9996))
     }
 
     @Test

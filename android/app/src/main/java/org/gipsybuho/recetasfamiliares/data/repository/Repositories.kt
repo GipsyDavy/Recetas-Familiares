@@ -3,6 +3,8 @@
 package org.gipsybuho.recetasfamiliares.data.repository
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -106,10 +108,16 @@ internal fun validShoppingName(name: String): String? =
 internal fun validItemFields(unit: String?, note: String?, quantity: Double?): Boolean =
     (unit?.trim()?.length ?: 0) <= 40 &&
         (note?.trim()?.length ?: 0) <= 255 &&
-        (quantity == null || (quantity.isFinite() && quantity >= 0.0 && quantity < MAX_SHOPPING_QUANTITY))
+        (quantity == null || (quantity.isFinite() && quantity >= 0.0 && fitsServerQuantity(quantity)))
 
-/** La columna del servidor es numeric(10,3): por encima no cabe y el push fallaría siempre. */
-internal const val MAX_SHOPPING_QUANTITY = 10_000_000.0
+/**
+ * La columna del servidor es numeric(10,3): se compara tras redondear a tres decimales, porque
+ * 9.999.999,9996 redondea a 10.000.000 y no cabe; aceptarlo fallaría el push para siempre.
+ */
+private fun fitsServerQuantity(quantity: Double): Boolean =
+    java.math.BigDecimal.valueOf(quantity).setScale(3, java.math.RoundingMode.HALF_UP) <= MAX_SHOPPING_QUANTITY
+
+private val MAX_SHOPPING_QUANTITY = java.math.BigDecimal("9999999.999")
 
 /** Version base a enviar en push: permite al backend detectar conflictos reales. */
 private fun pushBaseVersion(syncVersion: Long): Long? = when {
@@ -505,17 +513,22 @@ class SyncRepository(
     private val database: RecetasDatabase,
     private val sessionStore: SessionStore
 ) {
-    suspend fun pullOnce() {
-        val familyId = sessionStore.familyId ?: return
-        val ownerUserId = sessionStore.userId ?: return
+    /** El worker y «Actualizar» comparten instancia: dos push con la misma cola se pisarían los ACK. */
+    private val syncMutex = Mutex()
+
+    suspend fun pullOnce() = syncMutex.withLock {
+        val familyId = sessionStore.familyId ?: return@withLock
+        val ownerUserId = sessionStore.userId ?: return@withLock
         pullOnce(familyId, ownerUserId, protectPending = true)
     }
 
     /** Opera SIEMPRE sobre la familia capturada por el llamador: si el usuario
      *  cambia de familia con un sync en vuelo, ni el cursor ni el pull sin
      *  proteccion pueden tocar la familia nueva. */
-    private suspend fun pullOnce(familyId: String, ownerUserId: String, protectPending: Boolean) {
-        var since = sessionStore.lastSyncTimeFor(familyId)
+    private suspend fun pullOnce(
+        familyId: String, ownerUserId: String, protectPending: Boolean, fromStart: Boolean = false
+    ) {
+        var since = if (fromStart) null else sessionStore.lastSyncTimeFor(familyId)
         var pages = 0
         while (true) {
             val response = api.pullSync(familyId, since, PULL_PAGE_SIZE)
@@ -577,7 +590,9 @@ class SyncRepository(
         database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
     }
 
-    suspend fun pushThenPull() {
+    suspend fun pushThenPull() = syncMutex.withLock { pushThenPullLocked() }
+
+    private suspend fun pushThenPullLocked() {
         val familyId = sessionStore.familyId ?: return
         val ownerUserId = sessionStore.userId ?: return
 
@@ -654,10 +669,10 @@ class SyncRepository(
         // El servidor procesa las listas antes que los productos del mismo lote, así que una
         // lista creada sin red y sus productos pueden subir juntos.
         val shoppingListPushItems = pendingShoppingLists.map {
-            // Sin versión base: la de la lista sube cada vez que alguien toca un producto, así
-            // que no detecta conflictos de nombre. Gana la última escritura; el borrado sí la lleva.
+            // Con versión base también al renombrar: sin ella el servidor resucitaría una lista
+            // que otro miembro borró. Si quedó vieja, el 409 trae el estado del servidor.
             SyncShoppingListPushItemDto(
-                id = it.id, baseSyncVersion = null, name = it.name,
+                id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), name = it.name,
                 plannedFrom = it.plannedFrom, plannedTo = it.plannedTo, note = it.note,
                 completed = it.completed, deleted = false
             )
@@ -669,6 +684,16 @@ class SyncRepository(
             SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), recipeId = it.recipeId, deleted = false)
         } + pendingFavoriteDel.map {
             SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), deleted = true)
+        }
+
+        val nothingToPush = listOf(
+            recipePushItems, ingredientPushItems, stepPushItems, stockPushItems, notePushItems,
+            shoppingItemPushItems, shoppingListPushItems, favoritePushItems
+        ).all { it.isEmpty() }
+        if (nothingToPush) {
+            // Sin cambios propios no hay push: a un MEMBER le daría 403 y nunca llegaría al pull.
+            pullOnce(familyId, ownerUserId, protectPending = true)
+            return
         }
 
         val pushRequest = SyncPushRequestDto(
@@ -688,12 +713,13 @@ class SyncRepository(
             throw e
         } catch (e: HttpException) {
             if (e.code() == 409) {
-                // Conflicto de lote completo: descartar la version local pendiente
-                // y traer la version canonical del servidor.
-                pullOnce(familyId, ownerUserId, protectPending = false)
+                // Conflicto de lote completo: descartar la version local pendiente y traer la
+                // canonica. Desde el principio: un pull protegido anterior pudo adelantar el
+                // cursor sobre las filas en conflicto, y el incremental ya no las traeria.
+                pullOnce(familyId, ownerUserId, protectPending = false, fromStart = true)
                 return
             }
-            if (e.code() == 400) {
+            if (e.code() == 400 || e.code() == 403) {
                 // Lote rechazado (p. ej., productos para una lista que otro miembro borró). Sin
                 // este pull el worker reintentaría el mismo lote para siempre: se trae el estado
                 // del servidor conservando lo pendiente, y el siguiente push ya no incluye los
@@ -713,13 +739,56 @@ class SyncRepository(
         database.recipeStepDao().upsertAll(response.steps.orEmpty().map { it.toEntity() })
         database.stockDao().upsertAll(response.stockItems.orEmpty().map { it.toEntity() })
         database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
-        database.shoppingListDao().upsertAll(response.shoppingLists.orEmpty().map { it.toEntity() })
-        database.shoppingListItemDao().upsertAll(response.shoppingListItems.orEmpty().map { it.toEntity() })
+        database.shoppingListDao().upsertAll(
+            reconcileListAcks(response.shoppingLists.orEmpty(), (pendingShoppingLists + pendingShoppingListDel).associateBy { it.id })
+        )
+        database.shoppingListItemDao().upsertAll(
+            reconcileItemAcks(response.shoppingListItems.orEmpty(), (pendingShoppingItems + pendingShoppingItemDel).associateBy { it.id })
+        )
         database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.orEmpty().map { it.toEntity() })
         database.familyNoteDao().upsertAll(response.familyNotes.orEmpty().map { it.toEntity() })
         database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
 
         pullOnce(familyId, ownerUserId, protectPending = true)
+    }
+
+    /**
+     * El ACK refleja lo que se subió, no lo que la persona hizo mientras el push estaba en vuelo.
+     * Si la fila cambió, se conservan sus cambios sobre la nueva versión base y siguen pendientes;
+     * si se borró (las nunca subidas se borran del todo), queda como borrado pendiente.
+     */
+    private suspend fun reconcileListAcks(
+        acks: List<ShoppingListDto>, sent: Map<String, ShoppingListEntity>
+    ): List<ShoppingListEntity> {
+        if (acks.isEmpty()) return emptyList()
+        val current = database.shoppingListDao().findByIds(acks.map { it.id }).associateBy { it.id }
+        return acks.map { dto ->
+            val acked = dto.toEntity()
+            val now = current[dto.id]
+            when {
+                now == null && dto.deleted -> acked
+                now == null -> acked.copy(deleted = true, syncVersion = dirtyVersion(acked.syncVersion))
+                now == sent[dto.id] -> acked
+                else -> now.copy(syncVersion = dirtyVersion(acked.syncVersion))
+            }
+        }
+    }
+
+    private suspend fun reconcileItemAcks(
+        acks: List<ShoppingListItemDto>, sent: Map<String, ShoppingListItemEntity>
+    ): List<ShoppingListItemEntity> {
+        if (acks.isEmpty()) return emptyList()
+        val current = database.shoppingListItemDao().findByIds(acks.map { it.id }).associateBy { it.id }
+        return acks.map { dto ->
+            val acked = dto.toEntity()
+            val now = current[dto.id]
+            when {
+                now == null && dto.deleted -> acked
+                now == null -> acked.copy(deleted = true, syncVersion = dirtyVersion(acked.syncVersion))
+                now == sent[dto.id] -> acked
+                else -> now.copy(syncVersion = dirtyVersion(acked.syncVersion))
+            }
+        }
     }
 
     private companion object {
@@ -795,27 +864,21 @@ class ShoppingListRepository(
             listDao.deleteById(list.id)
             return
         }
+        val items = itemDao.findByList(list.id)
+        // Los que nunca subieron no tienen dónde ir en ningún caso
+        items.filter { it.syncVersion == 0L }.forEach { itemDao.deleteById(it.id) }
         try {
             api.deleteShoppingList(familyId, list.id)
-            listDao.upsertAll(listOf(list.copy(deleted = true)))
+            listDao.upsertAll(listOf(list.copy(deleted = true, syncVersion = kotlin.math.abs(list.syncVersion))))
+            // Confirmado: el servidor borró en cascada sus productos; nada queda pendiente
+            val confirmed = items.filter { it.syncVersion != 0L }
+                .map { it.copy(deleted = true, syncVersion = kotlin.math.abs(it.syncVersion)) }
+            if (confirmed.isNotEmpty()) itemDao.upsertAll(confirmed)
         } catch (e: NetworkIOException) {
+            // Los productos no se tocan: las colas excluyen los de listas borradas, y si el
+            // servidor rechaza el borrado la lista vuelve entera con el 409.
             listDao.upsertAll(listOf(list.copy(deleted = true, syncVersion = dirtyVersion(list.syncVersion))))
         }
-        settleItemsOfDeletedList(list.id)
-    }
-
-    /**
-     * El servidor borra en cascada los productos de una lista borrada y les sube la versión. Sus
-     * borrados no se suben (con la versión vieja darían 409 y bloquearían el push): quedan borrados
-     * en local con la versión del servidor, y los que nunca subieron se eliminan.
-     */
-    private suspend fun settleItemsOfDeletedList(listId: String) {
-        val items = itemDao.findByList(listId)
-        items.filter { it.syncVersion == 0L }.forEach { itemDao.deleteById(it.id) }
-        val settled = items
-            .filter { it.syncVersion != 0L && (!it.deleted || it.syncVersion < 0) }
-            .map { it.copy(deleted = true, syncVersion = kotlin.math.abs(it.syncVersion)) }
-        if (settled.isNotEmpty()) itemDao.upsertAll(settled)
     }
 
     suspend fun addItem(listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
@@ -888,7 +951,7 @@ class ShoppingListRepository(
         }
         try {
             api.deleteShoppingListItem(familyId, item.shoppingListId, item.id)
-            itemDao.upsertAll(listOf(item.copy(deleted = true)))
+            itemDao.upsertAll(listOf(item.copy(deleted = true, syncVersion = kotlin.math.abs(item.syncVersion))))
         } catch (e: NetworkIOException) {
             itemDao.upsertAll(listOf(item.copy(deleted = true, syncVersion = dirtyVersion(item.syncVersion))))
         }
@@ -897,6 +960,11 @@ class ShoppingListRepository(
     suspend fun checkItem(item: ShoppingListItemEntity, checked: Boolean) {
         val familyId = sessionStore.familyId ?: return
         if (!database.shoppingListItemDao().belongsToFamily(item.id, familyId)) return
+        if (item.syncVersion == 0L) {
+            // El servidor aún no lo conoce: se sube con el resto en el próximo push
+            database.shoppingListItemDao().upsertAll(listOf(item.copy(checked = checked)))
+            return
+        }
         try {
             val req = UpdateShoppingListItemRequestDto(
                 position = item.position,

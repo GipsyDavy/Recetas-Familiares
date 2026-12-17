@@ -247,6 +247,53 @@ class RecetasViewModelTest {
         assertEquals(listOf("Solo quien administra la familia puede cambiar las listas de la compra"), messages)
     }
 
+    @Test
+    fun `quitar un producto solo ofrece deshacer cuando se ha quitado`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val item = mockk<org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity>(relaxed = true)
+        val viewModel = buildViewModel()
+        var offered = 0
+
+        viewModel.deleteShoppingItem(item) { offered++ }
+        advanceUntilIdle()
+        coEvery { shopping.deleteItem(item) } throws java.io.IOException("sin red")
+        viewModel.deleteShoppingItem(item) { offered++ }
+        advanceUntilIdle()
+
+        assertEquals(1, offered)
+    }
+
+    @Test
+    fun `una cantidad que no es un numero no se guarda y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addShoppingItem("l1", "Arroz", "mucho", null, null)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
+        assertEquals(listOf("La cantidad debe ser un número, por ejemplo 1,5"), messages)
+    }
+
+    @Test
+    fun `un producto que no cumple los limites se avisa`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns false
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addShoppingItem("l1", "x".repeat(181), "", null, null)
+        advanceUntilIdle()
+
+        assertEquals(listOf(INVALID_SHOPPING_ITEM), messages)
+    }
+
     /** Deslizar para actualizar también sube lo pendiente: un pull solo dejaría el push en conflicto. */
     @Test
     fun `actualizar sube lo pendiente antes de traer cambios`() = runTest(mainDispatcherRule.dispatcher) {
