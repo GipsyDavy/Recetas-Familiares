@@ -157,10 +157,12 @@ tasks:
     name: "Lista de la compra manual en Android y escritorio"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 0
+    validated_commit: "946b72ce97908ec0cbbe23615c1c6a67049e3a7c"
+    evidence_sha256: "e0c494b6bd3c767eac156315a9df64eb1e5a05c48ffbae5710e633565ff59e0f"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src"
