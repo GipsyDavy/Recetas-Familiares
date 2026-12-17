@@ -74,6 +74,11 @@ import kotlinx.coroutines.Dispatchers
 import java.io.ByteArrayOutputStream
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestion
+import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestions
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.sync.ExpiryNotificationWorker
@@ -81,6 +86,16 @@ import org.gipsybuho.recetasfamiliares.sync.SyncWorker
 import java.util.concurrent.TimeUnit
 
 private const val CHAT_POLL_MS = 15_000L
+
+/** Cantidad escrita a mano: admite coma o punto; vacía, no numérica o negativa → sin cantidad. */
+internal fun parseQuantity(text: String): Double? =
+    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+private val shoppingListDateFormat: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("es"))
+
+internal fun defaultShoppingListName(date: LocalDate): String =
+    "Compra del " + date.format(shoppingListDateFormat)
 
 class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -713,6 +728,82 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun checkItem(item: ShoppingListItemEntity, checked: Boolean) {
         viewModelScope.launch {
             runCatching { container.shoppingListRepository.checkItem(item, checked) }
+        }
+    }
+
+    private val familyIngredients: Flow<List<RecipeIngredientEntity>> =
+        container.sessionStore.familyIdFlow.flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(emptyList())
+            else container.database.recipeIngredientDao().observeAllIngredients(familyId)
+        }
+
+    private fun shoppingCatalog(listId: String): Flow<List<ShoppingSuggestion>> = combine(
+        container.shoppingListRepository.history,
+        container.stockRepository.stockItems,
+        familyIngredients
+    ) { history, stock, ingredients -> ShoppingSuggestions.catalog(history, stock, ingredients, listId) }
+
+    private fun namesIn(listId: String): Flow<Set<String>> =
+        container.shoppingListRepository.itemsFor(listId)
+            .map { items -> items.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
+
+    fun suggestionsFor(listId: String, query: Flow<String>): Flow<List<ShoppingSuggestion>> =
+        combine(shoppingCatalog(listId), namesIn(listId), query) { catalog, inList, q ->
+            ShoppingSuggestions.matching(catalog, q, inList)
+        }
+
+    fun habitualesFor(listId: String): Flow<List<ShoppingSuggestion>> =
+        combine(shoppingCatalog(listId), namesIn(listId)) { catalog, inList ->
+            ShoppingSuggestions.habituales(catalog, inList)
+        }
+
+    fun createShoppingList(onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            val id = runCatching {
+                container.shoppingListRepository.createList(defaultShoppingListName(LocalDate.now()))
+            }.getOrNull()
+            if (id != null) onCreated(id)
+        }
+    }
+
+    fun renameShoppingList(list: ShoppingListEntity, name: String) {
+        viewModelScope.launch { runCatching { container.shoppingListRepository.renameList(list, name) } }
+    }
+
+    fun deleteShoppingList(list: ShoppingListEntity) {
+        viewModelScope.launch { runCatching { container.shoppingListRepository.deleteList(list) } }
+    }
+
+    fun addShoppingItem(listId: String, name: String, quantityText: String, unit: String?, note: String?) {
+        viewModelScope.launch {
+            runCatching { container.shoppingListRepository.addItem(listId, name, parseQuantity(quantityText), unit, note) }
+        }
+    }
+
+    fun addShoppingSuggestions(listId: String, picks: List<ShoppingSuggestion>) {
+        viewModelScope.launch {
+            picks.forEach { s ->
+                runCatching { container.shoppingListRepository.addItem(listId, s.name, s.quantity, s.unit, s.note) }
+            }
+        }
+    }
+
+    fun updateShoppingItem(item: ShoppingListItemEntity, name: String, quantityText: String, unit: String?, note: String?) {
+        viewModelScope.launch {
+            runCatching { container.shoppingListRepository.updateItem(item, name, parseQuantity(quantityText), unit, note) }
+        }
+    }
+
+    fun deleteShoppingItem(item: ShoppingListItemEntity) {
+        viewModelScope.launch { runCatching { container.shoppingListRepository.deleteItem(item) } }
+    }
+
+    /** «Deshacer» tras quitar un producto: vuelve a añadirlo con los mismos datos. */
+    fun restoreShoppingItem(item: ShoppingListItemEntity) {
+        viewModelScope.launch {
+            runCatching {
+                container.shoppingListRepository.addItem(item.shoppingListId, item.name, item.quantity, item.unit, item.note)
+            }
         }
     }
 
