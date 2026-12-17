@@ -32,6 +32,21 @@ class HelpContentTest {
         assertEquals(titulos.size, titulos.distinct().size)
     }
 
+    /** Ningún cliente genera la lista desde el menú ni pasa lo comprado a la despensa. */
+    @Test
+    fun laAyudaDeLaListaCuentaLoQueExiste() {
+        val bloques = HelpContent.sections().flatMap { it.blocks }
+
+        assertFalse(
+            "la ayuda promete generar la lista desde el menú",
+            bloques.any { it.contains("menú", ignoreCase = true) && it.contains("genera", ignoreCase = true) }
+        )
+        assertFalse("la ayuda promete pasar lo comprado a la despensa", bloques.any { it.contains("pasar a la despensa") })
+        val compra = HelpContent.sections().single { it.title == "Lista de la compra" }.blocks.joinToString(" ")
+        assertTrue("debe explicar las sugerencias", compra.contains("Habituales"))
+        assertTrue("debe decir que funciona sin cobertura", compra.contains("sin cobertura"))
+    }
+
     /**
      * La ayuda vive en Perfil desde 0d7f5fe: ya no hay icono de ayuda en la barra
      * de arriba, asi que prometerlo seria mentir a la familia.
