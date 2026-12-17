@@ -132,7 +132,7 @@ tasks:
     name: "Versión 1.4.2 de Android con la ayuda corregida"
     risk: "H"
     subsystem: "build-android"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "79235e998a9e8bcf2b26171c760d9657fb0b7288"
     blockers_open: 0
