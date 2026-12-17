@@ -1,0 +1,190 @@
+package org.gipsybuho.recetasfamiliares.data.repository;
+
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
+import org.gipsybuho.recetasfamiliares.api.ApiClient;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListItemDto;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.prefs.Preferences;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ShoppingListRepositoryHttpTest {
+
+    private static final String BASE = "/api/v1/families/fam-1/shopping-lists";
+
+    private Preferences prefs;
+    private MockWebServer server;
+    private ApiClient client;
+    private ShoppingListRepository repository;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        prefs = Preferences.userRoot().node("recetas-familiares-shopping-repo-test-" + UUID.randomUUID());
+        prefs.clear();
+        AppSession session = new AppSession(prefs);
+        session.setTokens("token", "refresh");
+        session.setFamilyId("fam-1");
+        server = new MockWebServer();
+        server.start();
+        client = new ApiClient(session, server.url("/").toString());
+        repository = new ShoppingListRepository(client, session);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (client != null) client.shutdown();
+        if (server != null) server.shutdown();
+        if (prefs != null && prefs.nodeExists("")) {
+            prefs.removeNode();
+            prefs.flush();
+        }
+    }
+
+    @Test
+    void createListHaceUnPostConElNombre() throws Exception {
+        server.enqueue(json(201, listJson("l1", "Compra del 17 de diciembre")));
+
+        ShoppingListDto created = repository.createList("  Compra del 17 de diciembre ");
+
+        assertEquals("l1", created.id());
+        RecordedRequest request = server.takeRequest();
+        assertEquals("POST", request.getMethod());
+        assertEquals(BASE, request.getPath());
+        assertTrue(request.getBody().readUtf8().contains("\"name\":\"Compra del 17 de diciembre\""));
+
+        server.enqueue(json(201, itemJson("i1", "l1", "Pan")));
+        repository.addItem("l1", 1, "Pan", null, null, null);
+        assertEquals(List.of("i1"), repository.historyItems().stream().map(ShoppingListItemDto::id).toList());
+    }
+
+    @Test
+    void renameListHaceUnPutConservandoLaNota() throws Exception {
+        server.enqueue(json(200, listJson("l1", "Fiesta")));
+
+        repository.renameList(list("l1", "Compra", "para el sábado"), "Fiesta");
+
+        RecordedRequest request = server.takeRequest();
+        String body = request.getBody().readUtf8();
+        assertEquals("PUT", request.getMethod());
+        assertEquals(BASE + "/l1", request.getPath());
+        assertTrue(body.contains("\"name\":\"Fiesta\""));
+        assertTrue(body.contains("\"note\":\"para el sábado\""));
+    }
+
+    @Test
+    void deleteListHaceUnDeleteYLaQuitaDelHistorial() throws Exception {
+        repository.updateFromSync(List.of(list("l1", "Compra", null)), List.of(item("i1", "l1", "Pan", false)));
+        server.enqueue(new MockResponse().setResponseCode(204));
+
+        repository.deleteList("l1");
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("DELETE", request.getMethod());
+        assertEquals(BASE + "/l1", request.getPath());
+        assertTrue(repository.historyItems().isEmpty());
+    }
+
+    @Test
+    void addItemHaceUnPostConCantidadUnidadYNotaYLoGuardaEnElHistorial() throws Exception {
+        repository.updateFromSync(List.of(list("l1", "Compra", null)), List.of());
+        server.enqueue(json(201, itemJson("i9", "l1", "Leche")));
+
+        repository.addItem("l1", 3, " Leche ", 1.5, "l", "desnatada");
+
+        RecordedRequest request = server.takeRequest();
+        String body = request.getBody().readUtf8();
+        assertEquals("POST", request.getMethod());
+        assertEquals(BASE + "/l1/items", request.getPath());
+        assertTrue(body.contains("\"position\":3"));
+        assertTrue(body.contains("\"name\":\"Leche\""));
+        assertTrue(body.contains("\"quantity\":1.5"));
+        assertTrue(body.contains("\"unit\":\"l\""));
+        assertTrue(body.contains("\"note\":\"desnatada\""));
+        assertEquals(List.of("i9"), repository.historyItems().stream().map(ShoppingListItemDto::id).toList());
+    }
+
+    @Test
+    void updateItemHaceUnPutConservandoPosicionYMarca() throws Exception {
+        server.enqueue(json(200, itemJson("i1", "l1", "Pan integral")));
+
+        repository.updateItem(item("i1", "l1", "Pan", true), "Pan integral", null, null, "de molde");
+
+        RecordedRequest request = server.takeRequest();
+        String body = request.getBody().readUtf8();
+        assertEquals("PUT", request.getMethod());
+        assertEquals(BASE + "/l1/items/i1", request.getPath());
+        assertTrue(body.contains("\"name\":\"Pan integral\""));
+        assertTrue(body.contains("\"checked\":true"));
+        assertTrue(body.contains("\"note\":\"de molde\""));
+    }
+
+    @Test
+    void deleteItemHaceUnDeleteYLoQuitaDelHistorial() throws Exception {
+        ShoppingListItemDto pan = item("i1", "l1", "Pan", false);
+        repository.updateFromSync(List.of(list("l1", "Compra", null)), List.of(pan));
+        server.enqueue(new MockResponse().setResponseCode(204));
+
+        repository.deleteItem(pan);
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("DELETE", request.getMethod());
+        assertEquals(BASE + "/l1/items/i1", request.getPath());
+        assertTrue(repository.historyItems().isEmpty());
+    }
+
+    @Test
+    void datosInvalidosNoLleganALaRed() {
+        assertThrows(IllegalArgumentException.class, () -> repository.createList("   "));
+        assertThrows(IllegalArgumentException.class, () -> repository.createList("x".repeat(181)));
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.addItem("l1", 1, "Pan", -1.0, null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.addItem("l1", 1, "Pan", null, "u".repeat(41), null));
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.addItem("l1", 1, "Pan", null, null, "n".repeat(256)));
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.updateItem(item("i1", "l1", "Pan", false), "", null, null, null));
+        assertEquals(0, server.getRequestCount());
+    }
+
+    private static MockResponse json(int code, String body) {
+        return new MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body);
+    }
+
+    private static String listJson(String id, String name) {
+        return """
+                {"id":"%s","familyId":"fam-1","name":"%s","plannedFrom":null,"plannedTo":null,"note":null,
+                 "completed":false,"createdAt":"2026-12-17T10:00:00Z","updatedAt":"2026-12-17T10:00:00Z",
+                 "syncVersion":1,"deleted":false}
+                """.formatted(id, name);
+    }
+
+    private static String itemJson(String id, String listId, String name) {
+        return """
+                {"id":"%s","shoppingListId":"%s","position":3,"name":"%s","quantity":null,"unit":null,
+                 "checked":false,"note":null,"createdAt":"2026-12-17T10:00:00Z",
+                 "updatedAt":"2026-12-17T10:00:00Z","syncVersion":1,"deleted":false}
+                """.formatted(id, listId, name);
+    }
+
+    static ShoppingListDto list(String id, String name, String note) {
+        return new ShoppingListDto(id, "fam-1", name, null, null, note, false,
+                "2026-12-17T10:00:00Z", "2026-12-17T10:00:00Z", 1L, false);
+    }
+
+    static ShoppingListItemDto item(String id, String listId, String name, boolean checked) {
+        return new ShoppingListItemDto(id, listId, 1, name, null, null, checked, null,
+                "2026-12-17T10:00:00Z", "2026-12-17T10:00:00Z", 1L, false);
+    }
+}
