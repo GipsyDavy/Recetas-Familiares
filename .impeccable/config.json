@@ -1,0 +1,29 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/propuestas-interfaz-2026-12-17/maquetas/a-pizarra.html",
+          "docs/propuestas-interfaz-2026-12-17/maquetas/b-azulejo.html",
+          "docs/propuestas-interfaz-2026-12-17/maquetas/c-esmalte.html",
+          "docs/propuestas-interfaz-2026-12-17/maquetas/d-latas.html"
+        ],
+        "createdAt": "2026-12-17T13:21:29.995Z",
+        "reason": "Claude Code: maquetas estáticas revisadas en sus renders del 2026-12-17. Los avisos son glifos de Material Symbols centrados en casillas, botones y pastillas de tamaño fijo, el marco de Android, la ventana de Windows y texto centrado o en posición absoluta con margen de sobra. El único caso real, el sello de D, está corregido."
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/propuestas-interfaz-2026-12-17/index.html"
+        ],
+        "createdAt": "2026-12-17T13:21:30.180Z",
+        "reason": "Claude Code: las bandas de la galería tienen padding-block: clamp(40px, 6vw, 72px), que el detector no cuenta."
+      }
+    ]
+  }
+}
