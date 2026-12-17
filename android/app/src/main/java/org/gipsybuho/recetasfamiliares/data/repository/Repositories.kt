@@ -25,6 +25,9 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AddFavoriteRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateNoteRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
 import java.time.Instant
 import java.util.UUID
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
@@ -90,6 +93,18 @@ import retrofit2.HttpException
 /** Marca una entidad como pendiente de push conservando su version base del servidor. */
 private fun dirtyVersion(currentSyncVersion: Long): Long =
     if (currentSyncVersion > 0) -currentSyncVersion else currentSyncVersion
+
+/**
+ * Límites del servidor para listas y productos. Validar antes de encolar evita que un dato
+ * inválido guardado sin red haga fallar con 400 cada push posterior.
+ */
+internal fun validShoppingName(name: String): String? =
+    name.trim().takeIf { it.isNotEmpty() && it.length <= 180 }
+
+internal fun validItemFields(unit: String?, note: String?, quantity: Double?): Boolean =
+    (unit?.trim()?.length ?: 0) <= 40 &&
+        (note?.trim()?.length ?: 0) <= 255 &&
+        (quantity == null || quantity >= 0.0)
 
 /** Version base a enviar en push: permite al backend detectar conflictos reales. */
 private fun pushBaseVersion(syncVersion: Long): Long? = when {
@@ -564,7 +579,7 @@ class SyncRepository(
         val pendingStockDelete    = database.stockDao().findPendingDelete(familyId)
         val pendingNotes          = database.familyNoteDao().findPendingCreate(familyId)
         val pendingNoteDelete     = database.familyNoteDao().findPendingDelete(familyId)
-        val pendingShoppingItems  = database.shoppingListItemDao().findPendingCheck(familyId)
+        val pendingShoppingItems  = database.shoppingListItemDao().findPendingUpsert(familyId)
         val pendingFavorites      = database.favoriteRecipeDao().findPendingCreate(familyId)
         val pendingFavoriteDel    = database.favoriteRecipeDao().findPendingDelete(familyId)
 
@@ -687,6 +702,157 @@ class ShoppingListRepository(
 
     fun itemsFor(listId: String): Flow<List<ShoppingListItemEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.shoppingListItemDao().observeItems(listId, familyId) }
+
+    /** Productos de listas no borradas de la familia activa, para las sugerencias. */
+    val history: Flow<List<ShoppingListItemEntity>> =
+        sessionStore.familyScopedListFlow { familyId -> database.shoppingListItemDao().observeHistory(familyId) }
+
+    private val listDao get() = database.shoppingListDao()
+    private val itemDao get() = database.shoppingListItemDao()
+
+    /** Devuelve el id de la lista creada, o null si el nombre no es válido o no hay familia. */
+    suspend fun createList(name: String): String? {
+        val familyId = sessionStore.familyId ?: return null
+        val cleanName = validShoppingName(name) ?: return null
+        return try {
+            val dto = api.createShoppingList(familyId, CreateShoppingListRequestDto(cleanName))
+            listDao.upsertAll(listOf(dto.toEntity()))
+            dto.id
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // Offline: syncVersion=0, SyncWorker la sube después
+            val now = Instant.now().toString()
+            val id = UUID.randomUUID().toString()
+            listDao.upsertAll(listOf(ShoppingListEntity(id, familyId, cleanName, null, null, null, false, now, now, 0L, false)))
+            id
+        }
+    }
+
+    suspend fun renameList(list: ShoppingListEntity, name: String): Boolean {
+        val familyId = sessionStore.familyId ?: return false
+        if (list.familyId != familyId) return false
+        val cleanName = validShoppingName(name) ?: return false
+        val now = Instant.now().toString()
+        if (list.syncVersion == 0L) {
+            listDao.upsertAll(listOf(list.copy(name = cleanName, updatedAt = now)))
+            return true
+        }
+        try {
+            val dto = api.updateShoppingList(
+                familyId, list.id,
+                UpdateShoppingListRequestDto(cleanName, list.plannedFrom, list.plannedTo, list.note, list.completed)
+            )
+            listDao.upsertAll(listOf(dto.toEntity()))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            listDao.upsertAll(listOf(list.copy(name = cleanName, updatedAt = now, syncVersion = dirtyVersion(list.syncVersion))))
+        }
+        return true
+    }
+
+    suspend fun deleteList(list: ShoppingListEntity) {
+        val familyId = sessionStore.familyId ?: return
+        if (list.familyId != familyId) return
+        if (list.syncVersion == 0L) {
+            // Nunca llegó al servidor: ni la lista ni sus productos deben subirse
+            itemDao.deleteByListId(list.id)
+            listDao.deleteById(list.id)
+            return
+        }
+        val items = itemDao.findByList(list.id).filter { !it.deleted }
+        try {
+            api.deleteShoppingList(familyId, list.id)
+            listDao.upsertAll(listOf(list.copy(deleted = true)))
+            if (items.isNotEmpty()) itemDao.upsertAll(items.map { it.copy(deleted = true) })
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            listDao.upsertAll(listOf(list.copy(deleted = true, syncVersion = dirtyVersion(list.syncVersion))))
+            items.filter { it.syncVersion == 0L }.forEach { itemDao.deleteById(it.id) }
+            val synced = items.filter { it.syncVersion != 0L }
+            if (synced.isNotEmpty()) {
+                itemDao.upsertAll(synced.map { it.copy(deleted = true, syncVersion = dirtyVersion(it.syncVersion)) })
+            }
+        }
+    }
+
+    suspend fun addItem(listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
+        val familyId = sessionStore.familyId ?: return false
+        val cleanName = validShoppingName(name) ?: return false
+        if (!validItemFields(unit, note, quantity)) return false
+        val list = listDao.findByIdForFamily(listId, familyId) ?: return false
+        val cleanUnit = unit?.trim()?.ifBlank { null }
+        val cleanNote = note?.trim()?.ifBlank { null }
+        val position = (itemDao.maxPosition(listId) ?: 0) + 1
+
+        suspend fun saveLocal() {
+            val now = Instant.now().toString()
+            itemDao.upsertAll(listOf(
+                ShoppingListItemEntity(UUID.randomUUID().toString(), listId, position, cleanName, quantity,
+                    cleanUnit, false, cleanNote, now, now, 0L, false)
+            ))
+        }
+
+        if (list.syncVersion == 0L) {
+            saveLocal()
+            return true
+        }
+        try {
+            val dto = api.createShoppingListItem(
+                familyId, listId,
+                CreateShoppingListItemRequestDto(position, cleanName, quantity, cleanUnit, false, cleanNote)
+            )
+            itemDao.upsertAll(listOf(dto.toEntity()))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            saveLocal()
+        }
+        return true
+    }
+
+    suspend fun updateItem(
+        item: ShoppingListItemEntity, name: String, quantity: Double?, unit: String?, note: String?
+    ): Boolean {
+        val familyId = sessionStore.familyId ?: return false
+        val cleanName = validShoppingName(name) ?: return false
+        if (!validItemFields(unit, note, quantity)) return false
+        if (!itemDao.belongsToFamily(item.id, familyId)) return false
+        val edited = item.copy(
+            name = cleanName, quantity = quantity,
+            unit = unit?.trim()?.ifBlank { null }, note = note?.trim()?.ifBlank { null },
+            updatedAt = Instant.now().toString()
+        )
+        if (item.syncVersion == 0L) {
+            itemDao.upsertAll(listOf(edited))
+            return true
+        }
+        try {
+            val dto = api.updateShoppingListItem(
+                familyId, item.shoppingListId, item.id,
+                UpdateShoppingListItemRequestDto(item.position, edited.name, edited.quantity, edited.unit, item.checked, edited.note)
+            )
+            itemDao.upsertAll(listOf(dto.toEntity()))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            itemDao.upsertAll(listOf(edited.copy(syncVersion = dirtyVersion(item.syncVersion))))
+        }
+        return true
+    }
+
+    suspend fun deleteItem(item: ShoppingListItemEntity) {
+        val familyId = sessionStore.familyId ?: return
+        if (!itemDao.belongsToFamily(item.id, familyId)) return
+        if (item.syncVersion == 0L) {
+            itemDao.deleteById(item.id)
+            return
+        }
+        try {
+            api.deleteShoppingListItem(familyId, item.shoppingListId, item.id)
+            itemDao.upsertAll(listOf(item.copy(deleted = true)))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            itemDao.upsertAll(listOf(item.copy(deleted = true, syncVersion = dirtyVersion(item.syncVersion))))
+        }
+    }
 
     suspend fun checkItem(item: ShoppingListItemEntity, checked: Boolean) {
         val familyId = sessionStore.familyId ?: return

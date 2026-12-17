@@ -187,7 +187,7 @@ class SyncRepositoryTest {
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
-        coEvery { shoppingListItemDao.findPendingCheck(FAMILY_ID) } returns emptyList()
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns emptyList()
         coEvery { favoriteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
 
@@ -220,7 +220,7 @@ class SyncRepositoryTest {
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns listOf(stockEntity("s-deleted", syncVersion = -8L, deleted = true))
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns listOf(noteEntity("n-edited", syncVersion = -3L))
         coEvery { noteDao.findPendingDelete(FAMILY_ID) } returns listOf(noteEntity("n-deleted", syncVersion = -4L, deleted = true))
-        coEvery { shoppingListItemDao.findPendingCheck(FAMILY_ID) } returns listOf(shoppingItemEntity("li-checked", syncVersion = -5L))
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingItemEntity("li-checked", syncVersion = -5L))
         coEvery { favoriteDao.findPendingCreate(FAMILY_ID) } returns listOf(favoriteEntity("f-new", syncVersion = 0L))
         coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns listOf(favoriteEntity("f-deleted", syncVersion = -6L, deleted = true))
 
