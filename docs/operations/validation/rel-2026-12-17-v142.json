@@ -1,0 +1,19 @@
+{
+  "commit": "a63814701db2a57a2c09ec8a079024b90df06961",
+  "ran_at": "2026-12-17T03:13:48.893Z",
+  "scope": {
+    "base_commit": "79235e998a9e8bcf2b26171c760d9657fb0b7288",
+    "owned_paths": [
+      "android/app/build.gradle.kts"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 28134
+    }
+  ]
+}
