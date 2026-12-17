@@ -157,6 +157,10 @@ interface ShoppingListDao {
     @Query("SELECT id FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0")
     suspend fun findPendingIds(familyId: String): List<String>
 
+    /** Estado local actual de lo que se subió, para no pisarlo con el ACK si cambió entretanto. */
+    @Query("SELECT * FROM shopping_lists WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<ShoppingListEntity>
+
     @Query("DELETE FROM shopping_lists WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -182,10 +186,11 @@ interface ShoppingListItemDao {
     """)
     suspend fun findPendingUpsert(familyId: String): List<ShoppingListItemEntity>
 
+    /** Tampoco de listas borradas: el servidor ya los borra en cascada y con versión vieja darían 409. */
     @Query("""
         SELECT sli.* FROM shopping_list_items sli
         INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
-        WHERE sl.familyId = :familyId AND sli.syncVersion < 0 AND sli.deleted = 1
+        WHERE sl.familyId = :familyId AND sl.deleted = 0 AND sli.syncVersion < 0 AND sli.deleted = 1
     """)
     suspend fun findPendingDelete(familyId: String): List<ShoppingListItemEntity>
 
@@ -199,6 +204,9 @@ interface ShoppingListItemDao {
 
     @Query("SELECT * FROM shopping_list_items WHERE shoppingListId = :shoppingListId")
     suspend fun findByList(shoppingListId: String): List<ShoppingListItemEntity>
+
+    @Query("SELECT * FROM shopping_list_items WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<ShoppingListItemEntity>
 
     @Query("SELECT MAX(position) FROM shopping_list_items WHERE shoppingListId = :shoppingListId AND deleted = 0")
     suspend fun maxPosition(shoppingListId: String): Int?

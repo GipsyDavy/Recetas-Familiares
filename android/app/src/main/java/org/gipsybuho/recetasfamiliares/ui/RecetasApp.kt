@@ -808,12 +808,13 @@ private fun ShoppingListDetail(
 
     fun remove(item: ShoppingListItemEntity) {
         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        viewModel.deleteShoppingItem(item)
-        scope.launch {
-            val result = snackbarHostState.showSnackbar(
-                message = "«${item.name}» quitado", actionLabel = "Deshacer", withDismissAction = true
-            )
-            if (result == SnackbarResult.ActionPerformed) viewModel.restoreShoppingItem(item)
+        viewModel.deleteShoppingItem(item) {
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "«${item.name}» quitado", actionLabel = "Deshacer", withDismissAction = true
+                )
+                if (result == SnackbarResult.ActionPerformed) viewModel.restoreShoppingItem(item)
+            }
         }
     }
 
