@@ -25,8 +25,8 @@ android {
         applicationId = "org.gipsybuho.recetasfamiliares"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.4.1"
+        versionCode = 5
+        versionName = "1.4.2"
 
         buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://recetas.167.233.213.242.sslip.io/\"")
     }
