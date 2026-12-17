@@ -282,15 +282,17 @@ public class SyncService {
             upsertMenuItem(family, item).ifPresent(menuItem -> menuItems.add(toMenuItemResponse(menuItem)));
         }
 
-        List<ShoppingListResponse> shoppingLists = new ArrayList<>();
+        List<ShoppingListEntity> pushedShoppingLists = new ArrayList<>();
         for (SyncShoppingListPushItem item : optionalShoppingLists(request)) {
-            upsertShoppingList(family, item).ifPresent(shoppingList -> shoppingLists.add(toShoppingListResponse(shoppingList)));
+            upsertShoppingList(family, item).ifPresent(pushedShoppingLists::add);
         }
 
         List<ShoppingListItemResponse> shoppingListItems = new ArrayList<>();
         for (SyncShoppingListItemPushItem item : optionalShoppingListItems(request)) {
             upsertShoppingListItem(family.getId(), item).ifPresent(listItem -> shoppingListItems.add(toShoppingListItemResponse(listItem)));
         }
+        // Tras los productos: cada uno sube la versión de su lista, y el ACK debe llevar la final.
+        List<ShoppingListResponse> shoppingLists = pushedShoppingLists.stream().map(this::toShoppingListResponse).toList();
 
         List<FavoriteRecipeResponse> favoriteRecipes = new ArrayList<>();
         for (SyncFavoriteRecipePushItem item : optionalFavoriteRecipes(request)) {

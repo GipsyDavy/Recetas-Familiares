@@ -387,6 +387,57 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.shoppingListItems[0].deleted").value(true));
     }
 
+    /**
+     * Cada producto sube la versión de su lista: el ACK de la lista debe llevar la versión final
+     * del lote, o el cliente arrastra una versión base vieja y su siguiente push da 409.
+     */
+    @Test
+    void pushedShoppingListAckCarriesVersionAfterItsItems() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-ack"), "Familia ACK Compra");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+
+        MvcResult pushed = mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [
+                                    { "id": "%s", "name": "Semana", "completed": false, "deleted": false }
+                                  ],
+                                  "shoppingListItems": [
+                                    { "id": "%s", "shoppingListId": "%s", "position": 1, "name": "Pan",
+                                      "checked": false, "deleted": false }
+                                  ]
+                                }
+                                """.formatted(shoppingListId, itemId, shoppingListId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long acked = objectMapper.readTree(pushed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("shoppingLists").path(0).path("syncVersion").asLong();
+
+        mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [
+                                    { "id": "%s", "baseSyncVersion": %d, "name": "Fiesta", "completed": false,
+                                      "deleted": false }
+                                  ],
+                                  "shoppingListItems": []
+                                }
+                                """.formatted(shoppingListId, acked)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shoppingLists[0].name").value("Fiesta"));
+    }
+
     @Test
     void pushesAndPullsFavoriteRecipes() throws Exception {
         RegisteredUser user = register(uniqueEmail("sync-favorite"), "Familia Sync Favoritos");
