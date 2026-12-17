@@ -47,15 +47,15 @@ object HelpContent {
 
         Section("📅", "Menú semanal", listOf(
             "Planifica qué se come cada día asignando recetas a las comidas de la semana.",
-            "Desde el menú se genera la lista de la compra con los ingredientes de lo planificado.",
             "Reasignar una comida sustituye la anterior; no hace falta borrar primero.",
             "El menú es compartido: lo que planifiques lo ve toda la familia."
         )),
 
         Section("🛒", "Lista de la compra", listOf(
-            "Puedes añadir cosas a mano o generarlas desde el menú semanal.",
+            "Crea una lista con «Nueva lista» y escribe lo que necesites. Cantidad, unidad y observaciones son opcionales.",
+            "Al escribir, la app te sugiere productos de tus listas anteriores, de la despensa y de las recetas. «Habituales» reúne los que más compras.",
             "Marcar un artículo como comprado lo tacha para todos, así dos personas no compran lo mismo.",
-            "Lo comprado se puede pasar a la despensa directamente, con su cantidad.",
+            "Funciona sin cobertura: lo que apuntes en la tienda se sube en cuanto vuelva la conexión.",
             "La lista no se borra sola: se limpia cuando tú quieras."
         )),
 
