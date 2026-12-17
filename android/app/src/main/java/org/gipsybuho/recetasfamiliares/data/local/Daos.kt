@@ -145,6 +145,21 @@ interface ShoppingListDao {
     @Query("SELECT * FROM shopping_lists WHERE familyId = :familyId AND deleted = 0 ORDER BY updatedAt DESC")
     fun observeShoppingLists(familyId: String): Flow<List<ShoppingListEntity>>
 
+    @Query("SELECT * FROM shopping_lists WHERE id = :id AND familyId = :familyId AND deleted = 0 LIMIT 1")
+    suspend fun findByIdForFamily(id: String, familyId: String): ShoppingListEntity?
+
+    @Query("SELECT * FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 0")
+    suspend fun findPendingUpsert(familyId: String): List<ShoppingListEntity>
+
+    @Query("SELECT * FROM shopping_lists WHERE familyId = :familyId AND syncVersion < 0 AND deleted = 1")
+    suspend fun findPendingDelete(familyId: String): List<ShoppingListEntity>
+
+    @Query("SELECT id FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0")
+    suspend fun findPendingIds(familyId: String): List<String>
+
+    @Query("DELETE FROM shopping_lists WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Upsert
     suspend fun upsertAll(lists: List<ShoppingListEntity>)
 }
@@ -164,7 +179,34 @@ interface ShoppingListItemDao {
         INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
         WHERE sl.familyId = :familyId AND sli.syncVersion <= 0 AND sli.deleted = 0
     """)
-    suspend fun findPendingCheck(familyId: String): List<ShoppingListItemEntity>
+    suspend fun findPendingUpsert(familyId: String): List<ShoppingListItemEntity>
+
+    @Query("""
+        SELECT sli.* FROM shopping_list_items sli
+        INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
+        WHERE sl.familyId = :familyId AND sli.syncVersion < 0 AND sli.deleted = 1
+    """)
+    suspend fun findPendingDelete(familyId: String): List<ShoppingListItemEntity>
+
+    /** Productos vivos de listas vivas de la familia: fuente del historial de sugerencias. */
+    @Query("""
+        SELECT sli.* FROM shopping_list_items sli
+        INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
+        WHERE sl.familyId = :familyId AND sl.deleted = 0 AND sli.deleted = 0
+    """)
+    fun observeHistory(familyId: String): Flow<List<ShoppingListItemEntity>>
+
+    @Query("SELECT * FROM shopping_list_items WHERE shoppingListId = :shoppingListId")
+    suspend fun findByList(shoppingListId: String): List<ShoppingListItemEntity>
+
+    @Query("SELECT MAX(position) FROM shopping_list_items WHERE shoppingListId = :shoppingListId AND deleted = 0")
+    suspend fun maxPosition(shoppingListId: String): Int?
+
+    @Query("DELETE FROM shopping_list_items WHERE shoppingListId = :shoppingListId")
+    suspend fun deleteByListId(shoppingListId: String)
+
+    @Query("DELETE FROM shopping_list_items WHERE id = :id")
+    suspend fun deleteById(id: String)
 
     @Query("""
         SELECT sli.id FROM shopping_list_items sli

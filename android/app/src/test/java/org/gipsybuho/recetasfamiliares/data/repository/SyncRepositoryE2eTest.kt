@@ -397,7 +397,7 @@ class SyncRepositoryE2eTest {
             coEvery { shoppingListDao.upsertAll(any()) } just Runs
 
             every { shoppingListItemDao.observeItems(any(), any()) } returns emptyFlow()
-            coEvery { shoppingListItemDao.findPendingCheck(any()) } answers {
+            coEvery { shoppingListItemDao.findPendingUpsert(any()) } answers {
                 shoppingItems.values.filter { it.syncVersion <= 0 && !it.deleted }
             }
             coEvery { shoppingListItemDao.findPendingIds(any()) } answers {

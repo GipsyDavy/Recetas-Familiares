@@ -354,6 +354,31 @@ data class UpdateShoppingListItemRequestDto(
     val note: String?
 )
 
+data class CreateShoppingListItemRequestDto(
+    val position: Int,
+    val name: String,
+    val quantity: Double?,
+    val unit: String?,
+    val checked: Boolean = false,
+    val note: String?
+)
+
+data class CreateShoppingListRequestDto(
+    val name: String,
+    val plannedFrom: String? = null,
+    val plannedTo: String? = null,
+    val note: String? = null,
+    val completed: Boolean = false
+)
+
+data class UpdateShoppingListRequestDto(
+    val name: String,
+    val plannedFrom: String? = null,
+    val plannedTo: String? = null,
+    val note: String? = null,
+    val completed: Boolean = false
+)
+
 // ── Sync push request DTOs ────────────────────────────────────────────────────
 
 data class SyncPushRequestDto(
