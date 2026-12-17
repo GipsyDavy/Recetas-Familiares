@@ -1,29 +1,30 @@
-Commit: d1e907f11f16183768a4be96690384c782434d58
-Evidencia-SHA256: 74dbe75a640bfccc66aa39b00d8fb8f878753ce678855415d7d7e03e4d379b9d
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: 5ebacb48da51379b5c160348c2dc3e44ef57edd0
+Evidencia-SHA256: 0861c0709e47e324db4d5eebf49d7895ce022385cfd67e80b68a8cb84b8ed354
+Veredicto: APROBADA
 
-> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.2-sol, esfuerzo high]
 
-## Estado de los hallazgos aceptados
+## Hallazgos de la ronda 1
 
-- **Alta · Rutas H en merges automáticos · Resuelto.** `diff-tree -c` con `--no-renames` enumera las rutas cuyo resultado difiere de ambos padres. `commitErrors` rechaza el merge automático si alguna es H. La misma lista alimenta las comprobaciones de vigencia de la evidencia y de cambios posteriores a una aprobación. El merge `58ea7f8` pasa la regla nueva: su primer padre es ancestro del segundo, su árbol coincide con el del segundo y el diff combinado devuelve cero rutas.
-- **Baja · Avance de ronda sin veredicto · Parcialmente resuelto.** El salto directo de `PENDIENTE` en ronda 1 a `PENDIENTE` en ronda 2 se rechaza. La reanudación tras una escalada por cuota en la misma ronda sigue permitida. Persiste el caso de una revisión histórica marcada `REVISADA` con el veredicto omitido.
+- **Baja · Avance de ronda sin veredicto · Resuelta.** `ledgerTransitions` solo registra una ronda como resuelta si la plaza está `REVISADA` y su `verdict` pertenece a `verdicts`. La prueba de regresión confirma que se rechaza el avance cuando falta el veredicto y que se permite con un veredicto válido. También pasó la prueba de reanudación en la misma ronda tras una escalada por cuota.
+- **Alta · Rutas H en merges automáticos · Sigue resuelta.** El diff combinado identifica las rutas cuyo resultado difiere de ambos padres. Comprobé que el validador rechaza un merge automático con una ruta H combinada y admite el merge histórico `58ea7f8`, cuyo árbol coincide con el del segundo padre y cuyo diff combinado está vacío.
 
-## Hallazgo residual
+## Hallazgos nuevos
 
-- [Severidad: Baja] `scripts/agents/governance/validate-review-ledger.mjs:583` — Registrar en `resolved` solo las revisiones cuyo `verdict` pertenezca a `verdicts`. Reproduje en memoria una ronda 1 con `status: "REVISADA"`, `reviewed_commit` correcto y sin `verdict`, seguida de `PENDIENTE` en ronda 2. El validador histórico devolvió cero errores. Una omisión en el registro puede consumir una ronda indebidamente. Las comprobaciones finales de independencia y evidencia siguen vigentes. Añadir este caso a la regresión de avance de ronda.
+Ninguno en los rangos revisados.
 
 ## Validación ejecutada
 
-- Revisé el rango indicado. `git diff --check` devolvió 0 tanto en el rango de implementación como entre el commit revisado y `HEAD`. Recalculé el SHA-256 del JSON y confirmé que corresponde al commit de la cabecera. El JSON registra 63 pruebas aprobadas por el implementador.
-- Con Node `24.24.0` ejecuté **53 pruebas de gobernanza en solo lectura**. Pasaron las 53, incluidas las de avance de ronda y reanudación por cuota. En memoria comprobé también que `commitErrors` rechaza un merge combinado en H, un merge no limpio y un merge de tres padres.
-- Comprobé la estructura y las colas. Ejecuté las funciones de validación sobre el historial real de `261da08` con un adaptador Git de solo lectura. El historial devolvió cero errores y la única objeción del gate fue la esperada: `gov-2026-12-17-merges` sigue en `VALIDADA`.
+- Revisé el rango completo `58ea7f8..5ebacb4` y la corrección `d1e907f..5ebacb4`. `git diff --check` pasó en ambos rangos y entre `5ebacb4` y `HEAD`.
+- Verifiqué que el JSON versionado en `c323524` referencia `5ebacb4` y que su SHA-256 coincide con el registro y con la cabecera de este informe. El JSON registra 63 pruebas aprobadas por el implementador.
+- Con Node `24.24.0` pasaron las 53 pruebas seleccionadas para ejecución en solo lectura. El filtro del primer intento no se aplicó y diez casos fallaron por falta de acceso a temporales o por ausencia de `pwsh`. La repetición filtrada terminó con 53 aprobadas y cero fallos.
+- Comprobé la estructura y las colas. Ejecuté las funciones de validación sobre el historial real de `c323524` con un adaptador Git de solo lectura. El historial y la evidencia devolvieron cero errores. El control de integración devolvió una sola objeción, la esperada: `gov-2026-12-17-merges` sigue en `VALIDADA`.
 
 ## Validación no ejecutada
 
-Excluí diez pruebas que crean archivos temporales o lanzan PowerShell, incluida la regresión del renombrado con un repositorio real. Tampoco ejecuté directamente las opciones `--authorship` y `--gate`, porque su comprobación de merges crea un almacén temporal de objetos. No ejecuté `pilot.mjs`, compilaciones, suites de producto ni CI remota.
+Quedaron sin completar diez pruebas que requieren archivos temporales o PowerShell, incluida la regresión del renombrado con un repositorio Git temporal. Las invocaciones directas de `--authorship` y `--gate` se sustituyeron por la comprobación en solo lectura porque la ruta normal crea un almacén temporal de objetos. No ejecuté `pilot.mjs`, compilaciones, suites de producto ni CI remota.
 
 ---
-Canal: plugin de Codex en Claude Code (subagente codex:codex-rescue, solo lectura). Texto literal del informe; lo commitea Claude Code en nombre de Codex. La revisión se interrumpió por el límite de cuota y se retomó tras su reinicio.
+Canal: plugin de Codex en Claude Code (subagente codex:codex-rescue, solo lectura). Texto literal del informe; lo commitea Claude Code en nombre de Codex.
