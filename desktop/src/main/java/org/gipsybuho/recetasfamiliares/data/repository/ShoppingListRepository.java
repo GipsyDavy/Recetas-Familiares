@@ -6,14 +6,17 @@ import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListItemDto;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
-import org.gipsybuho.recetasfamiliares.data.cache.SimpleCache;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -34,8 +37,8 @@ public class ShoppingListRepository {
 
     private final ApiClient api;
     private final AppSession session;
-    private final SimpleCache<ShoppingListDto> listCache = new SimpleCache<>();
-    private final SimpleCache<ShoppingListItemDto> itemCache = new SimpleCache<>();
+    private final IdMap<ShoppingListDto> listCache = new IdMap<>();
+    private final IdMap<ShoppingListItemDto> itemCache = new IdMap<>();
     /** Listas cuyos productos ya están en la caché, para no volver a pedirlos. */
     private final Set<String> loadedItemLists = new HashSet<>();
     /** Sube con cada clearCache: lo que llega de una petición anterior no entra en la caché. */
@@ -255,4 +258,29 @@ public class ShoppingListRepository {
         return new ShoppingListItemDto(i.id(), i.shoppingListId(), i.position(), i.name(), i.quantity(), i.unit(),
                 i.checked(), i.note(), i.createdAt(), i.updatedAt(), i.syncVersion(), true);
     }
-}
+
+    /**
+     * Mapa por id, sin JavaFX: SimpleCache exige el hilo FX y aquí escriben también los hilos de
+     * trabajo. Solo se usa dentro de los métodos synchronized del repositorio.
+     */
+    private static final class IdMap<T> {
+        private final Map<String, T> byId = new LinkedHashMap<>();
+
+        void mergeById(List<T> changes, Function<T, String> idOf, Predicate<T> isDeleted) {
+            if (changes == null) return;
+            for (T change : changes) {
+                String id = idOf.apply(change);
+                if (id == null) continue;
+                if (isDeleted.test(change)) byId.remove(id);
+                else byId.put(id, change);
+            }
+        }
+
+        List<T> getItems() {
+            return List.copyOf(byId.values());
+        }
+
+        void clear() {
+            byId.clear();
+        }
+    }}
