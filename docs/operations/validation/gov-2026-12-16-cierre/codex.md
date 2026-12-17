@@ -1,32 +1,34 @@
-Commit: f2645ff4942d1e85e62e90527d34044ad597575a
-Evidencia-SHA256: eb443d6e6799e6d5eb5811c636c2d9b70d821a56666390a340f2be1a47439c10
+Commit: 3427006cd8401a95b08c02568704a5a1add83fb5
+Evidencia-SHA256: 96baca80e17bc0a9c7aabe6fd7f080b7b312bdb96f3260971906ad715dd2cae3
 Veredicto: CAMBIOS_REQUERIDOS
 
-> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
+> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.2-sol · high]
 
-## Estado de los hallazgos de la ronda 1
+## Hallazgos de la ronda 2
 
-1. **Alta · `risk_accepted` sin informe ni evidencia vigente · Parcialmente resuelto.** El validador exige un informe versionado con el veredicto, el commit y la huella vigentes. Queda por comprobar que el autor efectivo del veredicto histórico sea un revisor independiente. Ese es el bloqueante de esta ronda.
-2. **Alta · Tres rutas críticas fuera del clasificador · Resuelto.** Verifiqué con las rutas reales que `AppContainer.kt` y `Repositories.kt` de Android y `RecipeRepository.java` de Desktop se clasifican como H y que `Task: M` se rechaza para cada una.
-3. **Media · Autorización para reiniciar rondas · Mitigado, con control humano residual.** El historial fija `superseded_by` junto con `end_commit` y exige una plaza agotada para sustituir una tarea con el mismo implementador tras haber registrado revisiones terminadas. La sucesora actual deja constancia de la orden en `inherited_review`. La confirmación de esa orden sigue siendo humana, como establece `AGENTS.md` §4.
+- **Alta · Independencia del autor de la ronda agotada · Resuelto.** `validate-review-ledger.mjs:486` exige que el autor efectivo del veredicto histórico sea quien ocupa hoy la plaza. `checkReviews` comprueba que ese agente sea distinto del implementador y de los demás revisores efectivos. Pasó el caso negativo en que el autor histórico ocupa la otra plaza.
+- **Media · Renovación de la evidencia sobre el mismo commit · Resuelto.** `validate-review-ledger.mjs:577` conserva la huella de la versión del registro en la que se resolvió la ronda. La comprobación de la línea 482 exige que coincidan el commit y la huella vigentes. Pasó el caso negativo que cambia únicamente la huella.
+
+También pasó la prueba que clasifica `AppContext.java` y `UserRepository.java` de Desktop como H.
 
 ## Hallazgos nuevos
 
-- [Severidad: Alta] `scripts/agents/governance/validate-review-ledger.mjs:554` y `:487` — **La revisión histórica que acredita `risk_accepted` puede proceder del propio implementador o del revisor que ya ocupa la otra plaza.** `checkReviews` comprueba la independencia en el registro final. `ledgerTransitions` conserva en `exhausted` el veredicto histórico sin aplicar esa comprobación a su `acting_agent`. Al validar la aceptación, el código busca el informe de ese agente histórico. La atribución por ruta y trailer acredita quién figura como autor del informe, pero no que tuviera derecho a ocupar esa plaza. El gate puede así admitir una H con una sola revisión independiente incluso cuando todos los trailers identifican correctamente a sus autores. **Propuesta mínima** — Validar el veredicto de ronda 3 y la elegibilidad de su autor efectivo antes de incorporarlo a `exhausted`. Al consumirlo, comprobar que el autor es distinto del implementador y de los autores efectivos de las demás plazas acreditadas. Añadir un caso negativo donde el suplente histórico resulte incompatible aunque el registro final y las cabeceras de ambos informes sean válidos.
-- [Severidad: Media] `scripts/agents/governance/validate-review-ledger.mjs:481` y `:491` — **La aceptación puede conservarse al renovar la huella de la evidencia sobre el mismo commit.** `exhausted` guarda la revisión histórica, pero no la huella que tenía la tarea cuando se emitió. Si se renueva la evidencia y se actualizan los informes para la nueva huella, la misma constancia de `risk_accepted` puede seguir pasando. `AGENTS.md:135` exige una nueva decisión cuando cambia la evidencia. **Propuesta mínima** — Conservar la huella al acreditar la ronda agotada y vincular la constancia de aceptación a la huella que cubre. La orden del usuario sigue siendo una comprobación humana.
+- [Severidad: Alta] `scripts/agents/governance/git.mjs:58` y `scripts/agents/governance/validate-review-ledger.mjs:454` — **Un merge automático puede cambiar una ruta H sin que el gate exija evidencia sobre el resultado.** El `diff-tree` usado deja vacía la lista de rutas de los merges. Si una tarea H ya aprobada movió un documento de `docs/` a `docs/operations/`, una PR legítima con `Task: L` que corrigió el archivo en la ruta antigua puede fusionarse limpiamente y trasladar la corrección a la nueva ruta H. El commit lateral solo enumera la ruta antigua y el merge omite la nueva. Por tanto, el gate puede dejar pasar el cambio en H con la evidencia anterior. El caso surge de un merge normal, sin alterar el registro ni los trailers. **Propuesta mínima** — Incorporar a las comprobaciones de vigencia las rutas cuyo resultado difiere de ambos padres del merge y añadir una regresión con un renombrado y una edición concurrente.
+- [Severidad: Baja] `scripts/agents/governance/validate-review-ledger.mjs:565` — **Una plaza puede avanzar de ronda mientras sigue pendiente.** El historial comprueba que el número suba de uno en uno, pero no exige un veredicto en la ronda anterior. Un error de coordinación puede agotar antes de tiempo las rondas. La aceptación del riesgo sigue exigiendo el informe vigente de la tercera ronda y otra revisión favorable independiente. **Propuesta mínima** — Exigir que la ronda anterior esté resuelta antes de incrementar el contador y mantener la reanudación por cuota en la misma ronda.
 
 ## Validación ejecutada
 
-- Revisé los rangos `eeea02e..f2645ff` y `3532430..f2645ff`. `git diff --check` devolvió **0** en ambos. Verifiqué que entre `f2645ff` y el `HEAD` `b334477` solo cambian el registro, el relevo y el JSON de evidencia.
-- Recalculé el SHA-256 del JSON versionado. Coincide con la cabecera y el artefacto identifica `f2645ff` como el commit validado. El JSON registra **60 pruebas aprobadas** en la ejecución del implementador.
-- Con Node `24.24.0`, el subconjunto de solo lectura ejecutado con `--test-skip-pattern` pasó **51 de 51 pruebas**, incluidas las de clasificación, vigencia de la evidencia, rondas y escaladas. El primer filtro no excluyó los nueve casos previstos y la ejecución devolvió nueve fallos. Corregí el filtro y comprobé que el `HEAD` y el estado del repositorio coincidían con los iniciales.
-- En `b334477`, `--authorship` devolvió **0**. `--gate` devolvió **1**, como corresponde a una tarea que sigue en `VALIDADA`.
+- Revisé los rangos `eeea02e..3427006` y `f2645ff..3427006`. `git diff --check` devolvió **0** en ambos. Entre `3427006` y el `HEAD` `99bd9bf` solo cambian el registro, el relevo y el JSON de evidencia.
+- Recalculé el SHA-256 del JSON. Coincide con la cabecera y el artefacto identifica `3427006` como commit validado. El JSON registra **61 pruebas aprobadas** en la ejecución del implementador.
+- Con Node `24.24.0` ejecuté **52 de las 61 pruebas** de gobernanza mediante un filtro de solo lectura. Pasaron las 52, incluidos los casos de autor histórico, huella renovada y clasificación de Desktop.
+- En `99bd9bf`, `--authorship` devolvió **0** y `--gate` devolvió **1** por el motivo esperado. La tarea sigue en `VALIDADA` con las dos plazas pendientes de ronda 3.
+- Comprobé con el merge existente en `main` que la llamada a `diff-tree` del validador devuelve **0 rutas**, mientras que la comparación con el primer padre devuelve **6**. Analicé estáticamente el caso del renombrado y el avance de rondas.
 
 ## Validación no ejecutada
 
-Los dos hallazgos nuevos se sustentan en inspección estática. Quedaron fuera de la pasada válida los nueve casos que usan archivos temporales o lanzan PowerShell. No ejecuté `pilot.mjs`, compilaciones ni suites de producto, Semgrep, TruffleHog ni GitHub Actions. Tampoco verifiqué un merge real ni el ruleset remoto.
+Excluí nueve casos que crean archivos temporales o lanzan PowerShell. No ejecuté `pilot.mjs`, compilaciones, suites de producto, análisis de seguridad ni GitHub Actions. Tampoco ejecuté un merge con el renombrado descrito ni comprobé el ruleset remoto. La revisión se realizó en solo lectura.
 
 ---
 Canal: plugin de Codex en Claude Code (subagente codex:codex-rescue, solo lectura). Texto literal del informe; lo commitea Claude Code en nombre de Codex.
