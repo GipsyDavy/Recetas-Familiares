@@ -229,10 +229,13 @@ class RecetasViewModelTest {
 
     /** El servidor solo deja escribir a quien administra la familia: el rechazo se explica, no se calla. */
     @Test
-    fun `si el servidor rechaza la lista nueva se avisa en lenguaje claro`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `si el servidor rechaza lo guardado se avisa en lenguaje claro`() = runTest(mainDispatcherRule.dispatcher) {
         val shopping = mockk<ShoppingListRepository>(relaxed = true)
         every { container.shoppingListRepository } returns shopping
-        coEvery { shopping.createList(any()) } throws retrofit2.HttpException(
+        coEvery { shopping.createList(any()) } returns "l-1"
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.pushThenPull() } throws retrofit2.HttpException(
             retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
         )
         val viewModel = buildViewModel()
@@ -243,8 +246,61 @@ class RecetasViewModelTest {
         viewModel.createShoppingList { created = it }
         advanceUntilIdle()
 
-        assertNull(created)
+        assertEquals("l-1", created)
         assertEquals(listOf("Solo quien administra la familia puede cambiar las listas de la compra"), messages)
+    }
+
+    /** Se guarda en el teléfono y se sube enseguida; sin red lo sube el worker más tarde. */
+    @Test
+    fun `guardar en la lista sube enseguida y sin red no molesta`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.pushThenPull() } throws java.io.IOException("sin red")
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addShoppingItem("l1", "Pan", "", null, null)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { syncRepository.pushThenPull() }
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `el editor de un producto solo se cierra si se ha guardado`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val item = mockk<org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity>(relaxed = true)
+        val viewModel = buildViewModel()
+        var closed = 0
+
+        coEvery { shopping.updateItem(any(), any(), any(), any(), any()) } returns false
+        viewModel.updateShoppingItem(item, "Pan", "", null, null) { closed++ }
+        advanceUntilIdle()
+        coEvery { shopping.updateItem(any(), any(), any(), any(), any()) } returns true
+        viewModel.updateShoppingItem(item, "Pan", "", null, null) { closed++ }
+        advanceUntilIdle()
+
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `un renombrado que no se guarda se avisa`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.renameList(any(), any()) } returns false
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.renameShoppingList(mockk(relaxed = true), "   ")
+        advanceUntilIdle()
+
+        assertEquals(listOf("No se ha podido guardar. Prueba de nuevo."), messages)
     }
 
     @Test
@@ -255,9 +311,10 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel()
         var offered = 0
 
+        coEvery { shopping.deleteItem(item) } returns true
         viewModel.deleteShoppingItem(item) { offered++ }
         advanceUntilIdle()
-        coEvery { shopping.deleteItem(item) } throws java.io.IOException("sin red")
+        coEvery { shopping.deleteItem(item) } returns false
         viewModel.deleteShoppingItem(item) { offered++ }
         advanceUntilIdle()
 

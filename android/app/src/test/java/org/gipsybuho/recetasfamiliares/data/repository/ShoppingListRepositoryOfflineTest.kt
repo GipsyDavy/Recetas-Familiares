@@ -7,7 +7,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
-import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -17,9 +16,6 @@ import org.gipsybuho.recetasfamiliares.data.local.ShoppingListDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
-import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,14 +24,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** Convención offline: syncVersion > 0 sincronizado, 0 creado sin red, < 0 editado o borrado sin red. */
+/**
+ * Toda escritura va primero a Room y la sube la sincronización, con el id generado aquí: un corte
+ * de red tras guardar en el servidor no puede duplicar nada. Convención: syncVersion > 0
+ * sincronizado, 0 creado en local y sin subir, < 0 editado o borrado sin subir.
+ */
 class ShoppingListRepositoryOfflineTest {
 
-    private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
     private val sessionStore = mockk<SessionStore>()
     private val listDao = mockk<ShoppingListDao>()
     private val itemDao = mockk<ShoppingListItemDao>()
+    private val transactor = RecordingTransactor()
 
     private lateinit var repository: ShoppingListRepository
 
@@ -53,185 +53,59 @@ class ShoppingListRepositoryOfflineTest {
         coEvery { itemDao.deleteByListId(any()) } just Runs
         coEvery { itemDao.belongsToFamily(any(), FAMILY_ID) } returns true
         coEvery { itemDao.maxPosition(any()) } returns null
-        repository = ShoppingListRepository(api, database, sessionStore)
+        coEvery { itemDao.findByList(any()) } returns emptyList()
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 2L))
+        repository = ShoppingListRepository(database, sessionStore, transactor)
     }
 
     @Test
-    fun `createList offline guarda con syncVersion 0 y nombre recortado`() = runTest {
-        coEvery { api.createShoppingList(any(), any()) } throws IOException("sin red")
+    fun `createList guarda en local con id propio, syncVersion 0 y nombre recortado`() = runTest {
         val saved = slot<List<ShoppingListEntity>>()
         coEvery { listDao.upsertAll(capture(saved)) } just Runs
 
         val id = repository.createList("  Compra del 17 de diciembre ")
 
         val list = saved.captured.single()
+        assertNotNull(id)
         assertEquals(id, list.id)
+        assertTrue(UUID_V4.matches(list.id))
         assertEquals("Compra del 17 de diciembre", list.name)
         assertEquals(0L, list.syncVersion)
         assertEquals(FAMILY_ID, list.familyId)
     }
 
     @Test
-    fun `createList con nombre en blanco o de 181 caracteres no guarda ni llama a la api`() = runTest {
+    fun `createList con nombre en blanco o de 181 caracteres no guarda`() = runTest {
         assertNull(repository.createList("   "))
         assertNull(repository.createList("x".repeat(181)))
 
-        coVerify(exactly = 0) { api.createShoppingList(any(), any()) }
         coVerify(exactly = 0) { listDao.upsertAll(any()) }
     }
 
     @Test
-    fun `addItem online usa posicion maxima mas uno`() = runTest {
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
+    fun `addItem guarda en local en la posicion maxima mas uno`() = runTest {
         coEvery { itemDao.maxPosition(LIST_ID) } returns 3
-        val request = slot<CreateShoppingListItemRequestDto>()
-        coEvery { api.createShoppingListItem(FAMILY_ID, LIST_ID, capture(request)) } returns itemDto("n1", position = 4)
-
-        assertTrue(repository.addItem(LIST_ID, " Leche ", 6.0, "bricks", "desnatada"))
-
-        assertEquals(4, request.captured.position)
-        assertEquals("Leche", request.captured.name)
-        assertEquals("desnatada", request.captured.note)
-    }
-
-    @Test
-    fun `addItem offline guarda con syncVersion 0`() = runTest {
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
-        coEvery { api.createShoppingListItem(any(), any(), any()) } throws IOException("sin red")
         val saved = slot<List<ShoppingListItemEntity>>()
         coEvery { itemDao.upsertAll(capture(saved)) } just Runs
 
-        assertTrue(repository.addItem(LIST_ID, "Pan", null, null, null))
+        assertTrue(repository.addItem(LIST_ID, " Leche ", 6.0, "bricks", " desnatada "))
 
         val item = saved.captured.single()
+        assertEquals(4, item.position)
+        assertEquals("Leche", item.name)
+        assertEquals("desnatada", item.note)
         assertEquals(0L, item.syncVersion)
-        assertEquals(1, item.position)
-        assertEquals(LIST_ID, item.shoppingListId)
+        assertTrue(UUID_V4.matches(item.id))
     }
 
     @Test
-    fun `addItem en una lista aun no subida guarda en local sin llamar a la api`() = runTest {
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 0L)
-
-        assertTrue(repository.addItem(LIST_ID, "Pan", null, null, null))
-
-        coVerify(exactly = 0) { api.createShoppingListItem(any(), any(), any()) }
-        coVerify { itemDao.upsertAll(match { it.single().syncVersion == 0L }) }
-    }
-
-    @Test
-    fun `addItem con nota de 256 o unidad de 41 caracteres no guarda nada`() = runTest {
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
-
+    fun `addItem con nota de 256, unidad de 41, cantidad negativa o que no cabe no guarda`() = runTest {
         assertFalse(repository.addItem(LIST_ID, "Pan", null, null, "n".repeat(256)))
         assertFalse(repository.addItem(LIST_ID, "Pan", null, "u".repeat(41), null))
         assertFalse(repository.addItem(LIST_ID, "Pan", -1.0, null, null))
+        assertFalse(repository.addItem(LIST_ID, "Arroz", 10_000_000.0, null, null))
 
-        coVerify(exactly = 0) { api.createShoppingListItem(any(), any(), any()) }
         coVerify(exactly = 0) { itemDao.upsertAll(any()) }
-    }
-
-    @Test
-    fun `updateItem offline marca dirty conservando la version base`() = runTest {
-        coEvery { api.updateShoppingListItem(any(), any(), any(), any()) } throws IOException("sin red")
-        val saved = slot<List<ShoppingListItemEntity>>()
-        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
-
-        assertTrue(repository.updateItem(item("i1", syncVersion = 5L), "Leche", 2.0, "l", "entera"))
-
-        assertEquals(-5L, saved.captured.single().syncVersion)
-        assertEquals("entera", saved.captured.single().note)
-    }
-
-    @Test
-    fun `deleteItem con syncVersion 0 borra en local sin red`() = runTest {
-        repository.deleteItem(item("i1", syncVersion = 0L))
-
-        coVerify { itemDao.deleteById("i1") }
-        coVerify(exactly = 0) { api.deleteShoppingListItem(any(), any(), any()) }
-    }
-
-    @Test
-    fun `deleteItem sincronizado offline marca deleted y dirty`() = runTest {
-        coEvery { api.deleteShoppingListItem(any(), any(), any()) } throws IOException("sin red")
-        val saved = slot<List<ShoppingListItemEntity>>()
-        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
-
-        repository.deleteItem(item("i1", syncVersion = 4L))
-
-        assertTrue(saved.captured.single().deleted)
-        assertEquals(-4L, saved.captured.single().syncVersion)
-    }
-
-    @Test
-    fun `deleteList creada offline borra la lista y sus productos en local sin red`() = runTest {
-        repository.deleteList(list(syncVersion = 0L))
-
-        coVerify { itemDao.deleteByListId(LIST_ID) }
-        coVerify { listDao.deleteById(LIST_ID) }
-        coVerify(exactly = 0) { api.deleteShoppingList(any(), any()) }
-    }
-
-    /**
-     * Sin red no se tocan los productos sincronizados: si el servidor rechaza el borrado, la lista
-     * vuelve entera. Las colas excluyen los productos de listas borradas, así que no dan 409.
-     */
-    @Test
-    fun `deleteList sincronizada offline deja pendiente solo la lista y no toca sus productos`() = runTest {
-        coEvery { api.deleteShoppingList(any(), any()) } throws IOException("sin red")
-        coEvery { itemDao.findByList(LIST_ID) } returns listOf(
-            item("i1", syncVersion = 3L), item("i2", syncVersion = 0L), item("i3", syncVersion = -4L)
-        )
-        val lists = slot<List<ShoppingListEntity>>()
-        coEvery { listDao.upsertAll(capture(lists)) } just Runs
-
-        repository.deleteList(list(syncVersion = 7L))
-
-        assertTrue(lists.captured.single().deleted)
-        assertEquals(-7L, lists.captured.single().syncVersion)
-        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
-        coVerify { itemDao.deleteById("i2") }
-    }
-
-    /** Con el borrado confirmado no queda nada pendiente: ni la lista ni un producto editado sin red. */
-    @Test
-    fun `deleteList con red deja la lista y sus productos borrados sin pendientes`() = runTest {
-        coEvery { api.deleteShoppingList(any(), any()) } just Runs
-        coEvery { itemDao.findByList(LIST_ID) } returns listOf(item("i1", syncVersion = 3L), item("i3", syncVersion = -4L))
-        val lists = slot<List<ShoppingListEntity>>()
-        coEvery { listDao.upsertAll(capture(lists)) } just Runs
-        val items = slot<List<ShoppingListItemEntity>>()
-        coEvery { itemDao.upsertAll(capture(items)) } just Runs
-
-        repository.deleteList(list(syncVersion = -7L))
-
-        assertEquals(7L, lists.captured.single().syncVersion)
-        assertTrue(items.captured.all { it.deleted && it.syncVersion > 0 })
-    }
-
-    @Test
-    fun `deleteItem con red no deja pendiente un producto editado sin red`() = runTest {
-        coEvery { api.deleteShoppingListItem(any(), any(), any()) } just Runs
-        val saved = slot<List<ShoppingListItemEntity>>()
-        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
-
-        repository.deleteItem(item("i1", syncVersion = -4L))
-
-        assertTrue(saved.captured.single().deleted)
-        assertEquals(4L, saved.captured.single().syncVersion)
-    }
-
-    /** El servidor aún no conoce un producto creado sin red: marcarlo se queda en local hasta el push. */
-    @Test
-    fun `checkItem de un producto sin subir solo cambia en local`() = runTest {
-        val saved = slot<List<ShoppingListItemEntity>>()
-        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
-
-        repository.checkItem(item("i1", syncVersion = 0L), true)
-
-        assertTrue(saved.captured.single().checked)
-        assertEquals(0L, saved.captured.single().syncVersion)
-        coVerify(exactly = 0) { api.updateShoppingListItem(any(), any(), any(), any()) }
     }
 
     /** numeric(10,3): lo que al redondear a tres decimales pasa de 9.999.999,999 no cabe. */
@@ -241,58 +115,129 @@ class ShoppingListRepositoryOfflineTest {
         assertFalse(validItemFields(null, null, 9_999_999.9996))
     }
 
+    /** La copia que tiene la pantalla puede ser vieja: la sincronización pudo subirla entretanto. */
     @Test
-    fun `un rechazo del servidor no se guarda como pendiente y se avisa`() = runTest {
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
-        coEvery { api.createShoppingList(any(), any()) } throws forbidden()
-        coEvery { api.createShoppingListItem(any(), any(), any()) } throws forbidden()
+    fun `renameList parte de la fila actual y no de la copia de la pantalla`() = runTest {
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 3L))
+        val saved = slot<List<ShoppingListEntity>>()
+        coEvery { listDao.upsertAll(capture(saved)) } just Runs
 
-        assertTrue(runCatching { repository.createList("Semana") }.exceptionOrNull() is retrofit2.HttpException)
-        assertTrue(runCatching { repository.addItem(LIST_ID, "Pan", null, null, null) }.exceptionOrNull() is retrofit2.HttpException)
-        coEvery { api.updateShoppingListItem(any(), any(), any(), any()) } throws forbidden()
-        assertTrue(runCatching { repository.checkItem(item("i1", syncVersion = 3L), true) }.exceptionOrNull() is retrofit2.HttpException)
+        assertTrue(repository.renameList(list(syncVersion = 0L), " Fiesta "))
 
-        coVerify(exactly = 0) { listDao.upsertAll(any()) }
-        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
+        assertEquals("Fiesta", saved.captured.single().name)
+        assertEquals(-3L, saved.captured.single().syncVersion)
     }
 
     @Test
-    fun `una cantidad que no cabe en el servidor no se guarda`() = runTest {
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
+    fun `updateItem parte de la fila actual y la deja pendiente con su version base`() = runTest {
+        coEvery { itemDao.findByIds(listOf("i1")) } returns listOf(item("i1", syncVersion = 5L))
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
 
-        assertFalse(repository.addItem(LIST_ID, "Arroz", 10_000_000.0, null, null))
+        assertTrue(repository.updateItem(item("i1", syncVersion = 0L), "Leche", 2.0, "l", "entera"))
 
-        coVerify(exactly = 0) { api.createShoppingListItem(any(), any(), any()) }
-        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
+        assertEquals(-5L, saved.captured.single().syncVersion)
+        assertEquals("entera", saved.captured.single().note)
     }
 
-    private fun forbidden() = retrofit2.HttpException(
-        retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
-    )
+    @Test
+    fun `checkItem marca sobre la fila actual`() = runTest {
+        coEvery { itemDao.findByIds(listOf("i1")) } returns listOf(item("i1", syncVersion = 4L))
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
+
+        assertTrue(repository.checkItem(item("i1", syncVersion = 4L), true))
+
+        assertTrue(saved.captured.single().checked)
+        assertEquals(-4L, saved.captured.single().syncVersion)
+    }
 
     @Test
-    fun `operaciones sobre una lista de otra familia no hacen nada`() = runTest {
-        val ajena = list(syncVersion = 2L).copy(familyId = "otra")
-        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns null
+    fun `deleteItem de un producto sin subir lo borra del todo`() = runTest {
+        coEvery { itemDao.findByIds(listOf("i1")) } returns listOf(item("i1", syncVersion = 0L))
 
-        assertFalse(repository.renameList(ajena, "Nombre"))
-        repository.deleteList(ajena)
+        assertTrue(repository.deleteItem(item("i1", syncVersion = 0L)))
+
+        coVerify { itemDao.deleteById("i1") }
+    }
+
+    @Test
+    fun `deleteItem de un producto sincronizado queda como borrado pendiente`() = runTest {
+        coEvery { itemDao.findByIds(listOf("i1")) } returns listOf(item("i1", syncVersion = 4L))
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
+
+        assertTrue(repository.deleteItem(item("i1", syncVersion = 4L)))
+
+        assertTrue(saved.captured.single().deleted)
+        assertEquals(-4L, saved.captured.single().syncVersion)
+    }
+
+    @Test
+    fun `deleteList de una lista sin subir la borra del todo con sus productos`() = runTest {
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 0L))
+
+        assertTrue(repository.deleteList(list(syncVersion = 0L)))
+
+        coVerify { itemDao.deleteByListId(LIST_ID) }
+        coVerify { listDao.deleteById(LIST_ID) }
+    }
+
+    /**
+     * Los productos esperan a que el servidor confirme el borrado: si lo rechaza, la lista vuelve
+     * entera. Mientras, las colas no suben productos de listas borradas.
+     */
+    @Test
+    fun `deleteList de una lista sincronizada deja pendiente solo la lista`() = runTest {
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 7L))
+        coEvery { itemDao.findByList(LIST_ID) } returns listOf(item("i1", 3L), item("i2", 0L))
+        val lists = slot<List<ShoppingListEntity>>()
+        coEvery { listDao.upsertAll(capture(lists)) } just Runs
+
+        assertTrue(repository.deleteList(list(syncVersion = 7L)))
+
+        assertTrue(lists.captured.single().deleted)
+        assertEquals(-7L, lists.captured.single().syncVersion)
+        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
+        coVerify(exactly = 0) { itemDao.deleteById(any()) }
+        coVerify(exactly = 0) { itemDao.deleteByListId(any()) }
+    }
+
+    /** Una sincronización que escribe entre la lectura y la escritura no puede perderse. */
+    @Test
+    fun `cada escritura lee y guarda dentro de la misma transaccion`() = runTest {
+        val seen = mutableListOf<Boolean>()
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } answers { seen += transactor.inTransaction; listOf(list(2L)) }
+        coEvery { listDao.upsertAll(any()) } answers { seen += transactor.inTransaction }
+        coEvery { itemDao.findByIds(listOf("i1")) } answers { seen += transactor.inTransaction; listOf(item("i1", 4L)) }
+        coEvery { itemDao.upsertAll(any()) } answers { seen += transactor.inTransaction }
+
+        repository.renameList(list(2L), "Fiesta")
+        repository.checkItem(item("i1", 4L), true)
+        repository.addItem(LIST_ID, "Pan", null, null, null)
+
+        assertTrue(seen.isNotEmpty())
+        assertTrue(seen.all { it })
+    }
+
+    @Test
+    fun `operaciones sobre una lista de otra familia o borrada no hacen nada`() = runTest {
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(2L).copy(familyId = "otra"))
+        coEvery { itemDao.belongsToFamily("i1", FAMILY_ID) } returns false
+        coEvery { itemDao.findByIds(listOf("i1")) } returns listOf(item("i1", 4L))
+
+        assertFalse(repository.renameList(list(2L), "Nombre"))
+        assertFalse(repository.deleteList(list(2L)))
+        assertFalse(repository.addItem(LIST_ID, "Pan", null, null, null))
+        assertFalse(repository.checkItem(item("i1", 4L), true))
+        assertFalse(repository.deleteItem(item("i1", 4L)))
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(2L).copy(deleted = true))
         assertFalse(repository.addItem(LIST_ID, "Pan", null, null, null))
 
         coVerify(exactly = 0) { listDao.upsertAll(any()) }
         coVerify(exactly = 0) { listDao.deleteById(any()) }
         coVerify(exactly = 0) { itemDao.upsertAll(any()) }
-    }
-
-    @Test
-    fun `createList online devuelve el id del servidor`() = runTest {
-        coEvery { api.createShoppingList(FAMILY_ID, any()) } returns
-            org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto(
-                "srv", FAMILY_ID, "Semana", null, null, null, false, "t", "t", 1L, false
-            )
-
-        assertNotNull(repository.createList("Semana"))
-        assertEquals("srv", repository.createList("Semana"))
+        coVerify(exactly = 0) { itemDao.deleteById(any()) }
     }
 
     private fun list(syncVersion: Long) =
@@ -301,11 +246,9 @@ class ShoppingListRepositoryOfflineTest {
     private fun item(id: String, syncVersion: Long) =
         ShoppingListItemEntity(id, LIST_ID, 1, "Leche", 1.0, "l", false, null, "t", "t", syncVersion, false)
 
-    private fun itemDto(id: String, position: Int) =
-        ShoppingListItemDto(id, LIST_ID, position, "Leche", 6.0, "bricks", false, "desnatada", "t", "t", 1L, false)
-
     private companion object {
         const val FAMILY_ID = "familia-1"
         const val LIST_ID = "lista-1"
+        val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     }
 }
