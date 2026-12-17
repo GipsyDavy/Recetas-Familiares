@@ -172,9 +172,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Persistencia y sincronización sin red de las listas en Android (Room, syncVersion, push y pull, recuperación ante un 400), carreras entre el worker y la UI, aislamiento entre familias y la caché en memoria del escritorio con sus hilos"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
         round: 2
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "9272c50eec7c2aca8bbdadedcd20bd353b81d99c"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
