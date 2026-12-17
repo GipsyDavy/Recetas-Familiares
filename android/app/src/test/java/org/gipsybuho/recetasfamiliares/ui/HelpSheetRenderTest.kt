@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
  * estuvieron varios de los fallos de la jornada del 2026-08-09. Abrir la
  * aplicacion sigue siendo necesario.
  *
- * Los cuatro tests componen [HelpSheetBody] directamente, no [HelpSheet]: bajo
+ * Los tests componen [HelpSheetBody] directamente, no [HelpSheet]: bajo
  * Robolectric el `Popup` del `ModalBottomSheet` queda fuera de la ventana visible
  * (ver comentario en HelpSheet.kt). Por eso el envoltorio `HelpSheet` y el propio
  * `ModalBottomSheet` quedan sin cubrir por esta suite.
@@ -33,40 +33,17 @@ class HelpSheetRenderTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** Con clave nula se abre directamente el indice, que es como entra desde Perfil. */
+    /** Se abre directamente en el indice, que es como entra desde Perfil. */
     @Test
     fun sinPantallaSeAbreDirectamenteElIndice() {
-        compose.setContent { HelpSheetBody(screenKey = null) }
+        compose.setContent { HelpSheetBody() }
 
         compose.onNodeWithText("Centro de ayuda").assertIsDisplayed()
-    }
-
-    @Test
-    fun laAyudaDeUnaPantallaMuestraSuTituloYSusConsejos() {
-        compose.setContent { HelpSheetBody(screenKey = "recipes") }
-
-        val topic = HelpContent.topic("recipes")!!
-        compose.onNodeWithText(topic.title, substring = true).assertIsDisplayed()
-        compose.onNodeWithText(topic.tips.first(), substring = true).assertIsDisplayed()
-    }
-
-    /** El paso de la ayuda de la pantalla al indice completo. */
-    @Test
-    fun desdeLaAyudaSeLlegaAlIndiceCompleto() {
-        compose.setContent { HelpSheetBody(screenKey = "recipes") }
-
-        compose.onNodeWithText("Ver todos los temas").performClick()
-
-        compose.onNodeWithText("Centro de ayuda").assertIsDisplayed()
-        // Solo la primera seccion: el resto del indice es un LazyColumn y en la
-        // pantalla pequena de Robolectric no llega a componerse.
-        compose.onNodeWithText(HelpContent.sections().first().title, substring = true)
-            .assertIsDisplayed()
     }
 
     @Test
     fun alTocarUnaSeccionSeVeSuContenidoYSePuedeVolver() {
-        compose.setContent { HelpSheetBody(screenKey = null) }
+        compose.setContent { HelpSheetBody() }
 
         val seccion = HelpContent.sections().first()
         compose.onNodeWithText(seccion.title, substring = true).performClick()

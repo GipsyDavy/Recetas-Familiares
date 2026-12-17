@@ -28,22 +28,19 @@ import androidx.compose.ui.semantics.semantics
 import org.gipsybuho.recetasfamiliares.core.HelpContent
 
 /**
- * Ayuda de Android, en hoja inferior.
+ * Centro de ayuda de Android, en hoja inferior. Se abre desde Perfil.
  *
- * Empieza en la ayuda de la pantalla en la que estas, que es la que resuelve en
- * el momento, y desde ahi se llega al indice completo. En un movil no cabe el
+ * Empieza en el indice y cada seccion se abre en su sitio. En un movil no cabe el
  * indice a la izquierda como en el ordenador, asi que se navega en dos pasos.
  *
  * El texto vive en [HelpContent], que no depende de Compose y tiene tests.
- *
- * @param screenKey clave de la pantalla, o null para abrir directamente el indice
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HelpSheet(screenKey: String?, onDismiss: () -> Unit) {
+internal fun HelpSheet(onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        HelpSheetBody(screenKey)
+        HelpSheetBody()
     }
 }
 
@@ -52,10 +49,9 @@ internal fun HelpSheet(screenKey: String?, onDismiss: () -> Unit) {
 // coordenadas negativas, y nunca crece para alojar el contenido (ver
 // CONTINUAR.md, "Segundo muro").
 @Composable
-internal fun HelpSheetBody(screenKey: String?) {
-    // null = indice; una seccion = su contenido; "topic" = ayuda contextual.
+internal fun HelpSheetBody() {
+    // null = indice; una seccion = su contenido.
     var openSection by remember { mutableStateOf<HelpContent.Section?>(null) }
-    var showingTopic by remember { mutableStateOf(screenKey != null) }
 
     Column(
         modifier = Modifier
@@ -65,20 +61,6 @@ internal fun HelpSheetBody(screenKey: String?) {
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         when {
-            showingTopic && screenKey != null -> {
-                val topic = HelpContent.topicOrGeneral(screenKey)
-                Text(
-                    "${topic.emoji}  ${topic.title}",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.semantics { heading() }
-                )
-                topic.tips.forEach { Bullet(it) }
-                HorizontalDivider()
-                TextButton(onClick = { showingTopic = false }) {
-                    Text("Ver todos los temas")
-                }
-            }
-
             openSection != null -> {
                 val section = openSection!!
                 Text(

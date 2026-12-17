@@ -7235,3 +7235,20 @@ DESPUES del `204`, en un comando aparte.
 - Sin Codex ni Gemini en toda la jornada.
 - Dos informes de revisor se perdieron por un fallo de la herramienta (fichero de salida vacio y
   agente no reanudable); sus hallazgos se verificaron a mano contra el diff, no se dieron por buenos.
+---
+
+## 2026-12-17 - La ayuda deja de prometer un icono que no existe
+
+- `HelpContent.kt`: «Primeros pasos» decia que el icono de ayuda de la barra de arriba explica cada pantalla; ese icono
+  se quito en `0d7f5fe` al llevar la ayuda a Perfil. Ahora dice que la ayuda esta en Perfil, en «Centro de ayuda».
+- Retirado el codigo muerto de la ayuda contextual: `showHelp` en `RecetasApp.kt` (nunca se ponia a `true`), el
+  parametro `screenKey` de `HelpSheet`/`HelpSheetBody` y los 8 temas por pantalla (`Topic`, `topic`, `topicOrGeneral`),
+  que ninguna pantalla podia abrir. Las 13 secciones del centro de ayuda no cambian.
+- Pruebas: nueva `laAyudaNoPrometeUnIconoDeAyudaEnLaBarra` (vista en rojo antes del cambio); fuera las de la ayuda
+  contextual. Suite Android: 121 pruebas, 0 fallos (antes 125: -5 de la ayuda contextual, +1 nueva). `assembleDebug` OK.
+- No verificado en el emulador: entrar en Perfil exige iniciar sesion con una cuenta de prueba en produccion.
+- Entorno: la cache de Robolectric en `~/.m2` habia desaparecido y Avast rompe su descarga TLS. Se bajaron los SDK de
+  Maven Central con `curl.exe`, verificando su `.sha512`, y se lanzo Gradle con
+  `JAVA_TOOL_OPTIONS=-Drobolectric.dependency.dir=<carpeta>`. El JDK es ahora `jdk-21.0.13.9-hotspot`.
+- Pendiente: publicar una version nueva con este arreglo y repartirla a la familia (la v1.4.1 instalada sigue
+  mintiendo).
