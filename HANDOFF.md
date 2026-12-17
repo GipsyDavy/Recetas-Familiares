@@ -1,30 +1,30 @@
 # Relevo operativo
 
-**Tarea activa:** `rel-2026-12-17-v142`
+**Tarea activa:** `feat-2026-12-17-lista-compra`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-5 | Esfuerzo: high | Nivel: H]** · 2026-12-17
 
 ## Retomar aquí
 
-Rama `rel/v1.4.2` desde `main` (`79235e9`, PR #33 fusionada). Empezar por [AGENTS.md §1](AGENTS.md).
+Rama `feat/lista-compra-manual` desde `main` (`e9bb55a`, PR #36 fusionada). Empezar por [AGENTS.md §1](AGENTS.md).
 
-- **Historial:** `gov-2026-12-17-merges` está en `main` (PR #32, `115f951`). La ayuda de Android ya no promete un icono
-  que no existe (PR #33, `79235e9`), pero la familia tiene instalada la v1.4.1.
-- **`rel-2026-12-17-v142`** sube Android a la 1.4.2 (`versionCode` 5) para llevarle ese arreglo. Desktop no cambia.
-  `build.gradle.kts` es ruta H: dos revisiones independientes antes de integrar. Evidencia vigente sobre `a638147`
-  (suite de Android en verde); `gradle :app:clean assembleDebug` OK en la rama (APK debug de 24,2 MB).
-- **Revisiones:** Codex `APROBADA_CON_RESERVAS` (una Baja: anotar en este relevo `assembleDebug` y la recomendación
-  de modelo, ya hecho) y Google Antigravity `APROBADA`, ambas en ronda 1 sobre `a638147`. Tarea `APROBADA`.
-- **Siguiente acción:** integrar en `main` por PR con merge commit (autorizado). Después, el usuario firma
-  (`gradle :app:clean :app:assembleRelease`) y publica la release en borrador. Modelo y esfuerzo recomendados para
-  las maquetas de la fase creativa: Claude Opus 5.5 con esfuerzo máximo; revisiones: Codex `gpt-6.2-sol` high y Gemini 4
-  Carbon high.
-- **Fuera de la tarea:** firmar el APK y publicar la release son del usuario (`AGENTS.md` §8). Claude Code deja un
-  build sin firmar, el comando de firma y la release en borrador.
-- **Auditoría del proyecto:** `docs/auditoria-2026-12-17/` (PR #34). Siguiente paso tras esta tarea: maquetas de las
-  direcciones de diseño para que el usuario elija.
-- **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
-  `.security-reports/`. Aplazadas por el usuario.
+- **Historial:** `rel-2026-12-17-v142` está aprobada y en `main`. La release v1.4.2 sigue en borrador, pendiente de
+  la firma del usuario. Las direcciones de interfaz están en `docs/propuestas-interfaz-2026-12-17/`, con A como base.
+- **`feat-2026-12-17-lista-compra`:** lista de la compra manual en Android (sin cobertura, con Room y SyncWorker) y en
+  escritorio (con conexión). Incluye sugerencias de listas anteriores, de la despensa y de las recetas, y la ayuda
+  corregida. Diseño en `docs/superpowers/specs/2026-12-17-lista-compra-manual-design.md`, plan en
+  `docs/superpowers/plans/2026-12-17-lista-compra-manual.md`. El servidor no cambia.
+- **Nivel H:** toca la sincronización sin red, Room, cachés locales, `Repositories.kt` y `AppContext.java`. La
+  implementación se hizo primero como M por error. El usuario autorizó corregir el `Task:` de esos commits, que no
+  estaban subidos, y la tarea se abre aquí.
+- **Revisiones:** Codex (persistencia, sincronización, hilos y aislamiento entre familias) y Google Antigravity (diseño,
+  dominio, privacidad y textos). Antigravity no tiene cuota hasta el 19-dic hacia las 22:54 y no hay suplente elegible:
+  su plaza espera a la cuota.
+- **Siguiente acción:** evidencia con `pilot.mjs`, revisión de Codex y `/security-review`, y después PR. Integrar en
+  `main` lo decide el usuario. Modelo y esfuerzo: Claude Opus 5.5 high; Codex `gpt-6.3-astra` high; Gemini 4 Neon
+  xhigh.
+- **Fuera de la tarea:** la prueba manual en el emulador y en la ventana de escritorio necesita una cuenta de prueba en
+  el servidor de producción y el permiso del usuario.
 
 ## Avisos
 
