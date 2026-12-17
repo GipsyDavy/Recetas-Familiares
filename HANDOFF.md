@@ -11,7 +11,8 @@ Rama `rel/v1.4.2` desde `main` (`79235e9`, PR #33 fusionada). Empezar por [AGENT
 - **Historial:** `gov-2026-12-17-merges` está en `main` (PR #32, `115f951`). La ayuda de Android ya no promete un icono
   que no existe (PR #33, `79235e9`), pero la familia tiene instalada la v1.4.1.
 - **`rel-2026-12-17-v142`** sube Android a la 1.4.2 (`versionCode` 5) para llevarle ese arreglo. Desktop no cambia.
-  `build.gradle.kts` es ruta H: dos revisiones independientes antes de integrar.
+  `build.gradle.kts` es ruta H: dos revisiones independientes antes de integrar. Evidencia vigente sobre `a638147`
+  (suite de Android en verde). Pendiente: revisiones de Codex y Google Antigravity.
 - **Fuera de la tarea:** firmar el APK y publicar la release son del usuario (`AGENTS.md` §8). Claude Code deja un
   build sin firmar, el comando de firma y la release en borrador.
 - **Auditoría del proyecto:** `docs/auditoria-2026-12-17/` (PR #34). Siguiente paso tras esta tarea: maquetas de las
