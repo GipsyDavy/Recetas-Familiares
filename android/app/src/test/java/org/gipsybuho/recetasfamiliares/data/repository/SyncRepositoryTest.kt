@@ -281,9 +281,15 @@ class SyncRepositoryTest {
     }
 
     @Test
+    /**
+     * La versión de una lista sube cada vez que alguien toca un producto, así que no sirve para
+     * detectar conflictos de nombre: renombrar gana la última escritura. Borrar sí lleva su versión.
+     */
     fun `push incluye listas pendientes nuevas y borradas`() = runTest {
         stubNoOtherPending()
-        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(
+            shoppingListEntity("l-new", 0L), shoppingListEntity("l-renamed", -5L).copy(name = "Fiesta")
+        )
         coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns
             listOf(shoppingListEntity("l-deleted", -3L, deleted = true))
         val pushed = slot<SyncPushRequestDto>()
@@ -293,6 +299,8 @@ class SyncRepositoryTest {
 
         val byId = pushed.captured.shoppingLists!!.associateBy { it.id }
         assertNull(byId.getValue("l-new").baseSyncVersion)
+        assertNull(byId.getValue("l-renamed").baseSyncVersion)
+        assertEquals("Fiesta", byId.getValue("l-renamed").name)
         assertEquals("Semana", byId.getValue("l-new").name)
         assertEquals(false, byId.getValue("l-new").deleted)
         assertEquals(3L, byId.getValue("l-deleted").baseSyncVersion)

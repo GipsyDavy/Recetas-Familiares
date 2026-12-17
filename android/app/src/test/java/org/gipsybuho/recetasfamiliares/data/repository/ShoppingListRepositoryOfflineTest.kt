@@ -172,10 +172,16 @@ class ShoppingListRepositoryOfflineTest {
         coVerify(exactly = 0) { api.deleteShoppingList(any(), any()) }
     }
 
+    /**
+     * El servidor borra en cascada los productos al borrar la lista y les sube la versión:
+     * si además se subieran sus borrados con la versión vieja darían 409 y bloquearían el push.
+     */
     @Test
-    fun `deleteList sincronizada offline marca deleted la lista y sus productos dirty`() = runTest {
+    fun `deleteList sincronizada offline deja pendiente solo la lista, no sus productos`() = runTest {
         coEvery { api.deleteShoppingList(any(), any()) } throws IOException("sin red")
-        coEvery { itemDao.findByList(LIST_ID) } returns listOf(item("i1", syncVersion = 3L), item("i2", syncVersion = 0L))
+        coEvery { itemDao.findByList(LIST_ID) } returns listOf(
+            item("i1", syncVersion = 3L), item("i2", syncVersion = 0L), item("i3", syncVersion = -4L)
+        )
         val lists = slot<List<ShoppingListEntity>>()
         coEvery { listDao.upsertAll(capture(lists)) } just Runs
         val items = slot<List<ShoppingListItemEntity>>()
@@ -185,11 +191,42 @@ class ShoppingListRepositoryOfflineTest {
 
         assertTrue(lists.captured.single().deleted)
         assertEquals(-7L, lists.captured.single().syncVersion)
-        assertEquals(listOf("i1"), items.captured.map { it.id })
-        assertTrue(items.captured.single().deleted)
-        assertEquals(-3L, items.captured.single().syncVersion)
+        val byId = items.captured.associateBy { it.id }
+        assertEquals(setOf("i1", "i3"), byId.keys)
+        assertTrue(byId.values.all { it.deleted })
+        assertEquals(3L, byId.getValue("i1").syncVersion)
+        assertEquals(4L, byId.getValue("i3").syncVersion)
         coVerify { itemDao.deleteById("i2") }
     }
+
+    @Test
+    fun `un rechazo del servidor no se guarda como pendiente y se avisa`() = runTest {
+        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
+        coEvery { api.createShoppingList(any(), any()) } throws forbidden()
+        coEvery { api.createShoppingListItem(any(), any(), any()) } throws forbidden()
+
+        assertTrue(runCatching { repository.createList("Semana") }.exceptionOrNull() is retrofit2.HttpException)
+        assertTrue(runCatching { repository.addItem(LIST_ID, "Pan", null, null, null) }.exceptionOrNull() is retrofit2.HttpException)
+        coEvery { api.updateShoppingListItem(any(), any(), any(), any()) } throws forbidden()
+        assertTrue(runCatching { repository.checkItem(item("i1", syncVersion = 3L), true) }.exceptionOrNull() is retrofit2.HttpException)
+
+        coVerify(exactly = 0) { listDao.upsertAll(any()) }
+        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
+    }
+
+    @Test
+    fun `una cantidad que no cabe en el servidor no se guarda`() = runTest {
+        coEvery { listDao.findByIdForFamily(LIST_ID, FAMILY_ID) } returns list(syncVersion = 2L)
+
+        assertFalse(repository.addItem(LIST_ID, "Arroz", 10_000_000.0, null, null))
+
+        coVerify(exactly = 0) { api.createShoppingListItem(any(), any(), any()) }
+        coVerify(exactly = 0) { itemDao.upsertAll(any()) }
+    }
+
+    private fun forbidden() = retrofit2.HttpException(
+        retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
+    )
 
     @Test
     fun `operaciones sobre una lista de otra familia no hacen nada`() = runTest {

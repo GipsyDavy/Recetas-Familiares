@@ -82,6 +82,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncShoppingListPushItemD
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncStepPushItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncStockItemPushItemDto
 import retrofit2.HttpException
+import java.io.IOException as NetworkIOException
 
 /*
  * Convencion de sincronizacion offline (COD-3):
@@ -105,7 +106,10 @@ internal fun validShoppingName(name: String): String? =
 internal fun validItemFields(unit: String?, note: String?, quantity: Double?): Boolean =
     (unit?.trim()?.length ?: 0) <= 40 &&
         (note?.trim()?.length ?: 0) <= 255 &&
-        (quantity == null || quantity >= 0.0)
+        (quantity == null || (quantity.isFinite() && quantity >= 0.0 && quantity < MAX_SHOPPING_QUANTITY))
+
+/** La columna del servidor es numeric(10,3): por encima no cabe y el push fallaría siempre. */
+internal const val MAX_SHOPPING_QUANTITY = 10_000_000.0
 
 /** Version base a enviar en push: permite al backend detectar conflictos reales. */
 private fun pushBaseVersion(syncVersion: Long): Long? = when {
@@ -650,8 +654,10 @@ class SyncRepository(
         // El servidor procesa las listas antes que los productos del mismo lote, así que una
         // lista creada sin red y sus productos pueden subir juntos.
         val shoppingListPushItems = pendingShoppingLists.map {
+            // Sin versión base: la de la lista sube cada vez que alguien toca un producto, así
+            // que no detecta conflictos de nombre. Gana la última escritura; el borrado sí la lleva.
             SyncShoppingListPushItemDto(
-                id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), name = it.name,
+                id = it.id, baseSyncVersion = null, name = it.name,
                 plannedFrom = it.plannedFrom, plannedTo = it.plannedTo, note = it.note,
                 completed = it.completed, deleted = false
             )
@@ -750,8 +756,7 @@ class ShoppingListRepository(
             val dto = api.createShoppingList(familyId, CreateShoppingListRequestDto(cleanName))
             listDao.upsertAll(listOf(dto.toEntity()))
             dto.id
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             // Offline: syncVersion=0, SyncWorker la sube después
             val now = Instant.now().toString()
             val id = UUID.randomUUID().toString()
@@ -775,8 +780,7 @@ class ShoppingListRepository(
                 UpdateShoppingListRequestDto(cleanName, list.plannedFrom, list.plannedTo, list.note, list.completed)
             )
             listDao.upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             listDao.upsertAll(listOf(list.copy(name = cleanName, updatedAt = now, syncVersion = dirtyVersion(list.syncVersion))))
         }
         return true
@@ -791,20 +795,27 @@ class ShoppingListRepository(
             listDao.deleteById(list.id)
             return
         }
-        val items = itemDao.findByList(list.id).filter { !it.deleted }
         try {
             api.deleteShoppingList(familyId, list.id)
             listDao.upsertAll(listOf(list.copy(deleted = true)))
-            if (items.isNotEmpty()) itemDao.upsertAll(items.map { it.copy(deleted = true) })
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             listDao.upsertAll(listOf(list.copy(deleted = true, syncVersion = dirtyVersion(list.syncVersion))))
-            items.filter { it.syncVersion == 0L }.forEach { itemDao.deleteById(it.id) }
-            val synced = items.filter { it.syncVersion != 0L }
-            if (synced.isNotEmpty()) {
-                itemDao.upsertAll(synced.map { it.copy(deleted = true, syncVersion = dirtyVersion(it.syncVersion)) })
-            }
         }
+        settleItemsOfDeletedList(list.id)
+    }
+
+    /**
+     * El servidor borra en cascada los productos de una lista borrada y les sube la versión. Sus
+     * borrados no se suben (con la versión vieja darían 409 y bloquearían el push): quedan borrados
+     * en local con la versión del servidor, y los que nunca subieron se eliminan.
+     */
+    private suspend fun settleItemsOfDeletedList(listId: String) {
+        val items = itemDao.findByList(listId)
+        items.filter { it.syncVersion == 0L }.forEach { itemDao.deleteById(it.id) }
+        val settled = items
+            .filter { it.syncVersion != 0L && (!it.deleted || it.syncVersion < 0) }
+            .map { it.copy(deleted = true, syncVersion = kotlin.math.abs(it.syncVersion)) }
+        if (settled.isNotEmpty()) itemDao.upsertAll(settled)
     }
 
     suspend fun addItem(listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
@@ -834,8 +845,7 @@ class ShoppingListRepository(
                 CreateShoppingListItemRequestDto(position, cleanName, quantity, cleanUnit, false, cleanNote)
             )
             itemDao.upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             saveLocal()
         }
         return true
@@ -863,8 +873,7 @@ class ShoppingListRepository(
                 UpdateShoppingListItemRequestDto(item.position, edited.name, edited.quantity, edited.unit, item.checked, edited.note)
             )
             itemDao.upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             itemDao.upsertAll(listOf(edited.copy(syncVersion = dirtyVersion(item.syncVersion))))
         }
         return true
@@ -880,8 +889,7 @@ class ShoppingListRepository(
         try {
             api.deleteShoppingListItem(familyId, item.shoppingListId, item.id)
             itemDao.upsertAll(listOf(item.copy(deleted = true)))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             itemDao.upsertAll(listOf(item.copy(deleted = true, syncVersion = dirtyVersion(item.syncVersion))))
         }
     }
@@ -900,8 +908,7 @@ class ShoppingListRepository(
             )
             val updated = api.updateShoppingListItem(familyId, item.shoppingListId, item.id, req)
             database.shoppingListItemDao().upsertAll(listOf(updated.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (e: NetworkIOException) {
             // Offline: save checked state locally, SyncWorker will push later
             database.shoppingListItemDao().upsertAll(listOf(item.copy(checked = checked, syncVersion = dirtyVersion(item.syncVersion))))
         }

@@ -698,6 +698,8 @@ private fun ShoppingListScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val haptic = LocalHapticFeedback.current
+    // El servidor solo deja escribir listas a OWNER y ADMIN: no se ofrece lo que rechazaría
+    val canEdit by viewModel.isAdmin.collectAsState()
     var selectedListId by remember { mutableStateOf<String?>(null) }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
     var renaming by remember { mutableStateOf<ShoppingListEntity?>(null) }
@@ -718,16 +720,19 @@ private fun ShoppingListScreen(
                         Icon(Icons.Filled.Refresh, contentDescription = "Actualizar")
                     }
                 }
-                Button(onClick = { viewModel.createShoppingList { selectedListId = it } }) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text("  Nueva lista")
+                if (canEdit) {
+                    Button(onClick = { viewModel.createShoppingList { selectedListId = it } }) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Text("  Nueva lista")
+                    }
                 }
                 Spacer(Modifier.height(Spacing.lg))
                 if (lists.isEmpty()) {
                     LottieEmptyStateView(
                         lottieRes = R.raw.lottie_empty_list,
                         title     = "Sin listas de la compra",
-                        subtitle  = "Pulsa «Nueva lista» y apunta lo que necesitas comprar")
+                        subtitle  = if (canEdit) "Pulsa «Nueva lista» y apunta lo que necesitas comprar"
+                                    else "Aquí verás las listas que prepare quien administra la familia")
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                         items(lists, key = { it.id }) { list ->
@@ -739,7 +744,7 @@ private fun ShoppingListScreen(
                                         if (list.completed) Text("Completada", color = MaterialTheme.colorScheme.primary)
                                         else list.note?.takeIf { it.isNotBlank() }?.let { Text(it) }
                                     },
-                                    trailingContent = {
+                                    trailingContent = if (!canEdit) null else ({
                                         Box {
                                             IconButton(onClick = { menuOpen = true }) {
                                                 Icon(Icons.Filled.MoreVert, contentDescription = "Opciones de ${list.name}")
@@ -751,7 +756,7 @@ private fun ShoppingListScreen(
                                                     onClick = { menuOpen = false; confirmDelete = list })
                                             }
                                         }
-                                    }
+                                    })
                                 )
                             }
                         }
@@ -799,6 +804,7 @@ private fun ShoppingListDetail(
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<ShoppingListItemEntity?>(null) }
     var showHabituales by remember { mutableStateOf(false) }
+    val canEdit by viewModel.isAdmin.collectAsState()
 
     fun remove(item: ShoppingListItemEntity) {
         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -826,21 +832,23 @@ private fun ShoppingListDetail(
                 modifier = Modifier.padding(vertical = Spacing.xs))
         }
         Spacer(Modifier.height(Spacing.md))
-        ShoppingAddBar(list.id, viewModel, onOpenHabituales = { showHabituales = true })
-        Spacer(Modifier.height(Spacing.md))
+        if (canEdit) {
+            ShoppingAddBar(list.id, viewModel, onOpenHabituales = { showHabituales = true })
+            Spacer(Modifier.height(Spacing.md))
+        }
         if (items.isEmpty()) {
             LottieEmptyStateView(
                 lottieRes = R.raw.lottie_empty_list,
                 title     = "Lista vacía",
-                subtitle  = "Escribe arriba el primer producto")
+                subtitle  = if (canEdit) "Escribe arriba el primer producto" else "Todavía no tiene productos")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 items(items, key = { it.id }) { item ->
                     ShoppingItemRow(
                         item,
-                        onCheckedChange = { viewModel.checkItem(item, it) },
-                        onEdit = { editing = item },
-                        onRemove = { remove(item) },
+                        onCheckedChange = if (canEdit) ({ viewModel.checkItem(item, it) }) else null,
+                        onEdit = if (canEdit) ({ editing = item }) else null,
+                        onRemove = if (canEdit) ({ remove(item) }) else null,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -886,9 +894,9 @@ private fun shareShoppingList(
 @Composable
 private fun ShoppingItemRow(
     item: ShoppingListItemEntity,
-    onCheckedChange: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onRemove: () -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -900,7 +908,7 @@ private fun ShoppingItemRow(
         Column(
             Modifier
                 .weight(1f)
-                .clickable(onClickLabel = "Editar ${item.name}", onClick = onEdit)
+                .then(if (onEdit != null) Modifier.clickable(onClickLabel = "Editar ${item.name}", onClick = onEdit) else Modifier)
                 .padding(vertical = Spacing.xs)
         ) {
             val color = if (item.checked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
@@ -910,8 +918,10 @@ private fun ShoppingItemRow(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Filled.Delete, contentDescription = "Quitar ${item.name}")
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Filled.Delete, contentDescription = "Quitar ${item.name}")
+            }
         }
     }
 }
