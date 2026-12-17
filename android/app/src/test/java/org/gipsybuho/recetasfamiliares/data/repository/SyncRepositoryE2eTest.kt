@@ -79,7 +79,7 @@ class SyncRepositoryE2eTest {
             lastSyncTimes[firstArg<String>()] = secondArg()
         }
 
-        repository = SyncRepository(api, database, sessionStore)
+        repository = SyncRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
     @Test

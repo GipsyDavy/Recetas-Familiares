@@ -862,8 +862,7 @@ private fun ShoppingListDetail(
             item.name, item.quantity, item.unit, item.note,
             onDismiss = { editing = null }
         ) { name, quantity, unit, note ->
-            viewModel.updateShoppingItem(item, name, quantity, unit, note)
-            editing = null
+            viewModel.updateShoppingItem(item, name, quantity, unit, note) { editing = null }
         }
     }
     if (showHabituales) HabitualesSheet(list.id, viewModel, onDismiss = { showHabituales = false })

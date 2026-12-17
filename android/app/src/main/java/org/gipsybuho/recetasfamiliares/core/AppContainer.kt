@@ -11,6 +11,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.DynamicBaseUrlInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.TokenRefreshAuthenticator
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
+import org.gipsybuho.recetasfamiliares.data.repository.RoomTransactor
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository
@@ -82,8 +83,9 @@ class AppContainer(context: Context) {
     }
     val recipeRepository = RecipeRepository(api, database, sessionStore)
     val stockRepository = StockRepository(api, database.stockDao(), sessionStore)
-    val syncRepository = SyncRepository(api, database, sessionStore)
-    val shoppingListRepository = ShoppingListRepository(api, database, sessionStore)
+    private val transactor = RoomTransactor(database)
+    val syncRepository = SyncRepository(api, database, sessionStore, transactor)
+    val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor)
     val favoriteRepository = FavoriteRepository(api, database, sessionStore)
     val familyNoteRepository = FamilyNoteRepository(api, database, sessionStore)
     val recipePhotoRepository = RecipePhotoRepository(api, database, sessionStore)

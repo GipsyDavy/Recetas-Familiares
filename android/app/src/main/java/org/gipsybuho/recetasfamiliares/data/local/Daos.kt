@@ -228,7 +228,7 @@ interface ShoppingListItemDao {
         SELECT EXISTS(
             SELECT 1 FROM shopping_list_items sli
             INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
-            WHERE sli.id = :itemId AND sl.familyId = :familyId
+            WHERE sli.id = :itemId AND sl.familyId = :familyId AND sl.deleted = 0
         )
     """)
     suspend fun belongsToFamily(itemId: String, familyId: String): Boolean
