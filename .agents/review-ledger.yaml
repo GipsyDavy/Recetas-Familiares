@@ -253,7 +253,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 6
+    blockers_open: 3
     validated_commit: "c383be8b685377a132b4155f0b38b63aabd864c8"
     evidence_sha256: "b9730148df4dbf1e2244e1dff231e3fbd406c2bb8829e74201ba2cb1e3ee899d"
     owned_paths:
@@ -266,9 +266,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Persistencia y sincronización sin red de las listas en Android (Room, syncVersion, push y pull, recuperación ante un 400), carreras entre el worker y la UI, aislamiento entre familias y la caché en memoria del escritorio con sus hilos"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
         round: 3
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "c383be8b685377a132b4155f0b38b63aabd864c8"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
