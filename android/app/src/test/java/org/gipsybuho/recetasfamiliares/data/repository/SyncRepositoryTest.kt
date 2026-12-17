@@ -23,7 +23,9 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemDao
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.local.StockDao
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
@@ -74,6 +76,10 @@ class SyncRepositoryTest {
         coEvery { stepDao.findPendingIds(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingIds(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListItemDao.findPendingIds(FAMILY_ID) } returns emptyList()
+        coEvery { shoppingListDao.findPendingIds(FAMILY_ID) } returns emptyList()
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns emptyList()
+        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { shoppingListItemDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { favoriteDao.findPendingIds(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingIds(FAMILY_ID) } returns emptyList()
 
@@ -257,6 +263,87 @@ class SyncRepositoryTest {
         assertEquals("T-PULL", savedLastSyncTime)
     }
 
+    private fun stubNoOtherPending() {
+        coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { noteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns emptyList()
+        coEvery { favoriteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL")
+    }
+
+    @Test
+    fun `push incluye listas pendientes nuevas y borradas`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
+        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns
+            listOf(shoppingListEntity("l-deleted", -3L, deleted = true))
+        val pushed = slot<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
+
+        repository.pushThenPull()
+
+        val byId = pushed.captured.shoppingLists!!.associateBy { it.id }
+        assertNull(byId.getValue("l-new").baseSyncVersion)
+        assertEquals("Semana", byId.getValue("l-new").name)
+        assertEquals(false, byId.getValue("l-new").deleted)
+        assertEquals(3L, byId.getValue("l-deleted").baseSyncVersion)
+        assertEquals(true, byId.getValue("l-deleted").deleted)
+    }
+
+    @Test
+    fun `push incluye productos pendientes nuevos editados y borrados`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns
+            listOf(shoppingItemEntity("i-new", 0L), shoppingItemEntity("i-edited", -2L))
+        coEvery { shoppingListItemDao.findPendingDelete(FAMILY_ID) } returns
+            listOf(shoppingItemEntity("i-deleted", -4L).copy(deleted = true, position = 7))
+        val pushed = slot<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
+
+        repository.pushThenPull()
+
+        val byId = pushed.captured.shoppingListItems!!.associateBy { it.id }
+        assertNull(byId.getValue("i-new").baseSyncVersion)
+        assertEquals(2L, byId.getValue("i-edited").baseSyncVersion)
+        val deleted = byId.getValue("i-deleted")
+        assertEquals(true, deleted.deleted)
+        assertEquals(4L, deleted.baseSyncVersion)
+        assertEquals("list-1", deleted.shoppingListId)
+        assertEquals(7, deleted.position)
+    }
+
+    @Test
+    fun `push sin pendientes de compra manda shoppingLists y shoppingListItems null`() = runTest {
+        stubNoOtherPending()
+        val pushed = slot<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
+
+        repository.pushThenPull()
+
+        assertNull(pushed.captured.shoppingLists)
+        assertNull(pushed.captured.shoppingListItems)
+    }
+
+    @Test
+    fun `pull protegido no pisa una lista pendiente`() = runTest {
+        coEvery { shoppingListDao.findPendingIds(FAMILY_ID) } returns listOf("l-pending")
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(
+            serverTime = "T1",
+            shoppingLists = listOf(shoppingListDto("l-pending"), shoppingListDto("l-clean"))
+        )
+        val upserted = slot<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserted)) } just Runs
+
+        repository.pullOnce()
+
+        assertEquals(listOf("l-clean"), upserted.captured.map { it.id })
+    }
+
     private companion object {
         const val FAMILY_ID = "fam-1"
         const val USER_ID = "user-1"
@@ -265,10 +352,11 @@ class SyncRepositoryTest {
             serverTime: String,
             hasMore: Boolean? = null,
             nextSince: String? = null,
-            recipes: List<RecipeDto> = emptyList()
+            recipes: List<RecipeDto> = emptyList(),
+            shoppingLists: List<ShoppingListDto>? = null
         ) = SyncPullDto(
             serverTime = serverTime, recipes = recipes, ingredients = null, steps = null,
-            stockItems = null, menuItems = null, shoppingLists = null, shoppingListItems = null,
+            stockItems = null, menuItems = null, shoppingLists = shoppingLists, shoppingListItems = null,
             favoriteRecipes = null, familyNotes = null, recipePhotos = null,
             hasMore = hasMore, nextSince = nextSince
         )
@@ -306,6 +394,20 @@ class SyncRepositoryTest {
             quantity = 1.0, unit = "ud", checked = true, note = null,
             createdAt = "2026-01-01T00:00:00Z", updatedAt = "2026-01-01T00:00:00Z",
             syncVersion = syncVersion, deleted = false
+        )
+
+        fun shoppingListEntity(id: String, syncVersion: Long, deleted: Boolean = false) = ShoppingListEntity(
+            id = id, familyId = FAMILY_ID, name = "Semana", plannedFrom = null, plannedTo = null,
+            note = null, completed = false,
+            createdAt = "2026-01-01T00:00:00Z", updatedAt = "2026-01-01T00:00:00Z",
+            syncVersion = syncVersion, deleted = deleted
+        )
+
+        fun shoppingListDto(id: String) = ShoppingListDto(
+            id = id, familyId = FAMILY_ID, name = "Semana", plannedFrom = null, plannedTo = null,
+            note = null, completed = false,
+            createdAt = "2026-01-01T00:00:00Z", updatedAt = "2026-01-01T00:00:00Z",
+            syncVersion = 1L, deleted = false
         )
 
         fun favoriteEntity(id: String, syncVersion: Long, deleted: Boolean = false) = FavoriteRecipeEntity(
