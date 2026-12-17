@@ -117,11 +117,13 @@ public class ShoppingListView extends VBox {
 
     public void refresh() {
         statusLabel.setText("Cargando...");
+        long started = context.getShoppingListRepository().generation();
         Thread.ofVirtual().start(() -> {
             try {
                 List<SyncDtos.ShoppingDtos.ShoppingListDto> lists =
                         context.getShoppingListRepository().loadAll();
                 Platform.runLater(() -> {
+                    if (stale(started)) return;
                     listView.getItems().setAll(lists);
                     statusLabel.setText(lists.size() + " listas");
                 });
@@ -186,11 +188,13 @@ public class ShoppingListView extends VBox {
 
     private void openDetail(SyncDtos.ShoppingDtos.ShoppingListDto list) {
         statusLabel.setText("Cargando artículos...");
+        long started = context.getShoppingListRepository().generation();
         Thread.ofVirtual().start(() -> {
             try {
                 List<SyncDtos.ShoppingDtos.ShoppingListItemDto> items =
                         context.getShoppingListRepository().loadItems(list.id());
                 Platform.runLater(() -> {
+                    if (stale(started)) return;
                     statusLabel.setText("");
                     showItemsDialog(list, items);
                 });
@@ -543,16 +547,25 @@ public class ShoppingListView extends VBox {
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     /** Red en un Task en segundo plano; los callbacks vuelven al hilo de JavaFX. */
-    private static <T> void background(Callable<T> work, Consumer<T> onSuccess, Consumer<Throwable> onError) {
+    /**
+     * Las respuestas que llegan tras cambiar de familia o cerrar sesión se descartan: abrirían
+     * el detalle o pintarían listas de la familia anterior.
+     */
+    private <T> void background(Callable<T> work, Consumer<T> onSuccess, Consumer<Throwable> onError) {
+        long started = context.getShoppingListRepository().generation();
         Task<T> task = new Task<>() {
             @Override
             protected T call() throws Exception {
                 return work.call();
             }
         };
-        task.setOnSucceeded(e -> onSuccess.accept(task.getValue()));
-        task.setOnFailed(e -> onError.accept(task.getException()));
+        task.setOnSucceeded(e -> { if (!stale(started)) onSuccess.accept(task.getValue()); });
+        task.setOnFailed(e -> { if (!stale(started)) onError.accept(task.getException()); });
         Thread.ofVirtual().start(task);
+    }
+
+    private boolean stale(long started) {
+        return context.getShoppingListRepository().generation() != started;
     }
 
     /** Mensaje claro sin detalles técnicos: sin red, dato inválido o fallo genérico. */
@@ -612,11 +625,12 @@ public class ShoppingListView extends VBox {
         }
 
         statusLabel.setText("Preparando exportación...");
+        long started = context.getShoppingListRepository().generation();
         Thread.ofVirtual().start(() -> {
             try {
                 List<SyncDtos.ShoppingDtos.ShoppingListItemDto> items =
                         context.getShoppingListRepository().loadItems(selected.id());
-                Platform.runLater(() -> saveListToFile(selected, items));
+                Platform.runLater(() -> { if (!stale(started)) saveListToFile(selected, items); });
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Error al exportar: " + ex.getMessage()));
             }
