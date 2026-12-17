@@ -358,21 +358,18 @@ public class ShoppingListView extends VBox {
 
             cb.setOnAction(e -> {
                 cb.setDisable(true);
-                Thread.ofVirtual().start(() -> {
-                    try {
-                        context.getShoppingListRepository().checkItem(item, cb.isSelected());
-                        List<SyncDtos.ShoppingDtos.ShoppingListItemDto> refreshed =
-                                context.getShoppingListRepository().loadItems(list.id());
-                        Platform.runLater(() -> {
-                            itemsRef.set(refreshed);
-                            buildItemRows(content, itemsRef, list, feedback);
-                        });
-                    } catch (Exception ex) {
-                        Platform.runLater(() -> {
-                            cb.setSelected(!cb.isSelected()); // rollback
-                            cb.setDisable(false);
-                        });
-                    }
+                // Leído en el hilo FX: el hilo de trabajo no toca controles JavaFX
+                boolean checked = cb.isSelected();
+                background(() -> {
+                    context.getShoppingListRepository().checkItem(item, checked);
+                    return context.getShoppingListRepository().loadItems(list.id());
+                }, refreshed -> {
+                    itemsRef.set(refreshed);
+                    buildItemRows(content, itemsRef, list, feedback);
+                }, ex -> {
+                    cb.setSelected(!checked); // rollback
+                    cb.setDisable(false);
+                    feedback.setText(errorText(ex, ITEM_NOT_SAVED_OFFLINE));
                 });
             });
             content.getChildren().add(row);
@@ -474,15 +471,21 @@ public class ShoppingListView extends VBox {
         if (dialog.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) return;
 
         feedback.setText("Guardando...");
+        // Leídos en el hilo FX: el hilo de trabajo no toca controles JavaFX
+        String nameValue = name.getText();
+        String quantityValue = quantity.getText();
+        String unitValue = unit.getText();
+        String noteValue = note.getText();
+        Double quantityParsed = parsed.get();
         background(() -> context.getShoppingListRepository().updateItem(
-                item, name.getText(), parsed.get(), unit.getText(), note.getText()), updated -> {
+                item, nameValue, quantityParsed, unitValue, noteValue), updated -> {
             itemsRef.set(itemsRef.get().stream().map(i -> i.id().equals(updated.id()) ? updated : i).toList());
             feedback.setText("");
             onDone.run();
         }, ex -> {
             feedback.setText("");
-            editProduct(item, itemsRef, feedback, onDone, name.getText(), quantity.getText(),
-                    unit.getText(), note.getText(), errorText(ex, ITEM_NOT_SAVED_OFFLINE));
+            editProduct(item, itemsRef, feedback, onDone, nameValue, quantityValue,
+                    unitValue, noteValue, errorText(ex, ITEM_NOT_SAVED_OFFLINE));
         });
     }
 
