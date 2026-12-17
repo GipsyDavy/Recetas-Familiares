@@ -172,6 +172,48 @@ class ShoppingListRepositoryHttpTest {
                 () -> ShoppingListRepository.validateItemFields(" ", null, null, null));
     }
 
+    /** Una respuesta que llega tras cambiar de familia (clearCache) no entra en la caché de la nueva. */
+    @Test
+    void unaRespuestaQueLlegaTrasLimpiarLaCacheNoEntraEnElHistorial() throws Exception {
+        long before = repository.generation();
+        server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                repository.clearCache();
+                return request.getPath().contains("/items")
+                        ? json(200, page(itemJson("i1", "l1", "Pan")))
+                        : json(200, page(listJson("l1", "Semana")));
+            }
+        });
+
+        repository.loadAll();
+        repository.loadItems("l1");
+
+        assertTrue(repository.historyItems().isEmpty());
+        assertTrue(repository.generation() > before);
+    }
+
+    @Test
+    void loadItemsRecorreTodasLasPaginas() throws Exception {
+        server.enqueue(json(200, "{\"items\":[" + itemJson("i1", "l1", "Pan")
+                + "],\"page\":0,\"size\":100,\"totalItems\":2,\"totalPages\":2}"));
+        server.enqueue(json(200, "{\"items\":[" + itemJson("i2", "l1", "Leche")
+                + "],\"page\":1,\"size\":100,\"totalItems\":2,\"totalPages\":2}"));
+
+        List<ShoppingListItemDto> items = repository.loadItems("l1");
+
+        assertEquals(List.of("i1", "i2"), items.stream().map(ShoppingListItemDto::id).toList());
+        server.takeRequest();
+        assertTrue(server.takeRequest().getPath().contains("page=1"));
+    }
+
+    @Test
+    void laCantidadSeValidaTrasRedondearATresDecimales() {
+        assertEquals("Arroz", ShoppingListRepository.validateItemFields("Arroz", 9_999_999.999, null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> ShoppingListRepository.validateItemFields("Arroz", 9_999_999.9996, null, null));
+    }
+
     /** El cursor de sync se guarda entre arranques: el historial no puede depender solo del pull. */
     @Test
     void loadHistoryTraeLosProductosDeLasListasRecientesSinRepetirLasYaCargadas() throws Exception {
