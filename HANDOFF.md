@@ -18,7 +18,7 @@ Rama `gov/merges-rondas` desde `main` (`58ea7f8`, PR #31 fusionada). Empezar por
   veredicto en la anterior. 63 pruebas, 53 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos.
 - **Ronda 1 de Codex (sobre `d1e907f`):** `CAMBIOS_REQUERIDOS`: el Alta de merges resuelto; la Baja de rondas parcial
   (una `REVISADA` sin veredicto aún resolvía la ronda). Corregido: solo un veredicto válido resuelve una ronda. 63
-  pruebas, 54 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Antigravity no llegó a revisar: cuota agotada.
+  pruebas, 54 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `5ebacb4`. Antigravity no llegó a revisar: cuota agotada.
 - **Pendiente:** ronda 2 de Codex y ronda 1 de Google Antigravity.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`. Aplazadas por el usuario.
