@@ -174,10 +174,11 @@ interface ShoppingListItemDao {
     """)
     fun observeItems(shoppingListId: String, familyId: String): Flow<List<ShoppingListItemEntity>>
 
+    /** Sin productos de listas borradas: el servidor rechazaría el lote entero (400). */
     @Query("""
         SELECT sli.* FROM shopping_list_items sli
         INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
-        WHERE sl.familyId = :familyId AND sli.syncVersion <= 0 AND sli.deleted = 0
+        WHERE sl.familyId = :familyId AND sl.deleted = 0 AND sli.syncVersion <= 0 AND sli.deleted = 0
     """)
     suspend fun findPendingUpsert(familyId: String): List<ShoppingListItemEntity>
 
