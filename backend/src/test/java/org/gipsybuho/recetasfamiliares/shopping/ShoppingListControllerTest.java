@@ -103,6 +103,20 @@ class ShoppingListControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** Los clientes sin red usan la versión 0 para «creado en local y sin subir»: el servidor nunca la da. */
+    @Test
+    void restCreationsStartAtSyncVersionOne() throws Exception {
+        RegisteredUser user = register(uniqueEmail("shopping-version"), "Familia Version Compra");
+        MvcResult created = createShoppingList(user, "Compra").andReturn();
+        String shoppingListId = read(created, "id");
+        MvcResult itemCreated = createItem(user, shoppingListId, "Pan").andReturn();
+
+        org.junit.jupiter.api.Assertions.assertEquals(1L,
+                objectMapper.readTree(created.getResponse().getContentAsString(StandardCharsets.UTF_8)).path("syncVersion").asLong());
+        org.junit.jupiter.api.Assertions.assertEquals(1L,
+                objectMapper.readTree(itemCreated.getResponse().getContentAsString(StandardCharsets.UTF_8)).path("syncVersion").asLong());
+    }
+
     @Test
     void blocksShoppingAccessToAnotherFamily() throws Exception {
         RegisteredUser first = register(uniqueEmail("shopping-one"), "Familia Compra Uno");

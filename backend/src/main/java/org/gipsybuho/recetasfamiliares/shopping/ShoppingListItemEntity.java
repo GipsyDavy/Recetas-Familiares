@@ -85,6 +85,10 @@ public class ShoppingListItemEntity {
         }
         createdAt = now;
         updatedAt = now;
+        // Los clientes sin red usan la versión 0 para «creado en local y sin subir»: lo guardado empieza en 1.
+        if (syncVersion == 0) {
+            syncVersion = 1;
+        }
     }
 
     @PreUpdate
