@@ -19,7 +19,10 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
+import kotlinx.coroutines.flow.first
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeRepository
@@ -375,6 +378,58 @@ class RecetasViewModelTest {
         updatedAt = CREATED_AT,
         syncVersion = 1L,
         deleted = false
+    )
+
+    // --- Lista de la compra ---
+
+    @Test
+    fun `parseQuantity acepta coma y punto`() {
+        assertEquals(1.5, parseQuantity("1,5"))
+        assertEquals(2.0, parseQuantity(" 2 "))
+        assertNull(parseQuantity(""))
+        assertNull(parseQuantity("mucho"))
+        assertNull(parseQuantity("-1"))
+    }
+
+    @Test
+    fun `la lista nueva propone Compra del dia`() {
+        assertEquals("Compra del 17 de diciembre", defaultShoppingListName(java.time.LocalDate.of(2026, 12, 17)))
+    }
+
+    @Test
+    fun `suggestionsFor combina historial despensa y recetas sin repetir lo que ya esta en la lista`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val shoppingRepository = mockk<ShoppingListRepository>(relaxed = true)
+            every { container.shoppingListRepository } returns shoppingRepository
+            every { shoppingRepository.history } returns flowOf(listOf(
+                shoppingItem("h1", "lista-vieja", "Aceitunas"),
+                shoppingItem("h2", "lista-vieja", "Leche")
+            ))
+            every { shoppingRepository.itemsFor("abierta") } returns flowOf(listOf(
+                shoppingItem("c1", "abierta", "leche")
+            ))
+            val viewModel = buildViewModel(
+                stock = listOf(stockItem("Arroz")),
+                ingredients = listOf(ingredient("Ajo"))
+            )
+
+            val found = viewModel.suggestionsFor("abierta", flowOf("a")).first()
+            val withLeche = viewModel.suggestionsFor("abierta", flowOf("le")).first()
+
+            assertEquals(listOf("Aceitunas", "Arroz", "Ajo"), found.map { it.name })
+            assertTrue("lo que ya está en la lista no se sugiere", withLeche.isEmpty())
+        }
+
+    private fun shoppingItem(id: String, listId: String, name: String) = ShoppingListItemEntity(
+        id, listId, 1, name, null, null, false, null, CREATED_AT, CREATED_AT, 1L, false
+    )
+
+    private fun stockItem(name: String) = StockItemEntity(
+        "s-$name", FAMILY_A, name, null, null, null, null, null, CREATED_AT, CREATED_AT, 1L, false
+    )
+
+    private fun ingredient(name: String) = RecipeIngredientEntity(
+        "i-$name", "receta", 1, name, null, null, null, CREATED_AT, CREATED_AT, 1L, false
     )
 
     private fun photo(id: String, recipeId: String) = RecipePhotoEntity(

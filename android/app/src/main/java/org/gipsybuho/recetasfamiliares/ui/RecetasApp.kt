@@ -28,6 +28,17 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Description
@@ -643,7 +654,7 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                         onToggleStockFilter = viewModel::toggleStockFilter
                     )
                     MainTab.STOCK    -> StockList(stockItems, Modifier.padding(padding), viewModel)
-                    MainTab.SHOPPING -> ShoppingListScreen(shoppingLists, Modifier.padding(padding), viewModel)
+                    MainTab.SHOPPING -> ShoppingListScreen(shoppingLists, Modifier.padding(padding), viewModel, snackbarHostState)
                     MainTab.NOTES    -> NotesScreen(notes, Modifier.padding(padding), viewModel)
                     MainTab.MENU     -> MenuScreen(
                         menuItems = menuItems, recipes = recipes,
@@ -678,39 +689,68 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShoppingListScreen(lists: List<ShoppingListEntity>, modifier: Modifier, viewModel: RecetasViewModel) {
+private fun ShoppingListScreen(
+    lists: List<ShoppingListEntity>,
+    modifier: Modifier,
+    viewModel: RecetasViewModel,
+    snackbarHostState: SnackbarHostState
+) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-    var selectedList by remember { mutableStateOf<ShoppingListEntity?>(null) }
+    val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    var selectedListId by remember { mutableStateOf<String?>(null) }
+    val selectedList = lists.firstOrNull { it.id == selectedListId }
+    var renaming by remember { mutableStateOf<ShoppingListEntity?>(null) }
+    var confirmDelete by remember { mutableStateOf<ShoppingListEntity?>(null) }
+
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Column(Modifier.padding(Spacing.xl)) {
             if (selectedList != null) {
-                ShoppingListDetail(selectedList!!, viewModel, onBack = { selectedList = null })
+                ShoppingListDetail(selectedList, viewModel, snackbarHostState, onBack = { selectedListId = null })
             } else {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Lista de la compra", style = MaterialTheme.typography.headlineSmall)
+                    Text("Lista de la compra", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                     IconButton(onClick = { viewModel.refresh() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Actualizar")
                     }
+                }
+                Button(onClick = { viewModel.createShoppingList { selectedListId = it } }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Text("  Nueva lista")
                 }
                 Spacer(Modifier.height(Spacing.lg))
                 if (lists.isEmpty()) {
                     LottieEmptyStateView(
                         lottieRes = R.raw.lottie_empty_list,
                         title     = "Sin listas de la compra",
-                        subtitle  = "Las listas se generan desde el menú semanal o se sincronizan desde otro dispositivo")
+                        subtitle  = "Pulsa «Nueva lista» y apunta lo que necesitas comprar")
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                         items(lists, key = { it.id }) { list ->
-                            Card(onClick = { selectedList = list }) {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Card(onClick = { selectedListId = list.id }, modifier = Modifier.animateItem()) {
                                 ListItem(
                                     headlineContent = { Text(list.name) },
                                     supportingContent = {
                                         if (list.completed) Text("Completada", color = MaterialTheme.colorScheme.primary)
                                         else list.note?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                                    },
+                                    trailingContent = {
+                                        Box {
+                                            IconButton(onClick = { menuOpen = true }) {
+                                                Icon(Icons.Filled.MoreVert, contentDescription = "Opciones de ${list.name}")
+                                            }
+                                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                                DropdownMenuItem(text = { Text("Renombrar") },
+                                                    onClick = { menuOpen = false; renaming = list })
+                                                DropdownMenuItem(text = { Text("Borrar") },
+                                                    onClick = { menuOpen = false; confirmDelete = list })
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -720,13 +760,56 @@ private fun ShoppingListScreen(lists: List<ShoppingListEntity>, modifier: Modifi
             }
         }
     }
+
+    renaming?.let { list ->
+        ShoppingListNameDialog(list.name, onDismiss = { renaming = null }) { name ->
+            viewModel.renameShoppingList(list, name)
+            renaming = null
+        }
+    }
+    confirmDelete?.let { list ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("¿Borrar «${list.name}»?") },
+            text = { Text("Se borra la lista con todos sus productos.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.deleteShoppingList(list)
+                    confirmDelete = null
+                }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
+        )
+    }
 }
 
 @Composable
-private fun ShoppingListDetail(list: ShoppingListEntity, viewModel: RecetasViewModel, onBack: () -> Unit) {
+private fun ShoppingListDetail(
+    list: ShoppingListEntity,
+    viewModel: RecetasViewModel,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit
+) {
     val items by viewModel.itemsFor(list.id).collectAsState(initial = emptyList())
     val pending = items.count { !it.checked }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<ShoppingListItemEntity?>(null) }
+    var showHabituales by remember { mutableStateOf(false) }
+
+    fun remove(item: ShoppingListItemEntity) {
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        viewModel.deleteShoppingItem(item)
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "«${item.name}» quitado", actionLabel = "Deshacer", withDismissAction = true
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.restoreShoppingItem(item)
+        }
+    }
 
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -743,19 +826,38 @@ private fun ShoppingListDetail(list: ShoppingListEntity, viewModel: RecetasViewM
                 modifier = Modifier.padding(vertical = Spacing.xs))
         }
         Spacer(Modifier.height(Spacing.md))
+        ShoppingAddBar(list.id, viewModel, onOpenHabituales = { showHabituales = true })
+        Spacer(Modifier.height(Spacing.md))
         if (items.isEmpty()) {
             LottieEmptyStateView(
                 lottieRes = R.raw.lottie_empty_list,
                 title     = "Lista vacía",
-                subtitle  = "Desliza hacia abajo para sincronizar los artículos")
+                subtitle  = "Escribe arriba el primer producto")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 items(items, key = { it.id }) { item ->
-                    ShoppingItemRow(item, onCheckedChange = { viewModel.checkItem(item, it) })
+                    ShoppingItemRow(
+                        item,
+                        onCheckedChange = { viewModel.checkItem(item, it) },
+                        onEdit = { editing = item },
+                        onRemove = { remove(item) },
+                        modifier = Modifier.animateItem()
+                    )
                 }
             }
         }
     }
+
+    editing?.let { item ->
+        ShoppingItemDialog(
+            item.name, item.quantity, item.unit, item.note,
+            onDismiss = { editing = null }
+        ) { name, quantity, unit, note ->
+            viewModel.updateShoppingItem(item, name, quantity, unit, note)
+            editing = null
+        }
+    }
+    if (showHabituales) HabitualesSheet(list.id, viewModel, onDismiss = { showHabituales = false })
 }
 
 private fun shareShoppingList(
@@ -782,23 +884,34 @@ private fun shareShoppingList(
 }
 
 @Composable
-private fun ShoppingItemRow(item: ShoppingListItemEntity, onCheckedChange: (Boolean) -> Unit) {
+private fun ShoppingItemRow(
+    item: ShoppingListItemEntity,
+    onCheckedChange: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Checkbox(checked = item.checked, onCheckedChange = onCheckedChange)
-        Text(
-            text = buildString {
-                append(item.name)
-                item.quantity?.let { append("  ${it.toBigDecimal().stripTrailingZeros().toPlainString()}") }
-                item.unit?.takeIf { it.isNotBlank() }?.let { append(" $it") }
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (item.checked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-            textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-            modifier = Modifier.weight(1f)
-        )
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable(onClickLabel = "Editar ${item.name}", onClick = onEdit)
+                .padding(vertical = Spacing.xs)
+        ) {
+            val color = if (item.checked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+            val decoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None
+            Text(item.name, style = MaterialTheme.typography.bodyLarge, color = color, textDecoration = decoration)
+            shoppingDetail(item.quantity, item.unit, item.note)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Filled.Delete, contentDescription = "Quitar ${item.name}")
+        }
     }
 }
