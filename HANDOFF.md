@@ -35,8 +35,10 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
   `CAMBIOS_REQUERIDOS`: sus dos hallazgos de la ronda 2 resueltos; un Alta nuevo (un merge automático puede llevar un
   cambio a una ruta H sin que el validador vea esas rutas: `diff-tree` no lista las de un merge) y una Baja (una
   plaza puede avanzar de ronda sin veredicto). Plaza de Codex escalada al usuario.
-- **Pendiente:** decisión del usuario sobre la plaza de Codex: aceptar el riesgo (`risk_accepted`) o abrir una
-  sucesora que corrija las rutas de los merges. Después, integrar en `main` por PR con merge commit
+- **Decisión del usuario (2026-12-17):** acepta el riesgo de la plaza de Codex (`risk_accepted`). Tarea `APROBADA`.
+- **Pendiente:** orden del usuario para integrar en `main` por PR. Después, tarea H aparte: que el validador vea las
+  rutas que cambia un merge (rutas cuyo resultado difiere de ambos padres) y exigir veredicto antes de avanzar de
+  ronda. Después, integrar en `main` por PR con merge commit
   (orden del usuario) y, si lo decide, marcar el gate como obligatorio.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`.
