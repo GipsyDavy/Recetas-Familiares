@@ -24,6 +24,10 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeStepDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.local.StockDao
@@ -327,6 +331,21 @@ class SyncRepositoryTest {
 
         assertNull(pushed.captured.shoppingLists)
         assertNull(pushed.captured.shoppingListItems)
+    }
+
+    @Test
+    fun `push rechazado con 400 trae el estado del servidor sin descartar pendientes y relanza`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingItemEntity("i-new", 0L))
+        coEvery { shoppingListItemDao.findPendingIds(FAMILY_ID) } returns listOf("i-new")
+        val body = """{"message":"bad"}""".toResponseBody("application/json".toMediaType())
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws HttpException(Response.error<Any>(400, body))
+
+        val thrown = runCatching { repository.pushThenPull() }.exceptionOrNull()
+
+        assertTrue("el error se relanza para que el worker reintente", thrown is HttpException)
+        coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
+        coVerify { shoppingListItemDao.findPendingIds(FAMILY_ID) }
     }
 
     @Test

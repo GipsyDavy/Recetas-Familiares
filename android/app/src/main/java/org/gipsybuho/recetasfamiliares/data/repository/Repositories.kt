@@ -687,6 +687,13 @@ class SyncRepository(
                 pullOnce(familyId, ownerUserId, protectPending = false)
                 return
             }
+            if (e.code() == 400) {
+                // Lote rechazado (p. ej., productos para una lista que otro miembro borró). Sin
+                // este pull el worker reintentaría el mismo lote para siempre: se trae el estado
+                // del servidor conservando lo pendiente, y el siguiente push ya no incluye los
+                // productos de listas borradas.
+                pullOnce(familyId, ownerUserId, protectPending = true)
+            }
             throw e
         }
 
