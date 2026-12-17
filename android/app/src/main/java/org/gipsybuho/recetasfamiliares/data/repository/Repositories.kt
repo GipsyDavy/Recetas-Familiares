@@ -78,6 +78,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncRecipePushItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncShoppingListItemPushItemDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncShoppingListPushItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncStepPushItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncStockItemPushItemDto
 import retrofit2.HttpException
@@ -540,6 +541,7 @@ class SyncRepository(
         val pendingStepIds = if (protectPending) database.recipeStepDao().findPendingIds(familyId).toSet() else emptySet()
         val pendingStockIds = if (protectPending) database.stockDao().findPendingIds(familyId).toSet() else emptySet()
         val pendingShoppingItemIds = if (protectPending) database.shoppingListItemDao().findPendingIds(familyId).toSet() else emptySet()
+        val pendingShoppingListIds = if (protectPending) database.shoppingListDao().findPendingIds(familyId).toSet() else emptySet()
         val pendingFavoriteIds = if (protectPending) database.favoriteRecipeDao().findPendingIds(familyId).toSet() else emptySet()
         val pendingNoteIds = if (protectPending) database.familyNoteDao().findPendingIds(familyId).toSet() else emptySet()
 
@@ -556,7 +558,9 @@ class SyncRepository(
             response.stockItems.orEmpty().withoutPendingIds(pendingStockIds) { it.id }.map { it.toEntity() }
         )
         database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
-        database.shoppingListDao().upsertAll(response.shoppingLists.orEmpty().map { it.toEntity() })
+        database.shoppingListDao().upsertAll(
+            response.shoppingLists.orEmpty().withoutPendingIds(pendingShoppingListIds) { it.id }.map { it.toEntity() }
+        )
         database.shoppingListItemDao().upsertAll(
             response.shoppingListItems.orEmpty().withoutPendingIds(pendingShoppingItemIds) { it.id }.map { it.toEntity() }
         )
@@ -580,6 +584,9 @@ class SyncRepository(
         val pendingNotes          = database.familyNoteDao().findPendingCreate(familyId)
         val pendingNoteDelete     = database.familyNoteDao().findPendingDelete(familyId)
         val pendingShoppingItems  = database.shoppingListItemDao().findPendingUpsert(familyId)
+        val pendingShoppingItemDel = database.shoppingListItemDao().findPendingDelete(familyId)
+        val pendingShoppingLists  = database.shoppingListDao().findPendingUpsert(familyId)
+        val pendingShoppingListDel = database.shoppingListDao().findPendingDelete(familyId)
         val pendingFavorites      = database.favoriteRecipeDao().findPendingCreate(familyId)
         val pendingFavoriteDel    = database.favoriteRecipeDao().findPendingDelete(familyId)
 
@@ -633,6 +640,23 @@ class SyncRepository(
                 position = it.position, name = it.name, quantity = it.quantity,
                 unit = it.unit, checked = it.checked, note = it.note, deleted = false
             )
+        } + pendingShoppingItemDel.map {
+            SyncShoppingListItemPushItemDto(
+                id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), shoppingListId = it.shoppingListId,
+                position = it.position, deleted = true
+            )
+        }
+
+        // El servidor procesa las listas antes que los productos del mismo lote, así que una
+        // lista creada sin red y sus productos pueden subir juntos.
+        val shoppingListPushItems = pendingShoppingLists.map {
+            SyncShoppingListPushItemDto(
+                id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), name = it.name,
+                plannedFrom = it.plannedFrom, plannedTo = it.plannedTo, note = it.note,
+                completed = it.completed, deleted = false
+            )
+        } + pendingShoppingListDel.map {
+            SyncShoppingListPushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), deleted = true)
         }
 
         val favoritePushItems = pendingFavorites.map {
@@ -646,6 +670,7 @@ class SyncRepository(
             ingredients = ingredientPushItems,
             steps = stepPushItems,
             stockItems = stockPushItems.ifEmpty { null },
+            shoppingLists = shoppingListPushItems.ifEmpty { null },
             shoppingListItems = shoppingItemPushItems.ifEmpty { null },
             favoriteRecipes = favoritePushItems.ifEmpty { null },
             familyNotes = notePushItems.ifEmpty { null }
