@@ -649,7 +649,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 container.recipeRepository.refresh()
                 container.stockRepository.refresh()
-                runCatching { container.syncRepository.pullOnce() }
+                // Sube lo pendiente antes de traer cambios: un pull solo adelantaría el cursor
+                // sobre filas protegidas y el push siguiente quedaría en conflicto.
+                runCatching { container.syncRepository.pushThenPull() }
                 _recipeNextPage.value = 1
                 _recipeHasMore.value = container.recipeRepository.totalPages > 1
             } catch (e: Exception) {
@@ -727,7 +729,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun checkItem(item: ShoppingListItemEntity, checked: Boolean) {
         viewModelScope.launch {
-            runCatching { container.shoppingListRepository.checkItem(item, checked) }
+            shoppingWrite { container.shoppingListRepository.checkItem(item, checked) }
         }
     }
 
@@ -757,51 +759,68 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             ShoppingSuggestions.habituales(catalog, inList)
         }
 
+    /**
+     * Escrituras de la lista de la compra. Sin red se guardan solas y suben después; un rechazo del
+     * servidor (p. ej. 403: solo OWNER y ADMIN escriben) no se guarda y se explica a la persona.
+     */
+    private suspend fun <T> shoppingWrite(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val forbidden = e is retrofit2.HttpException && e.code() == 403
+        _userMessage.emit(
+            if (forbidden) "Solo quien administra la familia puede cambiar las listas de la compra"
+            else "No se ha podido guardar. Prueba de nuevo."
+        )
+        null
+    }
+
     fun createShoppingList(onCreated: (String) -> Unit) {
         viewModelScope.launch {
-            val id = runCatching {
+            val id = shoppingWrite {
                 container.shoppingListRepository.createList(defaultShoppingListName(LocalDate.now()))
-            }.getOrNull()
+            }
             if (id != null) onCreated(id)
         }
     }
 
     fun renameShoppingList(list: ShoppingListEntity, name: String) {
-        viewModelScope.launch { runCatching { container.shoppingListRepository.renameList(list, name) } }
+        viewModelScope.launch { shoppingWrite { container.shoppingListRepository.renameList(list, name) } }
     }
 
     fun deleteShoppingList(list: ShoppingListEntity) {
-        viewModelScope.launch { runCatching { container.shoppingListRepository.deleteList(list) } }
+        viewModelScope.launch { shoppingWrite { container.shoppingListRepository.deleteList(list) } }
     }
 
     fun addShoppingItem(listId: String, name: String, quantityText: String, unit: String?, note: String?) {
         viewModelScope.launch {
-            runCatching { container.shoppingListRepository.addItem(listId, name, parseQuantity(quantityText), unit, note) }
+            shoppingWrite { container.shoppingListRepository.addItem(listId, name, parseQuantity(quantityText), unit, note) }
         }
     }
 
     fun addShoppingSuggestions(listId: String, picks: List<ShoppingSuggestion>) {
         viewModelScope.launch {
             picks.forEach { s ->
-                runCatching { container.shoppingListRepository.addItem(listId, s.name, s.quantity, s.unit, s.note) }
+                shoppingWrite { container.shoppingListRepository.addItem(listId, s.name, s.quantity, s.unit, s.note) }
             }
         }
     }
 
     fun updateShoppingItem(item: ShoppingListItemEntity, name: String, quantityText: String, unit: String?, note: String?) {
         viewModelScope.launch {
-            runCatching { container.shoppingListRepository.updateItem(item, name, parseQuantity(quantityText), unit, note) }
+            shoppingWrite { container.shoppingListRepository.updateItem(item, name, parseQuantity(quantityText), unit, note) }
         }
     }
 
     fun deleteShoppingItem(item: ShoppingListItemEntity) {
-        viewModelScope.launch { runCatching { container.shoppingListRepository.deleteItem(item) } }
+        viewModelScope.launch { shoppingWrite { container.shoppingListRepository.deleteItem(item) } }
     }
 
     /** «Deshacer» tras quitar un producto: vuelve a añadirlo con los mismos datos. */
     fun restoreShoppingItem(item: ShoppingListItemEntity) {
         viewModelScope.launch {
-            runCatching {
+            shoppingWrite {
                 container.shoppingListRepository.addItem(item.shoppingListId, item.name, item.quantity, item.unit, item.note)
             }
         }

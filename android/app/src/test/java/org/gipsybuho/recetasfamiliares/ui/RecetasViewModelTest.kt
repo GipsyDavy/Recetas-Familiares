@@ -227,6 +227,40 @@ class RecetasViewModelTest {
             coVerify(exactly = 1) { recipeRepository.loadPage(1) }
         }
 
+    /** El servidor solo deja escribir a quien administra la familia: el rechazo se explica, no se calla. */
+    @Test
+    fun `si el servidor rechaza la lista nueva se avisa en lenguaje claro`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.createList(any()) } throws retrofit2.HttpException(
+            retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
+        )
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        var created: String? = null
+
+        viewModel.createShoppingList { created = it }
+        advanceUntilIdle()
+
+        assertNull(created)
+        assertEquals(listOf("Solo quien administra la familia puede cambiar las listas de la compra"), messages)
+    }
+
+    /** Deslizar para actualizar también sube lo pendiente: un pull solo dejaría el push en conflicto. */
+    @Test
+    fun `actualizar sube lo pendiente antes de traer cambios`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        val viewModel = buildViewModel()
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { syncRepository.pushThenPull() }
+        coVerify(exactly = 0) { syncRepository.pullOnce() }
+    }
+
     @Test
     fun `al agotar las paginas deja de ofrecer mas`() = runTest(mainDispatcherRule.dispatcher) {
         every { recipeRepository.totalPages } returns 2
