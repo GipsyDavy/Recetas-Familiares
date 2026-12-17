@@ -89,6 +89,26 @@ public final class ShoppingSuggestions {
                 .toList();
     }
 
+    private static final java.time.format.DateTimeFormatter DAY_MONTH =
+            java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("es"));
+
+    /** Nombre propuesto para una lista nueva: «Compra del 17 de diciembre». */
+    public static String defaultListName(java.time.LocalDate date) {
+        return "Compra del " + DAY_MONTH.format(date);
+    }
+
+    /** Cantidad escrita a mano: vacío es sin cantidad; acepta «1,5» y «1.5». */
+    public static Double parseQuantity(String text) {
+        if (text == null || text.isBlank()) return null;
+        try {
+            double value = Double.parseDouble(text.strip().replace(',', '.'));
+            if (Double.isFinite(value) && value >= 0) return value;
+        } catch (NumberFormatException ignored) {
+            // cae al aviso de abajo
+        }
+        throw new IllegalArgumentException("La cantidad debe ser un número, por ejemplo 1,5");
+    }
+
     private static void addNameOnly(Map<String, ShoppingSuggestion> byKey, String name, Source source) {
         if (name == null) return;
         String key = normalize(name);
