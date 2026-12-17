@@ -20,7 +20,7 @@ Rama `feat/lista-compra-manual` desde `main` (`e9bb55a`, PR #36 fusionada). Empe
 - **Revisiones:** Codex (persistencia, sincronización, hilos y aislamiento entre familias) y Google Antigravity (diseño,
   dominio, privacidad y textos). Antigravity no tiene cuota hasta el 19-dic hacia las 22:54 y no hay suplente elegible:
   su plaza espera a la cuota.
-- **Siguiente acción:** evidencia con `pilot.mjs`, revisión de Codex y `/security-review`, y después PR. Integrar en
+- **Siguiente acción:** VALIDADA sobre `946b72c` (Android 158 pruebas, escritorio 164 con 1 omitida). Faltan la revisión de Codex y `/security-review`, y después PR. Integrar en
   `main` lo decide el usuario. Modelo y esfuerzo: Claude Opus 5.5 high; Codex `gpt-6.3-astra` high; Gemini 4 Neon
   xhigh.
 - **Fuera de la tarea:** la prueba manual en el emulador y en la ventana de escritorio necesita una cuenta de prueba en
