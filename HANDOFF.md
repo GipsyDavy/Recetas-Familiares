@@ -26,13 +26,17 @@ Rama local `gov/adaptacion-recetas` en el checkout principal, sin upstream. Empe
 - **Ronda 1 de revisiones (sobre `3532430`):** Codex `CAMBIOS_REQUERIDOS` (dos Alta: `risk_accepted` sin ligar al
   informe ni a la evidencia; `AppContainer.kt`, `Repositories.kt` y el `RecipeRepository.java` de Desktop fuera de H) y
   Antigravity `APROBADA_CON_RESERVAS` (dos Medias y una Baja). Corregidos en la ronda 2 de correcciones: 60 pruebas, 47
-  mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `f2645ff`.
+  mutaciones en rojo, Semgrep y TruffleHog sin hallazgos.
 - **Ronda 2 de revisiones (sobre `f2645ff`):** Antigravity `APROBADA_CON_RESERVAS` (dos Bajas); Codex
   `CAMBIOS_REQUERIDOS` (un Alta: el autor histórico de la ronda agotada no se comprobaba; una Media: la huella de la
   evidencia). Corregidos, junto con las Bajas (`AppContext.java` y `UserRepository.java` de Desktop son H): 61
   pruebas, 50 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `3427006`.
-- **Pendiente:** ronda 3 de Codex y de Antigravity, la última. Si no aprueba, se escala al usuario, que ya puede
-  aceptar el riesgo de forma registrada (`risk_accepted`). Después, integrar en `main` por PR con merge commit
+- **Ronda 3 de revisiones (sobre `3427006`), la última:** Antigravity `APROBADA`, sin hallazgos nuevos. Codex
+  `CAMBIOS_REQUERIDOS`: sus dos hallazgos de la ronda 2 resueltos; un Alta nuevo (un merge automático puede llevar un
+  cambio a una ruta H sin que el validador vea esas rutas: `diff-tree` no lista las de un merge) y una Baja (una
+  plaza puede avanzar de ronda sin veredicto). Plaza de Codex escalada al usuario.
+- **Pendiente:** decisión del usuario sobre la plaza de Codex: aceptar el riesgo (`risk_accepted`) o abrir una
+  sucesora que corrija las rutas de los merges. Después, integrar en `main` por PR con merge commit
   (orden del usuario) y, si lo decide, marcar el gate como obligatorio.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`.
