@@ -103,7 +103,8 @@ usuario lo marca como check obligatorio en el ruleset de `main`.
   que lo hace.
 - Integración en `main` solo por PR con merge commit. El validador acepta el merge si su árbol es la fusión automática
   de sus padres (`git merge-tree --write-tree`, que escribe en un almacén temporal y no en el del repositorio) y repasa
-  todas las versiones del registro en orden topológico, incluidas las de la rama fusionada.
+  todas las versiones del registro en orden topológico, incluidas las de la rama fusionada. De un merge se miran las
+  rutas cuyo resultado difiere de ambos padres (`git diff-tree -c`); si alguna es H, se rechaza (rebasar la rama).
 - La CI de gobernanza (`.github/workflows/governance-pilot.yml`) es de solo lectura y no corre en pushes a `main`, cuyo
   historial anterior tiene merges sin trailers. En ramas de trabajo es informativa; en las PR hacia `main`, ejecuta el
   gate.

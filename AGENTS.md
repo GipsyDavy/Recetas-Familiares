@@ -110,8 +110,8 @@ de cada tipo: `Commit: <sha>`, `Evidencia-SHA256: <sha256>` y `Veredicto: <valor
 su trailer, o Claude Code en su nombre con `Agent: <revisor>` y la nota en el cuerpo. La ruta fija la autoría: cada
 informe, solo con `Task: <tarea>` y `Agent: <agente del archivo>`; la evidencia, solo con el implementador de su tarea.
 Un revisor nunca revisa trabajo propio y un titular no ocupa dos plazas. Máximo **3 rondas** por revisor (`round`,
-1 si falta), que avanzan de una en una desde la primera: una revisión terminada solo vuelve a `PENDIENTE` con la ronda
-siguiente; terminada la 3 sin aprobar, su única salida es `PENDIENTE_INTERVENCION_HUMANA` en esa misma ronda, y esa
+1 si falta), que avanzan de una en una desde la primera y solo tras un veredicto en la anterior: una revisión
+terminada solo vuelve a `PENDIENTE` con la ronda siguiente; terminada la 3 sin aprobar, su única salida es `PENDIENTE_INTERVENCION_HUMANA` en esa misma ronda, y esa
 escalada es definitiva. El validador compara las versiones sucesivas del registro para comprobarlo.
 
 **Suplentes por cuota agotada** (solo cuando se comprueba que el titular no tiene cuota):
@@ -157,7 +157,10 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
 - Trabajo en ramas de trabajo; en paralelo, worktrees distintos. Nunca escribir en `main` sin orden del usuario.
 - Integración en `main` solo por PR con **merge commit**; nada de squash ni rebase, que reescriben los commits con sus
   trailers. El validador admite un merge sin trailers solo si su árbol es la fusión automática de sus dos padres; un
-  merge con cambios propios se rechaza. Repasa todas las versiones del registro, también las de la rama fusionada, en
+  merge con cambios propios se rechaza. También un merge que combina cambios de las dos ramas en una ruta H (lo que
+  difiere de ambos padres, p. ej. una edición lateral llevada a un archivo renombrado): ningún Task ni evidencia lo
+  cubre, así que se rebasa la rama sobre `main` antes de la PR (los commits conservan sus trailers) o se rehace el
+  cambio en un commit lineal con su Task. Repasa todas las versiones del registro, también las de la rama fusionada, en
   orden topológico: editar el registro en dos ramas paralelas falla cerrado.
 - Antes de integrar: `node scripts/agents/governance/validate-review-ledger.mjs --gate`, que además del historial exige
   que toda tarea no sustituida esté `APROBADA`. La CI lo ejecuta en cada PR hacia `main`; solo bloquea la integración
