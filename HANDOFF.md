@@ -15,7 +15,7 @@ Rama `gov/merges-rondas` desde `main` (`58ea7f8`, PR #31 fusionada). Empezar por
   y una plaza solo avanza de ronda tras un veredicto.
 - **Implementación:** `git.mjs` lista en un merge las rutas que difieren de ambos padres (`diff-tree -c`); un merge
   limpio que combina las dos ramas en una ruta H se rechaza (rebasar la rama). Una plaza solo pasa de ronda tras un
-  veredicto en la anterior. 63 pruebas, 53 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos.
+  veredicto en la anterior. 63 pruebas, 53 mutaciones en rojo, Semgrep y TruffleHog sin hallazgos. Evidencia vigente sobre `d1e907f`.
 - **Pendiente:** revisiones de Codex y Google Antigravity.
 - **Seguridad de la conexión:** el informe y las acciones pendientes del usuario están fuera de Git, en
   `.security-reports/`. Aplazadas por el usuario.

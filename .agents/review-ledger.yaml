@@ -104,10 +104,12 @@ tasks:
     name: "Rutas de los merges y avance de ronda con veredicto"
     risk: "H"
     subsystem: "gobernanza"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "58ea7f8c83cc59eabd06b4d4af1228229a148774"
     blockers_open: 0
+    validated_commit: "d1e907f11f16183768a4be96690384c782434d58"
+    evidence_sha256: "74dbe75a640bfccc66aa39b00d8fb8f878753ce678855415d7d7e03e4d379b9d"
     owned_paths:
       - "AGENTS.md"
       - "docs/operations"
