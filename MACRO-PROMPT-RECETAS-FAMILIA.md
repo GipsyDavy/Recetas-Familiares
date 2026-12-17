@@ -16,7 +16,7 @@ Uso correcto:
 ```markdown
 Proyecto: Recetas Familiares
 Ruta del proyecto: C:\Users\GipsyDavy\MAVEN\Recetas Familiares
-Agente solicitado: <Codex | Gemini | Claude | otro>
+Agente solicitado: <Codex | Google Antigravity | Claude Code>
 Agente lider actual: <nombre del agente lider>
 Tipo de apoyo requerido: <seguridad | arquitectura | UI/UX | backend | Android | Desktop | iOS/KMP | base de datos | validacion | otro>
 Skills/revisiones necesarias: <VibeSec | security-review | accessibility | performance | ninguna | otras disponibles>
@@ -105,7 +105,7 @@ Seleccionar solo los relevantes:
 - iOS/KMP: Compose Multiplatform, Ktor, SQLDelight, Keychain, Background Tasks.
 - Desktop JavaFX: MVVM ligero, Maven, Services/Tasks, CSS, instalador.
 - UX/Product: flujos, accesibilidad, estados, microcopy, diseño visual.
-- Database: Flyway/Liquibase, MySQL, migraciones, indices.
+- Database: Flyway/Liquibase, PostgreSQL, migraciones, indices.
 
 No usar listas genericas de skills inexistentes. Pedir capacidades concretas vinculadas a la tarea.
 

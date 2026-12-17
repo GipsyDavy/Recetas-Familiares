@@ -1,0 +1,36 @@
+name: Gobernanza multiagente
+
+# Solo lectura: no accede a despliegue ni a secretos. En ramas de trabajo es informativa. En una PR hacia main corre el
+# gate (--gate) sobre el merge de prueba de GitHub: solo bloquea la integración si el usuario lo marca como check
+# obligatorio en el ruleset de main. Sin filtro paths: con un check obligatorio, un filtro bloquearía las PR ajenas.
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs
+      - if: github.event_name != 'pull_request'
+        run: node scripts/agents/governance/validate-review-ledger.mjs --informative
+      - if: github.event_name == 'pull_request'
+        run: node scripts/agents/governance/validate-review-ledger.mjs --gate

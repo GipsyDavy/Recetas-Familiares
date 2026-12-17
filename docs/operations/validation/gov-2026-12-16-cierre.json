@@ -1,0 +1,35 @@
+{
+  "commit": "3427006cd8401a95b08c02568704a5a1add83fb5",
+  "ran_at": "2026-12-16T23:56:17.675Z",
+  "scope": {
+    "base_commit": "d40e83a2121df53090581043d36a6491422614ec",
+    "owned_paths": [
+      ".agents/rules",
+      ".github/workflows/governance-pilot.yml",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "GEMINI.md",
+      "MACRO-PROMPT-RECETAS-FAMILIA.md",
+      "docs/operations",
+      "scripts/agents"
+    ],
+    "supersedes": [
+      "gov-2026-09-17",
+      "gov-2026-12-16"
+    ]
+  },
+  "runs": [
+    {
+      "profile": "gobernanza",
+      "command": "node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs",
+      "exit_code": 0,
+      "duration_ms": 11589,
+      "test_count": 61,
+      "passed": 61,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  ]
+}
