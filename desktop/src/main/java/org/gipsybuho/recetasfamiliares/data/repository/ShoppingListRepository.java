@@ -8,6 +8,7 @@ import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingLis
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.cache.SimpleCache;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -24,11 +25,15 @@ public class ShoppingListRepository {
     private static final int MAX_NAME = 180;
     private static final int MAX_UNIT = 40;
     private static final int MAX_NOTE = 255;
+    // La cantidad es numeric(10,3) en el servidor: por encima no cabe.
+    private static final double MAX_QUANTITY = 10_000_000;
 
     private final ApiClient api;
     private final AppSession session;
     private final SimpleCache<ShoppingListDto> listCache = new SimpleCache<>();
     private final SimpleCache<ShoppingListItemDto> itemCache = new SimpleCache<>();
+    /** Listas cuyos productos ya están en la caché, para no volver a pedirlos. */
+    private final Set<String> loadedItemLists = new HashSet<>();
 
     public ShoppingListRepository(ApiClient api, AppSession session) {
         this.api = api;
@@ -40,7 +45,9 @@ public class ShoppingListRepository {
         SyncDtos.ShoppingDtos.ShoppingPageResponse page =
                 api.get(path, SyncDtos.ShoppingDtos.ShoppingPageResponse.class);
         if (page.items() == null) return List.of();
-        return page.items().stream().filter(l -> !l.deleted()).toList();
+        List<ShoppingListDto> lists = page.items().stream().filter(l -> !l.deleted()).toList();
+        rememberLists(lists);
+        return lists;
     }
 
     public List<ShoppingListItemDto> loadItems(String listId) throws ApiException {
@@ -48,8 +55,22 @@ public class ShoppingListRepository {
         String path = basePath() + "/" + listId + "/items?page=0&size=100";
         SyncDtos.ShoppingDtos.ShoppingItemPageResponse page =
                 api.get(path, SyncDtos.ShoppingDtos.ShoppingItemPageResponse.class);
-        if (page.items() == null) return List.of();
-        return page.items().stream().filter(i -> !i.deleted()).toList();
+        List<ShoppingListItemDto> items = page.items() == null
+                ? List.of() : page.items().stream().filter(i -> !i.deleted()).toList();
+        rememberItems(listId, items);
+        return items;
+    }
+
+    /**
+     * Historial para las sugerencias. El cursor de sync se guarda entre arranques, así que el
+     * pull no lo reconstruye: se piden los productos de las listas más recientes (el servidor
+     * las ordena por fecha de cambio) que aún no estén en la caché.
+     */
+    public List<ShoppingListItemDto> loadHistory(int maxLists) throws ApiException {
+        for (ShoppingListDto list : loadAll().stream().limit(maxLists).toList()) {
+            if (!isLoaded(list.id())) loadItems(list.id());
+        }
+        return historyItems();
     }
 
     public ShoppingListItemDto checkItem(ShoppingListItemDto item, boolean checked) throws ApiException {
@@ -70,8 +91,24 @@ public class ShoppingListRepository {
     }
 
     private synchronized ShoppingListDto remember(ShoppingListDto list) {
-        if (list != null) listCache.mergeById(List.of(list), ShoppingListDto::id, ShoppingListDto::deleted);
+        if (list != null) rememberLists(List.of(list));
         return list;
+    }
+
+    /** Solo entra lo de la familia activa: una carga que acaba tras cambiar de familia no se mezcla. */
+    private synchronized void rememberLists(List<ShoppingListDto> lists) {
+        String familyId = session.getFamilyId();
+        listCache.mergeById(lists.stream().filter(l -> l.familyId() != null && l.familyId().equals(familyId)).toList(),
+                ShoppingListDto::id, ShoppingListDto::deleted);
+    }
+
+    private synchronized void rememberItems(String listId, List<ShoppingListItemDto> items) {
+        itemCache.mergeById(items, ShoppingListItemDto::id, ShoppingListItemDto::deleted);
+        loadedItemLists.add(listId);
+    }
+
+    private synchronized boolean isLoaded(String listId) {
+        return loadedItemLists.contains(listId);
     }
 
     /** El servidor borra también los productos de la lista. */
@@ -121,6 +158,7 @@ public class ShoppingListRepository {
     public synchronized void clearCache() {
         listCache.clear();
         itemCache.clear();
+        loadedItemLists.clear();
     }
 
     private synchronized void rememberItem(ShoppingListItemDto item) {
@@ -141,6 +179,16 @@ public class ShoppingListRepository {
         return basePath() + "/" + item.shoppingListId() + "/items/" + item.id();
     }
 
+    /**
+     * Regla de un producto, la misma que aplican addItem y updateItem; la pantalla la usa para
+     * validar antes de cerrar el diálogo. Devuelve el nombre recortado.
+     */
+    public static String validateItemFields(String name, Double quantity, String unit, String note) {
+        String valid = validName(name);
+        validateFields(quantity, unit, note);
+        return valid;
+    }
+
     private static String validName(String name) {
         String trimmed = name == null ? "" : name.strip();
         if (trimmed.isEmpty() || trimmed.length() > MAX_NAME) {
@@ -152,6 +200,9 @@ public class ShoppingListRepository {
     private static void validateFields(Double quantity, String unit, String note) {
         if (quantity != null && (quantity.isNaN() || quantity.isInfinite() || quantity < 0)) {
             throw new IllegalArgumentException("La cantidad no puede ser negativa");
+        }
+        if (quantity != null && quantity >= MAX_QUANTITY) {
+            throw new IllegalArgumentException("La cantidad debe ser menor que 10.000.000");
         }
         if (unit != null && unit.strip().length() > MAX_UNIT) {
             throw new IllegalArgumentException("La unidad admite como mucho " + MAX_UNIT + " caracteres");
