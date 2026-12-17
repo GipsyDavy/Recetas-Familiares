@@ -161,8 +161,8 @@ tasks:
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 6
-    validated_commit: "946b72ce97908ec0cbbe23615c1c6a67049e3a7c"
-    evidence_sha256: "e0c494b6bd3c767eac156315a9df64eb1e5a05c48ffbae5710e633565ff59e0f"
+    validated_commit: "9272c50eec7c2aca8bbdadedcd20bd353b81d99c"
+    evidence_sha256: "7e1a58889aac5c91c2425c1b2ffb50d5f9dacfe3ba29b3547037e8291793dc4e"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src"
@@ -172,11 +172,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Persistencia y sincronización sin red de las listas en Android (Room, syncVersion, push y pull, recuperación ante un 400), carreras entre el worker y la UI, aislamiento entre familias y la caché en memoria del escritorio con sus hilos"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "946b72ce97908ec0cbbe23615c1c6a67049e3a7c"
+        round: 2
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
