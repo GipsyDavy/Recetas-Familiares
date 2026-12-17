@@ -116,6 +116,23 @@ class ShoppingSuggestionsTest {
         assertTrue(habituales.stream().allMatch(s -> s.source() == Source.HISTORY));
     }
 
+    @Test
+    void laListaNuevaSeLlamaCompraDelDia() {
+        assertEquals("Compra del 17 de diciembre",
+                ShoppingSuggestions.defaultListName(java.time.LocalDate.of(2026, 12, 17)));
+    }
+
+    @Test
+    void laCantidadAceptaComaYPuntoYRechazaLoDemas() {
+        assertEquals(1.5, ShoppingSuggestions.parseQuantity("1,5"));
+        assertEquals(2.0, ShoppingSuggestions.parseQuantity(" 2.0 "));
+        assertEquals(null, ShoppingSuggestions.parseQuantity("  "));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> ShoppingSuggestions.parseQuantity("dos"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> ShoppingSuggestions.parseQuantity("-1"));
+    }
+
     private static ShoppingListItemDto item(String id, String name, Double quantity, String unit, String note,
                                             String updatedAt, String listId) {
         return new ShoppingListItemDto(id, listId, 1, name, quantity, unit, false, note, updatedAt, updatedAt, 1L, false);

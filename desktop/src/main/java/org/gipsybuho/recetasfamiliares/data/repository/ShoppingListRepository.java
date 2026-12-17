@@ -15,7 +15,8 @@ import java.util.stream.Collectors;
 /**
  * Listas de la compra. Las pantallas cargan bajo demanda; la caché en memoria (alimentada
  * por sync/pull y por las propias escrituras) solo sirve de historial para las sugerencias.
- * Mutar la caché solo en el hilo de JavaFX, como el resto de repositorios.
+ * Las escrituras corren en segundo plano y sync/pull en el hilo de JavaFX: todo acceso a la
+ * caché pasa por métodos synchronized. Ninguna vista la observa directamente.
  */
 public class ShoppingListRepository {
 
@@ -68,7 +69,7 @@ public class ShoppingListRepository {
         return remember(api.put(basePath() + "/" + list.id(), req, ShoppingListDto.class));
     }
 
-    private ShoppingListDto remember(ShoppingListDto list) {
+    private synchronized ShoppingListDto remember(ShoppingListDto list) {
         if (list != null) listCache.mergeById(List.of(list), ShoppingListDto::id, ShoppingListDto::deleted);
         return list;
     }
@@ -76,9 +77,7 @@ public class ShoppingListRepository {
     /** El servidor borra también los productos de la lista. */
     public void deleteList(String listId) throws ApiException {
         api.delete(basePath() + "/" + listId);
-        listCache.mergeById(
-                listCache.getItems().stream().filter(l -> l.id().equals(listId)).map(ShoppingListRepository::tombstone).toList(),
-                ShoppingListDto::id, ShoppingListDto::deleted);
+        forgetList(listId);
     }
 
     public ShoppingListItemDto addItem(String listId, int position, String name, Double quantity,
@@ -88,7 +87,7 @@ public class ShoppingListRepository {
         var req = new SyncDtos.ShoppingDtos.CreateShoppingListItemRequest(
                 position, validName, quantity, blankToNull(unit), false, blankToNull(note));
         ShoppingListItemDto created = api.post(basePath() + "/" + listId + "/items", req, ShoppingListItemDto.class);
-        if (created != null) itemCache.mergeById(List.of(created), ShoppingListItemDto::id, ShoppingListItemDto::deleted);
+        rememberItem(created);
         return created;
     }
 
@@ -99,29 +98,39 @@ public class ShoppingListRepository {
         var req = new SyncDtos.ShoppingDtos.UpdateShoppingListItemRequest(
                 item.position(), validName, quantity, blankToNull(unit), item.checked(), blankToNull(note));
         ShoppingListItemDto updated = api.put(itemPath(item), req, ShoppingListItemDto.class);
-        if (updated != null) itemCache.mergeById(List.of(updated), ShoppingListItemDto::id, ShoppingListItemDto::deleted);
+        rememberItem(updated);
         return updated;
     }
 
     public void deleteItem(ShoppingListItemDto item) throws ApiException {
         api.delete(itemPath(item));
-        itemCache.mergeById(List.of(tombstone(item)), ShoppingListItemDto::id, ShoppingListItemDto::deleted);
+        rememberItem(tombstone(item));
     }
 
     /** Productos vivos de listas vivas que esta sesión conoce: base de las sugerencias. */
-    public List<ShoppingListItemDto> historyItems() {
+    public synchronized List<ShoppingListItemDto> historyItems() {
         Set<String> liveLists = listCache.getItems().stream().map(ShoppingListDto::id).collect(Collectors.toSet());
         return itemCache.getItems().stream().filter(i -> liveLists.contains(i.shoppingListId())).toList();
     }
 
-    public void updateFromSync(List<ShoppingListDto> lists, List<ShoppingListItemDto> items) {
+    public synchronized void updateFromSync(List<ShoppingListDto> lists, List<ShoppingListItemDto> items) {
         listCache.mergeById(lists, ShoppingListDto::id, ShoppingListDto::deleted);
         itemCache.mergeById(items, ShoppingListItemDto::id, ShoppingListItemDto::deleted);
     }
 
-    public void clearCache() {
+    public synchronized void clearCache() {
         listCache.clear();
         itemCache.clear();
+    }
+
+    private synchronized void rememberItem(ShoppingListItemDto item) {
+        if (item != null) itemCache.mergeById(List.of(item), ShoppingListItemDto::id, ShoppingListItemDto::deleted);
+    }
+
+    private synchronized void forgetList(String listId) {
+        listCache.mergeById(
+                listCache.getItems().stream().filter(l -> l.id().equals(listId)).map(ShoppingListRepository::tombstone).toList(),
+                ShoppingListDto::id, ShoppingListDto::deleted);
     }
 
     private String basePath() {
