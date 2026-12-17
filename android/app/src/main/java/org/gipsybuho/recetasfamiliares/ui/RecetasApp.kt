@@ -361,7 +361,6 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
-    var showHelp by remember { mutableStateOf(false) }
     var chatOpen by remember { mutableStateOf(false) }
     var conversationsOpen by remember { mutableStateOf(false) }
     var initialConversation by remember { mutableStateOf<PrivateConversationDto?>(null) }
@@ -595,24 +594,6 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
             }
         }
     ) { padding ->
-        if (showHelp) {
-        HelpSheet(
-            screenKey = when {
-                chatOpen -> "chat"
-                conversationsOpen -> "conversations"
-                else -> when (tab) {
-                    MainTab.RECIPES -> "recipes"
-                    MainTab.STOCK -> "stock"
-                    MainTab.SHOPPING -> "shopping"
-                    MainTab.NOTES -> "notes"
-                    MainTab.MENU -> "menu"
-                    MainTab.PROFILE -> "profile"
-                }
-            },
-            onDismiss = { showHelp = false }
-        )
-    }
-
     if (showThemePicker) {
             ThemePickerDialog(
                 currentTheme    = selectedTheme,

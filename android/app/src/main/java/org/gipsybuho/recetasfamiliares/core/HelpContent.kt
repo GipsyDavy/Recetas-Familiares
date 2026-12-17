@@ -2,7 +2,7 @@ package org.gipsybuho.recetasfamiliares.core
 
 /**
  * Todo el texto de la ayuda de Android, en un solo sitio y sin Compose, para
- * poder probarlo.
+ * poder probarlo. Se abre desde Perfil, en «Centro de ayuda».
  *
  * Espejo del de Desktop en contenido, no en literalidad: aqui no hay menu
  * lateral, ni F1, ni Ctrl+F, y los gestos sustituyen a los atajos de teclado.
@@ -11,81 +11,15 @@ package org.gipsybuho.recetasfamiliares.core
  */
 object HelpContent {
 
-    /** Un tema contextual: se abre con el icono de ayuda de la pantalla. */
-    data class Topic(val emoji: String, val title: String, val tips: List<String>)
-
     /** Una seccion del centro de ayuda. */
     data class Section(val emoji: String, val title: String, val blocks: List<String>)
-
-    private val GENERAL = Topic("❓", "Ayuda", listOf(
-        "Cambia de sección con las pestañas de abajo.",
-        "El icono de ayuda de arriba te explica siempre la pantalla en la que estés.",
-        "En Perfil tienes el centro de ayuda con todos los temas."
-    ))
-
-    private val TOPICS = mapOf(
-        "recipes" to Topic("📖", "Recetas", listOf(
-            "Crea una receta con el botón de añadir: título, raciones, tiempos, ingredientes y pasos.",
-            "A cada paso puedes ponerle minutos de temporizador, y el modo cocina los usará.",
-            "«Cocinar» abre el modo cocina a pantalla completa, para seguir la receta sin tocar el móvil más de lo necesario.",
-            "Marca tus favoritas con la estrella para tenerlas a mano.",
-            "Desliza hacia abajo en la lista para sincronizar y traer lo que hayan cambiado los demás."
-        )),
-
-        "stock" to Topic("🧂", "Despensa", listOf(
-            "Apunta lo que tienes en casa con su cantidad, su unidad y su fecha de caducidad.",
-            "Lo que está a punto de caducar se señala para que lo gastes a tiempo.",
-            "El umbral mínimo sirve para no quedarte sin lo básico: cuando bajas de ahí, se marca.",
-            "Lo que compras desde la lista de la compra puede pasar aquí sin volver a escribirlo."
-        )),
-
-        "shopping" to Topic("🛒", "Lista de la compra", listOf(
-            "Añade cosas a mano o genera la lista desde el menú semanal.",
-            "Marca lo que ya has cogido: los demás lo ven al momento y no lo compran dos veces.",
-            "Lo comprado se puede pasar a la despensa directamente.",
-            "La lista es de la familia: cualquiera puede añadir y marcar."
-        )),
-
-        "notes" to Topic("📝", "Notas familiares", listOf(
-            "Para lo que no cabe en una receta: trucos, recuerdos, la letra de la abuela.",
-            "Las notas se sincronizan con el ordenador y con los demás móviles.",
-            "No son privadas: las ve toda tu familia. Para algo entre dos personas, usa un chat privado."
-        )),
-
-        "menu" to Topic("📅", "Menú semanal", listOf(
-            "Asigna recetas a cada comida del día para dejar la semana planificada.",
-            "Desde el menú puedes generar la lista de la compra con lo que falte.",
-            "Lo que planifiques lo ve toda la familia en cuanto se sincroniza."
-        )),
-
-        "chat" to Topic("💬", "Chat familiar", listOf(
-            "Conversación de toda la familia, para el día a día: qué falta, quién cocina.",
-            "Los mensajes llegan al momento; si pierdes la cobertura, se ponen al día al volver.",
-            "El punto de la pestaña te dice que hay mensajes sin leer.",
-            "Para hablar con una sola persona, usa los chats privados."
-        )),
-
-        "conversations" to Topic("✉", "Chats privados", listOf(
-            "Conversaciones de dos, separadas del chat de la familia.",
-            "Nadie más de la familia ve lo que escribís aquí.",
-            "Puedes empezar una conversación desde la ficha de cualquier miembro."
-        )),
-
-        "profile" to Topic("👤", "Perfil", listOf(
-            "Cambia tu foto y tu nombre: los ve toda la familia.",
-            "Verifica tu correo: es lo que te permite recuperar la contraseña si la olvidas.",
-            "Aquí ves tu versión instalada y puedes buscar actualizaciones.",
-            "Si perteneces a varias familias, cambia de una a otra desde aquí.",
-            "«Eliminar cuenta» borra tus datos y no tiene vuelta atrás. Salir de una familia no borra nada tuyo."
-        ))
-    )
 
     private val SECTIONS = listOf(
         Section("🚀", "Primeros pasos", listOf(
             "Recetas Familiares guarda las recetas de tu familia en un sitio común, y las mantiene iguales en el móvil y en el ordenador.",
             "Todo gira alrededor de una familia: es el grupo con el que compartes recetas, despensa, menús y notas. Puedes pertenecer a más de una.",
             "Para entrar necesitas un correo y una contraseña. Si no tienes cuenta, te la crea el propietario de la familia y te da los datos.",
-            "El icono de ayuda de la barra de arriba te explica siempre la pantalla en la que estés."
+            "La ayuda está siempre en Perfil, en «Centro de ayuda»."
         )),
 
         Section("📖", "Recetas", listOf(
@@ -179,12 +113,6 @@ object HelpContent {
             "No se instala la versión nueva: comprueba que no estás intentando instalar una más antigua que la que tienes."
         ))
     )
-
-    /** Ayuda de una pantalla concreta, o null si no la tiene. */
-    fun topic(screenKey: String): Topic? = TOPICS[screenKey]
-
-    /** Como [topic] pero nunca devuelve null. */
-    fun topicOrGeneral(screenKey: String): Topic = TOPICS[screenKey] ?: GENERAL
 
     /** Las secciones del centro de ayuda, en orden de lectura. */
     fun sections(): List<Section> = SECTIONS

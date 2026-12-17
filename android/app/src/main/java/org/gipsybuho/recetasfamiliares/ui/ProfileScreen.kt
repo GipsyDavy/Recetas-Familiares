@@ -116,9 +116,7 @@ internal fun ProfileScreen(
     val myUserId    = viewModel.myUserId
 
     if (showHelpCenter) {
-        // screenKey nulo: se abre directamente en el indice, no en la ayuda de Perfil,
-        // que ya esta a un toque en el icono de la barra de arriba.
-        HelpSheet(screenKey = null, onDismiss = { showHelpCenter = false })
+        HelpSheet(onDismiss = { showHelpCenter = false })
     }
 
     if (showVerifyCode) {
