@@ -55,7 +55,10 @@ export function createGit(cwd) {
           return Promise.all(output.trim().split("\x1d").filter((line) => line.trim()).map(async (line) => {
             const [hash, parentList, tasks, authors] = line.trimStart().split("\x1f");
             const parents = words(parentList);
-            const files = await run("diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", hash, "--");
+            // En un merge, -c lista las rutas cuyo resultado difiere de todos los padres: lo que la fusión combina de
+            // ambas ramas (p. ej. una edición lateral llevada a una ruta renombrada), que diff-tree sin -c no muestra.
+            const files = await run("diff-tree", ...(parents.length > 1 ? ["-c"] : []), "--no-commit-id", "--name-only",
+              "--no-renames", "-r", "-z", hash, "--");
             return { hash, parents, tasks: tasks.split("\x1e").filter(Boolean),
               authors: authors.split("\x1e").filter(Boolean), files: paths(files),
               cleanMerge: parents.length === 2 && await cleanMerge(hash, parents) };

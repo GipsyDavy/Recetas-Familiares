@@ -303,8 +303,13 @@ export function commitErrors(commits, tasks) {
   const taskMap = new Map(tasks.map((task) => [task.id, task]));
   for (const commit of commits) {
     const add = (error) => errors.push(`commit ${commit.hash.slice(0, 10)}: ${error}`);
-    // Merge de una PR: se admite si no añade nada a la fusión automática. Sus commits se validan uno a uno.
-    if (commit.parents.length === 2 && commit.cleanMerge === true) continue;
+    // Merge de una PR: se admite si no añade nada a la fusión automática. Sus commits se validan uno a uno. Pero lo
+    // que la fusión combina de las dos ramas en una ruta H no lo cubre ningún Task ni evidencia: se rebasa la rama o
+    // se rehace la combinación en un commit lineal con su tarea.
+    if (commit.parents.length === 2 && commit.cleanMerge === true) {
+      if (commit.files.some(isHighRiskPath)) add("un merge que combina las dos ramas en rutas H requiere un commit lineal con su Task");
+      continue;
+    }
     if (commit.parents.length !== 1 || commit.tasks.length !== 1 || commit.authors.length !== 1 ||
         !agents.has(commit.authors[0])) {
       add("se requiere un commit lineal con un único Task y Agent reconocidos");
@@ -564,6 +569,8 @@ async function ledgerTransitions(ledger, git, start, head) {
         }
         if (round(review) > (before ? round(before) : 0) + 1) {
           add(`${review.agent}: las rondas avanzan de una en una desde la primera`);
+        } else if (round(review) > 1 && round(review) > (before ? round(before) : 0) && (!done || round(done) !== round(review) - 1)) {
+          add(`${review.agent}: una plaza solo pasa de ronda tras un veredicto en la anterior`);
         }
         // Definitiva solo la escalada que siguió a un veredicto de la última ronda; la de cuota puede volver a pendiente.
         if (before?.status === "PENDIENTE_INTERVENCION_HUMANA" && exhausted.has(key) &&
@@ -573,7 +580,8 @@ async function ledgerTransitions(ledger, git, start, head) {
         if (round(review) > MAX_ROUNDS) add(`${review.agent}: ronda fuera de 1..${MAX_ROUNDS}: escalar al usuario`);
         previous.set(key, review);
         if (review.status === "REVISADA") reviewed.add(task.id);
-        if (review.status === "REVISADA" && (!done || round(review) > round(done))) {
+        // Solo un veredicto válido resuelve la ronda: una REVISADA sin él no la consume.
+        if (review.status === "REVISADA" && verdicts.has(review.verdict) && (!done || round(review) > round(done))) {
           resolved.set(key, { ...review, evidence_sha256: task.evidence_sha256 });
         }
       }

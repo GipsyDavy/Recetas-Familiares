@@ -1229,3 +1229,60 @@ test("el control de familia activa y el avatar de Desktop son H", () => {
   for (const file of ["desktop/src/main/java/org/example/core/AppContext.java",
     "desktop/src/main/java/org/example/data/repository/UserRepository.java"]) assert.ok(isHighRiskPath(file), file);
 });
+
+// gov-2026-12-17-merges: riesgo aceptado en la ronda 3 de Codex de gov-2026-12-16-cierre.
+test("un merge que combina las dos ramas en una ruta H lista esa ruta y no se admite como limpio", async () => {
+  const fixture = mkdtempSync(path.join(tmpdir(), "recetas-merge-renombrado-"));
+  try {
+    const run = (...args) => execFileSync("git", [
+      "-c", "user.name=Piloto local", "-c", "user.email=piloto@example.invalid", "-c", "commit.gpgsign=false",
+      "-c", `core.hooksPath=${path.join(fixture, "sin-hooks")}`, ...args,
+    ], { cwd: fixture, encoding: "utf8" }).trim();
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
+      writeFileSync(path.join(fixture, file), text);
+    };
+    run("init", "--quiet", "--template=");
+    write("docs/guia.md", "uno\ndos\ntres\ncuatro\ncinco\n");
+    run("add", "--all");
+    run("commit", "--quiet", "-m", "Base");
+    const base = run("rev-parse", "HEAD");
+    const trunk = run("branch", "--show-current");
+    // Rama lateral L: corrige el documento en su ruta antigua, que no es H.
+    run("switch", "--quiet", "-c", "tema");
+    write("docs/guia.md", "uno\ndos\ntres\ncuatro\ncinco corregido\n");
+    run("commit", "--quiet", "--all", "-m", "Corrige", "-m", "Task: L\nAgent: Codex");
+    run("switch", "--quiet", trunk);
+    // Tronco: una tarea mueve el documento a una ruta H.
+    mkdirSync(path.join(fixture, "docs/operations"), { recursive: true });
+    run("mv", "docs/guia.md", "docs/operations/guia.md");
+    run("commit", "--quiet", "-m", "Mueve", "-m", "Task: piloto\nAgent: Codex");
+    run("merge", "--quiet", "--no-ff", "--no-edit", "tema");
+    const merge = run("rev-parse", "HEAD");
+    const commits = await createGit(fixture).commits(base, merge);
+    const merged = commits.find((item) => item.hash === merge);
+    const side = commits.find((item) => item.tasks.includes("L"));
+    assert.deepEqual(side.files, ["docs/guia.md"]);
+    assert.equal(merged.cleanMerge, true);
+    assert.deepEqual(merged.files, ["docs/operations/guia.md"]);
+    assert.match(commitErrors([merged], []).join(), /merge que combina las dos ramas en rutas H/);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test("una plaza solo pasa de ronda tras un veredicto en la anterior", async () => {
+  const { at, git } = versioned();
+  const reviewIn = (fields) => source.replace('        status: "PENDIENTE"\n        requested_by: "Codex"\n      - agent: "Google Antigravity"',
+    `${fields}      - agent: "Google Antigravity"`);
+  const pending = (n) => reviewIn(`        status: "PENDIENTE"\n        requested_by: "Codex"\n        round: ${n}\n`);
+  const resolved = (n) => reviewIn(`        status: "REVISADA"\n        requested_by: "Codex"\n        round: ${n}\n        verdict: "CAMBIOS_REQUERIDOS"\n        reviewed_commit: "${work}"\n`);
+  const skipped = await validateHistory(parseLedger(pending(2)), git([at("2".repeat(40), pending(2)), at("8".repeat(40), source), changes()]), head, start);
+  assert.match(skipped.join(), /Claude Code: una plaza solo pasa de ronda tras un veredicto en la anterior/);
+  const ordered = await validateHistory(parseLedger(pending(2)), git([at("2".repeat(40), pending(2)), at("8".repeat(40), resolved(1)), changes()]), head, start);
+  assert.doesNotMatch(ordered.join(), /solo pasa de ronda/);
+  // Una REVISADA sin veredicto (ronda 1 de Codex de gov-2026-12-17-merges) no cuenta como resuelta.
+  const silent = reviewIn(`        status: "REVISADA"\n        requested_by: "Codex"\n        reviewed_commit: "${work}"\n`);
+  const unresolved = await validateHistory(parseLedger(pending(2)), git([at("2".repeat(40), pending(2)), at("8".repeat(40), silent), changes()]), head, start);
+  assert.match(unresolved.join(), /Claude Code: una plaza solo pasa de ronda tras un veredicto en la anterior/);
+});
