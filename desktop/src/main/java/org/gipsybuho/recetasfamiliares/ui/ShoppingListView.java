@@ -3,6 +3,7 @@ package org.gipsybuho.recetasfamiliares.ui;
 import javafx.animation.FadeTransition;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
@@ -11,6 +12,7 @@ import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
+import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListItemDto;
@@ -35,6 +37,8 @@ import javafx.stage.FileChooser;
 public class ShoppingListView extends VBox {
 
     private static final String ITEM_NOT_SAVED_OFFLINE = "No hay conexión; el producto no se ha guardado. Prueba de nuevo.";
+    private static final int HISTORY_LISTS = 10;
+    private static final String FORBIDDEN = "Solo quien administra la familia puede cambiar las listas de la compra.";
     private static final String LIST_NOT_SAVED_OFFLINE = "No hay conexión; la lista no se ha guardado. Prueba de nuevo.";
     private static final String NOT_SAVED = "No se ha podido guardar. Prueba de nuevo.";
 
@@ -190,10 +194,23 @@ public class ShoppingListView extends VBox {
                     statusLabel.setText("");
                     showItemsDialog(list, items);
                 });
+                warmHistory();
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Error: " + ex.getMessage()));
             }
         });
+    }
+
+    /**
+     * Trae los productos de las listas recientes para las sugerencias. Si falla, las sugerencias
+     * siguen saliendo de la despensa, las recetas y lo ya cargado: no hay nada que avisar.
+     */
+    private void warmHistory() {
+        try {
+            context.getShoppingListRepository().loadHistory(HISTORY_LISTS);
+        } catch (Exception ignored) {
+            // Sin historial reciente las sugerencias usan el resto de fuentes
+        }
     }
 
     private void showItemsDialog(
@@ -396,10 +413,27 @@ public class ShoppingListView extends VBox {
 
     private void editProduct(ShoppingListItemDto item, AtomicReference<List<ShoppingListItemDto>> itemsRef,
                              Label feedback, Runnable onDone) {
-        TextField name = new TextField(item.name());
-        TextField quantity = new TextField(item.quantity() == null ? "" : formatQuantity(item.quantity()));
-        TextField unit = new TextField(item.unit() == null ? "" : item.unit());
-        TextField note = new TextField(item.note() == null ? "" : item.note());
+        editProduct(item, itemsRef, feedback, onDone, item.name(),
+                item.quantity() == null ? "" : formatQuantity(item.quantity()),
+                item.unit() == null ? "" : item.unit(), item.note() == null ? "" : item.note(), null);
+    }
+
+    /**
+     * Valida dentro del diálogo, que no se cierra mientras haya un error; si falla al guardar,
+     * se vuelve a abrir con lo escrito para no perderlo.
+     */
+    private void editProduct(ShoppingListItemDto item, AtomicReference<List<ShoppingListItemDto>> itemsRef,
+                             Label feedback, Runnable onDone, String nameText, String quantityText,
+                             String unitText, String noteText, String initialError) {
+        TextField name = new TextField(nameText);
+        TextField quantity = new TextField(quantityText);
+        TextField unit = new TextField(unitText);
+        TextField note = new TextField(noteText);
+        Label error = new Label(initialError == null ? "" : initialError);
+        error.getStyleClass().add("login-error");
+        error.setWrapText(true);
+        error.visibleProperty().bind(error.textProperty().isNotEmpty());
+        error.managedProperty().bind(error.visibleProperty());
         quantity.setPromptText("Opcional, p. ej. 1,5");
         unit.setPromptText("Opcional, p. ej. kg");
         note.setPromptText("Opcional, p. ej. sin lactosa");
@@ -411,6 +445,7 @@ public class ShoppingListView extends VBox {
         grid.addRow(1, new Label("Cantidad"), quantity);
         grid.addRow(2, new Label("Unidad"), unit);
         grid.addRow(3, new Label("Observaciones"), note);
+        grid.add(error, 0, 4, 2, 1);
         GridPane.setHgrow(name, Priority.ALWAYS);
 
         Dialog<ButtonType> dialog = new Dialog<>();
@@ -421,23 +456,30 @@ public class ShoppingListView extends VBox {
         ((Button) dialog.getDialogPane().lookupButton(ButtonType.CANCEL)).setText("Cancelar");
         dialog.getDialogPane().setContent(grid);
         DialogStyler.apply(dialog);
+        AtomicReference<Double> parsed = new AtomicReference<>();
+        dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, event -> {
+            try {
+                parsed.set(ShoppingSuggestions.parseQuantity(quantity.getText()));
+                ShoppingListRepository.validateItemFields(name.getText(), parsed.get(), unit.getText(), note.getText());
+            } catch (IllegalArgumentException ex) {
+                error.setText(ex.getMessage());
+                event.consume();
+            }
+        });
         Platform.runLater(name::requestFocus);
         if (dialog.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) return;
 
-        Double parsed;
-        try {
-            parsed = ShoppingSuggestions.parseQuantity(quantity.getText());
-        } catch (IllegalArgumentException ex) {
-            feedback.setText(ex.getMessage());
-            return;
-        }
         feedback.setText("Guardando...");
         background(() -> context.getShoppingListRepository().updateItem(
-                item, name.getText(), parsed, unit.getText(), note.getText()), updated -> {
+                item, name.getText(), parsed.get(), unit.getText(), note.getText()), updated -> {
             itemsRef.set(itemsRef.get().stream().map(i -> i.id().equals(updated.id()) ? updated : i).toList());
             feedback.setText("");
             onDone.run();
-        }, ex -> feedback.setText(errorText(ex, ITEM_NOT_SAVED_OFFLINE)));
+        }, ex -> {
+            feedback.setText("");
+            editProduct(item, itemsRef, feedback, onDone, name.getText(), quantity.getText(),
+                    unit.getText(), note.getText(), errorText(ex, ITEM_NOT_SAVED_OFFLINE));
+        });
     }
 
     private java.util.Optional<List<NewItem>> chooseHabituales(ShoppingListDto list,
@@ -517,6 +559,7 @@ public class ShoppingListView extends VBox {
     private static String errorText(Throwable ex, String offlineText) {
         if (ex instanceof IllegalArgumentException) return ex.getMessage();
         if (ex instanceof ApiException api && api.getHttpStatus() == 0) return offlineText;
+        if (ex instanceof ApiException api && api.getHttpStatus() == 403) return FORBIDDEN;
         return NOT_SAVED;
     }
 

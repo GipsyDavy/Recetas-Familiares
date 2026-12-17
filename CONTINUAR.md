@@ -7298,7 +7298,7 @@ DESPUES del `204`, en un comando aparte.
 - Escritorio necesita conexión: avisa en lenguaje claro y no vacía el campo. Guarda en memoria listas y productos para
   las sugerencias y vacía esa caché al cambiar de familia.
 - La ayuda de las dos apps ya no promete generar la lista desde el menú ni pasar lo comprado a la despensa.
-- Pruebas (sesión actual): Android 154 tests, 0 fallos, y ssembleDebug OK. Escritorio 161 tests, 0 fallos y 1 omitido,
+- Pruebas (sesión actual): Android 154 tests, 0 fallos, y assembleDebug OK. Escritorio 161 tests, 0 fallos y 1 omitido,
   que ya estaba omitido. Escaneo sprint Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
 - Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
   producción y el permiso del usuario. También faltan la revisión final de la rama y la fusión, que decide el usuario.

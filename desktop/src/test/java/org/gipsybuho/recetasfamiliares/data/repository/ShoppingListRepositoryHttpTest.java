@@ -155,7 +155,53 @@ class ShoppingListRepositoryHttpTest {
                 () -> repository.addItem("l1", 1, "Pan", null, null, "n".repeat(256)));
         assertThrows(IllegalArgumentException.class,
                 () -> repository.updateItem(item("i1", "l1", "Pan", false), "", null, null, null));
+        // La columna del servidor es numeric(10,3): 10 000 000 ya no cabe
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.addItem("l1", 1, "Arroz", 10_000_000.0, null, null));
         assertEquals(0, server.getRequestCount());
+    }
+
+    /** El diálogo de edición valida con la misma regla antes de cerrarse, para no perder lo escrito. */
+    @Test
+    void laReglaDeCamposEsLaMismaQueUsaElRepositorio() {
+        assertEquals("Pan", ShoppingListRepository.validateItemFields("  Pan ", 1.5, "kg", null));
+        IllegalArgumentException tooBig = assertThrows(IllegalArgumentException.class,
+                () -> ShoppingListRepository.validateItemFields("Arroz", 10_000_000.0, null, null));
+        assertEquals("La cantidad debe ser menor que 10.000.000", tooBig.getMessage());
+        assertThrows(IllegalArgumentException.class,
+                () -> ShoppingListRepository.validateItemFields(" ", null, null, null));
+    }
+
+    /** El cursor de sync se guarda entre arranques: el historial no puede depender solo del pull. */
+    @Test
+    void loadHistoryTraeLosProductosDeLasListasRecientesSinRepetirLasYaCargadas() throws Exception {
+        server.enqueue(json(200, page(listJson("l1", "Semana") + "," + listJson("l2", "Fiesta"))));
+        server.enqueue(json(200, page(itemJson("i1", "l1", "Pan"))));
+        server.enqueue(json(200, page(itemJson("i2", "l2", "Hielo"))));
+
+        List<ShoppingListItemDto> history = repository.loadHistory(5);
+
+        assertEquals(List.of("i1", "i2"), history.stream().map(ShoppingListItemDto::id).sorted().toList());
+        assertEquals(3, server.getRequestCount());
+        // Segunda vez: vuelve a pedir las listas, pero no los productos ya cargados
+        server.enqueue(json(200, page(listJson("l1", "Semana") + "," + listJson("l2", "Fiesta"))));
+        repository.loadHistory(5);
+        assertEquals(4, server.getRequestCount());
+    }
+
+    @Test
+    void elHistorialIgnoraListasDeOtraFamilia() throws Exception {
+        server.enqueue(json(200, page(listJson("l1", "Semana").replace("\"fam-1\"", "\"fam-2\""))));
+        server.enqueue(json(200, page(itemJson("i1", "l1", "Pan"))));
+
+        repository.loadAll();
+        repository.loadItems("l1");
+
+        assertTrue(repository.historyItems().isEmpty());
+    }
+
+    private static String page(String itemsJson) {
+        return "{\"items\":[" + itemsJson + "],\"page\":0,\"size\":50,\"totalItems\":1,\"totalPages\":1}";
     }
 
     private static MockResponse json(int code, String body) {
