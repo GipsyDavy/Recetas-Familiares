@@ -6,6 +6,11 @@ direcciones originales en la auditoría y su revisión de estas queda pendiente 
 19 de diciembre. Parte de las cinco direcciones de
 [`../auditoria-2026-12-17/antigravity.md`](../auditoria-2026-12-17/antigravity.md) §3.
 
+## Decisión del usuario (2026-12-17)
+
+A, «Pizarra de Obrador», es la base de la app. B, C y D quedan reservadas para futuras actualizaciones. Las
+direcciones con otra paleta se harán más adelante: ver «Paletas para más adelante», al final.
+
 ## Qué cambia respecto a la auditoría y por qué
 
 1. **Fuera el crema por defecto.** Las cinco direcciones de la auditoría usan en modo claro un fondo crema o lino con
@@ -340,11 +345,28 @@ Lo que sigue sin verificar, por Codex ni por Claude Code: cómo se reparten los 
 dirección, los lectores de pantalla reales, el texto al 150 % y los clientes nativos. Los marcos fijos de las
 maquetas son solo de presentación: en las apps el contenido tiene que desplazarse y adaptarse al tamaño.
 
+## Paletas para más adelante
+
+El usuario pidió dejar para más adelante dos o tres direcciones con otra gama de color: las cuatro de este paquete
+comparten la paleta de `CLAUDE.md` (tierra, verdes, amarillos y naranjas) y se parecen en color. Sus ejemplos:
+
+- **Marina:** azul, celeste y turquesa. Los azules fríos suelen restar apetito a la comida, así que llevaría acentos
+  cálidos (arena, coral) y dejaría que mandaran las fotos.
+- **Noche y atardecer:** negros y rojos, pensada sobre todo para el modo oscuro. Los rojos serían granates o brasa
+  bien distintos del rojo de error, y los errores irían marcados también con icono y texto.
+
+Condiciones:
+
+- Antes hay que ampliar la regla de paleta de `CLAUDE.md`, que no incluye los azules y deja el rojo solo para
+  errores y borrados. Es una tarea de nivel H, con revisión de Codex y de Google Antigravity.
+- Podrían llegar como temas sobre la base de A. El proceso sería el de estas cuatro: maquetas, tableros, contraste
+  medido y revisión de los dos agentes.
+
 ## Pendiente de Google Antigravity
 
-Su crítica de estas cuatro direcciones y sus imágenes de concepto están preparadas pero sin lanzar: su cuota se
-agotó el 2026-12-17 y vuelve hacia el 19 de diciembre a las 22:54. Las fotos de platos de las maquetas sí son
-suyas.
+Su crítica y sus imágenes de concepto quedaron preparadas para estas cuatro direcciones, sin lanzar: su cuota se
+agotó el 2026-12-17 y vuelve hacia el 19 de diciembre a las 22:54. Con A elegida, su revisión se centra en A. Las
+fotos de platos de las maquetas sí son suyas.
 
 ## Salida convencional (no se maqueta)
 

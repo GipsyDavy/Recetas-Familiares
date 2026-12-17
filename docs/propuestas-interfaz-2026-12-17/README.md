@@ -6,6 +6,16 @@ Cuatro direcciones visuales para Recetas Familiares, maquetadas y comparables, p
 de tocar el código. `AGENTS.md` §8 exige un diseño aprobado antes de cualquier rediseño sustantivo: este paquete es
 ese paso previo y no cambia nada del producto.
 
+## Decisión del usuario (2026-12-17)
+
+- **A · Pizarra de Obrador** es la base visual de la app. Es lo siguiente que se diseña e implanta en Android,
+  escritorio e iOS.
+- **B, C y D** quedan reservadas para futuras actualizaciones. Las maquetas, tableros y fichas de este paquete son
+  su documentación.
+- **Paletas nuevas, más adelante:** dos o tres direcciones con otra gama de color. Ejemplos: una marina (azul,
+  celeste y turquesa) y otra de noche y atardecer (negros y rojos). Sus condiciones están en
+  [`direcciones.md`](direcciones.md), apartado «Paletas para más adelante».
+
 ## Qué hay aquí
 
 | Archivo | Qué es |
@@ -125,4 +135,7 @@ No se ha hecho: código de producto, builds, pruebas en dispositivo, lectores de
 
 ## Siguiente paso
 
-Elegir una dirección. Con ella se escriben `DESIGN.md` y el plan por plataforma, y solo entonces se toca código.
+Con A elegida, se escriben `DESIGN.md` y el plan por plataforma, y solo entonces se toca código. La base se monta
+con valores de diseño reutilizables (color, tipografía, forma y movimiento), para que B, C, D o las paletas nuevas
+puedan llegar después como temas sin rehacer las pantallas. La revisión pendiente de Google Antigravity se centra
+ahora en A.

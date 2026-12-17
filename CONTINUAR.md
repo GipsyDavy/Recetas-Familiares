@@ -7275,3 +7275,14 @@ DESPUES del `204`, en un comando aparte.
   - elegir una dirección; después vienen `DESIGN.md` y el plan por plataforma;
   - firmar y publicar la v1.4.2, que está en borrador.
 - `HANDOFF.md` sigue indicando la v1.4.2 como siguiente acción. Actualizarlo es una tarea de nivel H.
+
+## 2026-12-17 - El usuario elige la dirección A como base
+
+- Decisión: A, Pizarra de Obrador, es la base visual de la app. B, C y D quedan reservadas para futuras
+  actualizaciones; sus maquetas y tableros de `docs/propuestas-interfaz-2026-12-17/` son su documentación.
+- Más adelante, dos o tres direcciones con otra paleta: una marina (azul, celeste y turquesa), otra de noche y
+  atardecer (negros y rojos) u otras. Antes hay que ampliar la regla de paleta de `CLAUDE.md`, que es una tarea H.
+  Las condiciones están en `direcciones.md`, apartado «Paletas para más adelante».
+- Siguiente: `DESIGN.md` de A y el plan por plataforma, con la base preparada para añadir temas. La revisión
+  pendiente de Google Antigravity se centra ahora en A.
+- Sigue pendiente del usuario: firmar y publicar la v1.4.2.
