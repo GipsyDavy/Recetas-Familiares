@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuestas de interfaz</title>
+<meta name="claude:search" content="Galería de cuatro propuestas de interfaz para una app de recetas familiares: Pizarra de Obrador, Azulejo de Teruel, Esmalte y Azafrán y Latas de Conserva. Cada dirección muestra tableros de móvil en modo claro y oscuro y una ventana de escritorio, y se puede probar en vivo. Es un catálogo de maquetas, como un libro de estilo, para elegir una dirección visual antes de programar.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#FFFFFF,#141513);--ink:light-dark(#1B1C1A,#ECEDE8);--ink2:light-dark(#4A4D47,#B4B8AE);--line:light-dark(#DCDDD6,#30332E)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.08;font-weight:800;letter-spacing:-.01em}
+h1{font-size:clamp(32px,5.2vw,52px);max-width:18ch}
+h2{font-size:clamp(28px,3.6vw,38px)}
+h3{font-size:17px;font-weight:700;line-height:1.3}
+p{margin:0}
+a{color:inherit}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:clamp(16px,4vw,40px)}
+.top{padding-block:clamp(32px,6vw,64px) 28px;display:grid;gap:14px}
+.lead{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
+.meta{font-size:14px;color:var(--ink2);max-width:84ch}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;padding-bottom:clamp(40px,6vw,72px)}
+.pk{display:grid;align-content:start;gap:6px;padding-bottom:18px;background:var(--g);color:#1B1C1A;text-decoration:none;border-radius:14px;overflow:hidden;transition:transform 240ms ease}
+.pk:hover{transform:translateY(-3px)}
+.pk:focus-visible{outline-color:var(--ink)}
+.pk img{display:block;width:100%;height:auto}
+.pk strong{padding-inline:20px;font-size:20px;line-height:1.25}
+.pk span{padding-inline:20px;color:#3F423C}
+.pk .chip{justify-self:start;margin:4px 20px 0;padding:2px 10px;border:1.5px solid currentColor;border-radius:999px;font-size:14px;font-weight:600;color:#1B1C1A}
+.band{--g:var(--gl);--bi:#1B1C1A;--bi2:#3F423C;background:var(--g);color:var(--bi);padding-block:clamp(40px,6vw,72px);transition:background-color 240ms ease,color 240ms ease}
+.band[data-v=oscuro]{--g:var(--gd);--bi:#EDEEE9;--bi2:#B9BCB3}
+.band .wrap{display:grid;gap:18px}
+.bhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.tag{font-size:15px;font-weight:600;color:var(--bi2)}
+.thesis{font-size:clamp(17px,1.6vw,19px);max-width:66ch}
+.ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.seg{display:inline-flex;gap:2px;padding:3px;border:1.5px solid var(--bi);border-radius:999px}
+.seg button,.live{min-height:44px;border-radius:999px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.seg button{padding:0 14px;border:0;background:none;color:var(--bi)}
+.seg button[aria-pressed=true]{background:var(--bi);color:var(--g)}
+.live{display:inline-flex;align-items:center;gap:8px;padding:0 18px 0 14px;border:1.5px solid var(--bi);background:none;color:var(--bi)}
+.live[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+.hint{font-size:15px;color:var(--bi2)}
+.stage{margin:0}
+.stage img{display:block;width:100%;height:auto}
+.frame{position:relative;width:100%;overflow:hidden}
+.frame iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px 40px;padding-top:8px}
+.facts p{margin-top:6px;max-width:60ch}
+.cost{display:grid;gap:4px;margin:8px 0 0}
+.cost div{display:flex;gap:10px}
+.cost dt{min-width:6.5em;font-weight:700}
+.cost dd{margin:0}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;padding-block:clamp(48px,7vw,88px)}
+.notes ul{display:grid;gap:10px;margin:14px 0 0;padding-left:1.1em}
+.notes li{max-width:66ch}
+footer{border-top:1px solid var(--line)}
+footer .wrap{display:grid;gap:8px;padding-block:28px 44px;color:var(--ink2);font-size:15px}
+footer strong{color:var(--ink);font-size:17px}
+@media (prefers-reduced-motion:reduce){.pk,.band{transition:none}.pk:hover{transform:none}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <h1>Cuatro direcciones para Recetas Familiares</h1>
+  <p class="lead">Cuatro maneras de que la app se sienta de casa, para elegir una antes de tocar el código. Cada tablero enseña cuatro pantallas del móvil y la ventana de escritorio, y se puede probar en vivo.</p>
+  <p class="meta">17 de diciembre de 2026. Propone Claude Code; Codex revisó la viabilidad y las maquetas; la crítica de Google Antigravity espera a que vuelva su cuota. Contenido de ejemplo, sin datos de ninguna familia; las fotos de los platos las generó Google Antigravity.</p>
+</header>
+
+<nav class="wrap pick" aria-label="Direcciones">
+  <a class="pk" href="#pizarra" style="--g:#CDC7BB"><img src="capturas/web/a-pizarra-movil-claro.jpg" width="1600" height="1059" alt=""><strong>A · Pizarra de Obrador</strong><span>Pizarra del menú del día y papel de estraza: lo hecho se tacha con tiza.</span><span class="chip">Viable</span></a>
+  <a class="pk" href="#azulejo" style="--g:#D3DAD2"><img src="capturas/web/b-azulejo-movil-claro.jpg" width="1600" height="1059" alt=""><strong>B · Azulejo de Teruel</strong><span>La pared alicatada: cada receta, una pieza vidriada con su baldosa.</span><span class="chip">Viable</span></a>
+  <a class="pk" href="#esmalte" style="--g:#C9D3CB"><img src="capturas/web/c-esmalte-movil-claro.jpg" width="1600" height="1059" alt=""><strong>C · Esmalte y Azafrán</strong><span>Menaje esmaltado y azafrán, para leer con las manos ocupadas.</span><span class="chip">Viable</span></a>
+  <a class="pk" href="#latas" style="--g:#E9D9A8"><img src="capturas/web/d-latas-movil-claro.jpg" width="1600" height="1059" alt=""><strong>D · Latas de Conserva</strong><span>Cada receta, una lata; el recetario, la estantería de un ultramarinos.</span><span class="chip">Viable con cambios</span></a>
+</nav>
+
+<main>
+<section class="band" id="pizarra" data-d="a" data-v="claro" aria-labelledby="h-a" style="--gl:#CDC7BB;--gd:#0C0E0D;--acc:#F2C14E;--on-acc:#1B1C1A">
+  <div class="wrap">
+    <div class="bhead"><h2 id="h-a">A · Pizarra de Obrador</h2><p class="tag">Dirección principal, salió en el sorteo</p></div>
+    <p class="thesis">La pizarra del menú del día de una casa de comidas y el papel de estraza del obrador: planificar, comprar y cocinar con la inmediatez de lo que se escribe con tiza y se tacha al terminar.</p>
+    <div class="ctrl">
+      <div class="seg" role="group" aria-label="Vista de la dirección A"><button type="button" data-view="claro" aria-pressed="true">Móvil claro</button><button type="button" data-view="oscuro" aria-pressed="false">Móvil oscuro</button><button type="button" data-view="escritorio" aria-pressed="false">Escritorio</button></div>
+      <button type="button" class="live" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Probar en vivo</button>
+    </div>
+    <p class="hint">En vivo: toca un ingrediente del detalle y se tacha con tiza; «+ Lista» va aparte. En Planificar, la flecha de cada día despliega el desayuno y la merienda.</p>
+    <figure class="stage"><img src="capturas/web/a-pizarra-movil-claro.jpg" srcset="capturas/web/a-pizarra-movil-claro.jpg 1600w, capturas/a-pizarra-movil-claro.jpg 3808w" sizes="(min-width: 1240px) 1160px, calc(100vw - 32px)" width="1600" height="1059" loading="lazy" decoding="async" alt="A · Pizarra de Obrador en móvil, modo claro: Recetario, Detalle, Modo cocina y Planificar."><div class="frame" hidden></div></figure>
+    <div class="facts">
+      <div><h3>Gesto firma</h3><p>Tachar con tiza. Marcar un ingrediente, un artículo de la compra o un paso dibuja un trazo que lo tacha y se queda. El oro de tiza marca solo lo activo: el paso actual, la comida de hoy, el temporizador en marcha.</p></div>
+      <div><h3>Qué cuesta, según Codex</h3><dl class="cost"><div><dt>Android</dt><dd>coste medio, riesgo bajo</dd></div><div><dt>iOS</dt><dd>coste medio, riesgo bajo</dd></div><div><dt>Escritorio</dt><dd>coste medio, riesgo medio</dd></div></dl><p>Vollkorn y Libre Franklin, unos 747 KB de fuentes.</p></div>
+      <div><h3>Riesgo honesto</h3><p>La tiza puede volverse decorado de restaurante temático: la textura queda en la pizarra fija, nunca en lo que se desplaza. Al sol, el modo cocina oscuro necesita la opción clara.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="azulejo" data-d="b" data-v="claro" aria-labelledby="h-b" style="--gl:#D3DAD2;--gd:#09120D;--acc:#E7B35A;--on-acc:#1B1C1A">
+  <div class="wrap">
+    <div class="bhead"><h2 id="h-b">B · Azulejo de Teruel</h2><p class="tag">La favorita de Claude Code</p></div>
+    <p class="thesis">La pared alicatada de la cocina: cada receta es una pieza vidriada y el recetario entero, un alicatado que la familia va completando.</p>
+    <div class="ctrl">
+      <div class="seg" role="group" aria-label="Vista de la dirección B"><button type="button" data-view="claro" aria-pressed="true">Móvil claro</button><button type="button" data-view="oscuro" aria-pressed="false">Móvil oscuro</button><button type="button" data-view="escritorio" aria-pressed="false">Escritorio</button></div>
+      <button type="button" class="live" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Probar en vivo</button>
+    </div>
+    <p class="hint">En vivo: toca una receta sin foto y su baldosa da un cuarto de vuelta. En escritorio, elige «Rosquillas de anís» con el ratón o con el teclado y su baldosa llena la cabecera del detalle.</p>
+    <figure class="stage"><img src="capturas/web/b-azulejo-movil-claro.jpg" srcset="capturas/web/b-azulejo-movil-claro.jpg 1600w, capturas/b-azulejo-movil-claro.jpg 3808w" sizes="(min-width: 1240px) 1160px, calc(100vw - 32px)" width="1600" height="1059" loading="lazy" decoding="async" alt="B · Azulejo de Teruel en móvil, modo claro: Recetario, Detalle sin foto, Modo cocina y Despensa."><div class="frame" hidden></div></figure>
+    <div class="facts">
+      <div><h3>Gesto firma</h3><p>La baldosa de cada receta. Toda receta sin foto recibe una baldosa propia, generada desde su identificador y siempre la misma en cualquier dispositivo. Al abrirla, da un cuarto de vuelta y llena la cabecera.</p></div>
+      <div><h3>Qué cuesta, según Codex</h3><dl class="cost"><div><dt>Android</dt><dd>coste medio, riesgo bajo</dd></div><div><dt>iOS</dt><dd>coste medio, riesgo bajo</dd></div><div><dt>Escritorio</dt><dd>coste medio, riesgo bajo</dd></div></dl><p>Alegreya y Alegreya Sans, unos 673 KB de fuentes.</p></div>
+      <div><h3>Riesgo honesto</h3><p>Es la lectura más esperable de «cocina española». Las baldosas cansan si salen en todo y no solo donde falta la foto.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="esmalte" data-d="c" data-v="claro" aria-labelledby="h-c" style="--gl:#C9D3CB;--gd:#0B0D0C;--acc:#E8A72A;--on-acc:#1B1C1A">
+  <div class="wrap">
+    <div class="bhead"><h2 id="h-c">C · Esmalte y Azafrán</h2><p class="tag">Del plan de la auditoría</p></div>
+    <p class="thesis">El menaje esmaltado de toda la vida y una hebra de azafrán: sólido, amable y pensado para leer con las manos ocupadas.</p>
+    <div class="ctrl">
+      <div class="seg" role="group" aria-label="Vista de la dirección C"><button type="button" data-view="claro" aria-pressed="true">Móvil claro</button><button type="button" data-view="oscuro" aria-pressed="false">Móvil oscuro</button><button type="button" data-view="escritorio" aria-pressed="false">Escritorio</button></div>
+      <button type="button" class="live" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Probar en vivo</button>
+    </div>
+    <p class="hint">En vivo: en el modo cocina, gira la rueda o usa − y + y pulsa «Iniciar»; después, «Pausar», «Seguir» o «Reiniciar». En el detalle, los interruptores marcan lo que tienes.</p>
+    <figure class="stage"><img src="capturas/web/c-esmalte-movil-claro.jpg" srcset="capturas/web/c-esmalte-movil-claro.jpg 1600w, capturas/c-esmalte-movil-claro.jpg 3808w" sizes="(min-width: 1240px) 1160px, calc(100vw - 32px)" width="1600" height="1059" loading="lazy" decoding="async" alt="C · Esmalte y Azafrán en móvil, modo claro: Recetario, Detalle, Modo cocina y Lista de la compra."><div class="frame" hidden></div></figure>
+    <div class="facts">
+      <div><h3>Gesto firma</h3><p>La rueda de tiempo. El temporizador de cada paso es una rueda esmaltada que se gira para fijar los minutos, con un arco de azafrán que se consume. Girar nunca lo arranca: «Iniciar», «Pausar», «Seguir» y «Reiniciar» son botones con texto, y al llegar a cero queda «Finalizado».</p></div>
+      <div><h3>Qué cuesta, según Codex</h3><dl class="cost"><div><dt>Android</dt><dd>coste alto, riesgo bajo</dd></div><div><dt>iOS</dt><dd>coste alto, riesgo bajo</dd></div><div><dt>Escritorio</dt><dd>coste medio, riesgo bajo</dd></div></dl><p>Archivo y Atkinson Hyperlegible Next, unos 755 KB de fuentes.</p></div>
+      <div><h3>Riesgo honesto</h3><p>Sin disciplina vuelve a ser un panel de mandos disfrazado: el relieve queda en la rueda y en lo pulsado. El salvia puede leerse hospitalario si falta el azafrán.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="latas" data-d="d" data-v="claro" aria-labelledby="h-d" style="--gl:#E9D9A8;--gd:#0D0C08;--acc:#A84818;--on-acc:#FFF4E0">
+  <div class="wrap">
+    <div class="bhead"><h2 id="h-d">D · Latas de Conserva</h2><p class="tag">La apuesta nueva, la más atrevida</p></div>
+    <p class="thesis">Conservar la cocina de la familia como se conservaban las cosas buenas: cada receta es una lata litografiada y el recetario, la estantería de un ultramarinos.</p>
+    <div class="ctrl">
+      <div class="seg" role="group" aria-label="Vista de la dirección D"><button type="button" data-view="claro" aria-pressed="true">Móvil claro</button><button type="button" data-view="oscuro" aria-pressed="false">Móvil oscuro</button><button type="button" data-view="escritorio" aria-pressed="false">Escritorio</button></div>
+      <button type="button" class="live" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Probar en vivo</button>
+    </div>
+    <p class="hint">En vivo: toca la lata de «Croquetas de jamón»: se despega la esquina y se abre su detalle. Allí, marca o desmarca un ingrediente y cambia el recuento.</p>
+    <figure class="stage"><img src="capturas/web/d-latas-movil-claro.jpg" srcset="capturas/web/d-latas-movil-claro.jpg 1600w, capturas/d-latas-movil-claro.jpg 3808w" sizes="(min-width: 1240px) 1160px, calc(100vw - 32px)" width="1600" height="1059" loading="lazy" decoding="async" alt="D · Latas de Conserva en móvil, modo claro: Recetario, Detalle, Modo cocina y Lista de la compra."><div class="frame" hidden></div></figure>
+    <div class="facts">
+      <div><h3>Gesto firma</h3><p>Abrir la lata. Toda la lata es el botón: al tocarla, la esquina de la etiqueta se despega y ese mismo enrollado sigue en la cabecera del detalle, con autor, raciones y tiempo en el panel de la etiqueta.</p></div>
+      <div><h3>Qué cuesta, según Codex</h3><dl class="cost"><div><dt>Android</dt><dd>coste medio, riesgo medio</dd></div><div><dt>iOS</dt><dd>coste medio, riesgo medio</dd></div><div><dt>Escritorio</dt><dd>coste medio, riesgo medio</dd></div></dl><p>Bodoni Moda y Sofia Sans, unos 835 KB de fuentes.</p></div>
+      <div><h3>Riesgo honesto</h3><p>La más expuesta al kitsch y a leerse como un objeto antes que como una app. La didona no sirve por debajo de 20 sp y el ornamento se queda en el marco de la etiqueta.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap notes">
+  <section aria-labelledby="h-comun">
+    <h2 id="h-comun">Común a las cuatro</h2>
+    <ul>
+      <li>Cinco destinos en el móvil: Recetas, Planificar (menú y compra), Despensa, Familia y Perfil, con un solo botón flotante por pantalla.</li>
+      <li>Controles nativos: Material 3 en Android, pestañas y títulos grandes en iOS, barra lateral con lista y detalle en escritorio. Cada mundo pone la letra, el color y un gesto; no dibuja los botones.</li>
+      <li>Todo lo que se mueve dura 240 ms; con el movimiento reducido del sistema, los cambios son directos.</li>
+      <li>Texto con contraste de 4,5:1 o más (3:1 el grande), comprobado con un script que mide cada texto de las maquetas frente a su fondo, en claro y en oscuro. Los segmentos de pasos, arcos y barras llegan a 3:1 o más. El rojo queda para errores y borrados.</li>
+      <li>Los 16 temas de hoy siguen como acabados de la dirección elegida, sin perder la preferencia guardada.</li>
+      <li>Lo que hoy no está en las apps va marcado como propuesta en cada tablero: generar la lista desde el menú (el servidor ya lo admite, pero ninguna app lo llama), los ingredientes dentro del modo cocina, las raciones que recalculan las cantidades, el cruce de cada ingrediente con la despensa («en casa», «falta») y «+ Lista» desde la receta o la despensa. El filtro «Con mi despensa» sí existe en Android, como «Con mi stock».</li>
+    </ul>
+  </section>
+  <section aria-labelledby="h-acuerdo">
+    <h2 id="h-acuerdo">Cómo se acordó</h2>
+    <ul>
+      <li>Claude Code propuso las direcciones a partir de la auditoría y las maquetó.</li>
+      <li>Codex revisó, sin tocar nada, la viabilidad en Android, iOS y escritorio y después las maquetas, en cinco rondas. Los cambios que pidió ya están en las maquetas: contraste del melado y del azafrán, botones con texto y un fin que no se pierde en el temporizador, baldosa desde el identificador y elegible con el teclado, una sola marca por ingrediente, raciones que funcionan, hojas que se desplazan sin tapar filas y 240 ms en todo. En su última revisión, A, B y C salen viables y D, viable con cambios. El cambio que pidió para D era que «Cocinar» no se moviera al desplazar la lista, y ya está corregido; esa corrección la comprobó Claude Code. Su orden por coste y riesgo de implantación: A, B, C y D.</li>
+      <li>Google Antigravity generó las fotos de los platos. Su crítica de estas cuatro está preparada y sin lanzar: su cuota se agotó y vuelve el 19 de diciembre hacia las 22:54.</li>
+      <li>Avisos del código que valen para cualquier dirección: en iOS, la casilla de la lista de la compra hoy solo se muestra y no se marca; las sombras tintadas de Android necesitan API 28 (la mínima es 26); el modo cocina de escritorio lleva colores fijos que habrá que pasar a tokens.</li>
+    </ul>
+  </section>
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <strong>Siguiente paso: elegir una.</strong>
+    <p>Con la elegida se escriben DESIGN.md y el plan por plataforma, y solo entonces se toca código. Las maquetas, las capturas a doble resolución y el documento de consenso están en docs/propuestas-interfaz-2026-12-17/.</p>
+  </div>
+</footer>
+
+<script>
+{
+const D = {
+  a: {f: 'a-pizarra', n: 'A · Pizarra de Obrador', s: 'Recetario, Detalle, Modo cocina y Planificar'},
+  b: {f: 'b-azulejo', n: 'B · Azulejo de Teruel', s: 'Recetario, Detalle sin foto, Modo cocina y Despensa'},
+  c: {f: 'c-esmalte', n: 'C · Esmalte y Azafrán', s: 'Recetario, Detalle, Modo cocina y Lista de la compra'},
+  d: {f: 'd-latas', n: 'D · Latas de Conserva', s: 'Recetario, Detalle, Modo cocina y Lista de la compra'}
+};
+const V = {
+  claro: {img: 'movil-claro', q: 'view=phones', w: 1904, h: 1260, ih: 1059, big: 3808, t: 'en móvil, modo claro'},
+  oscuro: {img: 'movil-oscuro', q: 'view=phones&theme=dark', w: 1904, h: 1260, ih: 1059, big: 3808, t: 'en móvil, modo oscuro'},
+  escritorio: {img: 'escritorio', q: 'view=desktop', w: 1568, h: 1180, ih: 1204, big: 3136, t: 'en escritorio'}
+};
+const state = {};
+const fit = new ResizeObserver(function (entries) {
+  for (const e of entries) {
+    const ifr = e.target.querySelector('iframe');
+    if (ifr) ifr.style.transform = 'scale(' + e.target.clientWidth / Number(ifr.width) + ')';
+  }
+});
+
+function render(band) {
+  const k = band.dataset.d, d = D[k], s = state[k], v = V[s.view];
+  band.dataset.v = s.view;
+  for (const b of band.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String(b.dataset.view === s.view));
+  band.querySelector('.live').setAttribute('aria-pressed', String(s.live));
+  const img = band.querySelector('.stage img'), fr = band.querySelector('.frame');
+  const small = 'capturas/web/' + d.f + '-' + v.img + '.jpg';
+  if (img.getAttribute('src') !== small) {
+    img.srcset = small + ' 1600w, capturas/' + d.f + '-' + v.img + '.jpg ' + v.big + 'w';
+    img.src = small;
+    img.height = v.ih;
+    img.alt = d.n + ' ' + v.t + ': ' + (s.view === 'escritorio' ? 'barra lateral, recetario y detalle' : d.s) + '.';
+  }
+  img.hidden = s.live;
+  fr.hidden = !s.live;
+  let ifr = fr.querySelector('iframe');
+  if (!s.live) { if (ifr) ifr.remove(); return; }
+  const src = 'maquetas/' + d.f + '.html?' + v.q;
+  if (!ifr || ifr.getAttribute('src') !== src) {
+    if (ifr) ifr.remove();
+    ifr = document.createElement('iframe');
+    ifr.title = 'Maqueta interactiva de ' + d.n + ' ' + v.t;
+    ifr.width = v.w;
+    ifr.height = v.h;
+    ifr.src = src;
+    fr.style.aspectRatio = v.w + ' / ' + v.h;
+    fr.append(ifr);
+  }
+  ifr.style.transform = 'scale(' + fr.clientWidth / v.w + ')';
+}
+
+function start(saved) {
+  const old = saved && typeof saved.state === 'object' && saved.state ? saved.state : {};
+  for (const band of document.querySelectorAll('.band')) {
+    const k = band.dataset.d, o = old[k] || {};
+    state[k] = {view: V[o.view] ? o.view : 'claro', live: o.live === true};
+    for (const b of band.querySelectorAll('.seg button')) b.addEventListener('click', function () { state[k].view = b.dataset.view; render(band); });
+    band.querySelector('.live').addEventListener('click', function () { state[k].live = !state[k].live; render(band); });
+    fit.observe(band.querySelector('.frame'));
+    render(band);
+  }
+  window.claude?.hot?.snapshot(function () { return {state: state}; });
+}
+
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

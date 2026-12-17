@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- impeccable-disable dark-glow -- sombras con desplazamiento y desenfoque, tintadas de tierra sobre kraft en modo claro (en oscuro son negras): decisión de la dirección A, no son halos -->
+<title>A · Pizarra de Obrador — maqueta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Vollkorn:ital,wght@0,500;0,600;0,700;0,800;1,500;1,600;1,700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<script src="base.js"></script>
+<style>
+:root {
+  --font-display: 'Vollkorn', Georgia, serif; --font-ui: 'Libre Franklin', system-ui, sans-serif;
+  --board-bg: #cdc6ba; --board-ink: #1f2421;
+  --ground: #D6BF97; --ground-ink-2: #3E3A2E;
+  --paper: #F2E8D4; --paper-edge: #dcc9a6; --paper-edge2: #c4ad85;
+  --ink: #1E2622; --ink-2: #5A5244; --rule: rgba(30,38,34,.14);
+  --board-slate: #1F2B27; --chalk: #F1EEE6; --chalk-2: #B9C6BF; --mint: #A8E0C6; --gold: #F2C14E;
+  --primary: #1F4A3C; --on-primary: #F1EEE6;
+  --tag: #F2E8D4; --tag-ink: #1E2622; --tag-on: #1F2B27; --tag-on-ink: #F1EEE6; --kraft-tag: #DCC59D;
+  --oak: #8C6A43; --oak-d: #5A4127; --oak-l: #B99264;
+  --strike: #1F4A3C; --shadow: 58,40,18;
+  --status-ink: #1E2622; --gesture: rgba(30,38,34,.55);
+  --nav-bg: #1F2B27; --nav-ink: #F1EEE6; --nav-ink-2: #B9C6BF;
+  --titlebar-bg: #1F2B27; --titlebar-ink: #F1EEE6;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .22  0 0 0 0 .1  0 0 0 .10 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+[data-theme="dark"] {
+  --board-bg: #0c0e0d; --board-ink: #e8e5de;
+  --ground: #161E1B; --ground-ink-2: #B9C6BF;
+  --paper: #22302B; --paper-edge: #1a2521; --paper-edge2: #111916;
+  --ink: #F1EEE6; --ink-2: #B9C6BF; --rule: rgba(241,238,230,.14);
+  --board-slate: #1d2925;
+  --primary: #9BE5C8; --on-primary: #0B2A20;
+  --tag: #CDAE7E; --tag-ink: #2A2118; --tag-on: #9BE5C8; --tag-on-ink: #0B2A20; --kraft-tag: #CDAE7E;
+  --strike: #F1EEE6; --shadow: 0,0,0;
+  --status-ink: #F1EEE6; --gesture: rgba(241,238,230,.6);
+  --nav-bg: #0F1513; --titlebar-bg: #0F1513;
+  --grain: none;
+}
+.screen { background-color: var(--ground); background-image: var(--grain); }
+.screen.cookscreen { background-color: var(--board-slate); background-image: none; }
+.screen.photoscreen { background-color: #2A2118; background-image: none; }
+.slate-tex { background-image: radial-gradient(120px 60px at 20% 30%, rgba(255,255,255,.045), transparent 70%), radial-gradient(160px 80px at 80% 70%, rgba(255,255,255,.035), transparent 70%), radial-gradient(90px 50px at 60% 15%, rgba(255,255,255,.03), transparent 70%); }
+
+/* Barra superior */
+.appbar { position: absolute; top: 36px; left: 0; right: 0; height: 64px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 20px; color: var(--ink); z-index: 10; }
+.appbar h2 { flex: 1; margin: 0; font: 700 30px/1 var(--font-display); letter-spacing: -.01em; }
+.iconbtn { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; color: inherit; }
+.avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font: 700 14px var(--font-ui); }
+.content { position: absolute; top: 100px; left: 0; right: 0; bottom: 96px; padding: 4px 16px 0; overflow: hidden; }
+
+/* Pizarras colgadas: marco de roble por fuera, pizarra por dentro */
+.frame { padding: 8px; border-radius: 14px; background: linear-gradient(150deg, var(--oak-l), var(--oak) 45%, var(--oak-d));
+  box-shadow: 0 16px 22px -14px rgba(var(--shadow),.75), 0 3px 5px -2px rgba(var(--shadow),.45); }
+.slate { --focus: var(--chalk); position: relative; border-radius: 7px; background-color: var(--board-slate); color: var(--chalk); box-shadow: inset 0 0 0 1px rgba(0,0,0,.35);
+  background-image: radial-gradient(120px 60px at 18% 35%, rgba(255,255,255,.05), transparent 70%), radial-gradient(150px 70px at 85% 75%, rgba(255,255,255,.04), transparent 70%); }
+.hoy .slate { padding: 12px 16px 10px; }
+.hoy h3 { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; font: italic 600 25px/1.1 var(--font-display); }
+.hoy h3 small { font: 500 13px var(--font-ui); color: var(--chalk-2); font-style: normal; }
+.meal { display: grid; grid-template-columns: 64px 1fr auto; align-items: baseline; padding: 7px 0; gap: 6px; }
+.meal .k { font: 600 13px var(--font-ui); color: var(--chalk-2); }
+.meal .v { position: relative; font: 600 19px/1.15 var(--font-display); }
+.meal .t { font: 500 13px var(--font-ui); color: var(--chalk-2); }
+.meal.now .k, .meal.now .t { color: var(--gold); }
+.underline { position: absolute; left: -2px; bottom: -7px; width: calc(100% + 6px); height: 9px; overflow: visible; }
+.chalkrule { display: block; width: 100%; height: 8px; margin: 3px 0; opacity: .45; }
+.soonhead { display: flex; justify-content: space-between; align-items: center; padding-top: 4px; }
+.soonhead .k { font: 600 13px var(--font-ui); color: var(--chalk-2); }
+.lnk { display: inline-flex; align-items: center; min-height: 32px; font: 600 13.5px var(--font-ui); color: var(--mint); }
+.lnk .ms { font-size: 18px; }
+.soonrow { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 0 3px; font: 500 15px var(--font-ui); }
+.soonrow .t { font: 500 13px var(--font-ui); color: var(--chalk-2); }
+svg.ch path, svg.ch circle, svg.ch ellipse { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Etiquetas de tarro (filtros) */
+.tags { display: flex; gap: 8px; margin: 14px -16px 4px 0; padding-bottom: 6px; overflow: hidden; }
+.tagw { filter: drop-shadow(0 2px 1.5px rgba(var(--shadow),.38)); flex: none; }
+.tag { position: relative; height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 28px; font: 600 14px var(--font-ui); background: var(--tag); color: var(--tag-ink); clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%); }
+.tag::before { content: ""; position: absolute; left: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--ground); box-shadow: inset 0 1px 1.5px rgba(0,0,0,.45); }
+.tag.on { background: var(--tag-on); color: var(--tag-on-ink); }
+.tag .ms { font-size: 18px; }
+.tag.mini { height: 32px; font-size: 13px; padding: 0 12px 0 24px; background: var(--kraft-tag); color: #2A2118; }
+.tag.mini::before { left: 10px; background: var(--board-slate); }
+
+.search { height: 52px; margin-top: 16px; border-radius: 12px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--paper); color: var(--ink-2); font: 16px var(--font-ui); box-shadow: inset 0 0 0 1.5px rgba(30,38,34,.42), 0 6px 12px -10px rgba(var(--shadow),.6); }
+[data-theme="dark"] .search { box-shadow: inset 0 0 0 1.5px rgba(241,238,230,.28); }
+.listhead { display: flex; justify-content: space-between; align-items: center; margin: 10px 2px 10px; font: 500 14px var(--font-ui); color: var(--ground-ink-2); }
+.listhead .ms { font-size: 18px; }
+
+/* Fichas de receta: papel con canto de dos hojas */
+.ficha { position: relative; display: grid; grid-template-columns: 84px 1fr; gap: 14px; padding: 10px 12px 10px 10px; margin-bottom: 16px; border-radius: 12px; background: var(--paper);
+  box-shadow: 0 2px 0 0 var(--paper-edge), 0 4px 0 -1px var(--paper-edge2), 0 14px 18px -14px rgba(var(--shadow),.7); }
+.ficha img, .ficha .ph { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; display: block; }
+.ficha .ti { margin: 1px 28px 3px 0; font: 600 19px/1.15 var(--font-display); color: var(--ink); }
+.ficha .au { font: 500 13.5px var(--font-ui); color: var(--ink-2); }
+.ficha .mt { display: flex; gap: 12px; margin-top: 9px; font: 500 13px var(--font-ui); color: var(--ink-2); }
+.ficha .mt span { display: inline-flex; align-items: center; gap: 3px; }
+.ficha .mt .ms { font-size: 16px; }
+.ficha .fav { position: absolute; top: 6px; right: 6px; color: var(--ink-2); }
+.ficha .fav.on { color: var(--primary); }
+.ph.chalk { background: var(--board-slate); display: grid; place-items: center; box-shadow: inset 0 0 0 3px var(--oak); }
+
+.fab { position: absolute; right: 16px; bottom: 112px; height: 56px; padding: 0 20px 0 16px; border-radius: 16px; display: flex; align-items: center; gap: 10px; font: 700 15px var(--font-ui); background: var(--primary); color: var(--on-primary); box-shadow: 0 12px 20px -10px rgba(var(--shadow),.7), 0 3px 6px rgba(var(--shadow),.28); z-index: 12; }
+.navbar { background: var(--nav-bg); color: var(--nav-ink-2); box-shadow: 0 -10px 20px -14px rgba(var(--shadow),.6); }
+.navbar a.on { color: var(--nav-ink); }
+.navbar a.on .pill { background: var(--gold); color: #1E2622; }
+
+/* Detalle */
+.hero { position: absolute; inset: 0 0 auto 0; height: 322px; }
+.hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(10,14,12,.5), transparent 32%); }
+.herobar { position: absolute; top: 40px; left: 10px; right: 10px; display: flex; gap: 6px; z-index: 5; }
+.herobar .iconbtn { background: rgba(20,26,24,.55); color: #fff; width: 44px; height: 44px; }
+.herobar .sp { flex: 1; }
+.sheet { position: absolute; top: 290px; left: 0; right: 0; bottom: 0; padding: 22px 20px 0; border-radius: 24px 24px 0 0; background: var(--paper); box-shadow: 0 -10px 20px -12px rgba(var(--shadow),.55); z-index: 6; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-bottom: 104px; }
+/* La hoja se desplaza y su borde inferior se funde con el papel bajo «Cocinar». El fundido va pegado abajo, deja
+   pasar los clics y, al final de la lista, hace de hueco para que la última fila quede por encima del botón. */
+.sheet::after { content: ""; display: block; position: sticky; bottom: 0; z-index: 1; height: 104px; margin: 0 -20px; background: linear-gradient(to bottom, transparent, var(--paper) 58%); pointer-events: none; }
+.sheet h2 { margin: 0; font: 700 31px/1.06 var(--font-display); letter-spacing: -.01em; }
+.byline { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 14px; font: 500 14px var(--font-ui); color: var(--ink-2); }
+.stars { color: var(--ink); display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.stars .ms { font-size: 17px; }
+.metas { display: flex; gap: 8px; align-items: center; }
+.metas .tag { background: var(--kraft-tag); color: #2A2118; height: 34px; font-size: 13.5px; }
+.metas .tag::before { background: var(--paper); }
+.servings { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; padding: 10px 12px 10px 16px; border-radius: 14px; background: color-mix(in srgb, var(--ground) 38%, var(--paper)); }
+.servings .lbl { font: 600 15px var(--font-ui); }
+.stepper { display: flex; align-items: center; gap: 14px; font: 700 22px var(--font-display); }
+.stepper button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.sec { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 4px; }
+.sec h3 { margin: 0; font: 700 23px var(--font-display); }
+.sec small { font: 500 13px var(--font-ui); color: var(--ink-2); }
+.ing { position: relative; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--rule); font: 500 16px var(--font-ui); }
+.ing:has(.add) { grid-template-columns: 26px 1fr auto auto; }
+.ing .q { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ing.done .n, .ing.done .q { color: var(--ink-2); }
+.ing .dot circle { fill: none; stroke: currentColor; stroke-width: 2; transition: fill-opacity 240ms; fill-opacity: 0; }
+.ing.done .dot circle { fill: currentColor; fill-opacity: .55; }
+.ing.falta .dot circle { stroke-dasharray: 3 3; }
+.ing .strike { position: absolute; left: 30px; top: 50%; width: calc(100% - 26px); height: 14px; margin-top: -8px; overflow: visible; pointer-events: none; }
+.ing .strike path { stroke: var(--strike); stroke-width: 3.2; filter: url(#tiza); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 240ms cubic-bezier(.3,.7,.2,1), opacity 0s 240ms; }
+.ing.done .strike path { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 240ms cubic-bezier(.3,.7,.2,1), opacity 0s; }
+.tag { transition: transform 240ms cubic-bezier(.34,1.56,.64,1); transform-origin: 16px 50%; }
+.tagw:hover .tag { transform: translateY(-2px) rotate(-3deg); }
+.add { min-height: 32px; padding: 0 8px 0 4px; border-radius: 16px; font: 700 13px var(--font-ui); color: var(--primary); display: inline-flex; align-items: center; gap: 2px; }
+.add[aria-pressed="true"] { color: var(--ink-2); }
+.add .ms { font-size: 18px; }
+.ext { position: absolute; right: 16px; bottom: 30px; height: 58px; padding: 0 24px 0 18px; border-radius: 18px; display: flex; align-items: center; gap: 10px; font: 700 16px var(--font-ui); background: var(--primary); color: var(--on-primary); box-shadow: 0 14px 22px -10px rgba(var(--shadow),.75), 0 3px 6px rgba(var(--shadow),.3); z-index: 8; }
+
+/* Modo cocina: la pizarra entera */
+.cook { position: absolute; inset: 0; background-color: var(--board-slate); color: var(--chalk); box-shadow: inset 0 0 0 9px var(--oak), inset 0 0 0 10px rgba(0,0,0,.45), inset 0 0 0 11px rgba(255,255,255,.08); }
+.cook .slate-tex { position: absolute; inset: 10px; border-radius: 34px; }
+.cooktop { position: absolute; top: 40px; left: 18px; right: 18px; display: flex; align-items: center; gap: 4px; }
+.cooktop .ttl { flex: 1; font: 600 15px var(--font-ui); color: var(--chalk-2); }
+.tally { position: absolute; top: 104px; left: 28px; right: 28px; display: flex; gap: 7px; }
+.tally i { flex: 1; height: 7px; border-radius: 4px; background: var(--chalk); opacity: .85; }
+.tally i.cur { background: var(--gold); opacity: 1; }
+.tally i.pend { background: none; border: 2px dashed rgba(241,238,230,.45); height: 7px; }
+.steplbl { position: absolute; top: 132px; left: 28px; font: italic 600 27px var(--font-display); color: var(--gold); }
+.steplbl span { font: 500 16px var(--font-ui); font-style: normal; color: var(--chalk-2); margin-left: 6px; }
+.instr { position: absolute; top: 178px; left: 28px; right: 26px; margin: 0; font: 500 28px/1.3 var(--font-ui); letter-spacing: -.005em; }
+.timer { position: absolute; top: 436px; left: 50%; width: 196px; height: 196px; margin-left: -98px; }
+.timer svg { position: absolute; inset: 0; }
+.timer .tt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.timer b { font: 700 54px/1 var(--font-display); font-variant-numeric: tabular-nums lining-nums; }
+.timer small { font: 500 13px var(--font-ui); color: var(--chalk-2); margin-top: 4px; }
+.tbtns { position: absolute; top: 640px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
+.cbtn { height: 40px; padding: 0 16px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; font: 600 14px var(--font-ui); color: var(--chalk); box-shadow: inset 0 0 0 1.5px rgba(241,238,230,.5); }
+.cbtn .ms { font-size: 19px; }
+.cookbtns { position: absolute; left: 22px; right: 22px; bottom: 44px; display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; }
+.big { height: 64px; padding: 0 16px; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 700 18px var(--font-ui); }
+.big.out { box-shadow: inset 0 0 0 2px rgba(241,238,230,.75); color: var(--chalk); }
+.big.fill { background: var(--chalk); color: #1E2622; box-shadow: 0 10px 18px -10px rgba(0,0,0,.8); }
+.next { position: absolute; left: 28px; right: 28px; top: 694px; display: flex; gap: 10px; align-items: center; font: 500 14.5px/1.35 var(--font-ui); color: var(--chalk-2); }
+.next b { color: var(--chalk); font-weight: 600; }
+
+/* Planificar */
+.seg { display: grid; grid-template-columns: 1fr 1fr; height: 44px; margin: 6px 0 14px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px rgba(30,38,34,.5); overflow: hidden; font: 600 14.5px var(--font-ui); }
+[data-theme="dark"] .seg { box-shadow: inset 0 0 0 1.5px rgba(241,238,230,.35); }
+.seg span { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; }
+.seg span.on { background: var(--tag-on); color: var(--tag-on-ink); }
+.seg .ms { font-size: 18px; }
+.week { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; font: 700 21px var(--font-display); }
+.week .ms { font-size: 22px; }
+.menuboard .slate { padding: 6px 12px 4px; }
+.mrow { position: relative; display: grid; grid-template-columns: 30px 1fr 1fr 28px; gap: 6px; align-items: center; min-height: 40px; padding: 6px 0 6px 6px; font: 500 14px/1.2 var(--font-ui); border-bottom: 1px solid rgba(241,238,230,.1); }
+.mrow:last-child { border-bottom: 0; }
+.mrow.h { min-height: 26px; font: 600 12.5px var(--font-ui); color: var(--chalk-2); }
+.mrow .d { font: 600 16px var(--font-display); }
+.mrow .d small { display: block; font: 500 11.5px var(--font-ui); color: var(--chalk-2); }
+.mrow .e { display: block; width: 44px; border-top: 2px dashed rgba(241,238,230,.4); }
+.mrow.today { padding-top: 10px; padding-bottom: 12px; }
+.mrow.today .d, .mrow.today .d small { color: var(--gold); }
+.xp { position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--chalk-2); }
+.xp::after { content: ""; position: absolute; inset: -8px; }
+.xp .ms { font-size: 22px; transition: transform 240ms cubic-bezier(.3,.7,.2,1); }
+.xp[aria-expanded="true"] .ms { transform: rotate(180deg); }
+.mrow .more { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font: 500 13px/1.25 var(--font-ui); }
+.mrow .more[hidden] { display: none; }
+.mrow .more small { margin-right: 5px; font: 600 11.5px var(--font-ui); color: var(--chalk-2); }
+.mrow .more .e { display: inline-block; width: 36px; vertical-align: middle; }
+.todaybox { position: absolute; left: -8px; top: 1px; width: calc(100% + 14px); height: calc(100% - 2px); overflow: visible; pointer-events: none; }
+.gen { margin-top: 14px; height: 54px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 700 16px var(--font-ui); background: var(--primary); color: var(--on-primary); box-shadow: 0 12px 18px -12px rgba(var(--shadow),.8); width: 100%; }
+.gencap { margin: 8px 4px 0; font: 500 13px/1.4 var(--font-ui); color: var(--ground-ink-2); }
+
+/* Escritorio */
+.app.a { grid-template-columns: 236px 452px 1fr; }
+.side { background: var(--board-slate); color: var(--chalk); padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; }
+.brand { font: 700 24px/1.05 var(--font-display); padding: 2px 10px 18px; }
+.brand small { display: block; font: italic 600 16px var(--font-display); color: var(--chalk-2); }
+.side a { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 12px; border-radius: 12px; font: 600 15px var(--font-ui); color: var(--chalk-2); text-decoration: none; }
+.side a.on { background: var(--gold); color: #1E2622; }
+.side .sp { flex: 1; }
+.sync { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font: 500 13px var(--font-ui); color: var(--chalk-2); }
+.sync .ms { font-size: 19px; color: var(--mint); }
+.listcol { padding: 24px 22px; overflow: hidden; position: relative; background-color: var(--ground); background-image: var(--grain); }
+.listcol h2 { margin: 0; font: 700 34px var(--font-display); display: flex; justify-content: space-between; align-items: baseline; }
+.listcol h2 small { font: 500 14px var(--font-ui); color: var(--ground-ink-2); }
+.listcol .tags { flex-wrap: wrap; margin-right: 0; }
+.listcol .ficha.sel { box-shadow: inset 0 0 0 2px var(--ink), 0 2px 0 0 var(--paper-edge), 0 4px 0 -1px var(--paper-edge2), 0 14px 18px -14px rgba(var(--shadow),.7); }
+.detail { background: var(--paper); box-shadow: -14px 0 24px -20px rgba(var(--shadow),.8); padding: 28px 34px; overflow: hidden; display: flex; flex-direction: column; gap: 18px; }
+.dtop { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; }
+.dtop .byline { flex-wrap: wrap; justify-content: flex-start; gap: 4px 16px; }
+.dtop img { width: 300px; height: 236px; object-fit: cover; border-radius: 14px; display: block; box-shadow: 0 16px 24px -16px rgba(var(--shadow),.8); }
+.dtop h2 { margin: 2px 0 6px; font: 700 40px/1.04 var(--font-display); letter-spacing: -.01em; }
+.actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+.btn { height: 46px; padding: 0 20px; border-radius: 14px; display: inline-flex; align-items: center; gap: 8px; font: 700 15px var(--font-ui); }
+.btn.p { background: var(--primary); color: var(--on-primary); box-shadow: 0 10px 16px -10px rgba(var(--shadow),.8); }
+.btn.o { box-shadow: inset 0 0 0 1.5px var(--ink-2); color: var(--ink); }
+.btn .ms { font-size: 20px; }
+.btn.ico { width: 46px; padding: 0; justify-content: center; }
+.cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 34px; min-height: 0; }
+.step { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--rule); font: 500 15px/1.45 var(--font-ui); }
+.step .num { font: 700 22px/1.1 var(--font-display); color: var(--primary); font-variant-numeric: lining-nums; }
+.tchip { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; height: 28px; padding: 0 10px; border-radius: 14px; font: 600 13px var(--font-ui); background: var(--board-slate); color: var(--chalk); }
+.tchip .ms { font-size: 16px; }
+.note { position: relative; padding: 12px 16px 12px 34px; border-radius: 10px; background: var(--kraft-tag); color: #2A2118; font: 500 14.5px/1.45 var(--font-ui); box-shadow: 0 10px 14px -12px rgba(var(--shadow),.8); }
+.note::before { content: ""; position: absolute; left: 14px; top: 17px; width: 9px; height: 9px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 1px 1.5px rgba(0,0,0,.45); }
+.note b { font-weight: 700; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="tiza" x="-5%" y="-60%" width="110%" height="220%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="4" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.75" result="holes"/>
+      <feComposite in="SourceGraphic" in2="holes" operator="in" result="grain"/>
+      <feDisplacementMap in="grain" in2="noise" scale="1.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+
+<main class="board phones-view">
+  <header class="board-head">
+    <div>
+      <h1>A · Pizarra de Obrador</h1>
+      <p>La pizarra del menú del día y el papel de estraza del obrador: planificar, comprar y cocinar con la inmediatez de lo que se escribe con tiza y se tacha al terminar.</p>
+    </div>
+    <div class="meta">
+      <div class="swatches"><i style="background:#D6BF97"></i><i style="background:#F2E8D4"></i><i style="background:#1F2B27"></i><i style="background:#1F4A3C"></i><i style="background:#A8E0C6"></i><i style="background:#F2C14E"></i><i style="background:#8C6A43"></i></div>
+      Vollkorn + Libre Franklin · gesto firma: tachar con tiza<br>Contenido de ejemplo · fotos generadas por Google Antigravity
+    </div>
+  </header>
+
+  <div class="phones">
+    <!-- 1 · Recetario -->
+    <figure class="phone"><div class="device"><div class="screen">
+      <div class="status"><span>12:30</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_5_bar</span></span></div>
+      <div class="appbar"><h2>Recetario</h2><span class="iconbtn"><span class="ms">cloud_done</span></span><span class="iconbtn"><span class="avatar">M</span></span></div>
+      <div class="content">
+        <section class="hoy frame"><div class="slate">
+          <h3>Hoy <small>jueves 17</small></h3>
+          <div class="meal now"><span class="k">Comida</span><span class="v">Lentejas estofadas
+            <svg class="underline ch" viewBox="0 0 200 9" preserveAspectRatio="none"><path d="M2 5 C 50 2, 110 8, 198 3" stroke="#F2C14E" stroke-width="3" filter="url(#tiza)"/></svg></span><span class="t">1 h 10</span></div>
+          <div class="meal"><span class="k">Cena</span><span class="v">Tortilla de patatas</span><span class="t">35 min</span></div>
+          <svg class="chalkrule ch" viewBox="0 0 300 8" preserveAspectRatio="none"><path d="M2 4 C 80 2, 160 6, 298 3" stroke="#F1EEE6" stroke-width="1.6" filter="url(#tiza)"/></svg>
+          <div class="soonhead"><span class="k">Gastar pronto</span><span class="lnk">Ver recetas<span class="ms">chevron_right</span></span></div>
+          <div class="soonrow"><span>Calabacín</span><span class="t">mañana</span></div>
+          <div class="soonrow"><span>Yogur natural</span><span class="t">en 2 días</span></div>
+        </div></section>
+        <div class="search"><span class="ms">search</span>Buscar receta o ingrediente</div>
+        <div class="tags">
+          <span class="tagw"><span class="tag on">Todas</span></span>
+          <span class="tagw"><span class="tag"><span class="ms">favorite</span>Favoritas</span></span>
+          <span class="tagw"><span class="tag">Fácil</span></span>
+          <span class="tagw"><span class="tag">Menos de 30 min</span></span>
+        </div>
+        <div class="listhead"><span>48 recetas</span><span>Recientes <span class="ms">expand_more</span></span></div>
+        <article class="ficha"><img src="../img/croquetas.jpg" alt=""><div><div class="ti">Croquetas de jamón</div><div class="au">De la abuela</div><div class="mt"><span><span class="ms">schedule</span>50 min</span><span>Media</span><span><span class="ms f">star</span>4,9</span></div></div><span class="iconbtn fav on" style="width:40px;height:40px"><span class="ms f">favorite</span></span></article>
+        <article class="ficha"><span class="ph chalk"><svg class="ch" width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="34" r="20" stroke="#F1EEE6" stroke-width="2.6" filter="url(#tiza)"/><circle cx="32" cy="34" r="8" stroke="#F1EEE6" stroke-width="2.2" filter="url(#tiza)"/><path d="M22 22 l2 1 M38 18 l2 -1 M45 30 l2 1 M20 42 l-2 1 M41 46 l1 2 M30 52 l2 0" stroke="#F2C14E" stroke-width="2.4" filter="url(#tiza)"/></svg></span><div><div class="ti">Rosquillas de anís</div><div class="au">De la abuela · sin foto todavía</div><div class="mt"><span><span class="ms">schedule</span>1 h 30</span><span>Media</span><span><span class="ms f">star</span>4,8</span></div></div><span class="iconbtn fav" style="width:40px;height:40px"><span class="ms">favorite</span></span></article>
+        <article class="ficha"><img src="../img/tortilla.jpg" alt=""><div><div class="ti">Tortilla de patatas</div><div class="au">De mamá</div><div class="mt"><span><span class="ms">schedule</span>35 min</span><span>Media</span><span><span class="ms f">star</span>5,0</span></div></div><span class="iconbtn fav on" style="width:40px;height:40px"><span class="ms f">favorite</span></span></article>
+      </div>
+      <div class="fab"><span class="ms">add</span>Receta</div>
+      <nav class="navbar">
+        <a class="on"><span class="pill"><span class="ms f">menu_book</span></span>Recetas</a>
+        <a><span class="pill"><span class="ms">calendar_month</span></span>Planificar</a>
+        <a><span class="pill"><span class="ms">kitchen</span></span>Despensa</a>
+        <a><span class="pill"><span class="ms">forum</span></span>Familia</a>
+        <a><span class="pill"><span class="ms">person</span></span>Perfil</a>
+      </nav>
+      <div class="gesture" style="background:rgba(241,238,230,.6)"></div>
+    </div></div>
+    <figcaption><b>Recetario</b><span>La pizarra de hoy cuelga con marco de roble; el oro de tiza solo marca lo que toca ahora. Las recetas sin foto llevan un dibujo de tiza.</span></figcaption></figure>
+
+    <!-- 2 · Detalle -->
+    <figure class="phone"><div class="device"><div class="screen photoscreen">
+      <div class="status" style="--status-ink:#fff"><span>12:31</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_5_bar</span></span></div>
+      <div class="hero"><img src="../img/croquetas.jpg" alt=""></div>
+      <div class="herobar"><span class="iconbtn"><span class="ms">arrow_back</span></span><span class="sp"></span><span class="iconbtn"><span class="ms f">favorite</span></span><span class="iconbtn"><span class="ms">more_vert</span></span></div>
+      <section class="sheet">
+        <h2>Croquetas de jamón</h2>
+        <div class="byline"><span>De la abuela · 3 fotos</span><span class="stars"><span class="ms f">star</span><span class="ms f">star</span><span class="ms f">star</span><span class="ms f">star</span><span class="ms f">star</span>&nbsp;4,9</span></div>
+        <div class="metas"><span class="tagw"><span class="tag">Prep. 30 min</span></span><span class="tagw"><span class="tag">Fuego 20 min</span></span><span class="tagw"><span class="tag">Media</span></span></div>
+        <div class="servings"><span class="lbl">Raciones</span><span class="stepper"><button type="button" aria-label="Quitar una ración"><span class="ms">remove</span></button><span class="tnum">6</span><button type="button" aria-label="Añadir una ración"><span class="ms">add</span></button></span></div>
+        <div class="sec"><h3>Ingredientes</h3><small>5 de 7 en casa</small></div>
+        <div class="ing done"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Leche entera</span><span class="q">1 l</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 9 C 60 4, 140 11, 200 6 S 270 8, 298 5"/></svg></div>
+        <div class="ing done"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Harina de trigo</span><span class="q">100 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 6 C 70 10, 130 4, 210 8 S 280 5, 298 8"/></svg></div>
+        <div class="ing falta"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Mantequilla <small style="color:var(--ink-2)">· falta</small></span><button type="button" class="add" aria-pressed="false" aria-label="Añadir mantequilla a la lista de la compra" data-label="Lista"><span class="ms">add</span><span class="al">Lista</span></button><span class="q">80 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 8 C 70 4, 150 10, 220 6 S 280 8, 298 6"/></svg></div>
+        <div class="ing"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Jamón serrano</span><span class="q">150 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 7 C 80 11, 150 4, 220 8 S 280 6, 298 7"/></svg></div>
+        <div class="ing"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Cebolla</span><span class="q">½</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 9 C 60 4, 140 11, 200 6 S 270 8, 298 5"/></svg></div>
+        <div class="ing"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Huevos</span><span class="q">2</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 6 C 70 10, 130 4, 210 8 S 280 5, 298 8"/></svg></div>
+        <div class="ing falta"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Pan rallado <small style="color:var(--ink-2)">· queda poco</small></span><span class="q">200 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 7 C 80 11, 150 4, 220 8 S 280 6, 298 7"/></svg></div>
+      </section>
+      <div class="ext"><span class="ms f">play_arrow</span>Cocinar</div>
+      <div class="gesture"></div>
+    </div></div>
+    <figcaption><b>Detalle de receta</b><span>Marcar un ingrediente lo tacha con tiza (240 ms). Estados por trazo: continuo en casa, discontinuo falta, tachado preparado. Son propuestas las raciones que recalculan, el cruce con la despensa y «+&nbsp;Lista»: hoy la receta no añade a la compra.</span></figcaption></figure>
+
+    <!-- 3 · Modo cocina -->
+    <figure class="phone"><div class="device"><div class="screen cookscreen">
+      <div class="cook"><div class="slate-tex"></div></div>
+      <div class="status" style="--status-ink:#F1EEE6"><span>12:48</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_4_bar</span></span></div>
+      <div class="cooktop" style="color:#F1EEE6"><span class="iconbtn"><span class="ms">close</span></span><span class="ttl">Croquetas de jamón</span><span class="tagw"><span class="tag mini" style="--board-slate:#1F2B27"><span class="ms" style="font-size:17px">format_list_bulleted</span>Ingredientes</span></span></div>
+      <div class="tally"><i></i><i></i><i></i><i class="cur"></i><i class="pend"></i><i class="pend"></i><i class="pend"></i><i class="pend"></i></div>
+      <div class="steplbl">Paso 4<span>de 8</span></div>
+      <p class="instr" style="color:#F1EEE6">Vierte la leche caliente poco a poco, sin dejar de remover, hasta que la bechamel espese y se despegue de las paredes.</p>
+      <div class="timer" style="color:#F1EEE6">
+        <svg viewBox="0 0 200 200" class="ch"><circle cx="100" cy="100" r="86" stroke="#F1EEE6" stroke-width="5" opacity=".3" filter="url(#tiza)"/><circle cx="100" cy="100" r="86" stroke="#F2C14E" stroke-width="7" stroke-dasharray="457 600" transform="rotate(-90 100 100)" filter="url(#tiza)"/></svg>
+        <div class="tt"><b>12:41</b><small>de 15:00</small></div>
+      </div>
+      <div class="tbtns"><span class="cbtn"><span class="ms">add</span>1 min</span><span class="cbtn"><span class="ms">pause</span>Pausa</span></div>
+      <div class="next"><span class="ms" style="color:#B9C6BF">subdirectory_arrow_right</span><span><b>Después:</b> extiende la masa en una fuente y tápala a piel.</span></div>
+      <div class="cookbtns"><span class="big out"><span class="ms">arrow_back</span>Anterior</span><span class="big fill">Siguiente<span class="ms">arrow_forward</span></span></div>
+      <div class="gesture" style="background:rgba(241,238,230,.6)"></div>
+    </div></div>
+    <figcaption><b>Modo cocina</b><span>Un paso, una pizarra: misma escala y posición en cada paso. El siguiente asoma abajo; los botones quedan al alcance del pulgar. Ingredientes sin salir del paso (propuesta de la auditoría).</span></figcaption></figure>
+
+    <!-- 4 · Planificar -->
+    <figure class="phone"><div class="device"><div class="screen">
+      <div class="status"><span>19:05</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_3_bar</span></span></div>
+      <div class="appbar"><h2>Planificar</h2><span class="iconbtn"><span class="ms">ios_share</span></span><span class="iconbtn"><span class="avatar">M</span></span></div>
+      <div class="content">
+        <div class="seg"><span class="on"><span class="ms">check</span>Menú</span><span>Compra</span></div>
+        <div class="week"><span class="ms">chevron_left</span>14 – 20 de diciembre<span class="ms">chevron_right</span></div>
+        <section class="menuboard frame"><div class="slate">
+          <div class="mrow h"><span></span><span>Comida</span><span>Cena</span><span></span></div>
+          <div class="mrow"><span class="d">L<small>14</small></span><span>Pisto manchego</span><span>Crema de calabacín</span><button type="button" class="xp" aria-expanded="false" aria-controls="xp-l" aria-label="Desayuno y merienda del lunes 14"><span class="ms">expand_more</span></button><div class="more" id="xp-l" hidden><span><small>Desayuno</small>Tostadas con aceite</span><span><small>Merienda</small>Fruta</span></div></div>
+          <div class="mrow"><span class="d">M<small>15</small></span><span>Cocido madrileño</span><span>Sopa de cocido</span><button type="button" class="xp" aria-expanded="false" aria-controls="xp-m" aria-label="Desayuno y merienda del martes 15"><span class="ms">expand_more</span></button><div class="more" id="xp-m" hidden><span><small>Desayuno</small>Café con galletas</span><span><small>Merienda</small>Bocadillo de queso</span></div></div>
+          <div class="mrow"><span class="d">X<small>16</small></span><span>Croquetas de jamón</span><span>Ensalada de tomate</span><button type="button" class="xp" aria-expanded="false" aria-controls="xp-x" aria-label="Desayuno y merienda del miércoles 16"><span class="ms">expand_more</span></button><div class="more" id="xp-x" hidden><span><small>Desayuno</small>Churros</span><span><small>Merienda</small>Yogur con miel</span></div></div>
+          <div class="mrow today"><span class="d">J<small>17</small></span><span>Lentejas estofadas</span><span>Tortilla de patatas</span><button type="button" class="xp" aria-expanded="true" aria-controls="xp-j" aria-label="Desayuno y merienda del jueves 17"><span class="ms">expand_more</span></button><div class="more" id="xp-j"><span><small>Desayuno</small>Tostada con tomate</span><span><small>Merienda</small><i class="e" role="img" aria-label="Sin planificar"></i></span></div>
+            <svg class="todaybox ch" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"><path d="M6 2.5 C 100 1, 200 2, 294 3 C 297 22, 296 42, 293 61.5 C 200 63, 100 62.5, 7 61.5 C 4 42, 3 21, 6 2.5 Z" stroke="#F2C14E" stroke-width="2.6" filter="url(#tiza)"/></svg></div>
+          <div class="mrow"><span class="d">V<small>18</small></span><span>Paella de verduras</span><span><i class="e" role="img" aria-label="Sin planificar"></i></span><button type="button" class="xp" aria-expanded="false" aria-controls="xp-v" aria-label="Desayuno y merienda del viernes 18"><span class="ms">expand_more</span></button><div class="more" id="xp-v" hidden><span><small>Desayuno</small>Bizcocho de yogur</span><span><small>Merienda</small>Fruta</span></div></div>
+          <div class="mrow"><span class="d">S<small>19</small></span><span>Empanada gallega</span><span>Huevos rotos</span><button type="button" class="xp" aria-expanded="false" aria-controls="xp-s" aria-label="Desayuno y merienda del sábado 19"><span class="ms">expand_more</span></button><div class="more" id="xp-s" hidden><span><small>Desayuno</small>Chocolate con churros</span><span><small>Merienda</small><i class="e" role="img" aria-label="Sin planificar"></i></span></div></div>
+          <div class="mrow"><span class="d">D<small>20</small></span><span><i class="e" role="img" aria-label="Sin planificar"></i></span><span><i class="e" role="img" aria-label="Sin planificar"></i></span><button type="button" class="xp" aria-expanded="false" aria-controls="xp-d" aria-label="Desayuno y merienda del domingo 20"><span class="ms">expand_more</span></button><div class="more" id="xp-d" hidden><span><small>Desayuno</small><i class="e" role="img" aria-label="Sin planificar"></i></span><span><small>Merienda</small><i class="e" role="img" aria-label="Sin planificar"></i></span></div></div>
+        </div></section>
+        <button class="gen"><span class="ms">shopping_basket</span>Generar lista de la compra</button>
+        <p class="gencap">Junta los ingredientes de lo planificado.</p>
+      </div>
+      <nav class="navbar">
+        <a><span class="pill"><span class="ms">menu_book</span></span>Recetas</a>
+        <a class="on"><span class="pill"><span class="ms f">calendar_month</span></span>Planificar</a>
+        <a><span class="pill"><span class="ms">kitchen</span></span>Despensa</a>
+        <a><span class="pill"><span class="ms">forum</span></span>Familia</a>
+        <a><span class="pill"><span class="ms">person</span></span>Perfil</a>
+      </nav>
+      <div class="gesture" style="background:rgba(241,238,230,.6)"></div>
+    </div></div>
+    <figcaption><b>Planificar (pantalla firma)</b><span>La semana entera en una pizarra densa: comida y cena siempre a la vista; el desayuno y la merienda se despliegan por día (hoy, abierto). Huecos sin planificar en trazo discontinuo y hoy enmarcado en oro. «Generar lista de la compra» es propuesta de la auditoría: el servidor ya la admite y las apps aún no.</span></figcaption></figure>
+  </div>
+</main>
+
+<main class="board desktop-view">
+  <header class="board-head"><div><h1>A · Pizarra de Obrador — Escritorio</h1><p>Aplicación JavaFX: barra lateral con los cinco destinos, recetario y detalle lado a lado; una única acción principal, «Cocinar», y el resto en «Más acciones».</p></div><div class="meta">Contenido de ejemplo · fotos generadas por Google Antigravity<br>Propuestas: raciones que recalculan, «en casa» y «+ Lista»</div></header>
+  <div class="window">
+    <div class="titlebar"><span>Recetas Familiares</span><span class="ctl"><span class="ms">remove</span><span class="ms">crop_square</span><span class="ms">close</span></span></div>
+    <div class="app a">
+      <aside class="side">
+        <div class="brand">Cocina de la familia<small>4 miembros</small></div>
+        <a class="on"><span class="ms f">menu_book</span>Recetas</a>
+        <a><span class="ms">calendar_month</span>Planificar</a>
+        <a><span class="ms">kitchen</span>Despensa</a>
+        <a><span class="ms">forum</span>Familia</a>
+        <a><span class="ms">person</span>Perfil</a>
+        <span class="sp"></span>
+        <div class="sync"><span class="ms">cloud_done</span>Sincronizado hace 2 min</div>
+      </aside>
+      <section class="listcol">
+        <h2>Recetario <small>48</small></h2>
+        <div class="search"><span class="ms">search</span>Buscar receta o ingrediente</div>
+        <div class="tags"><span class="tagw"><span class="tag on">Todas</span></span><span class="tagw"><span class="tag"><span class="ms">favorite</span>Favoritas</span></span><span class="tagw"><span class="tag">Fácil</span></span><span class="tagw"><span class="tag">Con mi despensa</span></span></div>
+        <div style="height:10px"></div>
+        <article class="ficha sel"><img src="../img/croquetas.jpg" alt=""><div><div class="ti">Croquetas de jamón</div><div class="au">De la abuela</div><div class="mt"><span><span class="ms">schedule</span>50 min</span><span>Media</span><span><span class="ms f">star</span>4,9</span></div></div><span class="iconbtn fav on" style="width:40px;height:40px"><span class="ms f">favorite</span></span></article>
+        <article class="ficha"><img src="../img/lentejas.jpg" alt=""><div><div class="ti">Lentejas estofadas</div><div class="au">De papá</div><div class="mt"><span><span class="ms">schedule</span>1 h 10</span><span>Fácil</span><span><span class="ms f">star</span>4,7</span></div></div><span class="iconbtn fav" style="width:40px;height:40px"><span class="ms">favorite</span></span></article>
+        <article class="ficha"><img src="../img/tortilla.jpg" alt=""><div><div class="ti">Tortilla de patatas</div><div class="au">De mamá</div><div class="mt"><span><span class="ms">schedule</span>35 min</span><span>Media</span><span><span class="ms f">star</span>5,0</span></div></div><span class="iconbtn fav on" style="width:40px;height:40px"><span class="ms f">favorite</span></span></article>
+        <article class="ficha"><img src="../img/paella.jpg" alt=""><div><div class="ti">Paella de verduras</div><div class="au">Del tío</div><div class="mt"><span><span class="ms">schedule</span>55 min</span><span>Media</span><span><span class="ms f">star</span>4,6</span></div></div><span class="iconbtn fav" style="width:40px;height:40px"><span class="ms">favorite</span></span></article>
+        <article class="ficha"><img src="../img/arroz-con-leche.jpg" alt=""><div><div class="ti">Arroz con leche</div><div class="au">De la tía</div><div class="mt"><span><span class="ms">schedule</span>45 min</span><span>Fácil</span><span><span class="ms f">star</span>4,8</span></div></div><span class="iconbtn fav" style="width:40px;height:40px"><span class="ms">favorite</span></span></article>
+      </section>
+      <section class="detail">
+        <div class="dtop">
+          <img src="../img/croquetas.jpg" alt="">
+          <div>
+            <h2>Croquetas de jamón</h2>
+            <div class="byline" style="justify-content:flex-start;gap:16px"><span>De la abuela · 3 fotos</span><span class="stars"><span class="ms f">star</span><span class="ms f">star</span><span class="ms f">star</span><span class="ms f">star</span><span class="ms f">star</span>&nbsp;4,9 · 12 valoraciones</span></div>
+            <div class="metas"><span class="tagw"><span class="tag">Prep. 30 min</span></span><span class="tagw"><span class="tag">Fuego 20 min</span></span><span class="tagw"><span class="tag">Media</span></span></div>
+            <div class="servings" style="max-width:360px"><span class="lbl">Raciones</span><span class="stepper"><button type="button" aria-label="Quitar una ración"><span class="ms">remove</span></button><span class="tnum">6</span><button type="button" aria-label="Añadir una ración"><span class="ms">add</span></button></span></div>
+            <div class="actions"><span class="btn p" role="button" tabindex="0"><span class="ms f">play_arrow</span>Cocinar</span><span class="btn o ico" role="button" tabindex="0" title="Quitar de favoritas" aria-label="Quitar de favoritas"><span class="ms f" style="color:var(--primary)">favorite</span></span><span class="btn o ico" role="button" tabindex="0" title="Editar receta (Ctrl+E)" aria-label="Editar receta"><span class="ms">edit</span></span><span class="btn o ico" role="button" tabindex="0" title="Más acciones" aria-label="Más acciones"><span class="ms">more_horiz</span></span></div>
+          </div>
+        </div>
+        <div class="cols">
+          <div>
+            <div class="sec" style="margin-top:0"><h3>Ingredientes</h3><small>5 de 7 en casa</small></div>
+            <div class="ing done"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Leche entera</span><span class="q">1 l</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 9 C 60 4, 140 11, 200 6 S 270 8, 298 5"/></svg></div>
+            <div class="ing done"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Harina de trigo</span><span class="q">100 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 6 C 70 10, 130 4, 210 8 S 280 5, 298 8"/></svg></div>
+            <div class="ing falta"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Mantequilla <small style="color:var(--ink-2)">· falta</small></span><button type="button" class="add" aria-pressed="false" aria-label="Añadir mantequilla a la lista de la compra" data-label="Lista"><span class="ms">add</span><span class="al">Lista</span></button><span class="q">80 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 8 C 70 4, 150 10, 220 6 S 280 8, 298 6"/></svg></div>
+            <div class="ing"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Jamón serrano</span><span class="q">150 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 7 C 80 11, 150 4, 220 8 S 280 6, 298 7"/></svg></div>
+            <div class="ing"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Cebolla</span><span class="q">½</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 9 C 60 4, 140 11, 200 6 S 270 8, 298 5"/></svg></div>
+            <div class="ing"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Huevos</span><span class="q">2</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 6 C 70 10, 130 4, 210 8 S 280 5, 298 8"/></svg></div>
+            <div class="ing falta"><svg class="dot ch" width="18" height="18"><circle cx="9" cy="9" r="6"/></svg><span class="n">Pan rallado <small style="color:var(--ink-2)">· queda poco</small></span><span class="q">200 g</span><svg class="strike ch" viewBox="0 0 300 14" preserveAspectRatio="none"><path pathLength="1" d="M2 7 C 80 11, 150 4, 220 8 S 280 6, 298 7"/></svg></div>
+          </div>
+          <div>
+            <div class="sec" style="margin-top:0"><h3>Pasos</h3><small>8 pasos · 3 con temporizador</small></div>
+            <div class="step"><span class="num">1</span><div>Pica la cebolla muy fina y póchala en la mantequilla a fuego suave.<br><span class="tchip"><span class="ms">timer</span>8 min</span></div></div>
+            <div class="step"><span class="num">2</span><div>Añade el jamón picado y rehoga un minuto.</div></div>
+            <div class="step"><span class="num">3</span><div>Incorpora la harina y tuéstala dos minutos sin dejar de remover.</div></div>
+            <div class="step"><span class="num">4</span><div>Vierte la leche caliente poco a poco hasta que la bechamel espese.<br><span class="tchip"><span class="ms">timer</span>15 min</span></div></div>
+            <div class="note" style="margin-top:16px"><b>Truco de mamá:</b> la bechamel está lista cuando se despega sola de las paredes del cazo.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+// Gesto firma: tocar un ingrediente lo tacha o lo destacha con tiza (240 ms, definido en el CSS).
+// La casilla es el nombre del ingrediente; «+ Lista» es un botón aparte, no está dentro de la casilla.
+document.querySelectorAll('.ing').forEach(function (row) {
+  var box = row.querySelector('.n');
+  var sync = function () { box.setAttribute('aria-checked', row.classList.contains('done') ? 'true' : 'false'); };
+  var toggle = function () { row.classList.toggle('done'); sync(); };
+  box.setAttribute('role', 'checkbox');
+  box.tabIndex = 0;
+  // Nombre estable: el ingrediente y lo que significa marcarlo; el estado lo da aria-checked
+  var hint = document.createElement('span'); hint.className = 'sr'; hint.textContent = ', preparado'; box.appendChild(hint);
+  sync();
+  row.addEventListener('click', function (e) { if (!e.target.closest('.add')) toggle(); });
+  box.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
+});
+document.querySelectorAll('.add').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on));
+    b.querySelector('.ms').textContent = on ? 'check' : 'add';
+    b.querySelector('.al').textContent = on ? 'En la lista' : b.dataset.label;
+  });
+});
+// Planificar: comida y cena siempre a la vista; el desayuno y la merienda se despliegan por día.
+document.querySelectorAll('.xp').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', String(open));
+    document.getElementById(b.getAttribute('aria-controls')).hidden = !open;
+  });
+});
+// Raciones: − y + cambian el número (de 1 a 24) y recalculan las cantidades de esa receta desde las originales.
+(function () {
+  var FR = { '¼': 0.25, '½': 0.5, '¾': 0.75 };
+  function leer(t) {
+    var m = t.trim().match(/^(\d+(?:[.,]\d+)?)?\s*([¼½¾])?\s*(.*)$/);
+    if (!m || (!m[1] && !m[2])) return null;
+    return { n: (m[1] ? parseFloat(m[1].replace(',', '.')) : 0) + (m[2] ? FR[m[2]] : 0), u: m[3] };
+  }
+  var FRAC = { 0.125: '⅛', 0.25: '¼', 0.5: '½', 0.75: '¾' };
+  function fraccion(h) { var e = Math.floor(h), r = h - e; return (e || '') + (r ? (e ? ' ' : '') + FRAC[r] : ''); }
+  // Redondeo que conserva la proporción también con pocas raciones: gramos y mililitros a 10 desde 100, a 5 desde 20
+  // y a la unidad por debajo; litros y kilos por debajo de 1 pasan a ml y g, y desde 1000 ml o g, a l y kg; piezas y
+  // medidas caseras, a cuartos (⅛ como mínimo), y las piezas sin medida, enteras desde 2.
+  function escribir(v, u) {
+    if (u === 'l' || u === 'kg') return v < 1 ? escribir(v * 1000, u === 'l' ? 'ml' : 'g') : String(Math.round(v * 10) / 10).replace('.', ',') + ' ' + u;
+    if ((u === 'g' || u === 'ml') && v >= 1000) return escribir(v / 1000, u === 'g' ? 'kg' : 'l');
+    if (u === 'g' || u === 'ml') return String(v >= 100 ? Math.round(v / 10) * 10 : v >= 20 ? Math.round(v / 5) * 5 : v >= 1 ? Math.round(v) : Math.max(0.1, Math.round(v * 10) / 10)).replace('.', ',') + ' ' + u;
+    var h = !u && v >= 2 ? Math.round(v) : v < 0.1875 ? 0.125 : Math.round(v * 4) / 4;
+    return fraccion(h) + (u ? ' ' + u : '');
+  }
+  document.querySelectorAll('.stepper').forEach(function (st) {
+    var num = st.querySelector(':scope > span'), btn = st.querySelectorAll('button');
+    var base = parseInt(num.textContent, 10), n = base, scope = st.closest('.sheet, .papel, .detail');
+    var qs = scope ? [].slice.call(scope.querySelectorAll('.ing .q')) : [];
+    qs.forEach(function (q) { q.dataset.base = q.textContent; });
+    num.setAttribute('aria-live', 'polite');
+    function poner(v) {
+      n = Math.max(1, Math.min(24, v));
+      num.textContent = n;
+      var s = document.createElement('span'); s.className = 'sr'; s.textContent = n === 1 ? ' ración' : ' raciones'; num.appendChild(s);
+      qs.forEach(function (q) { var p = leer(q.dataset.base); q.textContent = n === base || !p ? q.dataset.base : escribir(p.n * n / base, p.u); });
+    }
+    btn[0].addEventListener('click', function () { poner(n - 1); });
+    btn[1].addEventListener('click', function () { poner(n + 1); });
+  });
+})();
+</script>
+</body>
+</html>

@@ -7252,3 +7252,26 @@ DESPUES del `204`, en un comando aparte.
   `JAVA_TOOL_OPTIONS=-Drobolectric.dependency.dir=<carpeta>`. El JDK es ahora `jdk-21.0.13.9-hotspot`.
 - Pendiente: publicar una version nueva con este arreglo y repartirla a la familia (la v1.4.1 instalada sigue
   mintiendo).
+
+## 2026-12-17 - Cuatro propuestas de interfaz, a falta de que el usuario elija una
+
+- `docs/propuestas-interfaz-2026-12-17/` contiene cuatro direcciones visuales: A Pizarra de Obrador, B Azulejo de
+  Teruel, C Esmalte y Azafrán y D Latas de Conserva. Cada una trae maquetas HTML con sus interacciones, tres tableros
+  (móvil claro, móvil oscuro y escritorio) y una galería, `index.html`. En la raíz, `PRODUCT.md` da contexto a la
+  herramienta de diseño `impeccable`.
+- El producto no cambia: `AGENTS.md` §8 exige que el usuario apruebe una dirección antes de codificar.
+- Revisión de Codex en cinco rondas: una de viabilidad y cuatro sobre las maquetas. En la última, A, B y C salen
+  viables y D, viable con cambios. Ese cambio ya está aplicado; lo comprobó Claude Code, no Codex.
+- Google Antigravity no tiene cuota hasta el 19 de diciembre hacia las 22:54. Su crítica y sus imágenes de concepto
+  están preparadas, sin lanzar.
+- Hallazgo de producto, sin corregir: ningún cliente llama a `generate-from-menu`, pero las ayudas lo dan por hecho.
+  - Android: `HelpContent.kt:50,56` y `RecetasApp.kt:704`.
+  - Desktop: `HelpContent.java:55,60,136,141` y `ShoppingListView.java:58`.
+
+  Es el punto 5 de la auditoría.
+- Seguridad: `run-security-scan.ps1 -Mode sprint -NoVerify`, con 0 hallazgos y salida 0. `/VibeSec` y
+  `/security-review` no aplican: son documentación y maquetas estáticas, sin datos reales, auth ni red propia.
+- Pendiente del usuario:
+  - elegir una dirección; después vienen `DESIGN.md` y el plan por plataforma;
+  - firmar y publicar la v1.4.2, que está en borrador.
+- `HANDOFF.md` sigue indicando la v1.4.2 como siguiente acción. Actualizarlo es una tarea de nivel H.

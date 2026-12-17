@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- impeccable-disable dark-glow -- sombras de elevación con desplazamiento y extensión negativa, tintadas de verde esmalte sobre fondo claro en modo claro (en oscuro son negras): decisión de la dirección C, no son halos -->
+<title>C · Esmalte y Azafrán — maqueta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Atkinson+Hyperlegible+Next:wght@200..800&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<script src="base.js"></script>
+<style>
+:root {
+  --font-display: 'Archivo', system-ui, sans-serif; --font-ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --board-bg: #c9d3cb; --board-ink: #17201b;
+  --ground: #D5E0D7; --enamel: #FAFBF8; --rim: #21503F; --rim-soft: rgba(33,80,63,.4);
+  --ink: #1B1F1D; --ink-2: #4A524D; --rule: rgba(27,31,29,.12);
+  --primary: #21503F; --on-primary: #FFFFFF;
+  --saffron: #E8A72A; --saffron-ink: #875600; --saffron-arc: #A97400;
+  --head-bg: #21503F; --head-ink: #FFFFFF; --head-ink-2: #CFE3D9;
+  --nav-bg: #FAFBF8; --nav-ink: #1B1F1D; --nav-ink-2: #4A524D;
+  --track-off: #E3EAE5;
+  --shadow: 20,52,40; --gloss: rgba(255,255,255,.75);
+  --status-ink: #FFFFFF; --gesture: rgba(27,31,29,.5);
+  --titlebar-bg: #21503F; --titlebar-ink: #FFFFFF;
+  --speck: rgba(255,255,255,.13);
+}
+[data-theme="dark"] {
+  --board-bg: #0b0d0c; --board-ink: #e6ebe7;
+  --ground: #131614; --enamel: #1E2421; --rim: #4E5D56; --rim-soft: rgba(120,214,195,.32);
+  --ink: #F0F2EF; --ink-2: #B9C2BE; --rule: rgba(240,242,239,.12);
+  --primary: #78D6C3; --on-primary: #04332B;
+  --saffron: #F7C35F; --saffron-ink: #F7C35F; --saffron-arc: #F7C35F;
+  --head-bg: #1A2420; --head-ink: #F0F2EF; --head-ink-2: #B9C2BE;
+  --nav-bg: #181D1A; --nav-ink: #F0F2EF; --nav-ink-2: #B9C2BE;
+  --track-off: #2A322E;
+  --shadow: 0,0,0; --gloss: rgba(255,255,255,.04);
+  --gesture: rgba(240,242,239,.55);
+  --titlebar-bg: #1A2420; --titlebar-ink: #F0F2EF;
+  --speck: rgba(255,255,255,.16);
+}
+.screen, .ground { background: var(--ground); }
+.screen.photoscreen { background: #3a2a1c; }
+.disp { font-family: var(--font-display); font-stretch: 125%; }
+
+/* Esmalte: superficie blanca con filete oscuro y brillo; relieve solo en lo pulsado y en la rueda */
+.esmalte { background-color: var(--enamel); background-image: linear-gradient(180deg, var(--gloss), rgba(255,255,255,0) 46%); border-radius: 18px; box-shadow: inset 0 0 0 2px var(--rim), 0 10px 16px -12px rgba(var(--shadow),.6); }
+.esmalte:active { box-shadow: inset 0 0 0 2px var(--rim), inset 0 3px 6px rgba(0,0,0,.16); }
+
+/* Cabecera: placa esmaltada moteada */
+.head { position: absolute; top: 0; left: 0; right: 0; height: 104px; color: var(--head-ink); z-index: 10; background-color: var(--head-bg);
+  background-image: radial-gradient(var(--speck) 1px, transparent 1.6px), radial-gradient(var(--speck) .8px, transparent 1.3px); background-size: 23px 19px, 31px 27px; background-position: 0 0, 11px 7px;
+  box-shadow: 0 8px 16px -10px rgba(var(--shadow),.7); }
+.appbar { position: absolute; top: 38px; left: 0; right: 0; height: 64px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 20px; }
+.appbar h2 { flex: 1; margin: 0; font: 800 27px/1 var(--font-display); font-stretch: 125%; letter-spacing: -.01em; }
+.appbar h2 small { display: block; margin-top: 5px; font: 500 14px var(--font-ui); font-stretch: 100%; letter-spacing: 0; color: var(--head-ink-2); }
+.iconbtn { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; color: inherit; }
+.avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--saffron); color: #1B1F1D; font: 800 15px var(--font-ui); box-shadow: inset 0 0 0 2px rgba(0,0,0,.18); }
+.content { position: absolute; top: 118px; left: 0; right: 0; bottom: 96px; padding: 0 16px; overflow: hidden; }
+
+/* Hoy: placa esmaltada con pestaña de azafrán */
+.hoy { position: relative; padding: 14px 14px 8px; }
+.hoytab { position: absolute; top: -9px; left: 16px; height: 22px; padding: 0 10px; border-radius: 11px; display: inline-flex; align-items: center; font: 800 12px var(--font-display); font-stretch: 125%; letter-spacing: .02em; background: var(--saffron); color: #1B1F1D; box-shadow: inset 0 0 0 2px rgba(0,0,0,.14); }
+.meal { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: center; min-height: 50px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.meal:last-child { border-bottom: 0; }
+.meal .k { font: 700 13px var(--font-ui); color: var(--ink-2); }
+.meal b { display: block; font: 700 16.5px/1.2 var(--font-ui); }
+.meal small { font: 500 13px var(--font-ui); color: var(--ink-2); }
+.go { height: 38px; padding: 0 14px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 4px; font: 800 14px var(--font-ui); background: var(--primary); color: var(--on-primary); }
+.go .ms { font-size: 20px; }
+
+.search { height: 52px; margin-top: 16px; border-radius: 26px; display: flex; align-items: center; gap: 10px; padding: 0 18px; background: var(--enamel); color: var(--ink-2); font: 500 16px var(--font-ui); box-shadow: inset 0 0 0 2px var(--rim-soft); }
+.chips { display: flex; gap: 8px; margin: 12px -16px 14px 0; overflow: hidden; }
+.chip { flex: none; height: 36px; padding: 0 14px; border-radius: 18px; display: inline-flex; align-items: center; gap: 6px; font: 700 14px var(--font-ui); background: var(--enamel); color: var(--ink); box-shadow: inset 0 0 0 2px var(--rim-soft); }
+.chip.on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+.chip .ms { font-size: 18px; }
+
+/* Recetas: platos vistos desde arriba */
+.card { position: relative; display: grid; grid-template-columns: 86px 1fr; gap: 14px; align-items: center; padding: 10px 14px 10px 10px; margin-bottom: 12px; }
+.plate { width: 86px; height: 86px; border-radius: 50%; padding: 5px; background: var(--enamel); box-shadow: inset 0 0 0 2px var(--rim), 0 4px 8px -4px rgba(var(--shadow),.5); }
+.plate img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.card h3 { margin: 0 30px 3px 0; font: 750 17px/1.15 var(--font-display); font-stretch: 112%; }
+.card .au { font: 500 14px var(--font-ui); color: var(--ink-2); }
+.card .mt { display: flex; gap: 10px; margin-top: 7px; font: 600 13.5px var(--font-ui); color: var(--ink-2); }
+.card .mt span { display: inline-flex; align-items: center; gap: 3px; }
+.card .mt .ms { font-size: 16px; }
+.card .fav { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; color: var(--ink-2); }
+.card .fav.on { color: var(--primary); }
+
+.fab { position: absolute; right: 16px; bottom: 112px; height: 56px; padding: 0 20px 0 16px; border-radius: 28px; display: flex; align-items: center; gap: 10px; font: 800 16px var(--font-ui); background: var(--primary); color: var(--on-primary); box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 14px 20px -10px rgba(var(--shadow),.75); z-index: 12; }
+.navbar { background: var(--nav-bg); color: var(--nav-ink-2); box-shadow: inset 0 2px 0 var(--rim-soft); }
+.navbar a.on { color: var(--nav-ink); }
+.navbar a.on .pill { background: var(--saffron); color: #1B1F1D; box-shadow: inset 0 0 0 2px rgba(0,0,0,.12); }
+
+/* Detalle */
+.hero { position: absolute; inset: 0 0 auto 0; height: 300px; }
+.hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(10,14,12,.5), transparent 34%); }
+.herobar { position: absolute; top: 42px; left: 10px; right: 10px; display: flex; gap: 6px; z-index: 5; }
+.herobar .iconbtn { width: 44px; height: 44px; background: var(--enamel); color: var(--ink); box-shadow: inset 0 0 0 2px var(--rim), 0 4px 10px -4px rgba(0,0,0,.5); }
+.herobar .sp { flex: 1; }
+.sheet { position: absolute; top: 268px; left: 0; right: 0; bottom: 0; padding: 22px 20px 0; border-radius: 26px 26px 0 0; background: var(--enamel); box-shadow: inset 0 2px 0 var(--rim), 0 -10px 20px -12px rgba(var(--shadow),.55); z-index: 6; }
+.sheet h2 { margin: 0; font: 800 28px/1.08 var(--font-display); font-stretch: 118%; letter-spacing: -.01em; }
+.byline { margin: 6px 0 12px; font: 500 14.5px var(--font-ui); color: var(--ink-2); }
+.pills { display: flex; gap: 8px; }
+.pills > span { height: 34px; padding: 0 12px; border-radius: 17px; display: inline-flex; align-items: center; gap: 4px; font: 700 14px var(--font-ui); box-shadow: inset 0 0 0 2px var(--rim-soft); }
+.pills .ms { font-size: 17px; }
+.servings { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; }
+.servings .lbl { font: 700 16px var(--font-ui); }
+.stepper { display: flex; align-items: center; gap: 14px; font: 800 22px var(--font-ui); font-variant-numeric: tabular-nums; }
+.stepper button { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--rim); }
+.sec { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 2px; }
+.sec h3 { margin: 0; font: 800 19px var(--font-display); font-stretch: 118%; }
+.sec small { font: 600 13.5px var(--font-ui); color: var(--ink-2); }
+.ing { display: grid; grid-template-columns: 1fr auto 56px; align-items: center; gap: 10px; min-height: 50px; padding: 5px 0; border-bottom: 1px solid var(--rule); font: 500 16.5px var(--font-ui); }
+.ing .q { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.ing .falta { display: block; font: 700 13px var(--font-ui); color: var(--saffron-ink); }
+.ing.on .falta { display: none; }
+.sw { position: relative; width: 52px; height: 32px; border-radius: 16px; background: var(--track-off); box-shadow: inset 0 0 0 2px var(--rim-soft); transition: background 240ms; }
+.sw::after { content: ""; position: absolute; left: 8px; top: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-2); transition: transform 240ms cubic-bezier(.34,1.56,.64,1), width 240ms, height 240ms, top 240ms, left 240ms; }
+.ing.on .sw { background: var(--primary); box-shadow: none; }
+.ing.on .sw::after { left: 4px; top: 4px; width: 24px; height: 24px; transform: translateX(20px); background: var(--on-primary); }
+.ext { position: absolute; right: 16px; bottom: 30px; height: 58px; padding: 0 24px 0 18px; border-radius: 29px; display: flex; align-items: center; gap: 10px; font: 800 17px var(--font-ui); background: var(--primary); color: var(--on-primary); box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 14px 22px -10px rgba(var(--shadow),.75); z-index: 8; }
+
+/* Modo cocina con la rueda de tiempo */
+.cooktop { position: absolute; top: 40px; left: 12px; right: 16px; display: flex; align-items: center; gap: 4px; }
+.cooktop .ttl { flex: 1; font: 700 16px var(--font-ui); color: var(--ink-2); }
+.bar { position: absolute; top: 102px; left: 24px; right: 24px; display: flex; gap: 6px; }
+.bar i { flex: 1; height: 8px; border-radius: 4px; background: var(--primary); }
+/* Indicadores a 3:1 o más sobre el fondo: el azafrán lleva contorno en claro y lo pendiente, un trazo más firme */
+.bar i.cur { background: var(--saffron); box-shadow: inset 0 0 0 1.5px var(--saffron-ink); }
+.bar i.pend { background: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 70%, var(--ground)); }
+.steplbl { position: absolute; top: 126px; left: 24px; font: 800 19px var(--font-display); font-stretch: 125%; color: var(--ink); }
+.steplbl span { font: 500 15px var(--font-ui); color: var(--ink-2); margin-left: 6px; }
+.instr { position: absolute; top: 162px; left: 24px; right: 24px; margin: 0; font: 500 26px/1.32 var(--font-ui); color: var(--ink); }
+.dial { position: absolute; top: 352px; left: 50%; width: 250px; height: 250px; margin-left: -125px; touch-action: none; border-radius: 50%; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dial .tt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.dial b { font: 800 46px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); }
+.dial small { margin-top: 6px; font: 600 13.5px var(--font-ui); color: var(--ink-2); }
+.adj { position: absolute; top: 618px; left: 24px; right: 24px; display: grid; grid-template-columns: auto 1fr 52px; gap: 10px; align-items: center; }
+.round { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--enamel); box-shadow: inset 0 0 0 2px var(--rim), 0 4px 8px -4px rgba(var(--shadow),.5); color: var(--ink); }
+.round.txt { width: auto; padding: 0 16px 0 12px; border-radius: 26px; display: inline-flex; align-items: center; gap: 4px; font: 800 16px var(--font-ui); }
+.adj [hidden] { display: none; }
+#minus, #reset { grid-column: 1; } #start { grid-column: 2; } #plus { grid-column: 3; }
+.dial.done b, .dial.done small { color: var(--saffron-ink); }
+.dial.done small { font-weight: 800; }
+.start { height: 52px; border-radius: 26px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 800 17px var(--font-ui); background: var(--saffron); color: #1B1F1D; box-shadow: inset 0 -3px 0 rgba(0,0,0,.16), 0 10px 16px -10px rgba(var(--shadow),.7); }
+.cookbtns { position: absolute; left: 20px; right: 20px; bottom: 40px; display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; }
+.big { height: 62px; padding: 0 16px; border-radius: 31px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 800 18px var(--font-ui); }
+.big.out { box-shadow: inset 0 0 0 2px var(--rim); color: var(--ink); background: var(--enamel); }
+.big.fill { background: var(--primary); color: var(--on-primary); box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 12px 18px -10px rgba(var(--shadow),.75); }
+
+/* Lista de la compra */
+.progress { padding: 12px 14px; margin-bottom: 14px; }
+.progress .row { display: flex; justify-content: space-between; align-items: baseline; font: 700 15px var(--font-ui); }
+.progress .row small { font: 600 13px var(--font-ui); color: var(--ink-2); }
+.track { height: 10px; margin-top: 9px; border-radius: 5px; background: var(--track-off); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 70%, var(--enamel)); overflow: hidden; }
+.track i { display: block; height: 100%; width: 42%; border-radius: 5px; background: var(--primary); }
+.aisle { margin: 4px 2px 2px; font: 800 13px var(--font-display); font-stretch: 125%; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
+.list { padding: 2px 14px; margin-bottom: 10px; }
+.li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 6px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--rule); font: 500 16px var(--font-ui); }
+.li:last-child { border-bottom: 0; }
+.ck { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--rim); color: var(--on-primary); }
+.ck .ms { font-size: 18px; opacity: 0; }
+.li.done .ck { background: var(--primary); box-shadow: none; }
+.li.done .ck .ms { opacity: 1; }
+.li.done .n { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 2px; }
+.li .q { font: 700 14.5px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.from { display: inline-flex; align-items: center; margin-left: 6px; height: 20px; padding: 0 7px; border-radius: 10px; font: 700 11.5px var(--font-ui); vertical-align: 2px; background: color-mix(in srgb, var(--saffron) 28%, transparent); color: var(--ink); }
+
+/* Escritorio */
+.app.c { grid-template-columns: 236px 456px 1fr; }
+.side { background-color: var(--head-bg); color: var(--head-ink); padding: 22px 14px; display: flex; flex-direction: column; gap: 4px;
+  background-image: radial-gradient(var(--speck) 1px, transparent 1.6px), radial-gradient(var(--speck) .8px, transparent 1.3px); background-size: 23px 19px, 31px 27px; background-position: 0 0, 11px 7px; }
+.brand { margin: 0 4px 18px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.75); font: 800 19px/1.1 var(--font-display); font-stretch: 125%; }
+.brand small { display: block; margin-top: 4px; font: 500 14px var(--font-ui); font-stretch: 100%; color: var(--head-ink-2); }
+.side a { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border-radius: 23px; font: 700 15.5px var(--font-ui); color: var(--head-ink-2); text-decoration: none; }
+.side a.on { background: var(--saffron); color: #1B1F1D; }
+.side .sp { flex: 1; }
+.sync { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font: 500 13.5px var(--font-ui); color: var(--head-ink-2); }
+.listcol { padding: 24px 22px; overflow: hidden; }
+.listcol h2 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; font: 800 30px var(--font-display); font-stretch: 125%; }
+.listcol h2 small { font: 600 14px var(--font-ui); font-stretch: 100%; color: var(--ink-2); }
+.listcol .chips { flex-wrap: wrap; margin-right: 0; }
+.listcol .card.sel { box-shadow: inset 0 0 0 3px var(--primary), 0 10px 16px -12px rgba(var(--shadow),.6); }
+.detail { background: var(--enamel); padding: 28px 32px; overflow: hidden; display: flex; flex-direction: column; gap: 16px; box-shadow: inset 2px 0 0 var(--rim-soft); }
+.dtop { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 26px; align-items: center; }
+.bigplate { width: 240px; height: 240px; border-radius: 50%; padding: 10px; background: var(--enamel); box-shadow: inset 0 0 0 3px var(--rim), 0 16px 24px -14px rgba(var(--shadow),.8); }
+.bigplate img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.dtop h2 { margin: 0 0 6px; font: 800 36px/1.04 var(--font-display); font-stretch: 118%; letter-spacing: -.01em; }
+.actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+.btn { height: 46px; padding: 0 20px; border-radius: 23px; display: inline-flex; align-items: center; gap: 8px; font: 800 15.5px var(--font-ui); }
+.btn.p { background: var(--primary); color: var(--on-primary); }
+.btn.o { box-shadow: inset 0 0 0 2px var(--rim-soft); color: var(--ink); }
+.btn.icon { width: 46px; padding: 0; justify-content: center; }
+.btn .ms { font-size: 20px; }
+.cols { display: grid; grid-template-columns: 1fr 1.1fr; gap: 32px; min-height: 0; }
+.step { display: grid; grid-template-columns: 38px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--rule); font: 500 15.5px/1.45 var(--font-ui); }
+.step .num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 14px var(--font-ui); background: var(--enamel); box-shadow: inset 0 0 0 2px var(--rim); }
+.tchip { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; height: 28px; padding: 0 11px; border-radius: 14px; font: 800 13px var(--font-ui); background: var(--saffron); color: #1B1F1D; }
+.tchip .ms { font-size: 16px; }
+</style>
+</head>
+<body>
+<main class="board phones-view">
+  <header class="board-head">
+    <div>
+      <h1>C · Esmalte y Azafrán</h1>
+      <p>El menaje esmaltado de toda la vida, con su filete oscuro, y una hebra de azafrán para lo que corre ahora. Sólido, amable y pensado para leer con las manos ocupadas.</p>
+    </div>
+    <div class="meta">
+      <div class="swatches"><i style="background:#D5E0D7"></i><i style="background:#FAFBF8"></i><i style="background:#21503F"></i><i style="background:#E8A72A"></i><i style="background:#A97400"></i><i style="background:#1B1F1D"></i></div>
+      Archivo ancho + Atkinson Hyperlegible Next · gesto firma: la rueda de tiempo<br>Contenido de ejemplo · fotos generadas por Google Antigravity
+    </div>
+  </header>
+
+  <div class="phones">
+    <!-- 1 · Recetario -->
+    <figure class="phone"><div class="device"><div class="screen">
+      <header class="head"><div class="status"><span>12:30</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_5_bar</span></span></div><div class="appbar"><h2>Recetario<small>Cocina de la familia · 48 recetas</small></h2><span class="iconbtn"><span class="ms">cloud_done</span></span><span class="iconbtn"><span class="avatar">M</span></span></div></header>
+      <div class="content">
+        <section class="hoy esmalte" style="margin-top:14px">
+          <span class="hoytab">HOY · JUEVES 17</span>
+          <div class="meal"><span class="k">Comida</span><div><b>Lentejas estofadas</b><small>1 h 10 · De papá</small></div><span class="go"><span class="ms f">play_arrow</span>Cocinar</span></div>
+          <div class="meal"><span class="k">Cena</span><div><b>Tortilla de patatas</b><small>35 min · De mamá</small></div><span></span></div>
+        </section>
+        <div class="search"><span class="ms">search</span>Buscar receta o ingrediente</div>
+        <div class="chips"><span class="chip on">Todas</span><span class="chip"><span class="ms">favorite</span>Favoritas</span><span class="chip">Fácil</span><span class="chip">Menos de 30 min</span></div>
+        <article class="card esmalte"><span class="plate"><img src="../img/croquetas.jpg" alt=""></span><div><h3>Croquetas de jamón</h3><div class="au">De la abuela</div><div class="mt"><span><span class="ms">schedule</span>50 min</span><span>Media</span><span><span class="ms f">star</span>4,9</span></div></div><span class="iconbtn fav on"><span class="ms f">favorite</span></span></article>
+        <article class="card esmalte"><span class="plate"><img src="../img/gazpacho.jpg" alt=""></span><div><h3>Gazpacho andaluz</h3><div class="au">De mamá</div><div class="mt"><span><span class="ms">schedule</span>15 min</span><span>Fácil</span><span><span class="ms f">star</span>4,8</span></div></div><span class="iconbtn fav"><span class="ms">favorite</span></span></article>
+        <article class="card esmalte"><span class="plate"><img src="../img/empanada.jpg" alt=""></span><div><h3>Empanada gallega</h3><div class="au">De la tía</div><div class="mt"><span><span class="ms">schedule</span>1 h 20</span><span>Media</span><span><span class="ms f">star</span>4,7</span></div></div><span class="iconbtn fav"><span class="ms">favorite</span></span></article>
+      </div>
+      <div class="fab"><span class="ms">add</span>Receta</div>
+      <nav class="navbar">
+        <a class="on"><span class="pill"><span class="ms f">menu_book</span></span>Recetas</a>
+        <a><span class="pill"><span class="ms">calendar_month</span></span>Planificar</a>
+        <a><span class="pill"><span class="ms">kitchen</span></span>Despensa</a>
+        <a><span class="pill"><span class="ms">forum</span></span>Familia</a>
+        <a><span class="pill"><span class="ms">person</span></span>Perfil</a>
+      </nav>
+      <div class="gesture"></div>
+    </div></div>
+    <figcaption><b>Recetario</b><span>Placa esmaltada moteada arriba y recetas como platos vistos desde arriba. El azafrán marca solo lo de ahora: hoy y la pestaña activa.</span></figcaption></figure>
+
+    <!-- 2 · Detalle -->
+    <figure class="phone"><div class="device"><div class="screen photoscreen">
+      <div class="status"><span>13:02</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_5_bar</span></span></div>
+      <div class="hero"><img src="../img/lentejas.jpg" alt=""></div>
+      <div class="herobar"><span class="iconbtn"><span class="ms">arrow_back</span></span><span class="sp"></span><span class="iconbtn"><span class="ms">favorite</span></span><span class="iconbtn"><span class="ms">more_vert</span></span></div>
+      <section class="sheet">
+        <h2>Lentejas estofadas</h2>
+        <div class="byline">De papá · ★ 4,7 · 9 opiniones</div>
+        <div class="pills"><span><span class="ms">schedule</span>1 h 10</span><span>Fácil</span><span>6 pasos</span></div>
+        <div class="servings"><span class="lbl">Raciones</span><span class="stepper"><button type="button" aria-label="Quitar una ración"><span class="ms">remove</span></button><span>4</span><button type="button" aria-label="Añadir una ración"><span class="ms">add</span></button></span></div>
+        <div class="sec"><h3>Ingredientes</h3><small>Lo tengo</small></div>
+        <div class="ing on"><span>Lentejas pardinas<span class="falta">Falta</span></span><span class="q">400 g</span><span class="sw"></span></div>
+        <div class="ing on"><span>Chorizo para guisar<span class="falta">Falta</span></span><span class="q">1</span><span class="sw"></span></div>
+        <div class="ing"><span>Patatas<span class="falta">Falta</span></span><span class="q">2</span><span class="sw"></span></div>
+        <div class="ing on"><span>Pimentón dulce<span class="falta">Falta</span></span><span class="q">1 cdta</span><span class="sw"></span></div>
+        <div class="ext"><span class="ms f">play_arrow</span>Cocinar</div>
+      </section>
+      <div class="gesture"></div>
+    </div></div>
+    <figcaption><b>Detalle</b><span>Raciones con − / + que recalculan las cantidades e interruptor de «lo tengo» en cada ingrediente, con «Falta» en lo que no hay. Las dos cosas son propuestas, igual que pasarlo a la lista de la compra: hoy la receta no añade a la compra.</span></figcaption></figure>
+
+    <!-- 3 · Modo cocina con la rueda -->
+    <figure class="phone"><div class="device"><div class="screen">
+      <div class="status" style="--status-ink:var(--ink)"><span>13:25</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_4_bar</span></span></div>
+      <div class="cooktop" style="color:var(--ink)"><span class="iconbtn"><span class="ms">close</span></span><span class="ttl">Lentejas estofadas</span><span class="chip"><span class="ms">format_list_bulleted</span>Ingredientes</span></div>
+      <div class="bar"><i></i><i></i><i class="cur"></i><i class="pend"></i><i class="pend"></i><i class="pend"></i></div>
+      <div class="steplbl">Paso 3<span>de 6</span></div>
+      <p class="instr">Cubre con agua fría, lleva a ebullición y cuece a fuego lento con la tapa entreabierta.</p>
+      <div class="dial" id="dial" role="slider" tabindex="0" aria-label="Duración del temporizador" aria-valuemin="1" aria-valuemax="60" aria-valuenow="35" aria-valuetext="35 minutos">
+        <svg viewBox="0 0 250 250" aria-hidden="true">
+          <circle cx="125" cy="125" r="121" fill="var(--enamel)" stroke="var(--rim)" stroke-width="4"/>
+          <g id="ticks"></g>
+          <circle cx="125" cy="125" r="86" fill="none" stroke="var(--track-off)" stroke-width="14"/>
+          <circle id="arc" cx="125" cy="125" r="86" fill="none" stroke="var(--saffron-arc)" stroke-width="14" stroke-linecap="round" transform="rotate(-90 125 125)" stroke-dasharray="0 999"/>
+          <g id="knob"><circle r="15" fill="var(--primary)" stroke="var(--enamel)" stroke-width="3"/><circle r="4" fill="var(--on-primary)"/></g>
+        </svg>
+        <div class="tt"><b id="dialtime">35:00</b><small id="dialstate">Gira para ajustar</small></div>
+      </div>
+      <div class="adj"><button type="button" class="round" id="minus" aria-label="Restar un minuto"><span class="ms">remove</span></button><button type="button" class="round txt" id="reset" hidden><span class="ms">replay</span>Reiniciar</button><button type="button" class="start" id="start"><span class="ms f" id="starticon">play_arrow</span><span id="startlbl">Iniciar 35 min</span></button><button type="button" class="round" id="plus" aria-label="Sumar un minuto"><span class="ms">add</span></button></div>
+      <p class="sr" id="timerlive" role="status"></p>
+      <div class="cookbtns"><span class="big out"><span class="ms">arrow_back</span>Anterior</span><span class="big fill">Siguiente<span class="ms">arrow_forward</span></span></div>
+      <div class="gesture"></div>
+    </div></div>
+    <figcaption><b>Modo cocina (pantalla firma)</b><span>La rueda esmaltada fija de 1 a 60 minutos antes de empezar, con un tope por minuto y sin saltar de 60 a 1; − / + hacen lo mismo. Girar nunca arranca: «Iniciar», «Pausar», «Seguir» y «Reiniciar» son botones con texto, y al llegar a cero queda «Finalizado». «Ingredientes» dentro del paso es una propuesta.</span></figcaption></figure>
+
+    <!-- 4 · Lista de la compra -->
+    <figure class="phone"><div class="device"><div class="screen">
+      <header class="head"><div class="status"><span>18:40</span><span><span class="ms">signal_cellular_alt</span><span class="ms">wifi</span><span class="ms">battery_3_bar</span></span></div><div class="appbar"><h2>Compra<small>Semana del 14 al 20</small></h2><span class="iconbtn"><span class="ms">ios_share</span></span><span class="iconbtn"><span class="avatar">M</span></span></div></header>
+      <div class="content">
+        <section class="progress esmalte" style="margin-top:14px"><div class="row"><span>5 de 12 en el carro</span><small>generada desde el menú</small></div><div class="track"><i></i></div></section>
+        <div class="aisle">Frutería</div>
+        <section class="list esmalte">
+          <div class="li"><span class="ck"><span class="ms">check</span></span><span class="n">Calabacín <span class="from">menú</span></span><span class="q">2</span></div>
+          <div class="li"><span class="ck"><span class="ms">check</span></span><span class="n">Tomate pera</span><span class="q">1 kg</span></div>
+          <div class="li done"><span class="ck"><span class="ms">check</span></span><span class="n">Limones</span><span class="q">3</span></div>
+        </section>
+        <div class="aisle">Despensa</div>
+        <section class="list esmalte">
+          <div class="li"><span class="ck"><span class="ms">check</span></span><span class="n">Lentejas pardinas <span class="from">menú</span></span><span class="q">500 g</span></div>
+          <div class="li"><span class="ck"><span class="ms">check</span></span><span class="n">Patatas</span><span class="q">1 kg</span></div>
+          <div class="li done"><span class="ck"><span class="ms">check</span></span><span class="n">Azafrán en hebra</span><span class="q">1 sobre</span></div>
+        </section>
+      </div>
+      <div class="fab"><span class="ms">add</span>Añadir</div>
+      <nav class="navbar">
+        <a><span class="pill"><span class="ms">menu_book</span></span>Recetas</a>
+        <a class="on"><span class="pill"><span class="ms f">calendar_month</span></span>Planificar</a>
+        <a><span class="pill"><span class="ms">kitchen</span></span>Despensa</a>
+        <a><span class="pill"><span class="ms">forum</span></span>Familia</a>
+        <a><span class="pill"><span class="ms">person</span></span>Perfil</a>
+      </nav>
+      <div class="gesture"></div>
+    </div></div>
+    <figcaption><b>Lista de la compra</b><span>Por pasillos, con el progreso arriba; lo que viene del menú lleva su marca (generarla desde el menú es una propuesta: el servidor ya lo admite y las apps aún no). Tachar es un toque y se puede deshacer.</span></figcaption></figure>
+  </div>
+</main>
+
+<main class="board desktop-view">
+  <header class="board-head"><div><h1>C · Esmalte y Azafrán — Escritorio</h1><p>Aplicación JavaFX: barra lateral de esmalte moteado con la placa de la familia, recetario de platos y detalle con la receta servida. El azafrán sigue reservado a lo que corre ahora.</p></div><div class="meta">Contenido de ejemplo · fotos generadas por Google Antigravity<br>Propuesta: «Lo tengo» y «Falta» en cada ingrediente</div></header>
+  <div class="window">
+    <div class="titlebar"><span>Recetas Familiares</span><span class="ctl"><span class="ms">remove</span><span class="ms">crop_square</span><span class="ms">close</span></span></div>
+    <div class="app c">
+      <aside class="side">
+        <div class="brand">Cocina de la familia<small>4 miembros</small></div>
+        <a class="on"><span class="ms f">menu_book</span>Recetas</a>
+        <a><span class="ms">calendar_month</span>Planificar</a>
+        <a><span class="ms">kitchen</span>Despensa</a>
+        <a><span class="ms">forum</span>Familia</a>
+        <a><span class="ms">person</span>Perfil</a>
+        <span class="sp"></span>
+        <div class="sync"><span class="ms">cloud_done</span>Sincronizado hace 2 min</div>
+      </aside>
+      <section class="listcol ground">
+        <h2>Recetario <small>48</small></h2>
+        <div class="search"><span class="ms">search</span>Buscar receta o ingrediente</div>
+        <div class="chips"><span class="chip on">Todas</span><span class="chip"><span class="ms">favorite</span>Favoritas</span><span class="chip">Fácil</span><span class="chip">Con mi despensa</span></div>
+        <article class="card esmalte sel"><span class="plate"><img src="../img/lentejas.jpg" alt=""></span><div><h3>Lentejas estofadas</h3><div class="au">De papá</div><div class="mt"><span><span class="ms">schedule</span>1 h 10</span><span>Fácil</span><span><span class="ms f">star</span>4,7</span></div></div><span class="iconbtn fav"><span class="ms">favorite</span></span></article>
+        <article class="card esmalte"><span class="plate"><img src="../img/croquetas.jpg" alt=""></span><div><h3>Croquetas de jamón</h3><div class="au">De la abuela</div><div class="mt"><span><span class="ms">schedule</span>50 min</span><span>Media</span><span><span class="ms f">star</span>4,9</span></div></div><span class="iconbtn fav on"><span class="ms f">favorite</span></span></article>
+        <article class="card esmalte"><span class="plate"><img src="../img/gazpacho.jpg" alt=""></span><div><h3>Gazpacho andaluz</h3><div class="au">De mamá</div><div class="mt"><span><span class="ms">schedule</span>15 min</span><span>Fácil</span><span><span class="ms f">star</span>4,8</span></div></div><span class="iconbtn fav"><span class="ms">favorite</span></span></article>
+        <article class="card esmalte"><span class="plate"><img src="../img/empanada.jpg" alt=""></span><div><h3>Empanada gallega</h3><div class="au">De la tía</div><div class="mt"><span><span class="ms">schedule</span>1 h 20</span><span>Media</span><span><span class="ms f">star</span>4,7</span></div></div><span class="iconbtn fav"><span class="ms">favorite</span></span></article>
+        <article class="card esmalte"><span class="plate"><img src="../img/cocido.jpg" alt=""></span><div><h3>Cocido madrileño</h3><div class="au">De la abuela</div><div class="mt"><span><span class="ms">schedule</span>3 h</span><span>Media</span><span><span class="ms f">star</span>4,9</span></div></div><span class="iconbtn fav on"><span class="ms f">favorite</span></span></article>
+      </section>
+      <section class="detail">
+        <div class="dtop">
+          <span class="bigplate"><img src="../img/lentejas.jpg" alt=""></span>
+          <div>
+            <h2>Lentejas estofadas</h2>
+            <div class="byline">De papá · ★ 4,7 · 9 opiniones</div>
+            <div class="pills"><span><span class="ms">schedule</span>1 h 10</span><span>Fácil</span><span>4 raciones</span><span>6 pasos</span></div>
+            <div class="actions"><span class="btn p" role="button" tabindex="0"><span class="ms f">play_arrow</span>Cocinar</span><span class="btn o icon" role="button" tabindex="0" title="Añadir a favoritas" aria-label="Añadir a favoritas"><span class="ms">favorite</span></span><span class="btn o icon" role="button" tabindex="0" title="Editar receta (Ctrl+E)" aria-label="Editar receta"><span class="ms">edit</span></span><span class="btn o icon" role="button" tabindex="0" title="Más acciones" aria-label="Más acciones"><span class="ms">more_horiz</span></span></div>
+          </div>
+        </div>
+        <div class="cols">
+          <div>
+            <div class="sec" style="margin-top:0"><h3>Ingredientes</h3><small>Lo tengo</small></div>
+            <div class="ing on"><span>Lentejas pardinas<span class="falta">Falta</span></span><span class="q">400 g</span><span class="sw"></span></div>
+            <div class="ing on"><span>Chorizo para guisar<span class="falta">Falta</span></span><span class="q">1</span><span class="sw"></span></div>
+            <div class="ing on"><span>Zanahorias<span class="falta">Falta</span></span><span class="q">2</span><span class="sw"></span></div>
+            <div class="ing"><span>Patatas<span class="falta">Falta</span></span><span class="q">2</span><span class="sw"></span></div>
+            <div class="ing on"><span>Pimentón dulce<span class="falta">Falta</span></span><span class="q">1 cdta</span><span class="sw"></span></div>
+            <div class="ing on"><span>Hoja de laurel<span class="falta">Falta</span></span><span class="q">1</span><span class="sw"></span></div>
+          </div>
+          <div>
+            <div class="sec" style="margin-top:0"><h3>Pasos</h3><small>6 pasos · 2 con temporizador</small></div>
+            <div class="step"><span class="num">1</span><div>Pon las lentejas en remojo la noche anterior y escúrrelas.</div></div>
+            <div class="step"><span class="num">2</span><div>Sofríe la cebolla y la zanahoria picadas; añade el chorizo en rodajas.</div></div>
+            <div class="step"><span class="num">3</span><div>Cubre con agua fría, lleva a ebullición y cuece a fuego lento con la tapa entreabierta.<br><span class="tchip"><span class="ms">timer</span>35 min</span></div></div>
+            <div class="step"><span class="num">4</span><div>Añade las patatas chascadas y el pimentón fuera del fuego.<br><span class="tchip"><span class="ms">timer</span>20 min</span></div></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  // Interruptores «lo tengo» y casillas de la compra. El nombre accesible es estable (ingrediente, cantidad y qué
+  // significa activarlo); «Falta» es solo visual y el estado lo comunica aria-checked.
+  function pista(row, t) { var s = document.createElement('span'); s.className = 'sr'; s.textContent = t; row.appendChild(s); }
+  document.querySelectorAll('.ing').forEach(function (row) {
+    row.setAttribute('role', 'switch'); row.tabIndex = 0;
+    var f = row.querySelector('.falta'); if (f) f.setAttribute('aria-hidden', 'true');
+    pista(row, ', lo tengo');
+    var sync = function () { row.setAttribute('aria-checked', row.classList.contains('on') ? 'true' : 'false'); };
+    var t = function () { row.classList.toggle('on'); sync(); };
+    sync(); row.addEventListener('click', t);
+    row.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); t(); } });
+  });
+  document.querySelectorAll('.li').forEach(function (row) {
+    row.setAttribute('role', 'checkbox'); row.tabIndex = 0; pista(row, ', en el carro');
+    var sync = function () { row.setAttribute('aria-checked', row.classList.contains('done') ? 'true' : 'false'); };
+    var t = function () { row.classList.toggle('done'); sync(); };
+    sync(); row.addEventListener('click', t);
+    row.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); t(); } });
+  });
+
+  // Rueda de tiempo: arrastrar, flechas o − / + fijan los minutos antes de iniciar.
+  // Estados: 'idle' (fijar duración), 'running', 'paused', 'done' (queda «Finalizado» hasta que actúas).
+  // Girar nunca arranca. La cuenta usa un plazo con reloj monotónico, así no se desvía aunque el intervalo se retrase.
+  var dial = document.getElementById('dial'); if (!dial) return;
+  var C = 2 * Math.PI * 86, minutes = 35, state = 'idle', leftMs = 0, deadline = 0, timer = null, shownMin = -1;
+  var arc = document.getElementById('arc'), knob = document.getElementById('knob'), live = document.getElementById('timerlive');
+  var $ = function (id) { return document.getElementById(id); };
+  var ticks = '';
+  for (var i = 0; i < 60; i++) {
+    var a = i * 6 * Math.PI / 180, long = i % 5 === 0, r1 = long ? 101 : 106, r2 = 113;
+    ticks += '<line x1="' + (125 + r1 * Math.sin(a)).toFixed(1) + '" y1="' + (125 - r1 * Math.cos(a)).toFixed(1) + '" x2="' + (125 + r2 * Math.sin(a)).toFixed(1) + '" y2="' + (125 - r2 * Math.cos(a)).toFixed(1) + '" stroke="var(--ink-2)" stroke-width="' + (long ? 2.6 : 1.4) + '" stroke-linecap="round"/>';
+  }
+  document.getElementById('ticks').innerHTML = ticks;
+  function fmt(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+  function said(s) { var m = Math.floor(s / 60), r = s % 60; return (m ? m + ' min' : '') + (m && r ? ' ' : '') + (r || !m ? r + ' s' : ''); }
+  function minutos(n) { return n === 1 ? '1 minuto' : n + ' minutos'; }
+  function say(t) { live.textContent = t; }
+  function msLeft() { return state === 'running' ? Math.max(0, deadline - performance.now()) : leftMs; }
+  function secsLeft() { return Math.ceil(msLeft() / 1000); }
+  function draw() {
+    var idle = state === 'idle', s = secsLeft();
+    var frac = idle ? minutes / 60 : Math.min(msLeft(), 3600000) / 3600000;
+    arc.setAttribute('stroke-dasharray', (frac * C).toFixed(1) + ' ' + C.toFixed(1));
+    var ang = frac * 2 * Math.PI;
+    knob.setAttribute('transform', 'translate(' + (125 + 86 * Math.sin(ang)).toFixed(1) + ' ' + (125 - 86 * Math.cos(ang)).toFixed(1) + ')');
+    $('dialtime').textContent = idle ? fmt(minutes * 60) : fmt(s);
+    $('dialstate').textContent = { idle: 'Gira para ajustar', running: 'En marcha', paused: 'En pausa', done: 'Finalizado' }[state];
+    dial.classList.toggle('done', state === 'done');
+    $('startlbl').textContent = state === 'running' ? 'Pausar' : state === 'paused' ? 'Seguir' : 'Iniciar ' + minutes + ' min';
+    $('starticon').textContent = state === 'running' ? 'pause' : 'play_arrow';
+    $('minus').hidden = !idle; $('reset').hidden = idle;
+    // Valor accesible: la duración al fijarla (de 1 a 60); después, lo que queda (aproximado al minuto en marcha, para
+    // no anunciar cada segundo), con el rango ampliado si «+1 min» pasa de 60
+    var mins = s < 60 ? 0 : Math.round(s / 60);
+    dial.setAttribute('aria-disabled', idle ? 'false' : 'true');
+    dial.setAttribute('aria-valuemin', idle ? 1 : 0);
+    dial.setAttribute('aria-valuemax', idle ? 60 : Math.max(60, mins));
+    dial.setAttribute('aria-valuenow', idle ? minutes : mins);
+    if (idle) dial.setAttribute('aria-valuetext', minutos(minutes));
+    else if (state === 'done') dial.setAttribute('aria-valuetext', 'Finalizado');
+    else if (state === 'paused') dial.setAttribute('aria-valuetext', 'En pausa, quedan ' + said(s));
+    else if (mins !== shownMin) { shownMin = mins; dial.setAttribute('aria-valuetext', 'En marcha, quedan ' + (mins === 0 ? 'menos de un minuto' : mins === 1 ? 'alrededor de un minuto' : 'unos ' + mins + ' minutos')); }
+  }
+  function set(m) { if (state !== 'idle') return; minutes = Math.max(1, Math.min(60, Math.round(m))); draw(); }
+  function run() { deadline = performance.now() + leftMs; state = 'running'; shownMin = -1; clearInterval(timer); timer = setInterval(tick, 200); }
+  function stop() { clearInterval(timer); timer = null; }
+  // El plazo puede vencer entre dos avisos del intervalo: antes de atender una pulsación se resuelve el fin. Una sola
+  // lectura del reloj (left) decide y aplica la transición, porque entre dos lecturas el plazo podría vencer.
+  function settle(left) {
+    if (state !== 'running' || left > 0) return false;
+    stop(); leftMs = 0; state = 'done'; say('Temporizador finalizado.'); draw();
+    return true;
+  }
+  function tick() { if (!settle(msLeft())) draw(); }
+  function ajuste() { say(minutos(minutes) + (minutes === 1 ? ', el mínimo.' : minutes === 60 ? ', el máximo.' : '.')); }
+  function fromPointer(e, wrapGuard) {
+    var b = dial.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+    var ang = Math.atan2(x, -y); if (ang < 0) ang += 2 * Math.PI;
+    var m = Math.round(ang / (2 * Math.PI) * 60);
+    // Al arrastrar más allá de arriba, la rueda se queda en el tope: no salta de 60 a 1 ni de 1 a 60
+    if (wrapGuard && minutes > 45 && m < 15) m = 60;
+    else if (wrapGuard && minutes < 15 && m > 45) m = 1;
+    set(m);
+  }
+  var dragging = false;
+  dial.addEventListener('pointerdown', function (e) { if (state !== 'idle' || Math.hypot(e.offsetX - 125, e.offsetY - 125) < 50) return; dragging = true; dial.setPointerCapture(e.pointerId); fromPointer(e, false); });
+  dial.addEventListener('pointermove', function (e) { if (dragging) fromPointer(e, true); });
+  dial.addEventListener('pointerup', function () { dragging = false; });
+  dial.addEventListener('pointercancel', function () { dragging = false; });
+  dial.addEventListener('keydown', function (e) {
+    var k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[e.key];
+    if (k) { e.preventDefault(); set(minutes + k); }
+    else if (e.key === 'Home') { e.preventDefault(); set(1); }
+    else if (e.key === 'End') { e.preventDefault(); set(60); }
+  });
+  // − resta un minuto a la duración (solo antes de iniciar); + suma un minuto en cualquier estado
+  $('minus').addEventListener('click', function () { set(minutes - 1); ajuste(); });
+  $('plus').addEventListener('click', function () {
+    if (state === 'idle') { set(minutes + 1); ajuste(); return; }
+    var vencio = settle(msLeft());
+    if (state === 'running') deadline += 60000;
+    else { leftMs += 60000; if (state === 'done') run(); }
+    draw(); say((vencio ? 'Había terminado. ' : '') + 'Un minuto más. Quedan ' + said(secsLeft()) + '.');
+  });
+  // «Reiniciar» vuelve a la duración fijada, sin arrancar
+  $('reset').addEventListener('click', function () {
+    stop(); state = 'idle'; draw(); say('Reiniciado a ' + minutos(minutes) + '.'); $('start').focus();
+  });
+  $('start').addEventListener('click', function () {
+    if (state === 'running') {
+      var left = msLeft();
+      if (settle(left)) return; // la pulsación llegó con el plazo ya vencido: queda «Finalizado», no «En pausa · 0:00»
+      leftMs = left; stop(); state = 'paused'; draw(); say('En pausa. Quedan ' + said(secsLeft()) + '.'); return;
+    }
+    var resume = state === 'paused';
+    if (!resume) leftMs = minutes * 60000;
+    run(); draw();
+    say(resume ? 'Sigue en marcha. Quedan ' + said(secsLeft()) + '.' : 'Temporizador en marcha: ' + minutos(minutes) + '.');
+  });
+  document.querySelectorAll('[role="button"]').forEach(function (b) {
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
+  });
+  draw();
+})();
+// Raciones: − y + cambian el número (de 1 a 24) y recalculan las cantidades de esa receta desde las originales.
+(function () {
+  var FR = { '¼': 0.25, '½': 0.5, '¾': 0.75 };
+  function leer(t) {
+    var m = t.trim().match(/^(\d+(?:[.,]\d+)?)?\s*([¼½¾])?\s*(.*)$/);
+    if (!m || (!m[1] && !m[2])) return null;
+    return { n: (m[1] ? parseFloat(m[1].replace(',', '.')) : 0) + (m[2] ? FR[m[2]] : 0), u: m[3] };
+  }
+  var FRAC = { 0.125: '⅛', 0.25: '¼', 0.5: '½', 0.75: '¾' };
+  function fraccion(h) { var e = Math.floor(h), r = h - e; return (e || '') + (r ? (e ? ' ' : '') + FRAC[r] : ''); }
+  // Redondeo que conserva la proporción también con pocas raciones: gramos y mililitros a 10 desde 100, a 5 desde 20
+  // y a la unidad por debajo; litros y kilos por debajo de 1 pasan a ml y g, y desde 1000 ml o g, a l y kg; piezas y
+  // medidas caseras, a cuartos (⅛ como mínimo), y las piezas sin medida, enteras desde 2.
+  function escribir(v, u) {
+    if (u === 'l' || u === 'kg') return v < 1 ? escribir(v * 1000, u === 'l' ? 'ml' : 'g') : String(Math.round(v * 10) / 10).replace('.', ',') + ' ' + u;
+    if ((u === 'g' || u === 'ml') && v >= 1000) return escribir(v / 1000, u === 'g' ? 'kg' : 'l');
+    if (u === 'g' || u === 'ml') return String(v >= 100 ? Math.round(v / 10) * 10 : v >= 20 ? Math.round(v / 5) * 5 : v >= 1 ? Math.round(v) : Math.max(0.1, Math.round(v * 10) / 10)).replace('.', ',') + ' ' + u;
+    var h = !u && v >= 2 ? Math.round(v) : v < 0.1875 ? 0.125 : Math.round(v * 4) / 4;
+    return fraccion(h) + (u ? ' ' + u : '');
+  }
+  document.querySelectorAll('.stepper').forEach(function (st) {
+    var num = st.querySelector(':scope > span'), btn = st.querySelectorAll('button');
+    var base = parseInt(num.textContent, 10), n = base, scope = st.closest('.sheet, .papel, .detail');
+    var qs = scope ? [].slice.call(scope.querySelectorAll('.ing .q')) : [];
+    qs.forEach(function (q) { q.dataset.base = q.textContent; });
+    num.setAttribute('aria-live', 'polite');
+    function poner(v) {
+      n = Math.max(1, Math.min(24, v));
+      num.textContent = n;
+      var s = document.createElement('span'); s.className = 'sr'; s.textContent = n === 1 ? ' ración' : ' raciones'; num.appendChild(s);
+      qs.forEach(function (q) { var p = leer(q.dataset.base); q.textContent = n === base || !p ? q.dataset.base : escribir(p.n * n / base, p.u); });
+    }
+    btn[0].addEventListener('click', function () { poner(n - 1); });
+    btn[1].addEventListener('click', function () { poner(n + 1); });
+  });
+})();
+</script>
+</body>
+</html>
