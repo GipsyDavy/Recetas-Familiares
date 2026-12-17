@@ -7286,3 +7286,19 @@ DESPUES del `204`, en un comando aparte.
 - Siguiente: `DESIGN.md` de A y el plan por plataforma, con la base preparada para añadir temas. La revisión
   pendiente de Google Antigravity se centra ahora en A.
 - Sigue pendiente del usuario: firmar y publicar la v1.4.2.
+
+## 2026-12-17 - Lista de la compra manual (Android y escritorio)
+
+- Ya se puede crear, renombrar y borrar una lista, y añadir, editar y quitar productos con cantidad, unidad y
+  observaciones opcionales. Al escribir se sugieren productos de listas anteriores, de la despensa y de las recetas;
+  «Habituales» reúne los de listas anteriores. Diseño en docs/superpowers/specs/2026-12-17-lista-compra-manual-design.md,
+  plan en docs/superpowers/plans/2026-12-17-lista-compra-manual.md. Sin cambios en el servidor.
+- Android funciona sin cobertura: guarda en Room y SyncWorker sube listas y productos pendientes. Un push rechazado
+  con 400 (productos de una lista que otro miembro borró) ya no bloquea la sincronización.
+- Escritorio necesita conexión: avisa en lenguaje claro y no vacía el campo. Guarda en memoria listas y productos para
+  las sugerencias y vacía esa caché al cambiar de familia.
+- La ayuda de las dos apps ya no promete generar la lista desde el menú ni pasar lo comprado a la despensa.
+- Pruebas (sesión actual): Android 154 tests, 0 fallos, y ssembleDebug OK. Escritorio 161 tests, 0 fallos y 1 omitido,
+  que ya estaba omitido. Escaneo sprint Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
+- Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
+  producción y el permiso del usuario. También faltan la revisión final de la rama y la fusión, que decide el usuario.
