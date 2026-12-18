@@ -190,9 +190,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 3
-    validated_commit: "1b54b71581fc8bf120973a0d9ee23ea3fe0494ba"
-    evidence_sha256: "204d5d1e1935bd2c20b878d1877a05999d940d6d76b29a42012fa2aacf40d18e"
+    blockers_open: 2
+    validated_commit: "78a0f9bc5a0a8fa513bbe7fb659cec9133cfce56"
+    evidence_sha256: "052bca37a50ca1bb811928992fea7ead98b3e5e04079d649351318f8f63571ba"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/schemas"
@@ -204,11 +204,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la lista de la compra, con foco en las correcciones a su ronda 3 de feat-2026-12-17-lista-compra: ACK de las listas tocadas por productos, recuperación tras un 409 sin pisar lo que no está en conflicto, filas antiguas con versión 0 en Room, lote leído en una transacción, borrado remoto de la lista con productos pendientes, pull interrumpido por el límite de páginas y marcar en el escritorio"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "1b54b71581fc8bf120973a0d9ee23ea3fe0494ba"
+        round: 3
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
