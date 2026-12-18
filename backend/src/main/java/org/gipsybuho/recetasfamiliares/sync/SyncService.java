@@ -291,7 +291,7 @@ public class SyncService {
         for (SyncShoppingListItemPushItem item : optionalShoppingListItems(request)) {
             upsertShoppingListItem(family.getId(), item).ifPresent(listItem -> shoppingListItems.add(toShoppingListItemResponse(listItem)));
         }
-        // Tras los productos: cada uno sube la versión de su lista, y el ACK debe llevar la final.
+        // Tras los productos: mueven el updatedAt de su lista (no su versión) y el ACK lleva el estado final.
         List<ShoppingListResponse> shoppingLists = pushedShoppingLists.stream().map(this::toShoppingListResponse).toList();
 
         List<FavoriteRecipeResponse> favoriteRecipes = new ArrayList<>();
@@ -674,6 +674,9 @@ public class SyncService {
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
         }
+        if (isResentCreateOfDeleted(existing.map(ShoppingListEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
+        }
         if (existing.isPresent() && item.deleted()) {
             ShoppingListEntity shoppingList = existing.get();
             softDeleteShoppingListItems(shoppingList.getId());
@@ -712,6 +715,9 @@ public class SyncService {
         ));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(ShoppingListItemEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             ShoppingListItemEntity listItem = existing.get();
@@ -959,6 +965,15 @@ public class SyncService {
 
     private static void requireRecipePayload(SyncRecipePushItem item) {
         trimRequired(item.title(), "Recipe title is required");
+    }
+
+    /**
+     * Sin versión base, un alta que ya existe es el reenvío de un push cuya respuesta se perdió (o una
+     * copia antigua sin versión fiable). Si la fila está borrada no se restaura: se responde con el
+     * borrado para que el cliente lo aplique. Sobre una fila viva gana la última escritura.
+     */
+    private static boolean isResentCreateOfDeleted(Optional<Boolean> existingDeleted, Long baseSyncVersion, boolean pushedDeleted) {
+        return baseSyncVersion == null && !pushedDeleted && existingDeleted.orElse(false);
     }
 
     private static void requireNoConflict(long serverSyncVersion, Long baseSyncVersion, String message) {
