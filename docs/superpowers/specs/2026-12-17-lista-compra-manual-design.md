@@ -168,4 +168,9 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
 - **Conflictos:** una fila pendiente que el servidor no cambió desde su versión base se conserva siempre; solo un
   conflicto real retiene el cursor o, tras un 409, deja ganar al servidor. El borrado remoto de una lista liquida sus
   productos pendientes.
+- **Escrituras a la vez en el servidor:** toda escritura de una lista o de sus productos (REST y sincronización)
+  bloquea antes la fila de la lista hasta confirmar; la segunda espera y lee lo ya confirmado.
+- **Escritorio:** «Nueva lista» crea la lista en la familia activa al pulsar; si se cambia de familia antes de enviar,
+  no se envía.
+- **«Deshacer»** devuelve el producto con su marca y su posición, con id nuevo.
 - El 409 que descarta pendientes de recetas, despensa y notas queda para una tarea H aparte.
