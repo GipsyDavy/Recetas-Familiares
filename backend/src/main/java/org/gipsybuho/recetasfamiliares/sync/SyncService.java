@@ -665,7 +665,7 @@ public class SyncService {
     }
 
     private Optional<ShoppingListEntity> upsertShoppingList(FamilyEntity family, SyncShoppingListPushItem item) {
-        Optional<ShoppingListEntity> existing = shoppingListRepository.findByIdAndFamily_Id(item.id(), family.getId());
+        Optional<ShoppingListEntity> existing = shoppingListRepository.findLockedByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(shoppingList -> requireNoConflict(
                 shoppingList.getSyncVersion(),
                 item.baseSyncVersion(),
@@ -704,6 +704,11 @@ public class SyncService {
     }
 
     private Optional<ShoppingListItemEntity> upsertShoppingListItem(String familyId, SyncShoppingListItemPushItem item) {
+        // La lista se bloquea antes de leer el producto: así producto y lista se leen ya confirmados.
+        Optional<ShoppingListEntity> lockedList = shoppingListRepository.findLockedByIdAndFamily_Id(
+                item.shoppingListId(),
+                familyId
+        );
         Optional<ShoppingListItemEntity> existing = shoppingListItemRepository.findByIdAndShoppingList_Family_Id(
                 item.id(),
                 familyId
@@ -723,10 +728,13 @@ public class SyncService {
             ShoppingListItemEntity listItem = existing.get();
             requireSameShoppingList(listItem.getShoppingListId(), item.shoppingListId());
             listItem.softDelete();
-            touchShoppingList(familyId, item.shoppingListId(), "Shopping list not found for item");
+            ShoppingListEntity shoppingList = lockedList.orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shopping list not found for item"));
+            shoppingList.markItemsChanged();
+            shoppingListRepository.save(shoppingList);
             return Optional.of(shoppingListItemRepository.save(listItem));
         }
-        ShoppingListEntity shoppingList = shoppingListRepository.findByIdAndFamily_Id(item.shoppingListId(), familyId)
+        ShoppingListEntity shoppingList = lockedList
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shopping list not found for item"));
         if (shoppingList.isDeleted()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot sync active item for deleted shopping list");
@@ -754,13 +762,6 @@ public class SyncService {
         shoppingList.markItemsChanged();
         shoppingListRepository.save(shoppingList);
         return Optional.of(shoppingListItemRepository.save(listItem));
-    }
-
-    private void touchShoppingList(String familyId, String shoppingListId, String message) {
-        ShoppingListEntity shoppingList = shoppingListRepository.findByIdAndFamily_Id(shoppingListId, familyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
-        shoppingList.markItemsChanged();
-        shoppingListRepository.save(shoppingList);
     }
 
     private void softDeleteShoppingListItems(String shoppingListId) {
