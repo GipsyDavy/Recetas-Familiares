@@ -360,11 +360,9 @@ public class ShoppingListView extends VBox {
                 cb.setDisable(true);
                 // Leído en el hilo FX: el hilo de trabajo no toca controles JavaFX
                 boolean checked = cb.isSelected();
-                background(() -> {
-                    context.getShoppingListRepository().checkItem(item, checked);
-                    return context.getShoppingListRepository().loadItems(list.id());
-                }, refreshed -> {
-                    itemsRef.set(refreshed);
+                // Solo el PUT: lo que confirma el servidor se aplica aunque no haya recarga después
+                background(() -> context.getShoppingListRepository().checkItem(item, checked), updated -> {
+                    itemsRef.set(itemsRef.get().stream().map(i -> i.id().equals(updated.id()) ? updated : i).toList());
                     buildItemRows(content, itemsRef, list, feedback);
                 }, ex -> {
                     cb.setSelected(!checked); // rollback
