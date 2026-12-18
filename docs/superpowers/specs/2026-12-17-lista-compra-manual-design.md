@@ -149,3 +149,19 @@ Android funciona sin cobertura para todo: crear, renombrar y borrar listas, y a�
 - Caché en memoria de listas en escritorio a partir de la sincronización.
 - Nombre propuesto de lista nueva «Compra del <día>».
 - Sin servidor nuevo.
+
+## Cambios tras las revisiones de Codex (2026-12-18)
+
+Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
+
+- **Android escribe primero en el teléfono.** Toda escritura va a Room con un UUID generado en el cliente y sube por
+  `sync/push`; ya no usa las altas ni ediciones REST. Un corte tras guardar en el servidor no duplica nada.
+- **El servidor sí cambia** (despliegue reservado al usuario, antes de distribuir el APK): las altas empiezan en la
+  versión 1 y la migración V21 pasa a 1 las filas con versión 0; el ACK de una lista se construye tras sus productos;
+  un cambio de productos ya no sube la versión de su lista, solo `updatedAt`.
+- **Room pasa a la versión 4:** las listas y productos con versión 0 copiados del servidor pasan a 1 y se olvidan los
+  cursores para traer una vez el estado completo.
+- **Conflictos:** una fila pendiente que el servidor no cambió desde su versión base se conserva siempre; solo un
+  conflicto real retiene el cursor o, tras un 409, deja ganar al servidor. El borrado remoto de una lista liquida sus
+  productos pendientes.
+- El 409 que descarta pendientes de recetas, despensa y notas queda para una tarea H aparte.
