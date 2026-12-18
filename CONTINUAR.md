@@ -7292,13 +7292,36 @@ DESPUES del `204`, en un comando aparte.
 - Ya se puede crear, renombrar y borrar una lista, y añadir, editar y quitar productos con cantidad, unidad y
   observaciones opcionales. Al escribir se sugieren productos de listas anteriores, de la despensa y de las recetas;
   «Habituales» reúne los de listas anteriores. Diseño en docs/superpowers/specs/2026-12-17-lista-compra-manual-design.md,
-  plan en docs/superpowers/plans/2026-12-17-lista-compra-manual.md. Sin cambios en el servidor.
+  plan en docs/superpowers/plans/2026-12-17-lista-compra-manual.md. El servidor cambia (ver más abajo, 2026-12-18).
 - Android funciona sin cobertura: guarda en Room y SyncWorker sube listas y productos pendientes. Un push rechazado
   con 400 (productos de una lista que otro miembro borró) ya no bloquea la sincronización.
 - Escritorio necesita conexión: avisa en lenguaje claro y no vacía el campo. Guarda en memoria listas y productos para
   las sugerencias y vacía esa caché al cambiar de familia.
 - La ayuda de las dos apps ya no promete generar la lista desde el menú ni pasar lo comprado a la despensa.
-- Pruebas (sesión actual): Android 154 tests, 0 fallos, y assembleDebug OK. Escritorio 161 tests, 0 fallos y 1 omitido,
-  que ya estaba omitido. Escaneo sprint Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
+- Revisión final (subagente Claude, apoyo): corregido. Borrar una lista sin red ya no deja borrados de productos que
+  daban 409 en bucle. Renombrar gana la última escritura; borrar conserva la versión y, si choca, la lista vuelve.
+  «Actualizar» sube lo pendiente antes de traer cambios. Solo un fallo de red se guarda para después: un 403 o 404 se
+  explica. Android oculta la escritura a quien no administra la familia. La cantidad no pasa de 10.000.000. El
+  escritorio carga el historial de las 10 listas recientes y no pierde lo escrito al editar.
+- Tarea H feat-2026-12-17-lista-compra: Codex hizo tres rondas (CAMBIOS_REQUERIDOS en las tres; informes en
+  docs/operations/validation/feat-2026-12-17-lista-compra/codex.md y su historial). Tras la ronda 3, por orden del
+  usuario, queda SUSTITUIDA por feat-2026-12-18-lista-compra-cierre (corte 1b913f5).
+- 2026-12-18, correcciones (sucesora): Android escribe primero en Room con id propio y sube por sync/push; Room v4
+  pasa a 1 las filas con versión 0 y olvida los cursores; el pull conserva lo pendiente que el servidor no cambió y
+  solo un conflicto real retiene el cursor o cede al servidor tras un 409; el borrado remoto de una lista liquida sus
+  productos; el lote de la compra se lee en una transacción; el pull cortado guarda el avance y avisa al worker.
+  Servidor: altas desde la versión 1 (migración V21), ACK de la lista tras sus productos y los productos ya no suben
+  la versión de su lista. Escritorio: marcar aplica la respuesta del PUT. Desplegar el servidor en Hetzner antes de
+  distribuir el APK; lo hace el usuario.
+- Aparte: el 409 de recetas, despensa y notas (tarea H propia) y las altas REST de la despensa con versión 0.
+- Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
+  se guardó; se avisa del fallo, pero se pierde lo escrito.
+- Pruebas (sesión actual): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
+  que ya estaba omitido. Escaneo Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
+  /security-review del diff de las dos apps: sin vulnerabilidades de confianza alta (consultas Room parametrizadas y
+  por familia, ids UUID v4 exigidos por el servidor, sin logs nuevos).
+- Riesgo residual: un lote con 400 que además lleve un borrado de lista con versión vieja puede bloquear la sync hasta
+  un pull completo. Diferido: «Deshacer» recrea el producto al final y sin marcar; el escritorio no oculta la escritura
+  a quien no administra y su ayuda dice que cualquiera puede añadir.
 - Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
-  producción y el permiso del usuario. También faltan la revisión final de la rama y la fusión, que decide el usuario.
+  producción y el permiso del usuario. La fusión la decide el usuario.
