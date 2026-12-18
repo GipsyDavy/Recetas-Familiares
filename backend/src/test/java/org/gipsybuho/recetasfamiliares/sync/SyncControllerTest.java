@@ -504,6 +504,49 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.shoppingLists[0].name").value("Fiesta"));
     }
 
+    /**
+     * Un alta cuyo ACK se perdió se reenvía sin versión base. Si otro dispositivo borró la lista
+     * entretanto, el reenvío no la resucita ni a ella ni a sus productos: responde con el borrado.
+     */
+    @Test
+    void resendingCreateWithoutBaseDoesNotRestoreADeletedShoppingList() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-resend"), "Familia Reenvio");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+        String create = """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "shoppingLists": [ { "id": "%s", "name": "Semana", "completed": false, "deleted": false } ],
+                  "shoppingListItems": [
+                    { "id": "%s", "shoppingListId": "%s", "position": 1, "name": "Pan", "checked": false, "deleted": false }
+                  ]
+                }
+                """.formatted(shoppingListId, itemId, shoppingListId);
+
+        MvcResult pushed = pushSync(user, create).andExpect(status().isOk()).andReturn();
+        long acked = objectMapper.readTree(pushed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("shoppingLists").path(0).path("syncVersion").asLong();
+        pushSync(user, """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "shoppingLists": [ { "id": "%s", "baseSyncVersion": %d, "deleted": true } ],
+                  "shoppingListItems": []
+                }
+                """.formatted(shoppingListId, acked)).andExpect(status().isOk());
+
+        pushSync(user, create)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shoppingLists[0].deleted").value(true))
+                .andExpect(jsonPath("$.shoppingListItems[0].deleted").value(true));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions pushSync(RegisteredUser user, String body) throws Exception {
+        return mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                .header("Authorization", "Bearer " + user.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
     @Test
     void pushesAndPullsFavoriteRecipes() throws Exception {
         RegisteredUser user = register(uniqueEmail("sync-favorite"), "Familia Sync Favoritos");
