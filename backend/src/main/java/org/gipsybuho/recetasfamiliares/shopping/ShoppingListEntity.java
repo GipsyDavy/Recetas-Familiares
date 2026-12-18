@@ -149,8 +149,13 @@ public class ShoppingListEntity {
         touch();
     }
 
+    /**
+     * Un cambio en sus productos mueve updatedAt para que la sincronización incremental traiga la lista,
+     * pero no su syncVersion: esa versión protege los campos de la lista (nombre, completada, borrada),
+     * y subirla haría chocar un renombrado hecho a la vez en otro push.
+     */
     public void markItemsChanged() {
-        touch();
+        updatedAt = Instant.now();
     }
 
     public void softDelete() {
