@@ -10,6 +10,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.AuthInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.DynamicBaseUrlInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.TokenRefreshAuthenticator
+import org.gipsybuho.recetasfamiliares.data.repository.LEGACY_SYNC_VERSION
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.RoomTransactor
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository
@@ -45,7 +46,7 @@ class AppContainer(context: Context) {
         RecetasDatabase::class.java,
         "recetas-familiares.db"
     )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, migration3To4 { sessionStore.clearSyncCursors() })
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .build()
 
     private val retrofitBaseUrl = serverUrlStore.baseUrl
@@ -108,14 +109,14 @@ class AppContainer(context: Context) {
 
         /**
          * Hasta la versión 3, las listas copiadas del servidor llegaban con syncVersion 0, que ahora
-         * significa «creada aquí y sin subir». Pasan a 1, como hizo la migración V21 del servidor, y se
-         * olvidan los cursores para traer una vez el estado completo y corregir copias viejas.
+         * significa «creada aquí y sin subir». No se sabe qué versión tienen allí, así que pasan a
+         * [LEGACY_SYNC_VERSION]: cuentan como sincronizadas y sus cambios suben sin versión base.
+         * No se toca el avance de la sincronización: el resto de secciones sigue donde estaba.
          */
-        fun migration3To4(onMigrated: () -> Unit) = object : Migration(3, 4) {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("UPDATE shopping_lists SET syncVersion = 1 WHERE syncVersion = 0")
-                db.execSQL("UPDATE shopping_list_items SET syncVersion = 1 WHERE syncVersion = 0")
-                onMigrated()
+                db.execSQL("UPDATE shopping_lists SET syncVersion = $LEGACY_SYNC_VERSION WHERE syncVersion = 0")
+                db.execSQL("UPDATE shopping_list_items SET syncVersion = $LEGACY_SYNC_VERSION WHERE syncVersion = 0")
             }
         }
 

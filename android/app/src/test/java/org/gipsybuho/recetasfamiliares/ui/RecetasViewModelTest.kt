@@ -235,7 +235,7 @@ class RecetasViewModelTest {
         coEvery { shopping.createList(any()) } returns "l-1"
         val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
         every { container.syncRepository } returns syncRepository
-        coEvery { syncRepository.pushThenPull() } throws retrofit2.HttpException(
+        coEvery { syncRepository.syncUntilComplete() } throws retrofit2.HttpException(
             retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
         )
         val viewModel = buildViewModel()
@@ -258,7 +258,7 @@ class RecetasViewModelTest {
         coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
         val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
         every { container.syncRepository } returns syncRepository
-        coEvery { syncRepository.pushThenPull() } throws java.io.IOException("sin red")
+        coEvery { syncRepository.syncUntilComplete() } throws java.io.IOException("sin red")
         val viewModel = buildViewModel()
         val messages = mutableListOf<String>()
         backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
@@ -266,7 +266,7 @@ class RecetasViewModelTest {
         viewModel.addShoppingItem("l1", "Pan", "", null, null)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { syncRepository.pushThenPull() }
+        coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
         assertTrue(messages.isEmpty())
     }
 
@@ -361,8 +361,26 @@ class RecetasViewModelTest {
         viewModel.refresh()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { syncRepository.pushThenPull() }
+        coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
         coVerify(exactly = 0) { syncRepository.pullOnce() }
+    }
+
+    /** El pull se cortó varias veces en el tope de páginas: se dice que faltan cambios, no se calla. */
+    @Test
+    fun `actualizar avisa si aun quedan cambios por descargar`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } returnsMany listOf(false, true)
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf(INCOMPLETE_SYNC), messages)
     }
 
     @Test

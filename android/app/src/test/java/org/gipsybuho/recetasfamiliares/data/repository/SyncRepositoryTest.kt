@@ -38,6 +38,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -671,6 +672,113 @@ class SyncRepositoryTest {
         val acked = upserts.flatten().single { it.id == "li-1" }
         assertTrue(acked.checked)
         assertEquals(-1L, acked.syncVersion)
+    }
+
+    /** Un alta llegó al servidor, se perdió su respuesta y otro dispositivo la borró: el reenvío no la resucita. */
+    @Test
+    fun `el reenvio de un alta con el ACK perdido aplica el borrado remoto aunque cambiara mientras subia`() = runTest {
+        stubNoOtherPending()
+        val sent = shoppingListEntity("l-new", 0L)
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(sent)
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns listOf(sent.copy(name = "Fiesta"))
+        coEvery { shoppingListItemDao.findByList("l-new") } returns emptyList()
+        var pushes = 0
+        coEvery { api.pushSync(FAMILY_ID, any()) } answers {
+            if (++pushes == 1) throw java.io.IOException("corte tras guardar")
+            emptyPull(serverTime = "T-PUSH",
+                shoppingLists = listOf(shoppingListDto("l-new").copy(deleted = true, syncVersion = 2L)))
+        }
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        runCatching { repository.pushThenPull() }
+        repository.pushThenPull()
+
+        val acked = upserts.flatten().single { it.id == "l-new" }
+        assertTrue(acked.deleted)
+        assertEquals(2L, acked.syncVersion)
+    }
+
+    @Test
+    fun `una copia antigua sin version fiable sube sin version base`() = runTest {
+        stubNoOtherPending()
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns
+            listOf(shoppingListEntity("l-old", -LEGACY_SYNC_VERSION))
+        val pushed = slot<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
+
+        repository.pushThenPull()
+
+        assertNull(pushed.captured.shoppingLists!!.single().baseSyncVersion)
+    }
+
+    @Test
+    fun `una copia antigua editada se reasienta sobre la version del servidor`() = runTest {
+        coEvery { shoppingListDao.findByIds(listOf("l-old")) } returns
+            listOf(shoppingListEntity("l-old", -LEGACY_SYNC_VERSION).copy(name = "Fiesta"))
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL",
+            shoppingLists = listOf(shoppingListDto("l-old").copy(syncVersion = 7L)))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pullOnce()
+
+        val rebased = upserts.flatten().single { it.id == "l-old" }
+        assertEquals("Fiesta", rebased.name)
+        assertEquals(-7L, rebased.syncVersion)
+        assertEquals("T-PULL", savedLastSyncTime)
+    }
+
+    /** Quizá llegó al servidor con el ACK perdido: se manda el borrado y, si el servidor no lo tenía, se borra del todo. */
+    @Test
+    fun `un borrado sin version base que el servidor no tenia se borra del todo`() = runTest {
+        stubNoOtherPending()
+        val sentList = shoppingListEntity("l-gone", 0L, deleted = true)
+        val sentItem = shoppingItemEntity("i-gone", 0L).copy(deleted = true)
+        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns listOf(sentList)
+        coEvery { shoppingListItemDao.findPendingDelete(FAMILY_ID) } returns listOf(sentItem)
+        coEvery { shoppingListDao.findByIds(listOf("l-gone")) } returns listOf(sentList)
+        coEvery { shoppingListItemDao.findByIds(listOf("i-gone")) } returns listOf(sentItem)
+        coEvery { shoppingListDao.deleteById(any()) } just Runs
+        coEvery { shoppingListItemDao.deleteById(any()) } just Runs
+        coEvery { shoppingListItemDao.deleteByListId(any()) } just Runs
+        val pushed = slot<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
+
+        repository.pushThenPull()
+
+        assertNull(pushed.captured.shoppingLists!!.single().baseSyncVersion)
+        assertEquals(true, pushed.captured.shoppingLists!!.single().deleted)
+        coVerify { shoppingListDao.deleteById("l-gone") }
+        coVerify { shoppingListItemDao.deleteByListId("l-gone") }
+        coVerify { shoppingListItemDao.deleteById("i-gone") }
+    }
+
+    @Test
+    fun `sincronizar hasta completar sigue desde el avance tras un corte`() = runTest {
+        stubNoOtherPending()
+        var call = 0
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            call++
+            if (call <= 50) emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
+            else emptyPull(serverTime = "T-FIN")
+        }
+
+        assertTrue(repository.syncUntilComplete())
+        assertEquals("T-FIN", savedLastSyncTime)
+    }
+
+    @Test
+    fun `sincronizar hasta completar avisa si tras varios cortes aun falta`() = runTest {
+        stubNoOtherPending()
+        var call = 0
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            call++
+            emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
+        }
+
+        assertFalse(repository.syncUntilComplete())
+        coVerify(exactly = 150) { api.pullSync(FAMILY_ID, any(), any()) }
     }
 
     /** El worker y «Actualizar» pueden coincidir: dos push con la misma cola duplicarían o pisarían ACKs. */

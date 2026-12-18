@@ -93,6 +93,7 @@ internal const val INVALID_SHOPPING_ITEM =
 internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
 internal const val NOT_SAVED_SHOPPING = "No se ha podido guardar. Prueba de nuevo."
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
+internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
@@ -657,7 +658,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 container.stockRepository.refresh()
                 // Sube lo pendiente antes de traer cambios: un pull solo adelantaría el cursor
                 // sobre filas protegidas y el push siguiente quedaría en conflicto.
-                runCatching { container.syncRepository.pushThenPull() }
+                try {
+                    if (!container.syncRepository.syncUntilComplete()) _userMessage.emit(INCOMPLETE_SYNC)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Sin red o servidor caído: lo pendiente lo sube SyncWorker
+                }
                 _recipeNextPage.value = 1
                 _recipeHasMore.value = container.recipeRepository.totalPages > 1
             } catch (e: Exception) {
@@ -788,7 +795,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private fun syncShoppingSoon() {
         viewModelScope.launch {
             try {
-                container.syncRepository.pushThenPull()
+                container.syncRepository.syncUntilComplete()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: retrofit2.HttpException) {
