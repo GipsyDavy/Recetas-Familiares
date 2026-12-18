@@ -7318,9 +7318,19 @@ DESPUES del `204`, en un comando aparte.
   una fila borrada no la resucita y responde con el borrado, que gana en Android; las copias antiguas ya no reciben
   una versión inventada; la migración no olvida los cursores; borrar algo sin confirmar deja un borrado pendiente
   que se descarta si el servidor no lo tenía; «Actualizar» encadena hasta tres rondas y avisa si aún falta.
+- Ronda 2 de Codex de la sucesora (CAMBIOS_REQUERIDOS, dos Alta) y sus correcciones: toda escritura de una lista o de
+  sus productos, por REST o por sincronización, bloquea antes la fila de la lista (SELECT ... FOR UPDATE), así que dos
+  escrituras a la vez se ordenan y ninguna pisa a la otra (tres pruebas con PostgreSQL y una transacción retenida
+  fallaban sin el bloqueo); el escritorio crea la lista en la familia donde se pidió y no envía nada si entretanto se
+  cambió de familia; «Deshacer» devuelve el producto marcado y en su posición.
 - Residuo declarado: un producto marcado sin red en la app anterior y no subido antes de actualizar se pierde
-  (las copias con versión 0 no distinguen limpio de pendiente). Antes de instalar la versión nueva conviene
-  sincronizar con red. Sobre copias antiguas y altas reenviadas gana la última escritura.
+  (las copias con versión 0 no distinguen limpio de pendiente). Instrucción para la familia al distribuir el APK:
+  abrir la app con red y esperar a que sincronice antes de instalar la versión nueva. Sobre copias antiguas y altas
+  reenviadas gana la última escritura.
+- Residuos aceptados (ronda 2): si el alta original de una lista sigue ejecutándose en el servidor después de que el
+  móvil diera la petición por perdida y el borrado llega antes de que se confirme, el móvil olvida el borrado y la
+  lista vuelve a aparecer; se puede borrar otra vez y no se pierde ni se filtra nada. Dos lotes que bloqueen varias
+  listas en distinto orden pueden chocar: PostgreSQL cancela uno y el cliente lo reintenta en la siguiente sincronización.
 - Aparte: el 409 de recetas, despensa y notas (tarea H propia) y las altas REST de la despensa con versión 0.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
@@ -7329,7 +7339,7 @@ DESPUES del `204`, en un comando aparte.
   /security-review del diff de las dos apps: sin vulnerabilidades de confianza alta (consultas Room parametrizadas y
   por familia, ids UUID v4 exigidos por el servidor, sin logs nuevos).
 - Riesgo residual: un lote con 400 que además lleve un borrado de lista con versión vieja puede bloquear la sync hasta
-  un pull completo. Diferido: «Deshacer» recrea el producto al final y sin marcar; el escritorio no oculta la escritura
-  a quien no administra y su ayuda dice que cualquiera puede añadir.
+  un pull completo. Diferido: el escritorio no oculta la escritura a quien no administra y su ayuda dice que
+  cualquiera puede añadir.
 - Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
   producción y el permiso del usuario. La fusión la decide el usuario.
