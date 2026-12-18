@@ -280,12 +280,13 @@ tasks:
     name: "Lista de la compra manual: correcciones tras la ronda 3"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 3
     owned_paths:
       - "CONTINUAR.md"
+      - "android/app/schemas"
       - "android/app/src"
       - "backend/src"
       - "desktop/src"
