@@ -283,7 +283,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 1
+    blockers_open: 0
     validated_commit: "78a0f9bc5a0a8fa513bbe7fb659cec9133cfce56"
     evidence_sha256: "052bca37a50ca1bb811928992fea7ead98b3e5e04079d649351318f8f63571ba"
     owned_paths:
@@ -301,6 +301,7 @@ tasks:
         requested_by: "Claude Code"
         round: 3
         escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: un Alta (un cambio confirmado después de que otro cliente avance su cursor queda fuera de la recuperación del 409 y puede bloquear sus lotes), una Media (pruebas de concurrencia con liberación temporal) y una Baja. Decide el usuario"
+        risk_accepted: "2026-12-18, orden del usuario en la sesión: «b», sobre la opción B propuesta: aceptar el riesgo y llevarlo a la tarea H de recuperación tras un 409. Acepta el Alta del cursor adelantado frente al 409 de la compra, la Media de las pruebas de concurrencia con liberación temporal y la Baja de pruebas negativas de restoreItem; se corrigen en esa tarea H aparte"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
