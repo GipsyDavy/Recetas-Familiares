@@ -158,9 +158,13 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
   `sync/push`; ya no usa las altas ni ediciones REST. Un corte tras guardar en el servidor no duplica nada.
 - **El servidor sí cambia** (despliegue reservado al usuario, antes de distribuir el APK): las altas empiezan en la
   versión 1 y la migración V21 pasa a 1 las filas con versión 0; el ACK de una lista se construye tras sus productos;
-  un cambio de productos ya no sube la versión de su lista, solo `updatedAt`.
-- **Room pasa a la versión 4:** las listas y productos con versión 0 copiados del servidor pasan a 1 y se olvidan los
-  cursores para traer una vez el estado completo.
+  un cambio de productos ya no sube la versión de su lista, solo `updatedAt`; un push sin versión base sobre una
+  fila borrada no la restaura y responde con el borrado.
+- **Room pasa a la versión 4:** las listas y productos con versión 0 copiados del servidor pasan a
+  `LEGACY_SYNC_VERSION`. Cuentan como sincronizados; lo que se cambie sobre ellos sube sin versión base (gana la
+  última escritura, sin resucitar lo borrado) hasta que un pull traiga la versión real. No se olvidan los cursores.
+- **Borrar algo sin confirmar** (versión 0) deja un borrado pendiente sin versión base: pudo llegar al servidor con
+  la respuesta perdida. Si el servidor no lo tenía, no hay ACK y se borra del todo.
 - **Conflictos:** una fila pendiente que el servidor no cambió desde su versión base se conserva siempre; solo un
   conflicto real retiene el cursor o, tras un 409, deja ganar al servidor. El borrado remoto de una lista liquida sus
   productos pendientes.

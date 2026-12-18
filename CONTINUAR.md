@@ -7307,12 +7307,20 @@ DESPUES del `204`, en un comando aparte.
   docs/operations/validation/feat-2026-12-17-lista-compra/codex.md y su historial). Tras la ronda 3, por orden del
   usuario, queda SUSTITUIDA por feat-2026-12-18-lista-compra-cierre (corte 1b913f5).
 - 2026-12-18, correcciones (sucesora): Android escribe primero en Room con id propio y sube por sync/push; Room v4
-  pasa a 1 las filas con versión 0 y olvida los cursores; el pull conserva lo pendiente que el servidor no cambió y
+  marca como copia antigua (LEGACY_SYNC_VERSION) las filas con versión 0, cuyos cambios suben sin versión base, sin
+  tocar el avance de la sincronización; el pull conserva lo pendiente que el servidor no cambió y
   solo un conflicto real retiene el cursor o cede al servidor tras un 409; el borrado remoto de una lista liquida sus
   productos; el lote de la compra se lee en una transacción; el pull cortado guarda el avance y avisa al worker.
   Servidor: altas desde la versión 1 (migración V21), ACK de la lista tras sus productos y los productos ya no suben
   la versión de su lista. Escritorio: marcar aplica la respuesta del PUT. Desplegar el servidor en Hetzner antes de
   distribuir el APK; lo hace el usuario.
+- Ronda 1 de Codex de la sucesora (CAMBIOS_REQUERIDOS, tres Alta) y sus correcciones: un push sin versión base sobre
+  una fila borrada no la resucita y responde con el borrado, que gana en Android; las copias antiguas ya no reciben
+  una versión inventada; la migración no olvida los cursores; borrar algo sin confirmar deja un borrado pendiente
+  que se descarta si el servidor no lo tenía; «Actualizar» encadena hasta tres rondas y avisa si aún falta.
+- Residuo declarado: un producto marcado sin red en la app anterior y no subido antes de actualizar se pierde
+  (las copias con versión 0 no distinguen limpio de pendiente). Antes de instalar la versión nueva conviene
+  sincronizar con red. Sobre copias antiguas y altas reenviadas gana la última escritura.
 - Aparte: el 409 de recetas, despensa y notas (tarea H propia) y las altas REST de la despensa con versión 0.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
