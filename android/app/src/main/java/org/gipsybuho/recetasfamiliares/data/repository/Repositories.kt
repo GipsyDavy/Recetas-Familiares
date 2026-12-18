@@ -134,6 +134,47 @@ private fun <T> Iterable<T>.withoutPendingIds(
     idSelector: (T) -> String
 ): List<T> = filterNot { idSelector(it) in pendingIds }
 
+/** Filas de la compra que escribe un pull; [conflict] si conservó algo que el servidor también cambió. */
+private class PulledShopping<E>(val rows: List<E>, val conflict: Boolean)
+
+/**
+ * Qué hace el pull con cada fila de la compra que llega, frente a lo pendiente en Room:
+ *  - sin pendiente local, se aplica lo del servidor;
+ *  - el servidor sigue en la versión base de lo pendiente: se conserva, no hay conflicto;
+ *  - pendiente nunca confirmado (versión 0) que el servidor ya tiene: el push llegó y su respuesta
+ *    se perdió; se conserva sobre la versión del servidor, salvo que este lo haya borrado;
+ *  - el servidor cambió desde la versión base: conflicto. Un pull protegido lo conserva y lo avisa
+ *    (el cursor espera a que el 409 lo resuelva); tras un 409 gana el servidor.
+ */
+private fun <D, E> mergePulledShopping(
+    pulled: List<D>,
+    pendingLocal: Map<String, E>,
+    recovering: Boolean,
+    id: (D) -> String,
+    remoteVersion: (D) -> Long,
+    remoteDeleted: (D) -> Boolean,
+    localVersion: (E) -> Long,
+    toEntity: (D) -> E,
+    rebase: (E, Long) -> E
+): PulledShopping<E> {
+    var conflict = false
+    val rows = pulled.mapNotNull { dto ->
+        val local = pendingLocal[id(dto)] ?: return@mapNotNull toEntity(dto)
+        val base = pushBaseVersion(localVersion(local))
+        when {
+            base == null && remoteDeleted(dto) -> toEntity(dto)
+            base == null -> rebase(local, remoteVersion(dto))
+            base == remoteVersion(dto) -> null
+            recovering -> toEntity(dto)
+            else -> {
+                conflict = true
+                null
+            }
+        }
+    }
+    return PulledShopping(rows, conflict)
+}
+
 private fun <T> SessionStore.familyScopedListFlow(
     query: (String) -> Flow<List<T>>
 ): Flow<List<T>> = familyIdFlow.flatMapLatest { familyId ->
@@ -519,6 +560,9 @@ class RoomTransactor(private val database: RoomDatabase) : Transactor {
     override suspend fun <R> run(block: suspend () -> R): R = database.withTransaction(block)
 }
 
+/** El pull se cortó en el tope de páginas: el worker reintenta y sigue desde el avance guardado. */
+class IncompletePullException : java.io.IOException("Sincronización incompleta")
+
 class SyncRepository(
     private val api: RecetasApi,
     private val database: RecetasDatabase,
@@ -552,20 +596,22 @@ class SyncRepository(
             if (!hasNextPage) {
                 // lastSyncTime solo avanza al completar el pull: si se interrumpe,
                 // la proxima sincronizacion repite paginas (upsert idempotente).
-                // Tampoco avanza si se omitieron filas pendientes: si el push de esas filas da
-                // 409, el pull desde este cursor debe volver a traerlas.
+                // Tampoco avanza si se conservaron pendientes en conflicto: el pull tras su 409
+                // debe volver a traerlos desde este cursor.
                 if (!skippedPending) sessionStore.setLastSyncTime(familyId, response.serverTime)
                 return
             }
             if (++pages >= MAX_PULL_PAGES) {
-                // Corte defensivo sin avanzar lastSyncTime: evita saltar filas pendientes.
-                return
+                // Corte defensivo: se guarda el avance (salvo conflictos que el 409 debe volver a
+                // traer) y se avisa para que el worker reintente y siga desde aquí.
+                if (!skippedPending) sessionStore.setLastSyncTime(familyId, response.nextSince)
+                throw IncompletePullException()
             }
             since = response.nextSince
         }
     }
 
-    /** Devuelve si omitió alguna fila por estar pendiente de subir. */
+    /** Devuelve si conservó alguna fila pendiente que el servidor también cambió. */
     private suspend fun applyPullPage(familyId: String, response: SyncPullDto, protectPending: Boolean): Boolean =
         // Los pendientes se leen en la misma transacción que se escribe: una edición de la
         // pantalla entre medias no puede quedar pisada por la versión del servidor.
@@ -581,8 +627,6 @@ class SyncRepository(
             val pendingIngredientIds = if (protectPending) database.recipeIngredientDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingStepIds = if (protectPending) database.recipeStepDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingStockIds = if (protectPending) database.stockDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingShoppingItemIds = if (protectPending) database.shoppingListItemDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingShoppingListIds = if (protectPending) database.shoppingListDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingFavoriteIds = if (protectPending) database.favoriteRecipeDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingNoteIds = if (protectPending) database.familyNoteDao().findPendingIds(familyId).toSet() else emptySet()
 
@@ -591,15 +635,38 @@ class SyncRepository(
             database.recipeStepDao().upsertAll(response.steps.keep(pendingStepIds) { it.id }.map { it.toEntity() })
             database.stockDao().upsertAll(response.stockItems.keep(pendingStockIds) { it.id }.map { it.toEntity() })
             database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
-            database.shoppingListDao().upsertAll(response.shoppingLists.keep(pendingShoppingListIds) { it.id }.map { it.toEntity() })
-            database.shoppingListItemDao().upsertAll(
-                response.shoppingListItems.keep(pendingShoppingItemIds) { it.id }.map { it.toEntity() }
-            )
+            if (applyPulledShopping(familyId, response, recovering = !protectPending)) skipped = true
             database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.keep(pendingFavoriteIds) { it.id }.map { it.toEntity() })
             database.familyNoteDao().upsertAll(response.familyNotes.keep(pendingNoteIds) { it.id }.map { it.toEntity() })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
             skipped
         }
+
+    /** Devuelve si conservó algún pendiente en conflicto. Corre dentro de la transacción del pull. */
+    private suspend fun applyPulledShopping(familyId: String, response: SyncPullDto, recovering: Boolean): Boolean {
+        val listDao = database.shoppingListDao()
+        val itemDao = database.shoppingListItemDao()
+        val pulledLists = response.shoppingLists.orEmpty()
+        val pendingLists = if (pulledLists.isEmpty()) emptyMap() else listDao.findByIds(pulledLists.map { it.id })
+            .filter { it.familyId == familyId && it.syncVersion <= 0 }.associateBy { it.id }
+        val lists = mergePulledShopping(
+            pulledLists, pendingLists, recovering, { it.id }, { it.syncVersion }, { it.deleted },
+            { it.syncVersion }, { it.toEntity() }, { local, version -> local.copy(syncVersion = dirtyVersion(version)) }
+        )
+        listDao.upsertAll(lists.rows)
+        // Otro dispositivo borró la lista y el servidor borró en cascada sus productos.
+        lists.rows.filter { it.deleted && it.syncVersion > 0 }.forEach { settleItemsOfDeletedList(it.id) }
+
+        val pulledItems = response.shoppingListItems.orEmpty()
+        val pendingItems = if (pulledItems.isEmpty()) emptyMap() else itemDao.findByIds(pulledItems.map { it.id })
+            .filter { it.syncVersion <= 0 }.associateBy { it.id }
+        val items = mergePulledShopping(
+            pulledItems, pendingItems, recovering, { it.id }, { it.syncVersion }, { it.deleted },
+            { it.syncVersion }, { it.toEntity() }, { local, version -> local.copy(syncVersion = dirtyVersion(version)) }
+        )
+        itemDao.upsertAll(items.rows)
+        return lists.conflict || items.conflict
+    }
 
     suspend fun pushThenPull() = syncMutex.withLock { pushThenPullLocked() }
 
@@ -613,10 +680,19 @@ class SyncRepository(
         val pendingStockDelete    = database.stockDao().findPendingDelete(familyId)
         val pendingNotes          = database.familyNoteDao().findPendingCreate(familyId)
         val pendingNoteDelete     = database.familyNoteDao().findPendingDelete(familyId)
-        val pendingShoppingItems  = database.shoppingListItemDao().findPendingUpsert(familyId)
-        val pendingShoppingItemDel = database.shoppingListItemDao().findPendingDelete(familyId)
-        val pendingShoppingLists  = database.shoppingListDao().findPendingUpsert(familyId)
-        val pendingShoppingListDel = database.shoppingListDao().findPendingDelete(familyId)
+        // Las cuatro colas de la compra salen de una misma foto de Room: un borrado entre ellas
+        // mezclaría productos activos con su lista ya borrada.
+        val shoppingBatch = transactor.run {
+            listOf(
+                database.shoppingListItemDao().findPendingUpsert(familyId),
+                database.shoppingListItemDao().findPendingDelete(familyId)
+            ) to listOf(
+                database.shoppingListDao().findPendingUpsert(familyId),
+                database.shoppingListDao().findPendingDelete(familyId)
+            )
+        }
+        val (pendingShoppingItems, pendingShoppingItemDel) = shoppingBatch.first
+        val (pendingShoppingLists, pendingShoppingListDel) = shoppingBatch.second
         val pendingFavorites      = database.favoriteRecipeDao().findPendingCreate(familyId)
         val pendingFavoriteDel    = database.favoriteRecipeDao().findPendingDelete(familyId)
 

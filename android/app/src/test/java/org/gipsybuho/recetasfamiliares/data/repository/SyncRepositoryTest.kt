@@ -136,7 +136,7 @@ class SyncRepositoryTest {
     }
 
     @Test
-    fun `pullOnce corta en el tope de paginas sin avanzar lastSyncTime`() = runTest {
+    fun `pullOnce cortado en el tope de paginas guarda el avance y avisa`() = runTest {
         // Servidor patologico: siempre hasMore=true con nextSince nuevo
         var call = 0
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
@@ -144,10 +144,27 @@ class SyncRepositoryTest {
             emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
         }
 
-        repository.pullOnce()
+        val error = runCatching { repository.pullOnce() }.exceptionOrNull()
 
-        assertNull("lastSyncTime no debe avanzar si quedan paginas pendientes", savedLastSyncTime)
+        assertTrue("el worker debe reintentar y seguir desde el avance", error is IncompletePullException)
+        assertEquals("S50", savedLastSyncTime)
         coVerify(exactly = 50) { api.pullSync(FAMILY_ID, any(), any()) }
+    }
+
+    @Test
+    fun `pullOnce cortado con pendientes en conflicto no guarda el avance`() = runTest {
+        coEvery { shoppingListDao.findByIds(listOf("l-1")) } returns listOf(shoppingListEntity("l-1", -1L))
+        var call = 0
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            call++
+            emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call",
+                shoppingLists = listOf(shoppingListDto("l-1").copy(syncVersion = 2L)))
+        }
+
+        val error = runCatching { repository.pullOnce() }.exceptionOrNull()
+
+        assertTrue(error is IncompletePullException)
+        assertNull(savedLastSyncTime)
     }
 
     @Test
@@ -348,21 +365,26 @@ class SyncRepositoryTest {
     @Test
     fun `push rechazado con 400 trae el estado del servidor sin descartar pendientes y relanza`() = runTest {
         stubNoOtherPending()
-        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingItemEntity("i-new", 0L))
-        coEvery { shoppingListItemDao.findPendingIds(FAMILY_ID) } returns listOf("i-new")
+        val edited = shoppingItemEntity("i-edit", -2L)
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns listOf(edited)
         val body = """{"message":"bad"}""".toResponseBody("application/json".toMediaType())
         coEvery { api.pushSync(FAMILY_ID, any()) } throws HttpException(Response.error<Any>(400, body))
+        coEvery { shoppingListItemDao.findByIds(listOf("i-edit")) } returns listOf(edited)
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL")
+            .copy(shoppingListItems = listOf(shoppingItemDto("i-edit").copy(syncVersion = 3L)))
+        val upserts = mutableListOf<List<ShoppingListItemEntity>>()
+        coEvery { shoppingListItemDao.upsertAll(capture(upserts)) } just Runs
 
         val thrown = runCatching { repository.pushThenPull() }.exceptionOrNull()
 
         assertTrue("el error se relanza para que el worker reintente", thrown is HttpException)
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
-        coVerify { shoppingListItemDao.findPendingIds(FAMILY_ID) }
+        assertTrue("el pull protegido no pisa lo pendiente", upserts.flatten().none { it.id == "i-edit" })
     }
 
     @Test
     fun `pull protegido no pisa una lista pendiente`() = runTest {
-        coEvery { shoppingListDao.findPendingIds(FAMILY_ID) } returns listOf("l-pending")
+        coEvery { shoppingListDao.findByIds(listOf("l-pending", "l-clean")) } returns listOf(shoppingListEntity("l-pending", -1L))
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(
             serverTime = "T1",
             shoppingLists = listOf(shoppingListDto("l-pending"), shoppingListDto("l-clean"))
@@ -417,27 +439,127 @@ class SyncRepositoryTest {
         coVerify(exactly = 0) { api.pullSync(FAMILY_ID, null, any()) }
     }
 
+    /** Una lista pendiente que el servidor también cambió es un conflicto: el cursor espera al 409. */
     @Test
-    fun `un pull protegido que omite filas pendientes no adelanta el cursor`() = runTest {
-        coEvery { shoppingListDao.findPendingIds(FAMILY_ID) } returns listOf("l-1")
-        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns
-            emptyPull(serverTime = "T-PULL", shoppingLists = listOf(shoppingListDto("l-1")))
+    fun `un pull protegido que omite un pendiente en conflicto no adelanta el cursor`() = runTest {
+        coEvery { shoppingListDao.findByIds(listOf("l-1")) } returns listOf(shoppingListEntity("l-1", -1L))
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(
+            serverTime = "T-PULL", shoppingLists = listOf(shoppingListDto("l-1").copy(syncVersion = 2L))
+        )
 
         repository.pullOnce()
 
         assertNull(savedLastSyncTime)
     }
 
+    /** El servidor sigue en la versión base de lo pendiente: no hay conflicto que esperar. */
+    @Test
+    fun `un pull protegido no retiene el cursor por un pendiente que el servidor no cambio`() = runTest {
+        coEvery { shoppingListDao.findByIds(listOf("l-1")) } returns listOf(shoppingListEntity("l-1", -1L))
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns
+            emptyPull(serverTime = "T-PULL", shoppingLists = listOf(shoppingListDto("l-1")))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pullOnce()
+
+        assertEquals("T-PULL", savedLastSyncTime)
+        assertTrue(upserts.flatten().none { it.id == "l-1" })
+    }
+
+    /**
+     * Tras un 409 solo gana el servidor donde hubo conflicto: B (pendiente sobre la versión que el
+     * servidor aún tiene) se conserva aunque el cursor retenido vuelva a traerla.
+     */
+    @Test
+    fun `un 409 conserva lo pendiente que el servidor no cambio y aplica solo lo que choca`() = runTest {
+        stubNoOtherPending()
+        val a = shoppingListEntity("l-a", -3L).copy(name = "Mía A")
+        val b = shoppingListEntity("l-b", -5L).copy(name = "Mía B")
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(a, b)
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
+        coEvery { shoppingListDao.findByIds(listOf("l-a", "l-b")) } returns listOf(a, b)
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL", shoppingLists = listOf(
+            shoppingListDto("l-a").copy(name = "Servidor A", syncVersion = 7L),
+            shoppingListDto("l-b").copy(name = "Servidor B", syncVersion = 5L)
+        ))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pushThenPull()
+
+        val written = upserts.flatten().associateBy { it.id }
+        assertEquals("Servidor A", written.getValue("l-a").name)
+        assertEquals(7L, written.getValue("l-a").syncVersion)
+        assertTrue("B no estaba en conflicto y sigue pendiente", "l-b" !in written)
+    }
+
+    /** El push llegó al servidor pero se perdió su respuesta: lo escrito aquí sigue pendiente sobre esa versión. */
+    @Test
+    fun `una lista nueva cuyo ACK se perdio se reasienta sobre la version del servidor`() = runTest {
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns
+            listOf(shoppingListEntity("l-new", 0L).copy(name = "Fiesta"))
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns
+            emptyPull(serverTime = "T-PULL", shoppingLists = listOf(shoppingListDto("l-new")))
+        val upserts = mutableListOf<List<ShoppingListEntity>>()
+        coEvery { shoppingListDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pullOnce()
+
+        val rebased = upserts.flatten().single { it.id == "l-new" }
+        assertEquals("Fiesta", rebased.name)
+        assertEquals(-1L, rebased.syncVersion)
+        assertEquals("T-PULL", savedLastSyncTime)
+    }
+
+    /** Otro dispositivo borró la lista: sus productos pendientes de aquí dejan de estarlo y el cursor avanza. */
+    @Test
+    fun `el borrado remoto de una lista liquida sus productos pendientes`() = runTest {
+        coEvery { shoppingListDao.findByIds(listOf("list-1")) } returns listOf(shoppingListEntity("list-1", 2L))
+        coEvery { shoppingListItemDao.findByList("list-1") } returns listOf(
+            shoppingItemEntity("i-new", 0L), shoppingItemEntity("i-edit", -4L)
+        )
+        coEvery { shoppingListItemDao.deleteById(any()) } just Runs
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL",
+            shoppingLists = listOf(shoppingListDto("list-1").copy(deleted = true, syncVersion = 3L)))
+        val upserts = mutableListOf<List<ShoppingListItemEntity>>()
+        coEvery { shoppingListItemDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pullOnce()
+
+        coVerify { shoppingListItemDao.deleteById("i-new") }
+        val settled = upserts.flatten().single { it.id == "i-edit" }
+        assertTrue(settled.deleted)
+        assertEquals(4L, settled.syncVersion)
+        assertEquals("T-PULL", savedLastSyncTime)
+    }
+
     @Test
     fun `el pull protegido lee pendientes y aplica en la misma transaccion`() = runTest {
         val seen = mutableListOf<Boolean>()
-        coEvery { shoppingListDao.findPendingIds(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { shoppingListDao.findByIds(listOf("l-1")) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { shoppingListDao.upsertAll(any()) } answers { seen += transactor.inTransaction }
-        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-PULL")
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns
+            emptyPull(serverTime = "T-PULL", shoppingLists = listOf(shoppingListDto("l-1")))
 
         repository.pullOnce()
 
         assertEquals(listOf(true, true), seen)
+    }
+
+    /** Las cuatro colas de la compra salen de una misma foto de Room: un borrado entre ellas no mezcla estados. */
+    @Test
+    fun `el lote de la compra se lee en una sola transaccion`() = runTest {
+        stubNoOtherPending()
+        val seen = mutableListOf<Boolean>()
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { shoppingListItemDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+
+        repository.pushThenPull()
+
+        assertEquals(listOf(true, true, true, true), seen)
     }
 
     /** El servidor borra en cascada: confirmado el borrado de la lista, sus productos dejan de estar pendientes. */
