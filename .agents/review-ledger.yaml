@@ -173,11 +173,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Persistencia y sincronización sin red de las listas en Android (Room, syncVersion, push y pull, recuperación ante un 400), carreras entre el worker y la UI, aislamiento entre familias y la caché en memoria del escritorio con sus hilos"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         requested_by: "Claude Code"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "c383be8b685377a132b4155f0b38b63aabd864c8"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: tres Alta (ACK de la lista tocada solo por productos, cursor retenido que deja pisar ediciones tras un 409, filas antiguas con versión 0 en Room). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
