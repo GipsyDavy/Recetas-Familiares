@@ -102,10 +102,24 @@ public class ShoppingListRepository {
         return updated;
     }
 
-    public ShoppingListDto createList(String name) throws ApiException {
+    /** Familia y generación de caché del momento en que se pide una escritura. */
+    public record Scope(String familyId, long generation) {
+    }
+
+    /** Se toma en el hilo de JavaFX al pulsar, antes de lanzar el trabajo en segundo plano. */
+    public synchronized Scope scope() {
+        return new Scope(session.getFamilyId(), generation);
+    }
+
+    /**
+     * El alta va a la familia en la que se pidió, no a la que tenga la sesión al ejecutarse. Si
+     * entretanto se cambió de familia o se cerró sesión, no se envía y devuelve null.
+     */
+    public ShoppingListDto createList(Scope scope, String name) throws ApiException {
         var req = new SyncDtos.ShoppingDtos.CreateShoppingListRequest(validName(name), null, null, null, false);
-        long started = generation();
-        return remember(api.post(basePath(), req, ShoppingListDto.class), started);
+        if (scope.generation() != generation()) return null;
+        String path = "api/v1/families/" + scope.familyId() + "/shopping-lists";
+        return remember(api.post(path, req, ShoppingListDto.class), scope.generation());
     }
 
     public ShoppingListDto renameList(ShoppingListDto list, String name) throws ApiException {
