@@ -138,7 +138,8 @@ public class ShoppingListView extends VBox {
     private void createList() {
         String name = ShoppingSuggestions.defaultListName(LocalDate.now());
         statusLabel.setText("Creando lista...");
-        background(() -> context.getShoppingListRepository().createList(name), created -> {
+        ShoppingListRepository.Scope scope = context.getShoppingListRepository().scope();
+        background(() -> context.getShoppingListRepository().createList(scope, name), created -> {
             listView.getItems().add(0, created);
             listView.getSelectionModel().select(created);
             statusLabel.setText("");

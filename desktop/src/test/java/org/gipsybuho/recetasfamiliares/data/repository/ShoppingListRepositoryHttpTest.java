@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.prefs.Preferences;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,12 +28,13 @@ class ShoppingListRepositoryHttpTest {
     private MockWebServer server;
     private ApiClient client;
     private ShoppingListRepository repository;
+    private AppSession session;
 
     @BeforeEach
     void setUp() throws Exception {
         prefs = Preferences.userRoot().node("recetas-familiares-shopping-repo-test-" + UUID.randomUUID());
         prefs.clear();
-        AppSession session = new AppSession(prefs);
+        session = new AppSession(prefs);
         session.setTokens("token", "refresh");
         session.setFamilyId("fam-1");
         server = new MockWebServer();
@@ -55,7 +57,7 @@ class ShoppingListRepositoryHttpTest {
     void createListHaceUnPostConElNombre() throws Exception {
         server.enqueue(json(201, listJson("l1", "Compra del 17 de diciembre")));
 
-        ShoppingListDto created = repository.createList("  Compra del 17 de diciembre ");
+        ShoppingListDto created = repository.createList(repository.scope(), "  Compra del 17 de diciembre ");
 
         assertEquals("l1", created.id());
         RecordedRequest request = server.takeRequest();
@@ -66,6 +68,27 @@ class ShoppingListRepositoryHttpTest {
         server.enqueue(json(201, itemJson("i1", "l1", "Pan")));
         repository.addItem("l1", 1, "Pan", null, null, null);
         assertEquals(List.of("i1"), repository.historyItems().stream().map(ShoppingListItemDto::id).toList());
+    }
+
+    @Test
+    void unaListaNuevaSeCreaEnLaFamiliaDondeSePidioAunqueLaSesionYaHayaCambiado() throws Exception {
+        ShoppingListRepository.Scope scope = repository.scope();
+        session.setFamilyId("fam-2");
+        server.enqueue(json(201, listJson("l1", "Compra")));
+
+        repository.createList(scope, "Compra");
+
+        assertEquals(BASE, server.takeRequest().getPath());
+    }
+
+    @Test
+    void unaListaNuevaPedidaAntesDeCambiarDeFamiliaNoLlegaALaRed() throws Exception {
+        ShoppingListRepository.Scope scope = repository.scope();
+        session.setFamilyId("fam-2");
+        repository.clearCache();
+
+        assertNull(repository.createList(scope, "Compra"));
+        assertEquals(0, server.getRequestCount());
     }
 
     @Test
@@ -157,8 +180,8 @@ class ShoppingListRepositoryHttpTest {
 
     @Test
     void datosInvalidosNoLleganALaRed() {
-        assertThrows(IllegalArgumentException.class, () -> repository.createList("   "));
-        assertThrows(IllegalArgumentException.class, () -> repository.createList("x".repeat(181)));
+        assertThrows(IllegalArgumentException.class, () -> repository.createList(repository.scope(), "   "));
+        assertThrows(IllegalArgumentException.class, () -> repository.createList(repository.scope(), "x".repeat(181)));
         assertThrows(IllegalArgumentException.class,
                 () -> repository.addItem("l1", 1, "Pan", -1.0, null, null));
         assertThrows(IllegalArgumentException.class,
