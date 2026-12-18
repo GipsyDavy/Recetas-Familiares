@@ -96,6 +96,13 @@ import java.io.IOException as NetworkIOException
  *                        ultima version conocida del servidor para deteccion de conflictos.
  */
 
+/**
+ * Versión de las listas y productos que la app anterior copió del servidor con versión 0: no se
+ * sabe cuál tienen allí. Cuentan como sincronizadas, y lo que se cambie sobre ellas sube sin versión
+ * base (gana la última escritura; el servidor no resucita lo borrado) hasta que un pull traiga la real.
+ */
+internal const val LEGACY_SYNC_VERSION = Long.MAX_VALUE
+
 /** Marca una entidad como pendiente de push conservando su version base del servidor. */
 private fun dirtyVersion(currentSyncVersion: Long): Long =
     if (currentSyncVersion > 0) -currentSyncVersion else currentSyncVersion
@@ -123,6 +130,7 @@ private val MAX_SHOPPING_QUANTITY = java.math.BigDecimal("9999999.999")
 
 /** Version base a enviar en push: permite al backend detectar conflictos reales. */
 private fun pushBaseVersion(syncVersion: Long): Long? = when {
+    kotlin.math.abs(syncVersion) == LEGACY_SYNC_VERSION -> null
     syncVersion < 0 -> -syncVersion
     syncVersion > 0 -> syncVersion
     else -> null
@@ -670,6 +678,22 @@ class SyncRepository(
 
     suspend fun pushThenPull() = syncMutex.withLock { pushThenPullLocked() }
 
+    /**
+     * Para «Actualizar»: tras un corte por el tope de páginas sigue desde el avance guardado. Devuelve
+     * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker.
+     */
+    suspend fun syncUntilComplete(): Boolean {
+        repeat(MAX_SYNC_ROUNDS) {
+            try {
+                pushThenPull()
+                return true
+            } catch (e: IncompletePullException) {
+                // Sigue la siguiente ronda desde el avance guardado
+            }
+        }
+        return false
+    }
+
     private suspend fun pushThenPullLocked() {
         val familyId = sessionStore.familyId ?: return
         val ownerUserId = sessionStore.userId ?: return
@@ -837,6 +861,11 @@ class SyncRepository(
                 reconcileItemAcks(response.shoppingListItems.orEmpty(), (pendingShoppingItems + pendingShoppingItemDel).associateBy { it.id })
             )
             listAcks.filter { it.deleted && it.syncVersion > 0 }.forEach { settleItemsOfDeletedList(it.id) }
+            forgetDeletesUnknownToServer(
+                pendingShoppingListDel, pendingShoppingItemDel,
+                response.shoppingLists.orEmpty().map { it.id }.toSet(),
+                response.shoppingListItems.orEmpty().map { it.id }.toSet()
+            )
             database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.orEmpty().map { it.toEntity() })
             database.familyNoteDao().upsertAll(response.familyNotes.orEmpty().map { it.toEntity() })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
@@ -846,9 +875,35 @@ class SyncRepository(
     }
 
     /**
+     * Borrados sin versión base (filas nunca confirmadas) que no tienen ACK: el servidor no las tenía,
+     * así que nunca llegaron y se borran del todo, salvo que hayan cambiado mientras subía el lote.
+     */
+    private suspend fun forgetDeletesUnknownToServer(
+        sentLists: List<ShoppingListEntity>, sentItems: List<ShoppingListItemEntity>,
+        ackedListIds: Set<String>, ackedItemIds: Set<String>
+    ) {
+        val listDao = database.shoppingListDao()
+        val itemDao = database.shoppingListItemDao()
+        val lists = sentLists.filter { it.syncVersion == 0L && it.id !in ackedListIds }
+        if (lists.isNotEmpty()) {
+            val current = listDao.findByIds(lists.map { it.id }).associateBy { it.id }
+            lists.filter { current[it.id] == it }.forEach {
+                itemDao.deleteByListId(it.id)
+                listDao.deleteById(it.id)
+            }
+        }
+        val items = sentItems.filter { it.syncVersion == 0L && it.id !in ackedItemIds }
+        if (items.isNotEmpty()) {
+            val current = itemDao.findByIds(items.map { it.id }).associateBy { it.id }
+            items.filter { current[it.id] == it }.forEach { itemDao.deleteById(it.id) }
+        }
+    }
+
+    /**
      * El ACK refleja lo que se subió, no lo que la persona hizo mientras el push estaba en vuelo.
      * Si la fila cambió, se conservan sus cambios sobre la nueva versión base y siguen pendientes;
-     * si se borró (las nunca subidas se borran del todo), queda como borrado pendiente.
+     * si se borró, queda como borrado pendiente. Un ACK borrado gana siempre: es el reenvío de un
+     * alta que otro dispositivo borró, y el servidor no la resucita.
      */
     private suspend fun reconcileListAcks(
         acks: List<ShoppingListDto>, sent: Map<String, ShoppingListEntity>
@@ -859,7 +914,7 @@ class SyncRepository(
             val acked = dto.toEntity()
             val now = current[dto.id]
             when {
-                now == null && dto.deleted -> acked
+                dto.deleted -> acked
                 now == null -> acked.copy(deleted = true, syncVersion = dirtyVersion(acked.syncVersion))
                 now == sent[dto.id] -> acked
                 else -> now.copy(syncVersion = dirtyVersion(acked.syncVersion))
@@ -890,7 +945,7 @@ class SyncRepository(
             val acked = dto.toEntity()
             val now = current[dto.id]
             when {
-                now == null && dto.deleted -> acked
+                dto.deleted -> acked
                 now == null -> acked.copy(deleted = true, syncVersion = dirtyVersion(acked.syncVersion))
                 now == sent[dto.id] -> acked
                 else -> now.copy(syncVersion = dirtyVersion(acked.syncVersion))
@@ -903,6 +958,9 @@ class SyncRepository(
 
         /** Corta el bucle ante un servidor que nunca deja de responder hasMore. */
         const val MAX_PULL_PAGES = 50
+
+        /** Rondas de pull que encadena «Actualizar» antes de dejar el resto al worker. */
+        const val MAX_SYNC_ROUNDS = 3
     }
 }
 
@@ -953,22 +1011,18 @@ class ShoppingListRepository(
     }
 
     /**
-     * Una lista que nunca subió se borra del todo con sus productos. Una sincronizada queda como
-     * borrado pendiente y sus productos esperan a que el servidor lo confirme: si lo rechaza, la
-     * lista vuelve entera. Las colas no suben productos de listas borradas.
+     * La lista queda como borrado pendiente y sus productos esperan a que el servidor lo confirme:
+     * si lo rechaza, la lista vuelve entera. También la que nunca se confirmó: pudo llegar al
+     * servidor con la respuesta perdida; si el servidor no la tenía, se borra del todo tras subir.
+     * Las colas no suben productos de listas borradas.
      */
     suspend fun deleteList(list: ShoppingListEntity): Boolean {
         val familyId = sessionStore.familyId ?: return false
         return transactor.run {
             val current = liveList(list.id, familyId) ?: return@run false
-            if (current.syncVersion == 0L) {
-                itemDao.deleteByListId(current.id)
-                listDao.deleteById(current.id)
-            } else {
-                listDao.upsertAll(listOf(current.copy(
-                    deleted = true, updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion)
-                )))
-            }
+            listDao.upsertAll(listOf(current.copy(
+                deleted = true, updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion)
+            )))
             true
         }
     }
@@ -1020,14 +1074,11 @@ class ShoppingListRepository(
     suspend fun deleteItem(item: ShoppingListItemEntity): Boolean {
         val familyId = sessionStore.familyId ?: return false
         return transactor.run {
+            // También sin confirmar: pudo llegar al servidor con la respuesta perdida (ver deleteList)
             val current = liveItem(item.id, familyId) ?: return@run false
-            if (current.syncVersion == 0L) {
-                itemDao.deleteById(current.id)
-            } else {
-                itemDao.upsertAll(listOf(current.copy(
-                    deleted = true, updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion)
-                )))
-            }
+            itemDao.upsertAll(listOf(current.copy(
+                deleted = true, updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion)
+            )))
             true
         }
     }

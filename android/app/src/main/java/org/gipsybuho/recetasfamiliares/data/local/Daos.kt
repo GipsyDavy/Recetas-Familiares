@@ -151,7 +151,8 @@ interface ShoppingListDao {
     @Query("SELECT * FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 0")
     suspend fun findPendingUpsert(familyId: String): List<ShoppingListEntity>
 
-    @Query("SELECT * FROM shopping_lists WHERE familyId = :familyId AND syncVersion < 0 AND deleted = 1")
+    /** Con versión 0: quizá llegó al servidor con la respuesta perdida, así que el borrado también sube. */
+    @Query("SELECT * FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<ShoppingListEntity>
 
     @Query("SELECT id FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0")
@@ -190,7 +191,7 @@ interface ShoppingListItemDao {
     @Query("""
         SELECT sli.* FROM shopping_list_items sli
         INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
-        WHERE sl.familyId = :familyId AND sl.deleted = 0 AND sli.syncVersion < 0 AND sli.deleted = 1
+        WHERE sl.familyId = :familyId AND sl.deleted = 0 AND sli.syncVersion <= 0 AND sli.deleted = 1
     """)
     suspend fun findPendingDelete(familyId: String): List<ShoppingListItemEntity>
 

@@ -152,13 +152,18 @@ class ShoppingListRepositoryOfflineTest {
         assertEquals(-4L, saved.captured.single().syncVersion)
     }
 
+    /** Pudo llegar al servidor con la respuesta perdida: el borrado queda pendiente, sin versión base. */
     @Test
-    fun `deleteItem de un producto sin subir lo borra del todo`() = runTest {
+    fun `deleteItem de un producto sin confirmar queda como borrado pendiente sin version base`() = runTest {
         coEvery { itemDao.findByIds(listOf("i1")) } returns listOf(item("i1", syncVersion = 0L))
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
 
         assertTrue(repository.deleteItem(item("i1", syncVersion = 0L)))
 
-        coVerify { itemDao.deleteById("i1") }
+        assertTrue(saved.captured.single().deleted)
+        assertEquals(0L, saved.captured.single().syncVersion)
+        coVerify(exactly = 0) { itemDao.deleteById(any()) }
     }
 
     @Test
@@ -174,13 +179,17 @@ class ShoppingListRepositoryOfflineTest {
     }
 
     @Test
-    fun `deleteList de una lista sin subir la borra del todo con sus productos`() = runTest {
+    fun `deleteList de una lista sin confirmar queda como borrado pendiente sin version base`() = runTest {
         coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 0L))
+        val lists = slot<List<ShoppingListEntity>>()
+        coEvery { listDao.upsertAll(capture(lists)) } just Runs
 
         assertTrue(repository.deleteList(list(syncVersion = 0L)))
 
-        coVerify { itemDao.deleteByListId(LIST_ID) }
-        coVerify { listDao.deleteById(LIST_ID) }
+        assertTrue(lists.captured.single().deleted)
+        assertEquals(0L, lists.captured.single().syncVersion)
+        coVerify(exactly = 0) { listDao.deleteById(any()) }
+        coVerify(exactly = 0) { itemDao.deleteByListId(any()) }
     }
 
     /**
