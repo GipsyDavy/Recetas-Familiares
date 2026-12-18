@@ -322,6 +322,20 @@ class RecetasViewModelTest {
     }
 
     @Test
+    fun `deshacer devuelve el producto quitado tal como estaba`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val item = mockk<org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity>(relaxed = true)
+        coEvery { shopping.restoreItem(item) } returns true
+        val viewModel = buildViewModel()
+
+        viewModel.restoreShoppingItem(item)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.restoreItem(item) }
+        coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
+    }
+    @Test
     fun `una cantidad que no es un numero no se guarda y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
         val shopping = mockk<ShoppingListRepository>(relaxed = true)
         every { container.shoppingListRepository } returns shopping

@@ -99,6 +99,28 @@ class ShoppingListRepositoryOfflineTest {
     }
 
     @Test
+    fun `restoreItem devuelve el producto quitado con su marca y su posicion bajo un id nuevo`() = runTest {
+        val saved = slot<List<ShoppingListItemEntity>>()
+        coEvery { itemDao.upsertAll(capture(saved)) } just Runs
+        val removed = ShoppingListItemEntity(
+            "old-id", LIST_ID, 2, "Pan", 1.0, "barra", true, "integral", "t0", "t1", -3L, true
+        )
+
+        assertTrue(repository.restoreItem(removed))
+
+        val restored = saved.captured.single()
+        assertTrue(UUID_V4.matches(restored.id))
+        assertEquals(LIST_ID, restored.shoppingListId)
+        assertEquals(2, restored.position)
+        assertEquals("Pan", restored.name)
+        assertEquals(1.0, restored.quantity!!, 0.0)
+        assertEquals("barra", restored.unit)
+        assertTrue(restored.checked)
+        assertEquals("integral", restored.note)
+        assertEquals(0L, restored.syncVersion)
+        assertFalse(restored.deleted)
+    }
+    @Test
     fun `addItem con nota de 256, unidad de 41, cantidad negativa o que no cabe no guarda`() = runTest {
         assertFalse(repository.addItem(LIST_ID, "Pan", null, null, "n".repeat(256)))
         assertFalse(repository.addItem(LIST_ID, "Pan", null, "u".repeat(41), null))

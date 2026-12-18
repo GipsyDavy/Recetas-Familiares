@@ -780,8 +780,9 @@ class SyncRepository(
         // El servidor procesa las listas antes que los productos del mismo lote, así que una
         // lista creada sin red y sus productos pueden subir juntos.
         val shoppingListPushItems = pendingShoppingLists.map {
-            // Con versión base también al renombrar: sin ella el servidor resucitaría una lista
-            // que otro miembro borró. Si quedó vieja, el 409 trae el estado del servidor.
+            // Con versión base también al renombrar: así el servidor detecta que otro miembro la
+            // cambió o borró entretanto, y el 409 trae su estado. Las copias antiguas sin versión
+            // fiable suben sin base y siguen la regla del servidor para ese caso.
             SyncShoppingListPushItemDto(
                 id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), name = it.name,
                 plannedFrom = it.plannedFrom, plannedTo = it.plannedTo, note = it.note,
@@ -1038,6 +1039,25 @@ class ShoppingListRepository(
             itemDao.upsertAll(listOf(ShoppingListItemEntity(
                 UUID.randomUUID().toString(), listId, position, cleanName, quantity,
                 unit?.trim()?.ifBlank { null }, false, note?.trim()?.ifBlank { null }, now, now, 0L, false
+            )))
+            true
+        }
+    }
+
+    /**
+     * «Deshacer» tras quitar un producto: lo devuelve con sus datos, su marca y su posición, pero con
+     * un id nuevo, para no chocar con el borrado si ya se subió.
+     */
+    suspend fun restoreItem(item: ShoppingListItemEntity): Boolean {
+        val familyId = sessionStore.familyId ?: return false
+        val cleanName = validShoppingName(item.name) ?: return false
+        if (!validItemFields(item.unit, item.note, item.quantity)) return false
+        return transactor.run {
+            liveList(item.shoppingListId, familyId) ?: return@run false
+            val now = Instant.now().toString()
+            itemDao.upsertAll(listOf(ShoppingListItemEntity(
+                UUID.randomUUID().toString(), item.shoppingListId, item.position, cleanName, item.quantity,
+                item.unit, item.checked, item.note, now, now, 0L, false
             )))
             true
         }
