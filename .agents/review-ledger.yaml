@@ -204,11 +204,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la lista de la compra, con foco en las correcciones a su ronda 3 de feat-2026-12-17-lista-compra: ACK de las listas tocadas por productos, recuperación tras un 409 sin pisar lo que no está en conflicto, filas antiguas con versión 0 en Room, lote leído en una transacción, borrado remoto de la lista con productos pendientes, pull interrumpido por el límite de páginas y marcar en el escritorio"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         requested_by: "Claude Code"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "78a0f9bc5a0a8fa513bbe7fb659cec9133cfce56"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: un Alta (un cambio confirmado después de que otro cliente avance su cursor queda fuera de la recuperación del 409 y puede bloquear sus lotes), una Media (pruebas de concurrencia con liberación temporal) y una Baja. Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
