@@ -129,6 +129,18 @@ class ShoppingListRepositoryHttpTest {
         assertTrue(body.contains("\"note\":\"de molde\""));
     }
 
+    /** El PUT confirmado entra en la caché: no depende de una recarga posterior que puede fallar. */
+    @Test
+    void checkItemGuardaEnLaCacheLoQueConfirmaElServidor() throws Exception {
+        repository.updateFromSync(List.of(list("l1", "Compra", null)), List.of(item("i1", "l1", "Pan", false)));
+        server.enqueue(json(200, itemJson("i1", "l1", "Pan de molde")));
+
+        repository.checkItem(item("i1", "l1", "Pan", false), true);
+
+        assertEquals("PUT", server.takeRequest().getMethod());
+        assertEquals(List.of("Pan de molde"), repository.historyItems().stream().map(ShoppingListItemDto::name).toList());
+    }
+
     @Test
     void deleteItemHaceUnDeleteYLoQuitaDelHistorial() throws Exception {
         ShoppingListItemDto pan = item("i1", "l1", "Pan", false);

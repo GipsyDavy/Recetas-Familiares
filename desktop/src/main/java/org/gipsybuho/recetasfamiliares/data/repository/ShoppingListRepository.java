@@ -96,7 +96,10 @@ public class ShoppingListRepository {
     public ShoppingListItemDto checkItem(ShoppingListItemDto item, boolean checked) throws ApiException {
         var req = new SyncDtos.ShoppingDtos.UpdateShoppingListItemRequest(
                 item.position(), item.name(), item.quantity(), item.unit(), checked, item.note());
-        return api.put(itemPath(item), req, ShoppingListItemDto.class);
+        long started = generation();
+        ShoppingListItemDto updated = api.put(itemPath(item), req, ShoppingListItemDto.class);
+        rememberItem(updated, started);
+        return updated;
     }
 
     public ShoppingListDto createList(String name) throws ApiException {
