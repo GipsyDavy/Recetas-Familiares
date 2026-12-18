@@ -875,12 +875,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** «Deshacer» tras quitar un producto: vuelve a añadirlo con los mismos datos. */
+    /** «Deshacer» tras quitar un producto: lo devuelve como estaba, marcado o no. */
     fun restoreShoppingItem(item: ShoppingListItemEntity) {
         viewModelScope.launch {
-            shoppingWrite(NOT_SAVED_SHOPPING) {
-                container.shoppingListRepository.addItem(item.shoppingListId, item.name, item.quantity, item.unit, item.note)
-            }
+            shoppingWrite(NOT_SAVED_SHOPPING) { container.shoppingListRepository.restoreItem(item) }
         }
     }
 
