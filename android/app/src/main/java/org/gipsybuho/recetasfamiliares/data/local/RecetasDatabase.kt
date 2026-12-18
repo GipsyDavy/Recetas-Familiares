@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         FamilyNoteEntity::class,
         RecipePhotoEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class RecetasDatabase : RoomDatabase() {

@@ -86,6 +86,12 @@ class SessionStore(context: Context) {
         preferences.edit { putString(lastSyncKey(familyId), value) }
     }
 
+    /** Olvida los cursores de todas las familias: el siguiente pull trae todo el estado del servidor. */
+    fun clearSyncCursors() {
+        val keys = preferences.all.keys.filter { it.startsWith("last_sync_time") }
+        preferences.edit { keys.forEach { remove(it) } }
+    }
+
     fun setActiveFamily(id: String, role: String?) {
         preferences.edit {
             putString("family_id", id)

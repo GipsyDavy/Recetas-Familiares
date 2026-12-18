@@ -45,7 +45,7 @@ class AppContainer(context: Context) {
         RecetasDatabase::class.java,
         "recetas-familiares.db"
     )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, migration3To4 { sessionStore.clearSyncCursors() })
         .build()
 
     private val retrofitBaseUrl = serverUrlStore.baseUrl
@@ -103,6 +103,19 @@ class AppContainer(context: Context) {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // No schema changes between v1 and v2
+            }
+        }
+
+        /**
+         * Hasta la versión 3, las listas copiadas del servidor llegaban con syncVersion 0, que ahora
+         * significa «creada aquí y sin subir». Pasan a 1, como hizo la migración V21 del servidor, y se
+         * olvidan los cursores para traer una vez el estado completo y corregir copias viejas.
+         */
+        fun migration3To4(onMigrated: () -> Unit) = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE shopping_lists SET syncVersion = 1 WHERE syncVersion = 0")
+                db.execSQL("UPDATE shopping_list_items SET syncVersion = 1 WHERE syncVersion = 0")
+                onMigrated()
             }
         }
 
