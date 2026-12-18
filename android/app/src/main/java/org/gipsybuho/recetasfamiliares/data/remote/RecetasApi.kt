@@ -52,6 +52,10 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateUserRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListItemRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EditPrivateMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
@@ -218,6 +222,39 @@ interface RecetasApi {
         @Path("itemId") itemId: String,
         @Body request: UpdateShoppingListItemRequestDto
     ): ShoppingListItemDto
+
+    @POST("api/v1/families/{familyId}/shopping-lists")
+    suspend fun createShoppingList(
+        @Path("familyId") familyId: String,
+        @Body request: CreateShoppingListRequestDto
+    ): ShoppingListDto
+
+    @PUT("api/v1/families/{familyId}/shopping-lists/{listId}")
+    suspend fun updateShoppingList(
+        @Path("familyId") familyId: String,
+        @Path("listId") listId: String,
+        @Body request: UpdateShoppingListRequestDto
+    ): ShoppingListDto
+
+    @DELETE("api/v1/families/{familyId}/shopping-lists/{listId}")
+    suspend fun deleteShoppingList(
+        @Path("familyId") familyId: String,
+        @Path("listId") listId: String
+    )
+
+    @POST("api/v1/families/{familyId}/shopping-lists/{listId}/items")
+    suspend fun createShoppingListItem(
+        @Path("familyId") familyId: String,
+        @Path("listId") listId: String,
+        @Body request: CreateShoppingListItemRequestDto
+    ): ShoppingListItemDto
+
+    @DELETE("api/v1/families/{familyId}/shopping-lists/{listId}/items/{itemId}")
+    suspend fun deleteShoppingListItem(
+        @Path("familyId") familyId: String,
+        @Path("listId") listId: String,
+        @Path("itemId") itemId: String
+    )
 
     @POST("api/v1/families/{familyId}/stock-items")
     suspend fun createStockItem(

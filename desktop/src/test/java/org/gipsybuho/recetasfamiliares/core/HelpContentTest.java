@@ -19,6 +19,28 @@ class HelpContentTest {
             "dashboard", "recipes", "stock", "menu", "shopping", "notes",
             "chat", "conversations", "members", "settings", "profile");
 
+    /** Ningún cliente genera la lista desde el menú ni pasa lo comprado a la despensa. */
+    @Test
+    void laAyudaDeLaListaCuentaLoQueExiste() {
+        List<String> textos = new java.util.ArrayList<>();
+        PANTALLAS.forEach(p -> textos.addAll(HelpContent.topic(p).tips()));
+        HelpContent.sections().forEach(s -> textos.addAll(s.blocks()));
+
+        for (String texto : textos) {
+            String t = texto.toLowerCase();
+            assertFalse(t.contains("menú") && t.contains("genera"), "promete generar la lista desde el menú: " + texto);
+            assertFalse(t.contains("despensa") && t.contains("lista de la compra") && t.contains("pasar"),
+                    "promete pasar lo comprado a la despensa: " + texto);
+            assertFalse(t.contains("se puede pasar a la despensa") || t.contains("pasar a la despensa sin"),
+                    "promete pasar lo comprado a la despensa: " + texto);
+        }
+        String tema = String.join(" ", HelpContent.topic("shopping").tips());
+        String seccion = HelpContent.sections().stream().filter(s -> s.title().equals("Lista de la compra"))
+                .findFirst().orElseThrow().blocks().toString();
+        assertTrue(tema.contains("Habituales") && seccion.contains("Habituales"), "debe explicar las sugerencias");
+        assertTrue(tema.contains("conexión") && seccion.contains("conexión"), "debe avisar de que necesita conexión");
+    }
+
     @Test
     void todaPantallaTieneSuAyudaContextual() {
         for (String pantalla : PANTALLAS) {

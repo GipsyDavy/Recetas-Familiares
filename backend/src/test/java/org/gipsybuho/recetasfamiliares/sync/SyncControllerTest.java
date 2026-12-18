@@ -11,7 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +28,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ActiveProfiles("test")
 @SpringBootTest
@@ -38,6 +44,9 @@ class SyncControllerTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void pullsFamilyRecipeChangesWithDeletedContent() throws Exception {
@@ -385,6 +394,285 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.shoppingListItems.length()").value(1))
                 .andExpect(jsonPath("$.shoppingListItems[0].id").value(itemId))
                 .andExpect(jsonPath("$.shoppingListItems[0].deleted").value(true));
+    }
+
+    /**
+     * El ACK de la lista se construye tras procesar sus productos: debe llevar la versión final del
+     * lote, o el cliente arrastra una versión base vieja y su siguiente push da 409.
+     */
+    @Test
+    void pushedShoppingListAckCarriesVersionAfterItsItems() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-ack"), "Familia ACK Compra");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+
+        MvcResult pushed = mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [
+                                    { "id": "%s", "name": "Semana", "completed": false, "deleted": false }
+                                  ],
+                                  "shoppingListItems": [
+                                    { "id": "%s", "shoppingListId": "%s", "position": 1, "name": "Pan",
+                                      "checked": false, "deleted": false }
+                                  ]
+                                }
+                                """.formatted(shoppingListId, itemId, shoppingListId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long acked = objectMapper.readTree(pushed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("shoppingLists").path(0).path("syncVersion").asLong();
+
+        mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [
+                                    { "id": "%s", "baseSyncVersion": %d, "name": "Fiesta", "completed": false,
+                                      "deleted": false }
+                                  ],
+                                  "shoppingListItems": []
+                                }
+                                """.formatted(shoppingListId, acked)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shoppingLists[0].name").value("Fiesta"));
+    }
+
+    /**
+     * Subir solo productos no cambia la versión de su lista: el cliente no recibe el ACK de una lista
+     * que no envió, y un renombrado hecho entretanto sobre la versión anterior no debe dar 409.
+     */
+    @Test
+    void pushingOnlyItemsKeepsTheirListVersion() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-items-only"), "Familia Solo Productos");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+
+        MvcResult pushed = mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [
+                                    { "id": "%s", "name": "Semana", "completed": false, "deleted": false }
+                                  ],
+                                  "shoppingListItems": []
+                                }
+                                """.formatted(shoppingListId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long acked = objectMapper.readTree(pushed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("shoppingLists").path(0).path("syncVersion").asLong();
+
+        mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [],
+                                  "shoppingListItems": [
+                                    { "id": "%s", "shoppingListId": "%s", "position": 1, "name": "Pan",
+                                      "checked": false, "deleted": false }
+                                  ]
+                                }
+                                """.formatted(itemId, shoppingListId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shoppingLists.length()").value(0));
+
+        mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recipes": [],
+                                  "ingredients": [],
+                                  "steps": [],
+                                  "shoppingLists": [
+                                    { "id": "%s", "baseSyncVersion": %d, "name": "Fiesta", "completed": false,
+                                      "deleted": false }
+                                  ],
+                                  "shoppingListItems": []
+                                }
+                                """.formatted(shoppingListId, acked)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shoppingLists[0].name").value("Fiesta"));
+    }
+
+    /**
+     * Un alta cuyo ACK se perdió se reenvía sin versión base. Si otro dispositivo borró la lista
+     * entretanto, el reenvío no la resucita ni a ella ni a sus productos: responde con el borrado.
+     */
+    @Test
+    void resendingCreateWithoutBaseDoesNotRestoreADeletedShoppingList() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-resend"), "Familia Reenvio");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+        String create = """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "shoppingLists": [ { "id": "%s", "name": "Semana", "completed": false, "deleted": false } ],
+                  "shoppingListItems": [
+                    { "id": "%s", "shoppingListId": "%s", "position": 1, "name": "Pan", "checked": false, "deleted": false }
+                  ]
+                }
+                """.formatted(shoppingListId, itemId, shoppingListId);
+
+        MvcResult pushed = pushSync(user, create).andExpect(status().isOk()).andReturn();
+        long acked = objectMapper.readTree(pushed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("shoppingLists").path(0).path("syncVersion").asLong();
+        pushSync(user, """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "shoppingLists": [ { "id": "%s", "baseSyncVersion": %d, "deleted": true } ],
+                  "shoppingListItems": []
+                }
+                """.formatted(shoppingListId, acked)).andExpect(status().isOk());
+
+        pushSync(user, create)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shoppingLists[0].deleted").value(true))
+                .andExpect(jsonPath("$.shoppingListItems[0].deleted").value(true));
+    }
+
+    @Test
+    void syncedItemChangeWaitsForAConcurrentRenameInsteadOfOverwritingIt() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-race-rename"), "Familia Carrera Nombre");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+        pushSync(user, shoppingCreate(shoppingListId, itemId)).andExpect(status().isOk());
+
+        whileUncommitted(
+                () -> pushSync(user, shoppingItemEdit(shoppingListId, itemId, 1)).andExpect(status().isOk()),
+                "UPDATE shopping_lists SET name = 'Renombrada', sync_version = sync_version + 1 WHERE id = ?",
+                shoppingListId
+        );
+
+        Map<String, Object> list = jdbcTemplate.queryForMap(
+                "SELECT name, sync_version FROM shopping_lists WHERE id = ?", shoppingListId);
+        org.junit.jupiter.api.Assertions.assertEquals("Renombrada", list.get("name"));
+        org.junit.jupiter.api.Assertions.assertEquals(2L, ((Number) list.get("sync_version")).longValue());
+    }
+
+    @Test
+    void syncedItemChangeAfterAConcurrentDeleteConflictsInsteadOfRestoringIt() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-shopping-race-delete"), "Familia Carrera Borrado");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+        pushSync(user, shoppingCreate(shoppingListId, itemId)).andExpect(status().isOk());
+
+        whileUncommitted(
+                () -> pushSync(user, shoppingItemEdit(shoppingListId, itemId, 1)).andExpect(status().isConflict()),
+                "UPDATE shopping_list_items SET deleted = TRUE, sync_version = sync_version + 1 WHERE shopping_list_id = ?",
+                shoppingListId,
+                "UPDATE shopping_lists SET deleted = TRUE, sync_version = sync_version + 1 WHERE id = ?",
+                shoppingListId
+        );
+
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject(
+                "SELECT deleted FROM shopping_lists WHERE id = ?", Boolean.class, shoppingListId));
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject(
+                "SELECT deleted FROM shopping_list_items WHERE id = ?", Boolean.class, itemId));
+    }
+
+    @Test
+    void restItemChangeWaitsForAConcurrentRenameInsteadOfOverwritingIt() throws Exception {
+        RegisteredUser user = register(uniqueEmail("rest-shopping-race-rename"), "Familia Carrera REST");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+        pushSync(user, shoppingCreate(shoppingListId, itemId)).andExpect(status().isOk());
+
+        whileUncommitted(
+                () -> mockMvc.perform(put("/api/v1/families/{familyId}/shopping-lists/{shoppingListId}/items/{itemId}",
+                                user.familyId(), shoppingListId, itemId)
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "position": 1, "name": "Pan integral", "checked": true }
+                                """))
+                        .andExpect(status().isOk()),
+                "UPDATE shopping_lists SET name = 'Renombrada', sync_version = sync_version + 1 WHERE id = ?",
+                shoppingListId
+        );
+
+        Map<String, Object> list = jdbcTemplate.queryForMap(
+                "SELECT name, sync_version FROM shopping_lists WHERE id = ?", shoppingListId);
+        org.junit.jupiter.api.Assertions.assertEquals("Renombrada", list.get("name"));
+        org.junit.jupiter.api.Assertions.assertEquals(2L, ((Number) list.get("sync_version")).longValue());
+    }
+
+    private interface Request {
+        void run() throws Exception;
+    }
+
+    /**
+     * Otra transacción escribe las filas y no confirma hasta un rato después de lanzar la petición: la
+     * petición lee mientras tanto y, sin bloqueo, guardaría lo leído encima de lo confirmado.
+     */
+    private void whileUncommitted(Request request, String... sqlAndIds) throws Exception {
+        CountDownLatch written = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> writer = CompletableFuture.runAsync(() ->
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    for (int i = 0; i < sqlAndIds.length; i += 2) {
+                        jdbcTemplate.update(sqlAndIds[i], sqlAndIds[i + 1]);
+                    }
+                    written.countDown();
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        org.junit.jupiter.api.Assertions.assertTrue(written.await(10, TimeUnit.SECONDS));
+        CompletableFuture.delayedExecutor(1500, TimeUnit.MILLISECONDS).execute(release::countDown);
+        request.run();
+        writer.get(15, TimeUnit.SECONDS);
+    }
+
+    private static String shoppingCreate(String shoppingListId, String itemId) {
+        return """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "shoppingLists": [ { "id": "%s", "name": "Semana", "completed": false, "deleted": false } ],
+                  "shoppingListItems": [
+                    { "id": "%s", "shoppingListId": "%s", "position": 1, "name": "Pan", "checked": false, "deleted": false }
+                  ]
+                }
+                """.formatted(shoppingListId, itemId, shoppingListId);
+    }
+
+    private static String shoppingItemEdit(String shoppingListId, String itemId, long baseSyncVersion) {
+        return """
+                {
+                  "recipes": [], "ingredients": [], "steps": [], "shoppingLists": [],
+                  "shoppingListItems": [
+                    { "id": "%s", "shoppingListId": "%s", "baseSyncVersion": %d, "position": 1,
+                      "name": "Pan integral", "checked": true, "deleted": false }
+                  ]
+                }
+                """.formatted(itemId, shoppingListId, baseSyncVersion);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions pushSync(RegisteredUser user, String body) throws Exception {
+        return mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                .header("Authorization", "Bearer " + user.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     @Test

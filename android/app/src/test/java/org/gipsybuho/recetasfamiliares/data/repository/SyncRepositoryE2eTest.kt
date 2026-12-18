@@ -79,11 +79,11 @@ class SyncRepositoryE2eTest {
             lastSyncTimes[firstArg<String>()] = secondArg()
         }
 
-        repository = SyncRepository(api, database, sessionStore)
+        repository = SyncRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
     @Test
-    fun `pull paginado usa limit 200 y no avanza cursor si alcanza el tope`() = runTest {
+    fun `pull paginado usa limit 200 y al alcanzar el tope guarda el avance y avisa`() = runTest {
         val limits = mutableListOf<Int?>()
         val cursors = mutableListOf<String?>()
         var call = 0
@@ -94,13 +94,14 @@ class SyncRepositoryE2eTest {
             emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
         }
 
-        repository.pullOnce()
+        val error = runCatching { repository.pullOnce() }.exceptionOrNull()
 
         assertEquals(50, call)
         assertEquals(List(50) { 200 }, limits)
         assertEquals(null, cursors.first())
         assertEquals("S49", cursors.last())
-        assertNull("No debe avanzar cursor si el servidor aun tiene paginas pendientes", lastSyncTime)
+        assertTrue("el worker reintenta y sigue desde el avance", error is IncompletePullException)
+        assertEquals("S50", lastSyncTime)
     }
 
     @Test
@@ -395,9 +396,15 @@ class SyncRepositoryE2eTest {
 
             every { shoppingListDao.observeShoppingLists(any()) } returns emptyFlow()
             coEvery { shoppingListDao.upsertAll(any()) } just Runs
+            coEvery { shoppingListDao.findPendingUpsert(any()) } returns emptyList()
+            coEvery { shoppingListDao.findPendingDelete(any()) } returns emptyList()
+            coEvery { shoppingListDao.findPendingIds(any()) } returns emptyList()
+            coEvery { shoppingListItemDao.findPendingDelete(any()) } answers {
+                shoppingItems.values.filter { it.syncVersion < 0 && it.deleted }
+            }
 
             every { shoppingListItemDao.observeItems(any(), any()) } returns emptyFlow()
-            coEvery { shoppingListItemDao.findPendingCheck(any()) } answers {
+            coEvery { shoppingListItemDao.findPendingUpsert(any()) } answers {
                 shoppingItems.values.filter { it.syncVersion <= 0 && !it.deleted }
             }
             coEvery { shoppingListItemDao.findPendingIds(any()) } answers {

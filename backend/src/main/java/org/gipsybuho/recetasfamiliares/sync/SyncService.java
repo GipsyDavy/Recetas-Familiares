@@ -282,15 +282,17 @@ public class SyncService {
             upsertMenuItem(family, item).ifPresent(menuItem -> menuItems.add(toMenuItemResponse(menuItem)));
         }
 
-        List<ShoppingListResponse> shoppingLists = new ArrayList<>();
+        List<ShoppingListEntity> pushedShoppingLists = new ArrayList<>();
         for (SyncShoppingListPushItem item : optionalShoppingLists(request)) {
-            upsertShoppingList(family, item).ifPresent(shoppingList -> shoppingLists.add(toShoppingListResponse(shoppingList)));
+            upsertShoppingList(family, item).ifPresent(pushedShoppingLists::add);
         }
 
         List<ShoppingListItemResponse> shoppingListItems = new ArrayList<>();
         for (SyncShoppingListItemPushItem item : optionalShoppingListItems(request)) {
             upsertShoppingListItem(family.getId(), item).ifPresent(listItem -> shoppingListItems.add(toShoppingListItemResponse(listItem)));
         }
+        // Tras los productos: mueven el updatedAt de su lista (no su versión) y el ACK lleva el estado final.
+        List<ShoppingListResponse> shoppingLists = pushedShoppingLists.stream().map(this::toShoppingListResponse).toList();
 
         List<FavoriteRecipeResponse> favoriteRecipes = new ArrayList<>();
         for (SyncFavoriteRecipePushItem item : optionalFavoriteRecipes(request)) {
@@ -663,7 +665,7 @@ public class SyncService {
     }
 
     private Optional<ShoppingListEntity> upsertShoppingList(FamilyEntity family, SyncShoppingListPushItem item) {
-        Optional<ShoppingListEntity> existing = shoppingListRepository.findByIdAndFamily_Id(item.id(), family.getId());
+        Optional<ShoppingListEntity> existing = shoppingListRepository.findLockedByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(shoppingList -> requireNoConflict(
                 shoppingList.getSyncVersion(),
                 item.baseSyncVersion(),
@@ -671,6 +673,9 @@ public class SyncService {
         ));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(ShoppingListEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             ShoppingListEntity shoppingList = existing.get();
@@ -699,6 +704,11 @@ public class SyncService {
     }
 
     private Optional<ShoppingListItemEntity> upsertShoppingListItem(String familyId, SyncShoppingListItemPushItem item) {
+        // La lista se bloquea antes de leer el producto: así producto y lista se leen ya confirmados.
+        Optional<ShoppingListEntity> lockedList = shoppingListRepository.findLockedByIdAndFamily_Id(
+                item.shoppingListId(),
+                familyId
+        );
         Optional<ShoppingListItemEntity> existing = shoppingListItemRepository.findByIdAndShoppingList_Family_Id(
                 item.id(),
                 familyId
@@ -711,14 +721,20 @@ public class SyncService {
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
         }
+        if (isResentCreateOfDeleted(existing.map(ShoppingListItemEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
+        }
         if (existing.isPresent() && item.deleted()) {
             ShoppingListItemEntity listItem = existing.get();
             requireSameShoppingList(listItem.getShoppingListId(), item.shoppingListId());
             listItem.softDelete();
-            touchShoppingList(familyId, item.shoppingListId(), "Shopping list not found for item");
+            ShoppingListEntity shoppingList = lockedList.orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shopping list not found for item"));
+            shoppingList.markItemsChanged();
+            shoppingListRepository.save(shoppingList);
             return Optional.of(shoppingListItemRepository.save(listItem));
         }
-        ShoppingListEntity shoppingList = shoppingListRepository.findByIdAndFamily_Id(item.shoppingListId(), familyId)
+        ShoppingListEntity shoppingList = lockedList
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shopping list not found for item"));
         if (shoppingList.isDeleted()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot sync active item for deleted shopping list");
@@ -746,13 +762,6 @@ public class SyncService {
         shoppingList.markItemsChanged();
         shoppingListRepository.save(shoppingList);
         return Optional.of(shoppingListItemRepository.save(listItem));
-    }
-
-    private void touchShoppingList(String familyId, String shoppingListId, String message) {
-        ShoppingListEntity shoppingList = shoppingListRepository.findByIdAndFamily_Id(shoppingListId, familyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
-        shoppingList.markItemsChanged();
-        shoppingListRepository.save(shoppingList);
     }
 
     private void softDeleteShoppingListItems(String shoppingListId) {
@@ -957,6 +966,15 @@ public class SyncService {
 
     private static void requireRecipePayload(SyncRecipePushItem item) {
         trimRequired(item.title(), "Recipe title is required");
+    }
+
+    /**
+     * Sin versión base, un alta que ya existe es el reenvío de un push cuya respuesta se perdió (o una
+     * copia antigua sin versión fiable). Si la fila está borrada no se restaura: se responde con el
+     * borrado para que el cliente lo aplique. Sobre una fila viva gana la última escritura.
+     */
+    private static boolean isResentCreateOfDeleted(Optional<Boolean> existingDeleted, Long baseSyncVersion, boolean pushedDeleted) {
+        return baseSyncVersion == null && !pushedDeleted && existingDeleted.orElse(false);
     }
 
     private static void requireNoConflict(long serverSyncVersion, Long baseSyncVersion, String message) {

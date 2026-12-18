@@ -74,6 +74,11 @@ import kotlinx.coroutines.Dispatchers
 import java.io.ByteArrayOutputStream
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestion
+import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestions
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.sync.ExpiryNotificationWorker
@@ -81,6 +86,23 @@ import org.gipsybuho.recetasfamiliares.sync.SyncWorker
 import java.util.concurrent.TimeUnit
 
 private const val CHAT_POLL_MS = 15_000L
+
+/** Cantidad escrita a mano: admite coma o punto; vacía, no numérica o negativa → sin cantidad. */
+internal const val INVALID_SHOPPING_ITEM =
+    "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
+internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
+internal const val NOT_SAVED_SHOPPING = "No se ha podido guardar. Prueba de nuevo."
+internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
+internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
+
+internal fun parseQuantity(text: String): Double? =
+    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+private val shoppingListDateFormat: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("es"))
+
+internal fun defaultShoppingListName(date: LocalDate): String =
+    "Compra del " + date.format(shoppingListDateFormat)
 
 class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -634,7 +656,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 container.recipeRepository.refresh()
                 container.stockRepository.refresh()
-                runCatching { container.syncRepository.pullOnce() }
+                // Sube lo pendiente antes de traer cambios: un pull solo adelantaría el cursor
+                // sobre filas protegidas y el push siguiente quedaría en conflicto.
+                try {
+                    if (!container.syncRepository.syncUntilComplete()) _userMessage.emit(INCOMPLETE_SYNC)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Sin red o servidor caído: lo pendiente lo sube SyncWorker
+                }
                 _recipeNextPage.value = 1
                 _recipeHasMore.value = container.recipeRepository.totalPages > 1
             } catch (e: Exception) {
@@ -712,7 +742,143 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun checkItem(item: ShoppingListItemEntity, checked: Boolean) {
         viewModelScope.launch {
-            runCatching { container.shoppingListRepository.checkItem(item, checked) }
+            shoppingWrite(NOT_SAVED_SHOPPING) { container.shoppingListRepository.checkItem(item, checked) }
+        }
+    }
+
+    private val familyIngredients: Flow<List<RecipeIngredientEntity>> =
+        container.sessionStore.familyIdFlow.flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(emptyList())
+            else container.database.recipeIngredientDao().observeAllIngredients(familyId)
+        }
+
+    private fun shoppingCatalog(listId: String): Flow<List<ShoppingSuggestion>> = combine(
+        container.shoppingListRepository.history,
+        container.stockRepository.stockItems,
+        familyIngredients
+    ) { history, stock, ingredients -> ShoppingSuggestions.catalog(history, stock, ingredients, listId) }
+
+    private fun namesIn(listId: String): Flow<Set<String>> =
+        container.shoppingListRepository.itemsFor(listId)
+            .map { items -> items.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
+
+    fun suggestionsFor(listId: String, query: Flow<String>): Flow<List<ShoppingSuggestion>> =
+        combine(shoppingCatalog(listId), namesIn(listId), query) { catalog, inList, q ->
+            ShoppingSuggestions.matching(catalog, q, inList)
+        }
+
+    fun habitualesFor(listId: String): Flow<List<ShoppingSuggestion>> =
+        combine(shoppingCatalog(listId), namesIn(listId)) { catalog, inList ->
+            ShoppingSuggestions.habituales(catalog, inList)
+        }
+
+    /**
+     * Escrituras de la lista de la compra: se guardan en el teléfono y se suben enseguida. Si lo
+     * escrito no es válido se avisa con [invalidMessage]; devuelve si se ha guardado.
+     */
+    private suspend fun shoppingWrite(invalidMessage: String, block: suspend () -> Boolean): Boolean {
+        val saved = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        if (saved) syncShoppingSoon() else _userMessage.emit(invalidMessage)
+        return saved
+    }
+
+    /**
+     * Sube lo guardado sin esperar al worker. Sin red o con el servidor caído no se avisa: queda
+     * pendiente y SyncWorker lo reintenta. Un 403 (solo OWNER y ADMIN escriben) sí se explica.
+     */
+    private fun syncShoppingSoon() {
+        viewModelScope.launch {
+            try {
+                container.syncRepository.syncUntilComplete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: retrofit2.HttpException) {
+                if (e.code() == 403) _userMessage.emit(FORBIDDEN_SHOPPING)
+            } catch (e: Exception) {
+                // Queda pendiente: lo sube SyncWorker cuando haya red
+            }
+        }
+    }
+
+    fun createShoppingList(onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            val id = container.shoppingListRepository.createList(defaultShoppingListName(LocalDate.now()))
+            if (id == null) {
+                _userMessage.emit(NOT_SAVED_SHOPPING)
+                return@launch
+            }
+            syncShoppingSoon()
+            onCreated(id)
+        }
+    }
+
+    fun renameShoppingList(list: ShoppingListEntity, name: String) {
+        viewModelScope.launch { shoppingWrite(NOT_SAVED_SHOPPING) { container.shoppingListRepository.renameList(list, name) } }
+    }
+
+    fun deleteShoppingList(list: ShoppingListEntity) {
+        viewModelScope.launch { shoppingWrite(NOT_SAVED_SHOPPING) { container.shoppingListRepository.deleteList(list) } }
+    }
+
+    /** Cantidad escrita: vacía es «sin cantidad»; algo que no es un número se avisa y no se guarda. */
+    private suspend fun shoppingQuantity(text: String): Result<Double?> {
+        if (text.isBlank()) return Result.success(null)
+        val parsed = parseQuantity(text) ?: run {
+            _userMessage.emit(INVALID_SHOPPING_QUANTITY)
+            return Result.failure(IllegalArgumentException(INVALID_SHOPPING_QUANTITY))
+        }
+        return Result.success(parsed)
+    }
+
+    fun addShoppingItem(listId: String, name: String, quantityText: String, unit: String?, note: String?) {
+        viewModelScope.launch {
+            val quantity = shoppingQuantity(quantityText).getOrElse { return@launch }
+            shoppingWrite(INVALID_SHOPPING_ITEM) { container.shoppingListRepository.addItem(listId, name, quantity, unit, note) }
+        }
+    }
+
+    /** Las sugerencias se guardan todas y se suben de una vez; si alguna no cabe se avisa una sola vez. */
+    fun addShoppingSuggestions(listId: String, picks: List<ShoppingSuggestion>) {
+        viewModelScope.launch {
+            val results = picks.map { s ->
+                runCatching { container.shoppingListRepository.addItem(listId, s.name, s.quantity, s.unit, s.note) }
+                    .getOrDefault(false)
+            }
+            if (results.any { it }) syncShoppingSoon()
+            if (results.any { !it }) _userMessage.emit(INVALID_SHOPPING_ITEM)
+        }
+    }
+
+    /** [onSaved] solo corre si se ha guardado: el editor se cierra entonces y si no conserva lo escrito. */
+    fun updateShoppingItem(
+        item: ShoppingListItemEntity, name: String, quantityText: String, unit: String?, note: String?,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val quantity = shoppingQuantity(quantityText).getOrElse { return@launch }
+            if (shoppingWrite(INVALID_SHOPPING_ITEM) {
+                    container.shoppingListRepository.updateItem(item, name, quantity, unit, note)
+                }) onSaved()
+        }
+    }
+
+    /** [onDeleted] solo corre si el producto se ha quitado: «Deshacer» no se ofrece sobre un fallo. */
+    fun deleteShoppingItem(item: ShoppingListItemEntity, onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (shoppingWrite(NOT_SAVED_SHOPPING) { container.shoppingListRepository.deleteItem(item) }) onDeleted()
+        }
+    }
+
+    /** «Deshacer» tras quitar un producto: lo devuelve como estaba, marcado o no. */
+    fun restoreShoppingItem(item: ShoppingListItemEntity) {
+        viewModelScope.launch {
+            shoppingWrite(NOT_SAVED_SHOPPING) { container.shoppingListRepository.restoreItem(item) }
         }
     }
 

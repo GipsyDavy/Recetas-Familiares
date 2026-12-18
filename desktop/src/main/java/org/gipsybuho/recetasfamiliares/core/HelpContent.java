@@ -48,18 +48,18 @@ public final class HelpContent {
             "Apunta lo que tienes en casa con su cantidad, su unidad y su fecha de caducidad.",
             "Lo que caduca en los próximos días aparece en Inicio y te avisa al sincronizar.",
             "El umbral mínimo sirve para no quedarte sin lo básico: cuando bajas de ahí, se marca.",
-            "Lo que compras desde la lista de la compra puede pasar aquí directamente."))),
+            "Lo que tienes en la despensa aparece como sugerencia al escribir la lista de la compra."))),
 
         Map.entry("menu", new Topic("📅", "Menú semanal", List.of(
             "Asigna recetas a cada comida del día para dejar la semana planificada.",
-            "Desde el menú puedes generar la lista de la compra con lo que falte.",
             "Lo que planifiques lo ve toda la familia en cuanto se sincroniza.",
             "Si cambias de idea, arrastra o vuelve a asignar: no hay que borrar nada primero."))),
 
         Map.entry("shopping", new Topic("🛒", "Lista de la compra", List.of(
-            "Añade cosas a mano o genera la lista desde el menú semanal.",
+            "Crea una lista con «Nueva lista» y escribe lo que necesites; cantidad, unidad y observaciones son opcionales.",
+            "Al escribir te sugiere productos de listas anteriores, de la despensa y de las recetas. «Habituales» reúne los de siempre.",
             "Marca lo que ya has cogido; los demás lo ven al momento y no lo compran dos veces.",
-            "Lo comprado se puede pasar a la despensa sin volver a escribirlo.",
+            "En el ordenador necesita conexión: si se corta, te avisa y lo escrito se queda en el campo.",
             "La lista es de la familia, no tuya: cualquiera puede añadir y marcar."))),
 
         Map.entry("notes", new Topic("📝", "Notas familiares", List.of(
@@ -133,14 +133,14 @@ public final class HelpContent {
 
         new Section("📅", "Menú semanal", List.of(
             "Planifica qué se come cada día asignando recetas a las comidas de la semana.",
-            "Desde el menú se genera la lista de la compra: coge los ingredientes de las recetas planificadas.",
             "Reasignar una comida sustituye la anterior; no hace falta borrar primero.",
             "El menú es compartido: lo que planifiques lo ve toda la familia.")),
 
         new Section("🛒", "Lista de la compra", List.of(
-            "Puedes añadir cosas a mano o generarlas desde el menú semanal.",
+            "Crea una lista con «Nueva lista» y escribe lo que necesites. Cantidad, unidad y observaciones son opcionales.",
+            "Al escribir, la app te sugiere productos de tus listas anteriores, de la despensa y de las recetas. «Habituales» reúne los que más compras.",
             "Marcar un artículo como comprado lo tacha para todos, así dos personas no compran lo mismo.",
-            "Lo comprado se puede pasar a la despensa directamente, con su cantidad.",
+            "En el ordenador hace falta conexión para guardar; en el móvil funciona también sin cobertura y se sube al volver.",
             "La lista no se borra sola: se limpia cuando tú quieras.")),
 
         new Section("📝", "Notas y chat", List.of(

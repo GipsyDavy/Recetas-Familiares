@@ -19,7 +19,10 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
+import kotlinx.coroutines.flow.first
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeRepository
@@ -224,6 +227,176 @@ class RecetasViewModelTest {
             coVerify(exactly = 1) { recipeRepository.loadPage(1) }
         }
 
+    /** El servidor solo deja escribir a quien administra la familia: el rechazo se explica, no se calla. */
+    @Test
+    fun `si el servidor rechaza lo guardado se avisa en lenguaje claro`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.createList(any()) } returns "l-1"
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } throws retrofit2.HttpException(
+            retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
+        )
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        var created: String? = null
+
+        viewModel.createShoppingList { created = it }
+        advanceUntilIdle()
+
+        assertEquals("l-1", created)
+        assertEquals(listOf("Solo quien administra la familia puede cambiar las listas de la compra"), messages)
+    }
+
+    /** Se guarda en el teléfono y se sube enseguida; sin red lo sube el worker más tarde. */
+    @Test
+    fun `guardar en la lista sube enseguida y sin red no molesta`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } throws java.io.IOException("sin red")
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addShoppingItem("l1", "Pan", "", null, null)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `el editor de un producto solo se cierra si se ha guardado`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val item = mockk<org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity>(relaxed = true)
+        val viewModel = buildViewModel()
+        var closed = 0
+
+        coEvery { shopping.updateItem(any(), any(), any(), any(), any()) } returns false
+        viewModel.updateShoppingItem(item, "Pan", "", null, null) { closed++ }
+        advanceUntilIdle()
+        coEvery { shopping.updateItem(any(), any(), any(), any(), any()) } returns true
+        viewModel.updateShoppingItem(item, "Pan", "", null, null) { closed++ }
+        advanceUntilIdle()
+
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `un renombrado que no se guarda se avisa`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.renameList(any(), any()) } returns false
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.renameShoppingList(mockk(relaxed = true), "   ")
+        advanceUntilIdle()
+
+        assertEquals(listOf("No se ha podido guardar. Prueba de nuevo."), messages)
+    }
+
+    @Test
+    fun `quitar un producto solo ofrece deshacer cuando se ha quitado`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val item = mockk<org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity>(relaxed = true)
+        val viewModel = buildViewModel()
+        var offered = 0
+
+        coEvery { shopping.deleteItem(item) } returns true
+        viewModel.deleteShoppingItem(item) { offered++ }
+        advanceUntilIdle()
+        coEvery { shopping.deleteItem(item) } returns false
+        viewModel.deleteShoppingItem(item) { offered++ }
+        advanceUntilIdle()
+
+        assertEquals(1, offered)
+    }
+
+    @Test
+    fun `deshacer devuelve el producto quitado tal como estaba`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val item = mockk<org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity>(relaxed = true)
+        coEvery { shopping.restoreItem(item) } returns true
+        val viewModel = buildViewModel()
+
+        viewModel.restoreShoppingItem(item)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.restoreItem(item) }
+        coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
+    }
+    @Test
+    fun `una cantidad que no es un numero no se guarda y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addShoppingItem("l1", "Arroz", "mucho", null, null)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
+        assertEquals(listOf("La cantidad debe ser un número, por ejemplo 1,5"), messages)
+    }
+
+    @Test
+    fun `un producto que no cumple los limites se avisa`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns false
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addShoppingItem("l1", "x".repeat(181), "", null, null)
+        advanceUntilIdle()
+
+        assertEquals(listOf(INVALID_SHOPPING_ITEM), messages)
+    }
+
+    /** Deslizar para actualizar también sube lo pendiente: un pull solo dejaría el push en conflicto. */
+    @Test
+    fun `actualizar sube lo pendiente antes de traer cambios`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        val viewModel = buildViewModel()
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
+        coVerify(exactly = 0) { syncRepository.pullOnce() }
+    }
+
+    /** El pull se cortó varias veces en el tope de páginas: se dice que faltan cambios, no se calla. */
+    @Test
+    fun `actualizar avisa si aun quedan cambios por descargar`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } returnsMany listOf(false, true)
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf(INCOMPLETE_SYNC), messages)
+    }
+
     @Test
     fun `al agotar las paginas deja de ofrecer mas`() = runTest(mainDispatcherRule.dispatcher) {
         every { recipeRepository.totalPages } returns 2
@@ -375,6 +548,58 @@ class RecetasViewModelTest {
         updatedAt = CREATED_AT,
         syncVersion = 1L,
         deleted = false
+    )
+
+    // --- Lista de la compra ---
+
+    @Test
+    fun `parseQuantity acepta coma y punto`() {
+        assertEquals(1.5, parseQuantity("1,5"))
+        assertEquals(2.0, parseQuantity(" 2 "))
+        assertNull(parseQuantity(""))
+        assertNull(parseQuantity("mucho"))
+        assertNull(parseQuantity("-1"))
+    }
+
+    @Test
+    fun `la lista nueva propone Compra del dia`() {
+        assertEquals("Compra del 17 de diciembre", defaultShoppingListName(java.time.LocalDate.of(2026, 12, 17)))
+    }
+
+    @Test
+    fun `suggestionsFor combina historial despensa y recetas sin repetir lo que ya esta en la lista`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val shoppingRepository = mockk<ShoppingListRepository>(relaxed = true)
+            every { container.shoppingListRepository } returns shoppingRepository
+            every { shoppingRepository.history } returns flowOf(listOf(
+                shoppingItem("h1", "lista-vieja", "Aceitunas"),
+                shoppingItem("h2", "lista-vieja", "Leche")
+            ))
+            every { shoppingRepository.itemsFor("abierta") } returns flowOf(listOf(
+                shoppingItem("c1", "abierta", "leche")
+            ))
+            val viewModel = buildViewModel(
+                stock = listOf(stockItem("Arroz")),
+                ingredients = listOf(ingredient("Ajo"))
+            )
+
+            val found = viewModel.suggestionsFor("abierta", flowOf("a")).first()
+            val withLeche = viewModel.suggestionsFor("abierta", flowOf("le")).first()
+
+            assertEquals(listOf("Aceitunas", "Arroz", "Ajo"), found.map { it.name })
+            assertTrue("lo que ya está en la lista no se sugiere", withLeche.isEmpty())
+        }
+
+    private fun shoppingItem(id: String, listId: String, name: String) = ShoppingListItemEntity(
+        id, listId, 1, name, null, null, false, null, CREATED_AT, CREATED_AT, 1L, false
+    )
+
+    private fun stockItem(name: String) = StockItemEntity(
+        "s-$name", FAMILY_A, name, null, null, null, null, null, CREATED_AT, CREATED_AT, 1L, false
+    )
+
+    private fun ingredient(name: String) = RecipeIngredientEntity(
+        "i-$name", "receta", 1, name, null, null, null, CREATED_AT, CREATED_AT, 1L, false
     )
 
     private fun photo(id: String, recipeId: String) = RecipePhotoEntity(
