@@ -157,7 +157,7 @@ tasks:
     name: "Política de modelos y esfuerzo con los datos de los planes Pro, Plus y Google AI Pro"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "REVISADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 1
@@ -177,5 +177,7 @@ tasks:
         reviewed_commit: "b209cba42a735b1b3bd1931790ab1703b8bcf12c"
       - agent: "Google Antigravity"
         scope: "Sección Antigravity de modelos-multiagente.md y coherencia entre AGENTS.md, GEMINI.md y la tabla; proporcionalidad del ahorro de cuota"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "b209cba42a735b1b3bd1931790ab1703b8bcf12c"
