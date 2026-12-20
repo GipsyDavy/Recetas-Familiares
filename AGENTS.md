@@ -194,6 +194,8 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
 
 - La tabla por agente y nivel está en [modelos-multiagente.md](docs/operations/modelos-multiagente.md). L usa un modelo
   ligero, M uno medio o alto, y H el máximo recomendado. La calidad prevalece sobre el ahorro de cuota.
+- La tabla se **lee en cada tarea y en cada encargo, no se recuerda de memoria**: el catálogo y la cuota cambian. Sirve
+  para los tres agentes y su fecha de revisión consta en la cabecera; si tiene más de 30 días, se avisa al usuario.
 - **Antes de cada tarea** el agente compara el modelo y el esfuerzo seleccionados con la tabla. Si coinciden, sigue sin
   preguntar. Si difieren, recomienda ambos con su motivo en una línea y no empieza hasta que el usuario confirme el
   cambio. Si el host no permite comprobar el esfuerzo, lo declara `DESCONOCIDO` y sigue cuando el usuario ya ha dicho

@@ -39,7 +39,7 @@ Si el entorno no permite ejecutar comandos, pedir esa salida al usuario o a Clau
   ejecuta comandos: lee los archivos preparados, entrega el informe completo en la respuesta y Claude Code lo commitea
   en su nombre, literal, declarándolo en el cuerpo del commit.
 - Modelo y esfuerzo: tabla de [modelos-multiagente.md](docs/operations/modelos-multiagente.md). Mínimo en H: Neon
-  `high` o Carbon `high`. Declararlos en el informe, o `DESCONOCIDO`.
+  `high` o `xhigh`, o Carbon `high`. Declararlos en el informe, o `DESCONOCIDO`.
 
 ## Distintivo
 

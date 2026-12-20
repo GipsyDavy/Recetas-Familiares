@@ -157,7 +157,7 @@ tasks:
     name: "Política de modelos y esfuerzo con los datos de los planes Pro, Plus y Google AI Pro"
     risk: "H"
     subsystem: "gobernanza"
-    status: "PLANIFICADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 0
