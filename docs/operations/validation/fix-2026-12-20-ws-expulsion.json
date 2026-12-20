@@ -1,0 +1,26 @@
+{
+  "commit": "f2169c6d395653f241f93bfde7c46493b433a4e5",
+  "ran_at": "2026-12-20T05:34:50.331Z",
+  "scope": {
+    "base_commit": "e9bb55a48c6318f0291d2f5cda558bf6fab38279",
+    "owned_paths": [
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/chat",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/dm",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/families",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/presence",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/chat",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/dm",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/families",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/presence"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "backend",
+      "command": "mvn -B -f backend/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 665969
+    }
+  ]
+}
