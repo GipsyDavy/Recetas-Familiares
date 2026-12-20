@@ -157,10 +157,10 @@ tasks:
     name: "Política de modelos y esfuerzo con los datos de los planes Pro, Plus y Google AI Pro"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 1
+    blockers_open: 0
     validated_commit: "e187c399398be003cc346c750f615d7d8148cae2"
     evidence_sha256: "d1eab4c6ff736cd4ca68c590e982523e4f19b33f707f4a65b4d50663ee085a85"
     owned_paths:
@@ -174,6 +174,7 @@ tasks:
         requested_by: "Claude Code"
         round: 3
         escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Media (modelos-multiagente.md:114, excepción por aceptación expresa del usuario, ya presente en main) y una Baja (alcance de la fila de Sol). Decide el usuario"
+        risk_accepted: "2026-12-20, orden del usuario en la sesión: «Acepto, fusiona» (opción A). Acepta la Media y la Baja de la ronda 3 de Codex, textos ya presentes en main; se corrigen en la próxima revisión de la tabla"
       - agent: "Google Antigravity"
         scope: "Sección Antigravity de modelos-multiagente.md y coherencia entre AGENTS.md, GEMINI.md y la tabla; proporcionalidad del ahorro de cuota"
         status: "REVISADA"
