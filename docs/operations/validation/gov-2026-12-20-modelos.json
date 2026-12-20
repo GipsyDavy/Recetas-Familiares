@@ -1,0 +1,27 @@
+{
+  "commit": "e187c399398be003cc346c750f615d7d8148cae2",
+  "ran_at": "2026-12-20T06:27:18.056Z",
+  "scope": {
+    "base_commit": "e9bb55a48c6318f0291d2f5cda558bf6fab38279",
+    "owned_paths": [
+      "AGENTS.md",
+      "GEMINI.md",
+      "docs/operations"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "gobernanza",
+      "command": "node --test --test-reporter=tap scripts/agents/governance/governance.test.mjs",
+      "exit_code": 0,
+      "duration_ms": 17973,
+      "test_count": 63,
+      "passed": 63,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  ]
+}
