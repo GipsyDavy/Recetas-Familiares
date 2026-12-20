@@ -8,6 +8,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -143,8 +145,8 @@ class MemberExpulsionTest {
             assertOpen(phone);
             assertOpen(desktop);
         });
-        verify(phone).close(any());
-        verify(desktop).close(any());
+        verify(phone, timeout(5000)).close(any());
+        verify(desktop, timeout(5000)).close(any());
         assertOpen(other);
         handler.afterConnectionClosed(phone, CloseStatus.NORMAL);
         assertThat(presence.onlineUserIds("f")).containsExactly("other");
@@ -168,7 +170,7 @@ class MemberExpulsionTest {
         }
         remove();
         assertOpen(old);
-        verify(active).close(CloseStatus.POLICY_VIOLATION);
+        verify(active, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
         for (String topic : topics) {
             assertThat(subscribersOf(topic)).isEmpty();
         }
@@ -193,11 +195,99 @@ class MemberExpulsionTest {
         subscribe(broken, "f");
         doThrow(new IOException()).when(broken).close(any());
         remove();
-        verify(broken).close(any());
-        verify(desktop).close(any());
+        verify(broken, timeout(5000)).close(any());
+        verify(desktop, timeout(5000)).close(any());
         subscribe(broken, "f");
         assertThat(subscribers("f")).isEmpty();
         assertThat(presence.onlineUserIds("f")).isEmpty();
+    }
+
+    @Test
+    void closeCallbackDoesNotWaitForFrameAndCleanupRunsOnceAfterIt() throws Exception {
+        var phone = connect("callback", "a");
+        var reading = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        when(members.existsByFamily_IdAndUser_IdAndDeletedFalse("f", "member")).thenAnswer(call -> {
+            reading.countDown();
+            assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+            return true;
+        });
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var frame = executor.submit(() -> { subscribe(phone, "f"); return null; });
+            try {
+                assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
+                executor.submit(() -> {
+                    handler.afterConnectionClosed(phone, CloseStatus.NORMAL);
+                    handler.afterConnectionClosed(phone, CloseStatus.NORMAL);
+                    return null;
+                }).get(3, TimeUnit.SECONDS);
+            } finally {
+                resume.countDown();
+            }
+            frame.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(subscribers("f")).isEmpty();
+        assertThat(presence.onlineUserIds("f")).isEmpty();
+        verify(publisher, times(2)).publish("f");
+    }
+
+    @Test
+    void slowTransportDoesNotHoldCommitOrOtherDevices() throws Exception {
+        var phone = connect("slow", "a");
+        var desktop = connect("fast", "a");
+        subscribe(phone, "f");
+        subscribe(desktop, "f");
+        var started = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        doAnswer(call -> {
+            started.countDown();
+            resume.await(10, TimeUnit.SECONDS);
+            return null;
+        }).when(phone).close(any());
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var commit = executor.submit(this::remove);
+            try {
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                commit.get(3, TimeUnit.SECONDS);
+                assertThat(subscribers("f")).isEmpty();
+                assertThat(presence.onlineUserIds("f")).isEmpty();
+                verify(desktop, timeout(3000)).close(CloseStatus.POLICY_VIOLATION);
+            } finally {
+                resume.countDown();
+            }
+        }
+    }
+
+    @Test
+    void reentrantCloseDuringErrorIsDeferredUntilFrameReturns() throws Exception {
+        var delegate = mock(WebSocketHandler.class);
+        var socket = mock(WebSocketSession.class);
+        when(socket.isOpen()).thenReturn(true);
+        when(socket.getId()).thenReturn("reentrant");
+        var decorated = new ChatSessions().decorate(delegate);
+        decorated.afterConnectionEstablished(socket);
+        doAnswer(call -> {
+            decorated.afterConnectionClosed(socket, CloseStatus.PROTOCOL_ERROR);
+            return null;
+        }).when(socket).close(any());
+        doAnswer(call -> {
+            WebSocketSession connection = call.getArgument(0);
+            connection.close(CloseStatus.PROTOCOL_ERROR);
+            verify(delegate, never()).afterConnectionClosed(any(), any());
+            return null;
+        }).when(delegate).handleMessage(any(), any());
+        decorated.handleMessage(socket, new TextMessage("error"));
+        decorated.afterConnectionClosed(socket, CloseStatus.NORMAL);
+        verify(delegate).afterConnectionClosed(any(), eq(CloseStatus.PROTOCOL_ERROR));
+    }
+
+    @Test
+    void alreadyClosedSessionIsNotRegistered() throws Exception {
+        var delegate = mock(WebSocketHandler.class);
+        var socket = mock(WebSocketSession.class);
+        var decorated = new ChatSessions().decorate(delegate);
+        decorated.afterConnectionEstablished(socket);
+        verify(delegate, never()).afterConnectionEstablished(any());
     }
 
     @Test
@@ -219,7 +309,7 @@ class MemberExpulsionTest {
             pending.get(6, TimeUnit.SECONDS);
         }
         assertThat(overlapped).isTrue();
-        verify(phone).close(CloseStatus.POLICY_VIOLATION);
+        verify(phone, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
         assertThat(subscribers("f")).isEmpty();
         assertThat(presence.onlineUserIds("f")).isEmpty();
     }
@@ -263,6 +353,8 @@ class MemberExpulsionTest {
         opened.add(session);
         handler.handleMessage(session, new TextMessage(
                 "CONNECT\naccept-version:1.2\nAuthorization:Bearer " + token + "\n\n\0"));
+        // Esperar el CONNECTED antes de configurar el cierre en el mismo mock.
+        verify(session, timeout(5000)).sendMessage(any());
         return session;
     }
 

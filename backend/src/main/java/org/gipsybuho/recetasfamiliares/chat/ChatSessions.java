@@ -33,17 +33,20 @@ public class ChatSessions implements WebSocketHandlerDecoratorFactory, ChannelIn
     private final Map<String, Connection> sessions = new HashMap<>();
 
     @Override
-    public synchronized Message<?> preSend(Message<?> message, MessageChannel channel) {
+    public Message<?> preSend(Message<?> message, MessageChannel channel) {
         var headers = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (headers == null || headers.getCommand() != StompCommand.CONNECT) {
             return message;
         }
         // Despues del interceptor JWT y antes de que el broker admita suscripciones.
-        Connection connection = sessions.get(headers.getSessionId());
-        if (connection == null || connection.userId != null || !(headers.getUser() instanceof StompPrincipal user)) {
-            throw new MessagingException("Invalid STOMP connection");
+        synchronized (this) {
+            Connection connection = sessions.get(headers.getSessionId());
+            if (connection == null || connection.closed || connection.userId != null
+                    || !(headers.getUser() instanceof StompPrincipal user)) {
+                throw new MessagingException("Invalid STOMP connection");
+            }
+            connection.userId = user.userId();
         }
-        connection.userId = user.userId();
         return message;
     }
 
@@ -57,17 +60,22 @@ public class ChatSessions implements WebSocketHandlerDecoratorFactory, ChannelIn
             targets.forEach(c -> c.closed = true);
         }
         for (Connection connection : targets) {
-            try {
-                connection.close(CloseStatus.POLICY_VIOLATION);
-            } catch (Exception failure) {
-                log.warn("WebSocket transport close failed");
-            }
             // El contenedor puede notificar el cierre mas tarde o no hacerlo si falla.
             try {
                 disconnect(connection, CloseStatus.POLICY_VIOLATION);
             } catch (Exception failure) {
                 log.warn("STOMP disconnect failed");
             }
+        }
+        // Un transporte lento no debe retener la transaccion ni los demas cierres.
+        for (Connection connection : targets) {
+            Thread.startVirtualThread(() -> {
+                try {
+                    connection.close(CloseStatus.POLICY_VIOLATION);
+                } catch (Exception failure) {
+                    log.warn("WebSocket transport close failed");
+                }
+            });
         }
     }
 
@@ -77,14 +85,29 @@ public class ChatSessions implements WebSocketHandlerDecoratorFactory, ChannelIn
     }
 
     private void disconnect(Connection connection, CloseStatus status) throws Exception {
-        connection.closed = true;
-        // Una sola desconexion Spring, despues de la ultima trama en curso (incluida presencia).
-        synchronized (connection) {
-            synchronized (this) {
-                if (!sessions.remove(connection.getId(), connection)) {
-                    return;
-                }
+        synchronized (this) {
+            if (!sessions.remove(connection.getId(), connection)) {
+                return;
             }
+            connection.closed = true;
+            if (connection.inFlight > 0) {
+                connection.pendingClose = status;
+                return;
+            }
+        }
+        connection.handler.afterConnectionClosed(connection, status);
+    }
+
+    // Solo la ultima trama completa la baja pendiente. Spring puede reentrar durante el cierre.
+    private void finishFrame(Connection connection) throws Exception {
+        CloseStatus status;
+        synchronized (this) {
+            if (--connection.inFlight != 0) {
+                return;
+            }
+            status = connection.pendingClose;
+        }
+        if (status != null) {
             connection.handler.afterConnectionClosed(connection, status);
         }
     }
@@ -94,6 +117,9 @@ public class ChatSessions implements WebSocketHandlerDecoratorFactory, ChannelIn
         return new WebSocketHandlerDecorator(handler) {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+                if (!session.isOpen()) {
+                    return;
+                }
                 Connection connection = new Connection(session, handler);
                 synchronized (ChatSessions.this) {
                     sessions.put(session.getId(), connection);
@@ -108,13 +134,18 @@ public class ChatSessions implements WebSocketHandlerDecoratorFactory, ChannelIn
 
             @Override
             public void handleMessage(WebSocketSession session, WebSocketMessage<?> message) throws Exception {
-                Connection connection = find(session);
-                if (connection != null) {
-                    synchronized (connection) {
-                        if (!connection.closed) {
-                            super.handleMessage(connection, message);
-                        }
+                Connection connection;
+                synchronized (ChatSessions.this) {
+                    connection = find(session);
+                    if (connection == null || connection.closed) {
+                        return;
                     }
+                    connection.inFlight++;
+                }
+                try {
+                    super.handleMessage(connection, message);
+                } finally {
+                    finishFrame(connection);
                 }
             }
 
@@ -131,6 +162,8 @@ public class ChatSessions implements WebSocketHandlerDecoratorFactory, ChannelIn
     private static final class Connection extends WebSocketSessionDecorator {
         private final WebSocketHandler handler;
         private String userId;
+        private int inFlight;
+        private CloseStatus pendingClose;
         private volatile boolean closed;
 
         Connection(WebSocketSession session, WebSocketHandler handler) {

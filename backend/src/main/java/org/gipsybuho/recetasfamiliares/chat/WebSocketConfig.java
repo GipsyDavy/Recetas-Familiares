@@ -51,6 +51,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         // El broker debe terminar el SUBSCRIBE antes del DISCONNECT de esa sesion.
+        // Consultas y errores STOMP comparten hilos Tomcat con REST. Si crece la carga,
+        // revisar limites por usuario y frecuencia de SUBSCRIBE, hoy sin tope propio.
         registration.executor(new SyncTaskExecutor()).interceptors(authChannelInterceptor, sessions);
     }
 

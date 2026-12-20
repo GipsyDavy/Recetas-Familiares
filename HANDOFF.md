@@ -2,49 +2,56 @@
 
 **Tarea activa:** `fix-2026-12-20-ws-expulsion`
 
-> **[Agente: Claude Code | Modelo: claude-opus-5-5 | Esfuerzo: high | Nivel: H]** · 2026-12-17
-
 ## Punto de corte 2026-12-20: empezar aquí
 
-El usuario pidió que baste con decir «continúa», a cualquier agente, para seguir desde este punto. Esta sección manda
-sobre el resto del archivo. Nada está en marcha y no hay cambios sin commitear. No fusionar, desplegar ni hacer push sin
-su orden.
+**Codex · H · gpt-6.3-astra high confirmado por el usuario, perfil efectivo no informado por el host.**
+En `C:\Users\GipsyDavy\MAVEN\recetas-ws-expulsion`, rama `fix/ws-expulsion-miembro`, la corrección y este relevo
+comparten commit (padre `3789110`). Usar ese commit para el piloto. Sin push, merge, rebase ni despliegue.
+La rama ya divergía de `origin/main` (7 propios y 19 ajenos antes de corregir). La PR #37 sigue aparte en
+`feat/lista-compra-manual`, sin cambios por Codex. Consultar `git show origin/main:docs/operations/modelos-multiagente.md`.
 
-| Trabajo | Dónde | Estado |
-|---|---|---|
-| A. WebSocket al expulsar, `fix-2026-12-20-ws-expulsion` (H) | rama local `fix/ws-expulsion-miembro`, worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-expulsion`, código `f2169c6` | `VALIDADA`; Antigravity ronda 1 CAMBIOS_REQUERIDOS; falta la revisión de Claude Code |
-| B. PR #37, lista de la compra (H) | rama `feat/lista-compra-manual`, checkout principal, 2 commits locales sin subir | `APROBADA`; en conflicto con `main` desde la PR #39 (`f0c7c6e`) |
+1. **A, corrección implementada.** El informe de ronda 1 en
+   `docs/operations/validation/fix-2026-12-20-ws-expulsion/antigravity.md` y el JSON anterior solo cubren `f2169c6`.
+   Con `javap -c -private` sobre Spring WebSocket 6.2.19, el método `close(CloseStatus)` de
+   `ConcurrentWebSocketSessionDecorator` usa `closeLock.tryLock()`. No se confirmó la espera circular descrita.
+   Sí se reprodujo la espera del callback durante una trama. En `ChatSessions.java` la baja se solicita una sola vez
+   y la última trama la completa si queda trabajo en curso. Los callbacks se ejecutan sin monitor. Se corta el envío
+   a todos antes de tramitar las bajas y se cierra cada transporte en un hilo virtual independiente. Se omiten altas
+   ya cerradas y solo CONNECT sincroniza en preSend. `WebSocketConfig.java` documenta el coste del canal síncrono.
+   No hay límite nuevo de sesiones ni garantía de cierre físico antes de responder.
 
-**Modelos:** antes de cada paso, leer la tabla vigente, que está en `main` y no en estas ramas:
-`git show origin/main:docs/operations/modelos-multiagente.md`.
+   En `MemberExpulsionTest.java` fallaron primero los casos de espera del callback, transporte lento y alta cerrada.
+   Se añadió además cierre reentrante. Se esperó CONNECTED antes de reconfigurar el mock tras observar un error
+   asíncrono de Mockito. Dos ejecuciones finales sin ese error, cada una con 49 pruebas, 0 fallos, errores u omitidas
+   (10 de expulsión), JDK 21 y Maven 3.9.11 local. Comando desde la raíz con Maven en PATH:
 
-**Pasos, en este orden:**
+   ```powershell
+   mvn -o -B -f backend/pom.xml '-Dtest=MemberExpulsionTest,ChatStompAuthChannelInterceptorTest,FamilyServiceTest,PresenceDisconnectListenerTest,PresenceRegistryTest,PresencePublisherTest' test
+   ```
 
-1. **A, corregir (Codex, `gpt-6.3-astra` high, con escritura solo en ese worktree).** El informe con las propuestas es
-   `docs/operations/validation/fix-2026-12-20-ws-expulsion/antigravity.md` de esa rama. Hallazgos en `ChatSessions.java`:
-   - Alta: interbloqueo entre `synchronized (connection)` y el `closeLock` de Spring. No retener el monitor durante
-     `handleMessage` ni `afterConnectionClosed`; prueba que lo reproduzca.
-   - Media: `disconnect()` de todas las sesiones primero y el cierre del transporte fuera del hilo del commit.
-   - Bajas: sincronizar `preSend` solo en CONNECT, descartar sesiones ya cerradas y documentar el límite del
-     `SyncTaskExecutor`.
+2. **Siguiente paso para Claude Code · claude-opus-5-5 high.** Suite completa y escaneo pendientes.
+   No se ejecutaron con BD, Tomcat real ni clientes. Maven está en `$HOME/.m2/wrapper/dists/apache-maven-3.9.11`
+   (buscar `bin/mvn.cmd` y añadir su carpeta al PATH de la sesión). Claude o el usuario aporta `DB_TEST_*`.
+   Con árbol limpio ejecutar `node scripts/agents/governance/pilot.mjs --task fix-2026-12-20-ws-expulsion`
+   y `scripts/security/run-security-scan.ps1`. Registrar VALIDADA con commit y SHA-256 nuevos si procede.
+   La ronda 2 ya está en cola por encargo del usuario. Mantener el bloqueante hasta revisión independiente.
+   Codex no lanzó la CLI ni envió datos. Solo tras la nueva evidencia, preparar diff, log, pruebas y escaneo.
 
-   Solo en los `owned_paths` de la tarea, con pruebas primero. Codex no lee `herztner/` ni archivos `.env`. Nadie ha
-   contrastado aún el hallazgo Alto con el código de Spring: confirmarlo antes de corregir.
-2. **A, validar.** Commit con `Agent: Codex`; suite completa con `pilot.mjs --task fix-2026-12-20-ws-expulsion` (unos 11
-   minutos; necesita `mvn` en el `PATH` y `DB_TEST_*`, que Codex no tiene: las carga Claude Code o el usuario);
-   `run-security-scan.ps1`; registrar `validated_commit`, `evidence_sha256` y la ronda 2 en `PENDIENTE`.
+   **Encargo para Google Antigravity · H · gemini-4-neon high · ronda 2.** Solo lectura, sin editar archivos.
+   Revisar todo el rango desde `e9bb55a` hasta el commit validado según el ámbito del registro. Contrastar la
+   hipótesis de bloqueo con Spring 6.2.19, la baja única tras la última trama, el cierre lento o fallido y la
+   limpieza de presencia y suscripciones. Entregar informe según AGENTS §4 con commit, SHA-256, veredicto,
+   severidad, archivo y línea, propuesta mínima y pruebas ejecutadas u omitidas. Sin secretos ni datos reales.
+
 3. **A, ronda 2 de Antigravity** (`gemini-4-neon` high). Por CLI en modo `plan` y `--sandbox`. En un worktree, la CLI
    deniega la lectura salvo que `permissions.allow` incluya `read_file(<worktree>/**)` y `read_file(<entradas>/**)`.
    Nunca `--dangerously-skip-permissions`.
 4. **A, ronda 1 de Claude Code** (`claude-opus-5-5` high) sobre el código corregido, con `/VibeSec` y `/security-review`.
-   Los puntos que debe mirar están más abajo, en «Revisión pendiente de Claude Code».
+   Seguir el ámbito del registro y comprobar la reconexión de los tres clientes.
 5. **B, proponer al usuario cómo integrar `main` y esperar su visto bueno.** Chocan `.agents/review-ledger.yaml` y
    `HANDOFF.md`. Un rebase cambia los SHA que cita el registro (`validated_commit`, `reviewed_commit`) y un merge con
    cambios propios lo rechaza el validador (`AGENTS.md` §5). La rama A choca con `main` solo en el registro: mismo
    problema.
-
-**Según quién continúe:** Claude Code, desde el paso 1, encargando a Codex y Antigravity. Codex, el paso 1 directamente y
-parar antes de las revisiones. Antigravity, nada hasta que exista la evidencia del paso 2; no puede cerrar el paso 4.
 
 **Después, en tareas aparte:** las reservas de Antigravity a la PR #37; los demás cortes de sesión que faltan; la
 recuperación tras un 409.
