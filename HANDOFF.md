@@ -14,9 +14,11 @@ Rama `docs/modelos-esfuerzo-2026-12-20` desde `main` (`e9bb55a`). Empezar por [A
 - **Estado:** `VALIDADA` sobre `e187c39` (suite de gobernanza 63/63). La primera implementación se hizo con Sonnet 5.5
   `medium`, por debajo del mínimo de una H; Opus 5.5 `high` (esfuerzo seleccionado por el usuario) la repasó entera y la
   corrigió en ese commit.
-- **Revisiones:** en curso Codex ronda 3 y Antigravity ronda 2; estado y veredictos, en el registro.
-- **Siguiente acción:** con las dos favorables, `APROBADA` y PR hacia `main`. Fusionar requiere la orden del usuario.
-  El otro sprint espera a que esta política esté en `main`.
+- **Revisiones:** Antigravity ronda 2 `APROBADA`. Codex agotó la ronda 3 con CAMBIOS_REQUERIDOS (una Media y una Baja): plaza
+  escalada al usuario.
+- **Siguiente acción:** decide el usuario: aceptar el riesgo con su orden literal (`risk_accepted`) y corregir los dos
+  puntos en la próxima revisión de la tabla, o abrir una tarea H sucesora. No tocar los `owned_paths` antes. Después,
+  PR hacia `main`; fusionar requiere su orden. El otro sprint espera a que la política esté en `main`.
 - **No mezclar:** esta rama no comparte commits con `feat/lista-compra-manual` ni con `fix/ws-expulsion-miembro`.
   Las tres editan el registro y `HANDOFF.md`: se integran de una en una y se rebasa la siguiente.
 - **Pendiente aparte:** propuesta de recorte de lo que se lee siempre al arrancar (`CONTINUAR.md` 7.288 líneas y
