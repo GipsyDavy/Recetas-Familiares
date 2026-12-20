@@ -7,9 +7,9 @@ Esta tabla la leen los tres agentes: Claude Code desde `CLAUDE.md`, Codex desde 
 desde `GEMINI.md`. Los tres enlazan aquí; no se copia la tabla en otro sitio.
 
 Planes de referencia: Claude Pro, ChatGPT Plus y Google AI Pro. En los tres la cuota es de ventana de 5 horas más
-límite semanal. Anthropic y Google no publican cifras de cuota para estos planes. De OpenAI solo se ha leído la tabla
-de Business Standard; las cifras de Plus de este documento las aportó Codex y no están contrastadas. Los identificadores son los
-observados en cada host en la fecha indicada y **deben confirmarse en la sesión**: el catálogo cambia y puede
+límite semanal. Las páginas de Anthropic y Google consultadas no dan cifras de cuota para estos planes. De OpenAI solo
+se ha leído la tabla de Business Standard; las cifras de Plus de este documento las aportó Codex y no están
+contrastadas. Los identificadores son los observados en cada host en la fecha indicada y **deben confirmarse en la sesión**: el catálogo cambia y puede
 diferir entre la aplicación, el IDE y la CLI de un mismo agente. Si el host no confirma el modelo o el esfuerzo
 efectivo, se declara `DESCONOCIDO`.
 
@@ -24,8 +24,8 @@ Esfuerzos disponibles (CLI, `--effort`): `low`, `medium`, `high`, `xhigh`, `max`
 | L: texto, comprobación o trabajo mecánico | `claude-haiku-5-5` | `low` si es mecánico; `medium` si hay que cotejar fuentes |
 
 - Mínimo para H: `claude-opus-5-5` con `high`. `max` no se usa: gasta cuota sin garantía de mejor resultado.
-- Ahorro: Opus consume varias veces más cuota por turno que Sonnet, y Sonnet más que Haiku. Opus se reserva para las
-  puertas finales; el trabajo diario va en Sonnet. La cuota se comparte con la aplicación de Claude.
+- Ahorro: Opus consume varias veces más cuota por turno que Sonnet, y Sonnet más que Haiku. Opus se reserva para
+  las tareas H, completas; las M van en Sonnet y las L en Haiku. La cuota se comparte con la aplicación de Claude.
 - `/model opusplan` (Opus planifica y Sonnet ejecuta) solo para tareas M que necesitan un plan previo. Una H va
   entera, también su implementación, en Opus `high`.
 - Los subagentes heredan el modelo de la sesión. Al lanzar uno, se fija su `model` (Haiku o Sonnet para búsqueda y
@@ -42,8 +42,8 @@ Esfuerzos disponibles (CLI, `--effort`): `low`, `medium`, `high`, `xhigh`, `max`
 
 ## Codex
 
-Esfuerzos: `low` (se muestra como Light), `medium`, `high`, Extra High y `max`. `max` y `ultra` (reparte trabajo
-entre subagentes) no se usan sin orden expresa. La disponibilidad exacta depende del cliente y del plan: se
+Esfuerzos: `low` (se muestra como Light), `medium`, `high`, Extra High y `max`. `max` solo se usa con
+orden expresa y `ultra` (reparte trabajo entre subagentes) está excluido. La disponibilidad exacta depende del cliente y del plan: se
 comprueba con `/model` en la CLI o en Power → Advanced de Codex Desktop. En Plus, Astra puede ofrecer solo Light y
 Medium en el selector predeterminado, y `max` aparece al elegir el modelo directamente.
 
@@ -54,21 +54,21 @@ Medium en el selector predeterminado, y `max` aparece al elegir el modelo direct
 | M: revisión enfocada o implementación normal | `gpt-6.2-sol` | `gpt-6.1-sol` | `medium` |
 | L: documentación o renombrados | `gpt-6-luna` | — | `medium` (`low` si es mecánico) |
 
-- Mínimo para H: familia Sol o Astra con `high`. Luna y Terra no cierran una H. Si el selector no ofrece Astra con
-  `high` para una H de seguridad, se usa un modelo de capacidad equivalente conforme a esta política (Sol `high` solo
-  si la tarea no es de seguridad o bajo nivel) o el encargo queda pendiente. No se rebaja el esfuerzo para cerrar.
+- Mínimo para H: familia Sol o Astra con `high`. Luna y Terra no cierran una H. Si el selector no ofrece
+  `gpt-6.3-astra` con `high` para una H de seguridad, se prueba `gpt-6-astra` con `high`; si tampoco está, el encargo
+  queda pendiente y decide el usuario. Sol no lo sustituye y no se rebaja el esfuerzo para cerrar.
 - `gpt-6.1-terra` solo para apoyo visual con capturas, «si aparece» en el selector. La ayuda de OpenAI del
   2026-12-20 solo cita `GPT-5.6 Terra`: confirmarlo en el catálogo de la sesión.
 - Uso: Astra para código complejo, investigación y análisis; Sol para equilibrio en código y trabajo profesional;
   Luna para tareas rápidas y baratas. Luna en `low` para lo mecánico (erratas, resumir un relevo, extraer
   resultados de pruebas) y en `medium` si hay que cotejar varias fuentes.
 - Ahorro: la cuota de ChatGPT Plus es común a ChatGPT y Codex. Lo contrastado con la ayuda de OpenAI (tabla de
-  Business Standard, mensajes locales por ventana de 5 h): Astra 5–45, Sol 15–160, Luna 350–3.000. Lo que sigue lo
+  Business Standard, mensajes locales por ventana de 5 h): Astra 5–45, Sol 6.1 15–160, Luna 350–3.000. Lo que sigue lo
   aportó Codex como estimación de OpenAI para Plus y **no está contrastado**: Luna 350–3.000, Sol 6.2 17–180, Astra
   6.3 18–150; con créditos y a igualdad de tokens, Sol 6.2 cuesta cuatro veces menos que Astra 6.3; Astra 6.3 ofrece
   aproximadamente el triple de uso incluido que Astra 6.2 en Standard. No se ha medido el consumo de este repositorio.
-- Velocidad `Standard` siempre. En Plus, según Codex (sin contrastar), `Fast` consume el doble con Sol y Astra y 2,5 veces con Luna;
-  `Ultrafast` tampoco se usa. Para ahorrar, se da al agente el diff, el módulo afectado y la evidencia vigente en
+- Velocidad `Standard` siempre. En Plus, según Codex (sin contrastar), `Fast` consume el doble con Sol y Astra y 2,5
+  veces con Luna; `Ultrafast` tampoco se usa. Para ahorrar, se da al agente el diff, el módulo afectado y la evidencia vigente en
   vez de dejarle recorrer las cuatro plataformas.
 - Las preguntas de texto sin trabajo en el repositorio pueden hacerse en ChatGPT Instant, que no cuenta para la
   cuota compartida si esa modalidad está habilitada (se comprueba en Ajustes → Uso). No lleva datos del proyecto.
@@ -86,6 +86,7 @@ Esfuerzos disponibles según Antigravity para el plan Google AI Pro: Hydrogen, H
 la CLI, que además lista Claude Opus 5.5 y Sonnet 5.5, excluidos aquí). La documentación pública de planes no detalla
 esfuerzos ni consumo por modelo; esa parte viene de la respuesta del propio Antigravity, aportada por el usuario.
 Identificadores en la CLI: `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen` y `gemini-helium` (sin el 4).
+En `agy --model` el esfuerzo va en el propio identificador: `gemini-4-carbon-high`.
 
 | Encargo | Modelo titular | Suplente si falta cuota |
 |---|---|---|
@@ -93,7 +94,7 @@ Identificadores en la CLI: `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydroge
 | H adversarial, threat modeling o revisión de código | `gemini-4-neon` · `high` | `gemini-4-carbon` · `high` |
 | H de código crítico de varios pasos (sincronización, auth, migraciones) | `gemini-4-neon` · `xhigh` | `gemini-4-carbon` · `high` |
 | M: revisión acotada | `gemini-4-neon` · `medium` | `gemini-helium` · `high` |
-| L | `gemini-helium` · `medium` | `gemini-4-hydrogen` · `medium` |
+| L | `gemini-helium` · `medium` (`low` si es mecánico) | `gemini-4-hydrogen` · `medium` |
 
 - Mínimo para H: Neon con `high` o `xhigh`, o Carbon con `high`. Helium e Hydrogen no cierran una H.
 - Uso: Hydrogen para cambios acotados y textos sencillos. Helium para trabajo diario rápido: mejor relación
@@ -120,5 +121,5 @@ expresa del usuario. Nunca se sustituye a un revisor por el implementador ni se 
 - [OpenAI: límites compartidos de ChatGPT y Codex](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)
 - [OpenAI: elegir modelo y esfuerzo](https://help.openai.com/en/articles/20001354-choosing-a-model-in-chatgpt) y
   [cuota y tarifas de Codex](https://learn.chatgpt.com/docs/pricing): cifras de Plus aportadas por Codex el
-  2026-12-20; no las he verificado directamente.
+  2026-12-20, sin contrastar.
 - [Claude Code: modelos, uso y límites](https://support.claude.com/en/articles/14552983-claude-code-models-usage-and-limits)
