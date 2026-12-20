@@ -36,6 +36,8 @@ La rama ya divergía de `origin/main` (7 propios y 19 ajenos antes de corregir).
    revisión independiente. Evidencia-SHA256: `a88ed779cc95b30a708b061f86c9faaa13cc637877b3e7df8e08fb0eccc2a7e8`.
 
    **Siguiente paso: la ronda 2 de Antigravity (punto 3).** No se ha lanzado: falta que el usuario autorice el envío.
+   El usuario decidió el 2026-12-20 esperar a que Claude Code recupere su cuota semanal: ningún agente avanza hasta que
+   diga «continúa», y entonces se retoma justo aquí.
    Hay que preparar como entradas el diff del rango, el log, las pruebas y el escaneo.
 
    **Encargo para Google Antigravity · H · gemini-4-neon high · ronda 2.** Solo lectura, sin editar archivos.
