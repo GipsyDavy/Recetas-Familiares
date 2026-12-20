@@ -219,7 +219,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Codex"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 0
+    blockers_open: 1
     validated_commit: "f2169c6d395653f241f93bfde7c46493b433a4e5"
     evidence_sha256: "6300b5a0eec9064b3eb9e167f0749d18221f2c572f9f4ad5358cf4bcf7dc4a56"
     owned_paths:
@@ -234,8 +234,11 @@ tasks:
     reviews:
       - agent: "Google Antigravity"
         scope: "Rango completo: threat modeling de la expulsión (carreras entre el corte, CONNECT y SUBSCRIBE, transacción revertida, varias sesiones y familias), presencia y proporcionalidad"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "f2169c6d395653f241f93bfde7c46493b433a4e5"
       - agent: "Claude Code"
         scope: "Rango completo: aislamiento familiar, integración con los clientes Android, escritorio e iOS, concurrencia y calidad de las pruebas"
         status: "PENDIENTE"
