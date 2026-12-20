@@ -160,7 +160,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 0
+    blockers_open: 2
     validated_commit: "46bc13c508ec09c8299e895e6cbf300cb5927c69"
     evidence_sha256: "c2bc52b8e6a5f2d428738b37c99aa7761fbd489450b06911a160a711756f1856"
     owned_paths:
@@ -170,8 +170,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Sección Codex y Claude Code de modelos-multiagente.md: coherencia con la guía de OpenAI y con los mínimos de H de AGENTS.md §6, sin rebajar ninguno"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "46bc13c508ec09c8299e895e6cbf300cb5927c69"
       - agent: "Google Antigravity"
         scope: "Sección Antigravity de modelos-multiagente.md y coherencia entre AGENTS.md, GEMINI.md y la tabla; proporcionalidad del ahorro de cuota"
         status: "PENDIENTE"
