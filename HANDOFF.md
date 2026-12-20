@@ -11,7 +11,7 @@ Rama `docs/modelos-esfuerzo-2026-12-20` desde `main` (`e9bb55a`). Empezar por [A
 - **Qué es:** actualiza [modelos-multiagente.md](docs/operations/modelos-multiagente.md) con los modelos y esfuerzos
   de Google AI Pro, ChatGPT Plus y Claude Pro, y hace que `AGENTS.md` §6 exija leer la tabla en cada tarea. No
   rebaja ningún mínimo de H. El lanzador `Invoke-ClaudeCode.ps1` no cambia.
-- **Estado:** `VALIDADA` sobre `46bc13c` (suite de gobernanza 63/63). Faltan las dos revisiones independientes, en
+- **Estado:** `VALIDADA` sobre `b209cba` (suite de gobernanza 63/63). Codex ronda 1: CAMBIOS_REQUERIDOS (2 Medias, 2 Bajas), corregidas; faltan Codex ronda 2 y Antigravity ronda 1, en
   solo lectura: Codex y Google Antigravity (encargos en el registro). Modelo y esfuerzo recomendados: Codex
   `gpt-6.2-sol` `high` y Antigravity `gemini-4-carbon` `high`.
 - **Siguiente acción:** lanzar las dos revisiones; si salen favorables, `APROBADA` y PR hacia `main`
