@@ -20,6 +20,7 @@ import org.gipsybuho.recetasfamiliares.users.UserEntity;
 import org.gipsybuho.recetasfamiliares.users.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -29,10 +30,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class FamilyService {
 
+    public record MemberRemoved(String userId) {}
+
     private final FamilyMemberRepository familyMemberRepository;
     private final FamilyRepository familyRepository;
     private final UserRepository userRepository;
     private final RefreshTokenService refreshTokenService;
+    private final ApplicationEventPublisher events;
     private final AccountActionTokenService accountActionTokenService;
     private final AccountEmailService accountEmailService;
     private final RecipeRepository recipeRepository;
@@ -52,6 +56,7 @@ public class FamilyService {
             FamilyRepository familyRepository,
             UserRepository userRepository,
             RefreshTokenService refreshTokenService,
+            ApplicationEventPublisher events,
             AccountActionTokenService accountActionTokenService,
             AccountEmailService accountEmailService,
             RecipeRepository recipeRepository,
@@ -70,6 +75,7 @@ public class FamilyService {
         this.familyRepository = familyRepository;
         this.userRepository = userRepository;
         this.refreshTokenService = refreshTokenService;
+        this.events = events;
         this.accountActionTokenService = accountActionTokenService;
         this.accountEmailService = accountEmailService;
         this.recipeRepository = recipeRepository;
@@ -251,6 +257,7 @@ public class FamilyService {
         target.softDelete();
         familyMemberRepository.save(target);
         refreshTokenService.revokeAllForUser(targetUserId);
+        events.publishEvent(new MemberRemoved(targetUserId));
     }
 
     /**
