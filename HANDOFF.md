@@ -29,16 +29,17 @@ La rama ya divergía de `origin/main` (7 propios y 19 ajenos antes de corregir).
    mvn -o -B -f backend/pom.xml '-Dtest=MemberExpulsionTest,ChatStompAuthChannelInterceptorTest,FamilyServiceTest,PresenceDisconnectListenerTest,PresenceRegistryTest,PresencePublisherTest' test
    ```
 
-2. **Siguiente paso para Claude Code · claude-opus-5-5 high.** Suite completa y escaneo pendientes.
-   No se ejecutaron con BD, Tomcat real ni clientes. Maven está en `$HOME/.m2/wrapper/dists/apache-maven-3.9.11`
-   (buscar `bin/mvn.cmd` y añadir su carpeta al PATH de la sesión). Claude o el usuario aporta `DB_TEST_*`.
-   Con árbol limpio ejecutar `node scripts/agents/governance/pilot.mjs --task fix-2026-12-20-ws-expulsion`
-   y `scripts/security/run-security-scan.ps1`. Registrar VALIDADA con commit y SHA-256 nuevos si procede.
-   La ronda 2 ya está en cola por encargo del usuario. Mantener el bloqueante hasta revisión independiente.
-   Codex no lanzó la CLI ni envió datos. Solo tras la nueva evidencia, preparar diff, log, pruebas y escaneo.
+2. **Validación hecha por Claude Code (claude-opus-5-5) el 2026-12-20.** Sobre `e79512f`, con la base de pruebas:
+   suite completa del backend, 236 pruebas, 0 fallos, errores u omitidas. Escaneo en modo `sprint` con salida 0:
+   Semgrep sin hallazgos y TruffleHog sin secretos verificados (3 URL de ejemplo `example.test` no verificadas, falsos
+   positivos). Sin prueba manual con Tomcat real ni clientes. Tarea `VALIDADA`, con el bloqueante abierto hasta la
+   revisión independiente. Evidencia-SHA256: `a88ed779cc95b30a708b061f86c9faaa13cc637877b3e7df8e08fb0eccc2a7e8`.
+
+   **Siguiente paso: la ronda 2 de Antigravity (punto 3).** No se ha lanzado: falta que el usuario autorice el envío.
+   Hay que preparar como entradas el diff del rango, el log, las pruebas y el escaneo.
 
    **Encargo para Google Antigravity · H · gemini-4-neon high · ronda 2.** Solo lectura, sin editar archivos.
-   Revisar todo el rango desde `e9bb55a` hasta el commit validado según el ámbito del registro. Contrastar la
+   Revisar todo el rango desde `e9bb55a` hasta `e79512f` (commit validado) según el ámbito del registro. Contrastar la
    hipótesis de bloqueo con Spring 6.2.19, la baja única tras la última trama, el cierre lento o fallido y la
    limpieza de presencia y suscripciones. Entregar informe según AGENTS §4 con commit, SHA-256, veredicto,
    severidad, archivo y línea, propuesta mínima y pruebas ejecutadas u omitidas. Sin secretos ni datos reales.
