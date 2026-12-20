@@ -280,7 +280,7 @@ tasks:
     name: "Lista de la compra manual: correcciones tras la ronda 3"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "REVISADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 0
@@ -304,5 +304,8 @@ tasks:
         risk_accepted: "2026-12-18, orden del usuario en la sesión: «b», sobre la opción B propuesta: aceptar el riesgo y llevarlo a la tarea H de recuperación tras un 409. Acepta el Alta del cursor adelantado frente al 409 de la compra, la Media de las pruebas de concurrencia con liberación temporal y la Baja de pruebas negativas de restoreItem; se corrigen en esa tarea H aparte"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias (historial, despensa y recetas), privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        round: 1
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "78a0f9bc5a0a8fa513bbe7fb659cec9133cfce56"
