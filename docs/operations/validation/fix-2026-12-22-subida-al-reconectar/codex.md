@@ -1,5 +1,5 @@
-Commit: 696ec8b16811cca97b5bcf30601087973e52dc8e
-Evidencia-SHA256: b6cb55ee15ed567771f2224dc2b6088753e5388dc07e48ef40dd89fd3fe97f63
+Commit: 9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465
+Evidencia-SHA256: ee92b6232a2d1c220d928a72e2eb69574699ea4a464a829bb6b103f64b49ba5c
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
@@ -7,519 +7,678 @@ Veredicto: CAMBIOS_REQUERIDOS
 [Modelo recomendado: gpt-6.3-astra high]
 
 **Tarea:** `fix-2026-12-22-subida-al-reconectar`  
-**Ronda:** 1  
+**Ronda:** 2  
 **Ámbito:** Android, corrección y sincronización.  
 **Restricción:** solo lectura.
 
-El host no me permite confirmar el identificador efectivo del modelo ni el esfuerzo. No puedo certificar el cumplimiento del mínimo H.
+El host no permite confirmar el identificador efectivo del modelo ni el esfuerzo. No puedo certificar el cumplimiento del mínimo H.
 
 ## 1. Resumen ejecutivo
 
-La solución corrige el caso ordinario de reconexión y la repetición inmediata del lote tras un conflicto. La consulta de pendientes coincide con las consultas de subida en las comprobaciones que he ejecutado.
+La segunda ronda mejora sustancialmente la implementación. Quedan corregidas la recaptura de familia después del 409, la espera heredada por una nueva transición a pendientes, el cambio directo entre familias y el ocultamiento ordinario del 403.
 
-Sin embargo, encuentro dos defectos de severidad alta que impiden mi aprobación.
+Sin embargo, encuentro **dos problemas de severidad alta que impiden aprobar**.
 
-| ID | Severidad | Hallazgo | Origen |
+- Una edición nueva puede quedarse sin trabajo inmediato después de agotarse los reintentos, aunque posteriormente vuelva la red.
+- La cancelación introducida por `REPLACE` puede provocar la pérdida de una edición posterior sobre una fila que ya tenía versión base. La recuperación de respuestas perdidas existente no cubre completamente ese escenario.
+
+También permanece una limitación de continuidad de identidad en la capa HTTP y existe una discrepancia entre la política declarada y el tratamiento periódico de 401 y 403.
+
+Los escenarios concurrentes descritos en el informe proceden de revisión estática. No los presento como reproducciones ejecutadas.
+
+## 2. Estado de R1 a R7
+
+Las rutas de producción se expresan respecto de `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`. Las pruebas utilizan el directorio equivalente de `src/test/java/`.
+
+| ID | Severidad original | Estado | Evidencia |
 |---|---|---|---|
-| R1 | Alta | La segunda subida puede ejecutarse sobre una familia o sesión distinta de la que originó el 409. | Nuevo |
-| R2 | Alta | Un trabajo anterior en reintento puede retrasar las nuevas subidas incluso más de 30 minutos. | Nuevo |
-| R3 | Media | El observador puede perder la programación al cambiar entre familias con pendientes. | Nuevo |
-| R4 | Media | Un 400 permanente puede provocar reintentos indefinidos. | Nuevo en el trabajo inmediato |
-| R5 | Media | Un fallo durante la recuperación de un 403 puede convertirlo en reintento. | Interacción con código anterior |
-| R6 | Media | Existe una ventana entre guardar en Room y persistir el trabajo de reconexión. | Limitación de la solución nueva |
-| R7 | Baja | Las pruebas no acreditan todas las garantías que sugieren sus nombres y comentarios. | Nuevo |
+| R1 | Alta | **PARCIAL** | `data/repository/Repositories.kt:821-825,896-899,1003-1007,1015-1017`. Los dos intentos reciben la misma familia y persona. Se comprueba el usuario antes del envío. Permanece la ventana entre esa comprobación y la selección efectiva del token HTTP. |
+| R2 | Alta | **CERRADO** | `sync/SyncWorker.kt:46-54,74,106`. Una nueva transición a pendientes sustituye el trabajo que espera. `PendingUploadQueueTest.kt:89-98,169-182` comprueba la sustitución de una espera real superior a cuatro horas. La nueva limitación al agotar reintentos se registra como R8. |
+| R3 | Media | **CERRADO** | `ui/RecetasViewModel.kt:704-713`. `distinctUntilChanged()` opera sobre la pareja familia y pendiente. `PendingUploadQueueTest.kt:144-156` cubre el cambio directo entre dos familias con pendientes. |
+| R4 | Media | **CERRADO** | `sync/SyncWorker.kt:74,88-92,106`. Cada trabajo inmediato tiene una condición de salida. `SyncWorkerRunnerTest.kt:51-59` comprueba el límite con 400, 503 e `IOException`. Una fila inválida todavía puede bloquear el lote en ejecuciones posteriores. |
+| R5 | Media | **CERRADO** | `data/repository/Repositories.kt:1020-1036`. Una excepción ordinaria de la descarga se incorpora como excepción suprimida y se conserva el rechazo original. `SyncRepositoryRoomTest.kt:148-156` comprueba 403 seguido de `IOException`. Se mantienen las excepciones explícitas de cancelación y descarga incompleta. |
+| R6 | Media | **ABIERTO** | `ui/RecetasViewModel.kt:700-714`, `sync/SyncWorker.kt:46-55`. La escritura en Room y la persistencia del trabajo continúan siendo independientes. Está documentado en `CONTINUAR.md:7431-7433`. Lo considero un límite declarado y no lo utilizo como motivo adicional de rechazo. |
+| R7 | Baja | **PARCIAL** | `SyncRepositoryRoomTest.kt:95-174,202-245`, `PendingUploadQueueTest.kt:53-167`. Mejora la cobertura de ACK, cursor, versiones, entidades, edición concurrente y cola real. Permanecen huecos concretos en las pruebas de edición concurrente, cancelación y agotamiento del presupuesto de reintentos. |
 
-**R1 y R2 requieren corrección antes de aprobar.**
+### R1. Continuidad de familia y persona
 
-No he demostrado una pérdida ni una duplicación nueva de datos en la secuencia ordinaria de resolución del 409. Tampoco he demostrado una filtración efectiva entre familias.
+La corrección principal de R1 es válida.
 
-Los escenarios de concurrencia descritos a continuación proceden del seguimiento estático del código, salvo las comprobaciones SQL que identifico expresamente como ejecutadas.
+Antes, el segundo intento volvía a obtener la identidad activa. Ahora recibe explícitamente la identidad capturada por `pushThenPull()`.
 
-## 2. Hallazgos
+```kotlin
+if (sameSession) pushThenPullLocked(familyId, ownerUserId, afterConflict = true)
+```
 
-### R1 — Alta — La segunda subida vuelve a capturar la sesión después de comprobarla
+Además, la comprobación de `Repositories.kt:1004` impide enviar el lote cuando el usuario cambia durante su preparación en Room.
+
+He comprobado los siguientes comportamientos.
+
+| Momento del cambio | Resultado |
+|---|---|
+| Cambio de familia durante el primer envío | La recuperación utiliza la familia original. |
+| Cambio de familia antes de comprobar `sameSession` | Se omite la segunda subida. |
+| Cambio de familia después de comprobar `sameSession` | La segunda subida conserva la familia original. |
+| Cambio de persona durante la lectura del lote | La comprobación previa al envío lo detiene. |
+| Cambio de persona antes de aplicar la respuesta | El guard de `Repositories.kt:1040` evita aplicar los ACK si detecta el cambio. |
+| Cambio de persona después del control previo y antes de seleccionar las credenciales HTTP | No queda garantizada la continuidad de identidad. |
+
+La parte pendiente se detalla en R10.
+
+### R2. Sustitución de una espera anterior
+
+El caso concreto de la primera ronda queda corregido.
+
+La prueba prepara un trabajo real de WorkManager con una espera de cinco horas, comprueba su situación y verifica que una nueva transición a pendientes genera otro identificador con una planificación próxima.
+
+La prueba también verifica que, ante un trabajo observado en `RUNNING`, se añade otro en estado `BLOCKED` y no se cancela el primero.
+
+La selección de política sigue dependiendo de una lectura previa del estado. Esa diferencia es importante para R9.
+
+### R4 y R5. Rechazos permanentes
+
+El límite actual admite una ejecución inicial y cinco reintentos.
+
+Con la espera exponencial predeterminada de WorkManager, los intervalos nominales son los siguientes.
+
+| Reintento | Espera nominal |
+|---|---:|
+| 1 | 30 segundos |
+| 2 | 1 minuto |
+| 3 | 2 minutos |
+| 4 | 4 minutos |
+| 5 | 8 minutos |
+| **Acumulado** | **15 minutos y 30 segundos** |
+
+El cálculo coincide aproximadamente con la documentación del cambio. Android no garantiza tiempos exactos de ejecución. La [documentación oficial de WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#retries_backoff) especifica que estas esperas son inexactas.
+
+El tratamiento actualizado de un 403 seguido de un error ordinario de descarga conserva correctamente el 403.
+
+Quedan dos excepciones relevantes.
+
+- `IncompletePullException` continúa provocando reintentos, incluso si la subida fue rechazada con 403.
+- El ejecutor periódico trata los errores HTTP de forma distinta al inmediato, como se explica en R11.
+
+## 3. Hallazgos nuevos y riesgos residuales
+
+### R8 — Alta — Una edición nueva puede quedarse sin trabajo inmediato al agotarse los reintentos
 
 **Archivos afectados**
 
-- `data/repository/Repositories.kt:889-894`
-- `data/repository/Repositories.kt:998-1009`
+- `sync/SyncWorker.kt:74,80-92,106`
+- `ui/RecetasViewModel.kt:700-713`
+- `data/local/Daos.kt:343-354`
+- `data/repository/Repositories.kt:611-629,1378-1391`
+
+**Origen:** regresión introducida por el límite de reintentos de la ronda 2, en combinación con el observador booleano incorporado en la primera ronda.
+
+El observador distingue estos dos estados para cada familia.
+
+```text
+Sin pendientes → Con pendientes
+Con pendientes → Sin pendientes
+```
+
+No distingue entre una modificación pendiente y dos modificaciones pendientes.
+
+Mientras el trabajo conserva reintentos, esta simplificación tiene una vía de recuperación. El problema aparece cuando se devuelve `success()` con filas todavía pendientes.
+
+#### Escenario concreto
+
+1. La familia A guarda una modificación sin conexión.
+2. Room emite `(A, true)` y se programa `sync-pending`.
+3. Android considera que hay conectividad, pero el servidor permanece inaccesible.
+4. El trabajo inicial y sus cinco reintentos fallan.
+5. `retryOrLeave(5)` devuelve `Result.success()`.
+6. Room sigue conteniendo la modificación pendiente.
+7. La persona guarda una nota nueva sin red.
+8. `FamilyNoteRepository.create()` la conserva con `syncVersion = 0`.
+9. La consulta de pendientes continúa devolviendo `(A, true)`.
+10. `distinctUntilChanged()` descarta la emisión.
+11. Vuelve la conexión y el servidor funciona.
+
+En ese momento puede no existir ningún trabajo inmediato programado.
+
+La nota queda para el periódico, una actualización manual, la reapertura de la aplicación o una transición posterior del observador.
+
+La situación también puede producirse si la nueva edición llega durante el último intento y el resultado final sigue siendo `hasPending() == true`.
+
+#### Por qué contradice el límite documentado
+
+`CONTINUAR.md:7427-7429` indica que, si ya quedaba algo pendiente, lo nuevo se sube junto con ello en el siguiente reintento, a ocho minutos como máximo.
+
+Después de agotar el presupuesto no existe necesariamente un siguiente reintento inmediato.
+
+Esta diferencia es independiente de las imprecisiones temporales normales de Android.
+
+#### Evidencia adicional
+
+`SyncWorkerRunnerTest.kt:58` exige expresamente este resultado.
+
+```kotlin
+assertEquals(
+    Result.success(),
+    SyncWorkerRunner.runPending(5, { true }) { }
+)
+```
+
+La condición terminal está probada. Falta comprobar qué ocurre cuando se guarda algo posteriormente sin que el indicador de pendientes haya vuelto a `false`.
+
+Las altas de despensa y notas son especialmente representativas porque sus caminos de escritura, en `RecetasViewModel.kt:982-992,1015-1021`, no invocan la sincronización explícita que sí utiliza la compra.
+
+#### Propuesta mínima
+
+Reactivar la programación cuando se confirme una escritura local pendiente nueva y no exista trabajo inmediato capaz de recogerla.
+
+Conservar la agrupación de modificaciones para evitar reiniciar continuamente la espera.
+
+Es importante distinguir una edición nueva de una invalidación provocada por el propio proceso de sincronización. Eliminar sin más `distinctUntilChanged()` podría reintroducir los reintentos indefinidos de R4.
+
+Añadir como mínimo dos regresiones.
+
+- Agotar los cinco reintentos, conservar una fila pendiente, guardar otra y comprobar que existe trabajo inmediato nuevo.
+- Guardar una modificación durante el último intento y comprobar que no queda relegada al periódico.
+
+**Este hallazgo requiere corrección antes de aprobar.**
+
+---
+
+### R9 — Alta — `REPLACE` puede cancelar una subida cuya respuesta perdida provoca la pérdida de una edición posterior
+
+**Archivos afectados**
+
+- `sync/SyncWorker.kt:46-54`
+- `data/repository/Repositories.kt:163-185,206-225`
+- `data/repository/Repositories.kt:749-757,1006-1018,1039-1046`
+- `data/repository/Repositories.kt:1209-1218,1273-1297`
+
+**Origen:** la posibilidad de cancelar por sustitución se introduce en la ronda 2. La limitación de recuperación de modificaciones con versión base es anterior.
+
+La decisión de sustitución se toma a partir de una instantánea.
+
+```kotlin
+val queue = workManager.getWorkInfosForUniqueWorkFlow(PENDING_QUEUE).first()
+val running = queue.any { it.state == WorkInfo.State.RUNNING }
+```
+
+Posteriormente se solicita la operación de encolado.
+
+```kotlin
+if (running) ExistingWorkPolicy.APPEND_OR_REPLACE
+else ExistingWorkPolicy.REPLACE
+```
+
+Ambas operaciones no constituyen una única transacción.
+
+La [documentación de `ExistingWorkPolicy.REPLACE`](https://developer.android.com/reference/androidx/work/ExistingWorkPolicy) confirma que esta política cancela y elimina el trabajo anterior sin terminar. [`CoroutineWorker`](https://developer.android.com/develop/background-work/background-tasks/persistent/threading/coroutineworker) propaga la cancelación a la corrutina.
+
+Por tanto, el trabajo puede empezar después de la consulta y ser cancelado por la sustitución.
+
+#### Comprobación de la equivalencia con una respuesta perdida
+
+La equivalencia es válida en cuanto al estado que observa el cliente si el servidor ya confirmó la operación y el ACK no llegó a persistirse.
+
+La afirmación de que esa situación ya queda completamente resuelta por el código existente requiere una distinción.
+
+| Situación | Tratamiento existente |
+|---|---|
+| Alta sin versión base cuya respuesta se perdió | Existe lógica para recuperar la versión del servidor y conservar modificaciones locales posteriores. |
+| Modificación con ACK recibido y edición concurrente | `reconcileAcks()` puede conservar la nueva edición sobre la versión confirmada. |
+| Modificación con versión base, ACK perdido y edición posterior | La recuperación de un 409 puede sobrescribir la edición posterior. |
+
+El tercer escenario impide considerar inocua la cancelación.
+
+#### Escenario concreto
+
+Se parte de una lista ya sincronizada con versión `1`.
+
+1. La persona cambia su nombre a `Compra semanal`. Room conserva `syncVersion = -1`.
+2. El trabajo anterior aparece en estado `ENQUEUED` cuando se consulta la cola.
+3. Antes de que se aplique `REPLACE`, el trabajo comienza y envía la modificación con `baseSyncVersion = 1`.
+4. El servidor acepta el cambio y deja la lista en versión `2`.
+5. `REPLACE` cancela el trabajo antes de que su ACK quede aplicado en Room.
+6. La persona vuelve a modificar la lista y la llama `Compra del viernes`.
+7. Room conserva la versión pendiente `-1`, porque todavía desconoce la confirmación de la versión `2`.
+8. El siguiente envío utiliza la base `1`.
+9. El servidor devuelve 409 por la versión desactualizada.
+10. La recuperación descarga la versión `2`, cuyo nombre es `Compra semanal`.
+
+En `mergePulled()`, el estado resultante es:
+
+```text
+base = 1
+remote.syncVersion = 2
+recovering = true
+```
+
+Se selecciona esta rama de `Repositories.kt:179`.
+
+```kotlin
+recovering -> remote
+```
+
+La versión remota sustituye a `Compra del viernes`.
+
+La segunda subida reconstruye el lote desde Room. Esa edición ya no está pendiente y no se vuelve a enviar.
+
+**La última modificación local puede perderse sin que otro miembro haya cambiado la lista.**
+
+El mismo razonamiento se aplica a otras entidades con versión base y recuperación equivalente.
+
+#### Diferencia respecto al comportamiento anterior
+
+La pérdida de una respuesta HTTP ya podía ocurrir por problemas de red. La estrategia de resolución del conflicto también era anterior.
+
+La ronda 2 añade una causa de cancelación controlada por la propia aplicación. La propuesta de aceptar esa ventana porque las respuestas perdidas ya están tratadas no queda justificada para modificaciones con versión base.
+
+No he demostrado una duplicación nueva de filas por este camino.
+
+#### Cobertura existente
+
+- `SyncRepositoryTest.kt:595-609` cubre una lista **nueva**, sin versión base, cuyo ACK se perdió.
+- `SyncRepositoryTest.kt:571-590` confirma que una fila con versión base distinta de la remota se sustituye durante la recuperación.
+- `PendingUploadQueueTest.kt:101-118` comprueba que un trabajo que **ya figuraba en ejecución** conserva su ejecución.
+
+Ninguna de estas pruebas reproduce la transición de espera a ejecución entre la consulta y la aplicación de `REPLACE`, seguida de una modificación posterior sobre una fila versionada.
+
+#### Propuesta mínima
+
+Evitar que la renovación de la espera pueda cancelar una operación que ya haya comenzado a enviar datos.
+
+Una alternativa que merece evaluarse es separar la programación de la ejecución efectiva, de modo que únicamente pueda sustituirse la espera y la subida permanezca serializada y protegida.
+
+Si se conserva `REPLACE`, debe demostrarse que existe una protección efectiva de la ejecución y que la recuperación conserva la edición posterior en el escenario descrito.
+
+Añadir una regresión determinista con versión base positiva, confirmación remota, pérdida del ACK, nueva edición y 409.
+
+**Este hallazgo requiere corrección antes de aprobar.**
+
+---
+
+### R10 — Alta — La identidad capturada todavía no queda vinculada a la petición HTTP
+
+**Archivos afectados**
+
+- `data/repository/Repositories.kt:1003-1007,1039-1040`
 - `data/remote/AuthInterceptor.kt:15-24`
+- `data/remote/TokenRefreshAuthenticator.kt:43-51`
+- `core/SessionStore.kt:42-59`
+- `core/AppContainer.kt:51-56`
 
-**Introducido por este cambio.**
+**Origen:** riesgo anterior que permanece parcialmente abierto en R1. La nueva segunda subida también atraviesa este camino.
 
-Después de resolver el conflicto se ejecuta:
+La comprobación previa al envío es correcta, pero no vincula las credenciales de la petición a la persona para la que se preparó el lote.
 
-```kotlin
-val sameSession = sessionStore.familyId == familyId &&
-    sessionStore.userId == ownerUserId
-if (sameSession) pushThenPullLocked(afterConflict = true)
-```
-
-La llamada recursiva vuelve a obtener ambos identificadores:
+`AuthInterceptor` obtiene el token vigente cuando intercepta la petición.
 
 ```kotlin
-val familyId = sessionStore.familyId ?: return
-val ownerUserId = sessionStore.userId ?: return
+val token = sessionStore.accessToken
 ```
 
-La comprobación y la captura de la segunda subida son operaciones independientes. `syncMutex` serializa las sincronizaciones, pero los cambios de familia y de sesión no adquieren ese mutex.
+El autenticador también puede repetir una petición utilizando el token vigente cuando difiere del utilizado originalmente.
 
-**Escenario concreto**
+#### Escenario concreto
 
-1. La familia A tiene dos modificaciones pendientes.
-2. El primer envío recibe un 409.
-3. La recuperación resuelve el conflicto y conserva una modificación de A.
-4. La comprobación de familia y usuario devuelve `true`.
-5. Otro hilo cambia la familia activa a B.
-6. La llamada recursiva obtiene B y construye su lote.
-7. Si B tiene pendientes, la segunda subida corresponde a B. La modificación conservada de A sigue pendiente.
+1. Se prepara el lote para la persona A.
+2. La comprobación de `Repositories.kt:1004` devuelve una identidad coincidente.
+3. La sesión cambia antes de que la petición obtenga sus credenciales o mientras se procesa una respuesta 401.
+4. La petición puede utilizar las credenciales vigentes de la persona B.
 
-Existe además otra ventana después de capturar los identificadores, durante las operaciones suspendidas de Room y antes de enviar la petición.
+La comprobación posterior de identidad puede impedir que se apliquen los ACK de A. No impide por sí misma que la petición haya salido con otra identidad.
 
-El interceptor obtiene el token vigente al procesar la petición. El control de usuario posterior al envío, en `Repositories.kt:1024`, evita aplicar determinados ACK de una sesión anterior, pero llega demasiado tarde para impedir esa petición.
+Si ambas personas pertenecen a la misma familia y tienen permiso de escritura, el control de pertenencia del servidor tampoco garantiza que la modificación quede atribuida a la persona prevista.
 
-Esta última debilidad ya existía para una subida ordinaria. La llamada recursiva añade una ruta que pretende garantizar expresamente la continuidad de familia y persona, y no la garantiza.
+**No he demostrado una filtración efectiva entre familias ni la aceptación de una operación sin autorización por el servidor.**
 
-**Impacto**
+#### Propuesta mínima
 
-- La repetición puede afectar a una familia diferente.
-- El lote que motivó la recuperación puede quedarse pendiente.
-- Una petición puede realizarse bajo una identidad distinta de la prevista si cambia la cuenta durante su preparación.
+Vincular las peticiones de sincronización a la sesión que originó la operación y verificar esa continuidad al seleccionar las credenciales y al repetir una petición autenticada.
 
-Esto no demuestra que el servidor acepte operaciones de una persona sin permisos. El control de autorización del servidor sigue siendo relevante.
+La renovación legítima de credenciales de una misma sesión debe seguir funcionando.
 
-**Propuesta mínima**
+Añadir una prueba que cambie de persona después de preparar el lote y antes de aplicar las credenciales, además de otra durante la repetición de una petición.
 
-- Capturar una sola vez la pareja `familyId` y `ownerUserId` para toda la operación.
-- Pasarla explícitamente al método que realiza cada intento.
-- No volver a seleccionar la familia activa al entrar en el segundo intento.
-- Verificar la continuidad de la sesión después de las operaciones suspendidas y antes de enviar.
-- Para garantizar también la identidad de la petición HTTP, vincularla a la sesión esperada y cancelar su envío si ha cambiado.
+Esta corrección puede exigir ampliar el ámbito registrado, porque los interceptores no pertenecen a los `owned_paths` actuales. No atribuyo esas clases preexistentes a la ronda 2.
 
-Añadir una prueba determinista que cambie de familia entre la comprobación favorable y la preparación del segundo lote, y otra que cambie de usuario durante esa preparación.
+---
 
-### R2 — Alta — Una cadena en espera bloquea las nuevas solicitudes de reconexión
+### R11 — Media — El trabajo periódico continúa reintentando 401 y 403
 
 **Archivos afectados**
 
-- `ui/RecetasViewModel.kt:707-713`
-- `sync/SyncWorker.kt:38-42`
-- `sync/SyncWorker.kt:48-59`
+- `sync/SyncWorker.kt:26-31`
+- `sync/SyncWorker.kt:88-103`
+- `sync/SyncWorkerRunnerTest.kt:37-66`
+- `CONTINUAR.md:7430-7432`
 
-**Introducido por este cambio.**
+**Origen:** comportamiento anterior del periódico, parcialmente modificado en esta ronda. Existe una discrepancia con la política declarada.
 
-Todos los trabajos inmediatos comparten el nombre `sync-pending` y emplean `APPEND_OR_REPLACE`.
+El ejecutor inmediato distingue los errores de autorización.
 
-Esta política conserva los trabajos pendientes que todavía no han terminado y añade la nueva solicitud como dependiente. Un trabajo en `Result.retry()` continúa pendiente.
+```kotlin
+if (e.code() == 401 || e.code() == 403)
+    Result.success()
+else
+    retryOrLeave(attempt)
+```
 
-La documentación oficial confirma este comportamiento y la espera exponencial predeterminada de 30 segundos. Véanse [ExistingWorkPolicy](https://developer.android.com/reference/androidx/work/ExistingWorkPolicy) y [Retry and backoff policy](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#retries_backoff).
+El ejecutor periódico utiliza este tratamiento.
 
-**Escenario concreto**
+```kotlin
+catch (_: Exception) {
+    retryOrLeave(attempt)
+}
+```
 
-1. El teléfono tiene conectividad, pero el servidor permanece inaccesible.
-2. El trabajo inmediato acumula varios reintentos.
-3. Tras siete fallos consecutivos, la espera exponencial correspondiente puede alcanzar 32 minutos.
-4. Una sincronización manual posterior consigue vaciar la cola local mientras el trabajo anterior sigue programado.
-5. La familia guarda una modificación nueva sin conexión.
-6. Room emite de nuevo `true` y se añade otra solicitud mediante `APPEND_OR_REPLACE`.
-7. Vuelve la conexión y el servidor funciona.
-8. La nueva solicitud depende del trabajo anterior, que sigue esperando.
+Por tanto, los resultados efectivos son los siguientes.
 
-Los diez segundos de la nueva solicitud no eliminan la espera acumulada por su predecesora.
+| Error | Inmediato, intento 0 | Periódico, intento 0 |
+|---|---|---|
+| `IOException` | `retry()` | `retry()` |
+| 400 | `retry()` | `retry()` |
+| 401 | `success()` | `retry()` |
+| 403 | `success()` | `retry()` |
+| 503 | `retry()` | `retry()` |
 
-La misma situación puede trasladarse entre familias o cuentas porque el nombre del trabajo es global.
+#### Escenario concreto
 
-**Impacto**
+Un miembro sin permiso de escritura conserva cambios locales que el servidor rechaza con 403.
 
-El mecanismo nuevo puede volver a depender del trabajo periódico de 30 minutos precisamente en el caso que pretende corregir.
+El trabajo inmediato termina. Cuando se ejecuta el periódico, este puede realizar cinco reintentos adicionales si persisten los pendientes y el rechazo.
 
-Un fallo persistente anterior también puede mantener solicitudes posteriores bloqueadas durante un tiempo indefinido.
+Los costes incluyen nuevas peticiones de subida y descargas de recuperación sin que hayan cambiado los permisos.
 
-**Propuesta mínima**
+#### Propuesta mínima
 
-Distinguir entre un trabajo efectivamente en ejecución y otro pendiente de una espera prolongada.
+Unificar la clasificación de errores HTTP de ambos ejecutores, conservando el tratamiento de `CancellationException`.
 
-- Si está ejecutándose, conservar una vía para recoger las modificaciones posteriores.
-- Si está esperando un reintento antiguo y aparece una nueva transición a pendientes, permitir una solicitud independiente con espera inicial nueva.
-- Evitar que una cuenta o familia herede la espera acumulada por otra.
-- Mantener la serialización efectiva mediante `syncMutex`.
+Si el comportamiento diferente del periódico es intencionado, documentarlo explícitamente y añadir pruebas que lo fijen.
 
-No recomiendo sustituir directamente `APPEND_OR_REPLACE` por `KEEP`. Se perdería la garantía que se busca cuando una edición llega al final de una ejecución.
+La prueba actual del periódico únicamente comprueba el límite ante `IOException`.
 
-Tampoco recomiendo aplicar `REPLACE` indiscriminadamente sin comprobar el efecto de cancelar una petición en vuelo.
+---
 
-La regresión debe comprobarse con WorkManager real o su infraestructura de pruebas, incluyendo un trabajo existente en espera exponencial.
-
-### R3 — Media — `distinctUntilChanged()` elimina la identidad de la familia
+### R12 — Media — La prueba de edición concurrente puede pasar aunque Room termine con el valor anterior
 
 **Archivo afectado**
 
-`ui/RecetasViewModel.kt:702-709`
+- `data/repository/SyncRepositoryRoomTest.kt:158-174,336-343`
 
-**Introducido por este cambio.**
+**Origen:** prueba nueva de esta ronda.
 
-El flujo cambia de consulta mediante `flatMapLatest`, pero aplica `distinctUntilChanged()` sobre el resultado booleano global.
+La prueba realiza una modificación real en Room mientras se prepara la primera respuesta. Es una mejora respecto a los booleanos simulados de la primera ronda.
 
-```kotlin
-.flatMapLatest { familyId ->
-    if (familyId.isNullOrBlank()) flowOf(false)
-    else container.database.pendingSyncDao().observeAny(familyId)
-}
-.distinctUntilChanged()
-.filter { it }
+El escenario utiliza dos cantidades.
+
+```text
+Primera subida: 5.0
+Edición concurrente: 7.0
+Segunda subida: 7.0
 ```
 
-**Escenario concreto**
-
-1. A tiene pendientes y el observador emite `true`.
-2. El trabajo de A termina con 403 y conserva pendientes.
-3. La persona cambia directamente a B, que también tiene pendientes.
-4. La primera emisión de B es `true`.
-5. `distinctUntilChanged()` descarta esa emisión porque la anterior también era `true`.
-6. Si el `refresh()` del cambio de familia falla antes de alcanzar la sincronización, B se queda sin trabajo inmediato nuevo.
-
-En `RecetasViewModel.kt:659-665`, el refresco de recetas y despensa precede a la llamada a `syncUntilComplete()`. Por tanto, el refresco asociado al cambio de familia no constituye una garantía suficiente cuando no hay red.
-
-**Impacto**
-
-Una familia activa con trabajo pendiente puede quedarse esperando al periódico o a una nueva transición del booleano.
-
-**Propuesta mínima**
-
-Aplicar `distinctUntilChanged()` dentro del flujo de cada familia o conservar la pareja `(familyId, hasPending)` hasta después de eliminar duplicados.
-
-Añadir una prueba de transición directa `A(true) → B(true)` con el trabajo anterior terminado.
-
-### R4 — Media — Un 400 permanente mantiene el trabajo inmediato en reintento indefinido
-
-**Archivos afectados**
-
-- `sync/SyncWorker.kt:56-59`
-- `data/repository/Repositories.kt:1012-1020`
-
-**Clasificación:** la recuperación mediante descarga tras un 400 es anterior. El reintento indefinido de la nueva solicitud inmediata amplía su impacto.
-
-El tratamiento actual convierte en reintento todos los errores HTTP salvo 401 y 403.
-
-El 400 tiene un caso recuperable legítimo. Una lista eliminada remotamente puede desaparecer del siguiente lote después de descargar su estado.
-
-Sin embargo, la recuperación no garantiza que el lote rechazado haya cambiado.
-
-**Escenario concreto**
-
-1. El servidor rechaza con 400 un lote que contiene una fila inválida.
-2. El pull protegido no obtiene ningún cambio que permita corregirla.
-3. La fila continúa pendiente.
-4. El trabajo vuelve a enviar el mismo lote.
-5. El servidor vuelve a rechazarlo.
-6. El ciclo se repite con espera creciente.
-
-Las consultas de creación de despensa y notas, por ejemplo, conservan localmente determinadas operaciones fallidas en `Repositories.kt:621-629` y `1367-1375`.
-
-No he reproducido una entrada concreta rechazada por el servidor en esta revisión de Android. El defecto comprobable es la ausencia de una condición de salida ante un rechazo permanente.
-
-**Impacto**
-
-- Peticiones y descargas repetidas sin progreso.
-- Consumo adicional de batería y datos.
-- Bloqueo de trabajos posteriores por R2.
-
-**Propuesta mínima**
-
-Permitir el reintento que puede resultar útil tras la recuperación del 400 y limitar las repeticiones cuando el lote sigue rechazándose sin progreso.
-
-Mantener las filas locales pendientes para su corrección o sincronización posterior. No descartarlas para vaciar la cola.
-
-Distinguir también los errores HTTP transitorios de los rechazos permanentes restantes.
-
-### R5 — Media — Un error durante el pull de recuperación oculta el 403 original
-
-**Archivos afectados**
-
-- `data/repository/Repositories.kt:1012-1020`
-- `sync/SyncWorker.kt:54-59`
-
-**Clasificación:** interacción entre la recuperación anterior y la nueva política de reintentos.
-
-El repositorio ejecuta una descarga antes de propagar el 403:
+Sin embargo, el auxiliar `uploaded()` devuelve siempre la cantidad `5.0`.
 
 ```kotlin
-pullOnce(familyId, ownerUserId, protectPending = e.code() == 400)
-throw e
+StockItemDto("s-1", FAMILY_ID, "Leche", 5.0, ...)
 ```
 
-Si la descarga lanza otra excepción, nunca se ejecuta `throw e`.
+La segunda respuesta cambia la versión y conserva la cantidad anterior.
 
-**Escenario concreto**
+Cuando llega ese segundo ACK, `reconcileAcks()` encuentra que la fila actual coincide con la enviada y aplica el ACK.
 
-1. Un miembro sin permiso de escritura intenta subir su lote.
-2. El servidor devuelve 403.
-3. El repositorio intenta descargar el estado actual.
-4. La conexión se interrumpe durante la descarga.
-5. `pullOnce()` lanza una `IOException`.
-6. `runPending()` recibe esa excepción y devuelve `Result.retry()`.
+La prueba termina comprobando:
 
-La siguiente ejecución vuelve a intentar un envío que ya fue rechazado por falta de permisos.
+```kotlin
+assertEquals(listOf(5.0, 7.0), pushes.map {
+    it.stockItems.orEmpty().single().quantity
+})
+assertEquals(false, repository.hasPending())
+```
 
-**Impacto**
+Ambas condiciones pueden cumplirse aunque la cantidad final almacenada sea `5.0`.
 
-La garantía de terminar el trabajo inmediato ante un 403 solo se cumple cuando la recuperación termina correctamente o vuelve a producir un error clasificado como definitivo.
+#### Impacto
 
-**Propuesta mínima**
+La prueba demuestra que la segunda petición lleva `7.0`. No demuestra que la modificación se conserve después de procesar su respuesta.
 
-Conservar el resultado de autorización original aunque falle la descarga auxiliar. Propagar siempre la cancelación de corrutinas y dejar la recuperación incompleta para el mecanismo periódico cuando corresponda.
+No considero esto una pérdida demostrada en producción. La respuesta simulada del segundo envío es incoherente con la modificación que pretende confirmar.
 
-Añadir una prueba integrada de repositorio y ejecutor con `push=403` seguido de `pull=IOException`.
+#### Propuesta mínima
 
-### R6 — Media — La persistencia del trabajo no es atómica respecto a la escritura en Room
+- Hacer que la segunda respuesta confirme `7.0`.
+- Comprobar la cantidad final almacenada en Room.
+- Comprobar la versión base del segundo envío y la versión positiva final.
+- Ejecutar una sincronización adicional y verificar que no requiere una tercera subida.
 
-**Archivos afectados**
+También conviene que el auxiliar de respuesta devuelva únicamente los ACK correspondientes a las entidades realmente enviadas. Actualmente incluye producto y nota incluso cuando ya no forman parte del lote.
 
-- `ui/RecetasViewModel.kt:699-715`
-- `ui/RecetasApp.kt:126-134`
+---
 
-**Introducido como limitación del mecanismo nuevo.**
+### R13 — Baja — La prueba de cola real no ejecuta el trabajador de producción
 
-La programación depende de un observador que vive en `viewModelScope`.
+**Archivo afectado**
 
-**Escenario concreto**
+- `sync/PendingUploadQueueTest.kt:53-69,192-197,229-235`
 
-1. Se confirma en Room una modificación sin conexión.
-2. El proceso termina antes de que el observador procese la invalidación, o antes de que WorkManager persista la solicitud.
-3. Vuelve la red sin abrir la aplicación.
-4. No existe todavía una solicitud inmediata persistida para esa modificación.
+**Origen:** cobertura nueva de esta ronda.
 
-El trabajo periódico sigue siendo una vía de recuperación. Al volver a abrir la aplicación, la lectura inicial de Room también puede recuperarla.
+WorkManager y su almacenamiento son reales dentro de Robolectric. La fábrica de trabajadores sustituye cualquier clase solicitada por `PreviousUpload`.
 
-**Impacto**
+```kotlin
+override fun createWorker(
+    appContext: Context,
+    workerClassName: String,
+    params: WorkerParameters
+): ListenableWorker =
+    PreviousUpload(appContext, params)
+```
 
-No he identificado pérdida de la fila por esta causa. Sí existe una ventana en la que la reconexión inmediata no está garantizada con el proceso muerto.
+Esto permite comprobar correctamente la planificación y las dependencias, pero deja sin ejecutar el camino real de `SyncWorker.doWork()`.
 
-La prueba manual aportada acredita una reconexión después de cerrar la aplicación con el trabajo ya programado. No cubre necesariamente esta ventana.
-
-**Propuesta mínima**
-
-Vincular la programación al camino de escritura confirmada y esperar a que WorkManager acepte la solicitud antes de considerar terminada la operación cuando se necesite esa garantía.
-
-Conservar la reconciliación al iniciar la aplicación y el periódico como recuperación.
-
-Incluso así, Room y WorkManager mantienen bases independientes. Si se exige una garantía absoluta ante muerte en cualquier instrucción, hace falta definir explícitamente esa garantía y su mecanismo de recuperación.
-
-### R7 — Baja — Las pruebas actuales dejan sin demostrar varias propiedades
-
-**Archivos afectados**
-
-- `data/repository/SyncRepositoryRoomTest.kt:91-155`
-- `sync/SyncWorkerRunnerTest.kt:39-65`
-- `ui/RecetasViewModelTest.kt:99-127`
-
-**Introducido por este cambio.**
-
-Las pruebas aportan cobertura útil, con estas limitaciones concretas.
-
-| Prueba | Qué acredita | Qué falta |
-|---|---|---|
-| `tras un 409 lo que no chocaba se sube en la misma sincronizacion` | Dos peticiones y selección de identificadores del segundo lote. | ACK reales, valores enviados, versiones base, estado final de Room y cursor posterior. |
-| `un segundo 409 seguido no entra en bucle` | Dos pushes y un pull en el escenario preparado. | Recuperación posterior del segundo conflicto. |
-| `tras un 409 no se repite la subida con la sesion de otra persona` | Cambio de usuario durante el primer pull. | Cambio posterior a la comprobación favorable y durante la lectura del segundo lote. |
-| `se sabe si queda algo sin subir de la familia` | Algunos casos de compra, aislamiento y borrado de nota. | Todas las entidades y transición desde 1.4.1. |
-| `lo guardado sin subir programa su subida para cuando haya red` | Solicitud creada con red obligatoria y política esperada. | Ejecución real, espera inicial, cadena anterior y cambio directo de familia. |
-| `lo editado durante la subida se sube despues sin esperar al trabajo periodico` | Resultado de `runPending()` ante booleanos simulados. | Edición real durante un envío, segunda ejecución y persistencia del cambio. |
-
-En particular, `SyncWorkerRunnerTest.kt:60-65` no ejecuta una edición concurrente. Simula que todavía hay pendientes y después que dejan de existir.
-
-En `SyncRepositoryRoomTest.kt:94-98`, el segundo push devuelve una respuesta vacía de ACK. La prueba puede pasar aunque las filas sigan pendientes después del supuesto éxito.
-
-**Propuesta mínima**
-
-Ampliar las pruebas existentes con los escenarios de R1, R2 y R3, y completar la prueba positiva del 409 con ACK de despensa y nota, comprobando que una sincronización posterior no vuelve a enviarlas.
-
-## 3. Aspectos revisados sin hallazgo bloqueante adicional
-
-### 3.1. Repetición del lote tras un 409
-
-`Repositories.kt:873-885, 976-1010`
-
-La segunda subida reconstruye el lote a partir del estado actual de Room.
-
-Esto es adecuado para excluir las filas que ganó el servidor e incorporar las modificaciones locales todavía pendientes.
-
-La condición `afterConflict` limita la repetición a un segundo intento. Un segundo 409 termina sin una tercera subida recursiva ni una nueva descarga de recuperación.
-
-No he encontrado un mecanismo nuevo de duplicación por reutilizar el lote original. Los identificadores proceden de las filas persistidas y el lote se vuelve a leer.
-
-La reserva importante es R1.
-
-### 3.2. Cursor del pull
-
-`Repositories.kt:703-757, 1026-1030, 1103`
-
-Se mantienen las propiedades siguientes:
-
-- El cursor pertenece a la familia capturada.
-- La respuesta del push no adelanta el cursor de descarga.
-- El pull protegido conserva el cursor si mantiene conflictos pendientes.
-- La recuperación puede buscar desde el principio cuando la descarga incremental no explica el 409.
-- La segunda subida con éxito realiza el pull posterior.
-- Si después de la recuperación no queda nada que subir, se evita repetir innecesariamente la descarga.
-
-El segundo 409 deja pendientes para una sincronización posterior. No he encontrado un avance nuevo del cursor causado directamente por ese segundo rechazo.
-
-Existe una limitación de disponibilidad. Si el push termina correctamente y el pull posterior falla cuando ya no quedan filas pendientes, la siguiente ejecución de `only-pending` puede finalizar sin completar la descarga. El periódico y el refresco manual siguen siendo las vías de recuperación.
-
-### 3.3. Coincidencia entre pendientes y lote enviado
-
-`Daos.kt:343-354` y `Repositories.kt:873-885`
-
-**Comprobación propia ejecutada.**
-
-He extraído del commit revisado la consulta de `PendingSyncDao` y las doce consultas DAO que seleccionan altas, modificaciones y borrados.
-
-Las he ejecutado en SQLite en memoria con tablas mínimas y datos sintéticos.
-
-| Dimensión | Casos incluidos |
+| Propiedad | Cobertura |
 |---|---|
-| Entidades | Recetas, despensa, favoritos, notas, listas y productos |
-| Familia | Activa y distinta |
-| Versión | `-Long.MAX_VALUE`, `-2`, `0`, `2`, `Long.MAX_VALUE` |
-| Borrado | Activo y borrado |
-| Lista padre de producto | Activa, borrada y ausente |
+| Restricción `CONNECTED` | Sí |
+| Sustitución de trabajo esperando | Sí |
+| Dependencia detrás de un trabajo en ejecución | Sí |
+| Cambio directo de familia | Sí |
+| Cancelación de un trabajo pendiente al cerrar sesión | Sí |
+| Comportamiento real de `ONLY_PENDING` en `doWork()` | No |
+| Recepción efectiva de `runAttemptCount` por el trabajador de producción | No |
+| Cancelación durante una operación de sincronización real | No |
+| Arranque real de la subida al recuperar la red | No en esta suite |
+| Nueva edición tras agotar los reintentos | No |
 
-**Resultado: 160 casos, 12 consultas de selección y ninguna discrepancia.**
+Además, `assertStartsSoon()` comprueba únicamente que la espera calculada sea inferior o igual a diez segundos. Una espera inicial accidentalmente eliminada también cumpliría esa condición.
 
-La consulta considera correctamente los productos pendientes de listas activas y excluye los pertenecientes a listas borradas.
+#### Propuesta mínima
 
-Los ingredientes y pasos se seleccionan mediante su receta pendiente. No he encontrado una discrepancia nueva que obligue a observarlos como una cola independiente.
+Mantener estas pruebas de política de cola y añadir una prueba integrada del trabajador de producción con dependencias controladas.
 
-La comprobación cubre los predicados SQL. No sustituye una ejecución de Room, sus invalidaciones o la migración real.
+Para la espera inicial, comprobar un intervalo razonable o directamente el valor configurado cuando resulte accesible de forma estable.
 
-### 3.4. Actualización desde 1.4.1
+## 4. Otros aspectos revisados
 
-`core/AppContainer.kt:111-125`  
-`Repositories.kt:106-109, 849-855, 892`  
-`Daos.kt:357-413`
+### 4.1. Recuperación del 409
 
-`UNRESOLVED_SYNC_VERSION` es negativo y activa la consulta de pendientes en las tablas principales afectadas.
+`data/repository/Repositories.kt:749-757,896-899,984-989,1011-1018`
 
-Antes de construir el lote se ejecuta `resolveLegacyCopies()`, que intenta distinguir las copias anteriores de las modificaciones propias mediante descarga completa.
+La segunda subida reconstruye el lote desde Room, conserva los identificadores y utiliza la familia capturada inicialmente.
 
-Las listas y productos migrados a `LEGACY_SYNC_VERSION`, positivo, quedan fuera de la programación hasta que se modifican.
+El control `afterConflict` limita la repetición a un segundo intento.
 
-La consulta nueva no incluye ingredientes ni pasos sin resolver cuando solo permanecen ellos con el marcador. Es una diferencia respecto a `LegacyCopyDao.exist()`, pero esos elementos tampoco se suben independientemente mediante `readPendingBatch()`.
+La prueba positiva de `SyncRepositoryRoomTest.kt:95-116` ahora comprueba:
 
-No he demostrado una pérdida nueva derivada de esa diferencia. Recomiendo incluir una prueba específica con una receta ya resuelta y contenido todavía marcado.
+- Dos peticiones de subida.
+- La versión base y cantidad de despensa.
+- El contenido de la nota.
+- La exclusión del producto que ganó el servidor.
+- La ausencia final de pendientes.
+- El contenido final de despensa y compra.
+- El avance del cursor hasta `T2`.
 
-### 3.5. Carreras con «Actualizar» y el periódico
+La deficiencia principal de la prueba positiva de la primera ronda queda corregida.
 
-`Repositories.kt:690-697, 821-843`  
+Cuando el segundo intento recibe otro 409, no existe una tercera llamada recursiva. El trabajo inmediato puede volver a intentarlo mientras conserve presupuesto.
+
+No he encontrado un avance nuevo e indebido del cursor provocado directamente por ese segundo rechazo.
+
+### 4.2. Coincidencia entre la consulta de pendientes y el lote
+
+`data/local/Daos.kt:343-354`  
+`data/repository/Repositories.kt:877-889`
+
+La consulta de pendientes no ha cambiado desde `696ec8b`.
+
+He comprobado que permanecen alineadas las categorías de recetas, despensa, favoritos, notas, listas y productos. Los productos de listas borradas siguen excluidos.
+
+La ronda anterior documentó 160 casos SQL ejecutados sin discrepancias. En esta ronda he comprobado que las consultas relevantes permanecen sin cambios. **No he vuelto a ejecutar esos 160 casos.**
+
+Las ampliaciones de `SyncRepositoryRoomTest.kt:202-245` aportan cobertura adicional sobre recetas, despensa, favoritos y el marcador heredado de la versión anterior.
+
+### 4.3. Coincidencia con «Actualizar» y el periódico
+
+`data/repository/Repositories.kt:690-697,821-825`  
 `core/AppContainer.kt:80-84`
 
-La instancia compartida de `SyncRepository` mantiene `syncMutex` durante la primera subida, la recuperación y la segunda subida.
+La instancia compartida conserva el mutex durante ambos intentos y la recuperación intermedia.
 
-La llamada interna a `pushThenPullLocked()` evita volver a adquirir el mutex y, por tanto, no introduce un interbloqueo recursivo.
+No he encontrado un interbloqueo recursivo nuevo ni una doble subida simultánea por adquirir dos veces ese mutex.
 
-La consulta `hasPending()` queda fuera del mutex. Puede suceder que detecte pendientes y que otra sincronización los vacíe antes de adquirirlo. En ese caso, el trabajo inmediato puede realizar un pull redundante.
+`hasPending()` queda fuera del mutex. Puede observar un estado que cambie antes de entrar en la sincronización. En el caso ordinario, esto permite una descarga redundante o una reevaluación de la familia vigente.
 
-Es una carrera de eficiencia. No he encontrado una doble subida simultánea por esa secuencia.
+La serialización de las llamadas al repositorio no elimina la ventana de sustitución de WorkManager descrita en R9.
 
-### 3.6. Cierre de sesión con trabajo programado
+### 4.4. Cierre de sesión, invalidación y cambio de servidor
 
-`Repositories.kt:824-827, 890-891`  
-`RecetasViewModel.kt:228-253`  
-`SessionStore.kt:112-122`
+`ui/RecetasViewModel.kt:226-251,348-383,700-714`  
+`core/SessionStore.kt:112-122`
 
-Sin familia activa, `hasPending()` devuelve `false` y la ejecución inmediata termina sin llamar al servidor.
+La familia nula produce una solicitud de cancelación de la cola inmediata.
 
-El trabajo programado no contiene directamente recetas, notas, tokens ni identificadores familiares en sus datos de entrada.
+El observador único evita que una recreación de pantalla reinicie innecesariamente la espera mientras se conserva el mismo `ViewModel`.
 
-Si otra persona inicia sesión antes de ejecutarse, el trabajo selecciona el estado vigente. La caché se limpia en los caminos existentes de cierre y cambio de usuario.
+La prueba de cierre de sesión verifica que desaparece el trabajo pendiente. No prueba la cancelación de una petición HTTP que ya está en ejecución.
 
-Las reservas son la continuidad de identidad durante una operación ya iniciada, descrita en R1, y la espera global heredada de R2.
+La eliminación de modificaciones locales no sincronizadas durante el vaciado de cachés al cerrar sesión es anterior y está documentada en `RecetasViewModel.kt:241-245`. No la atribuyo a esta corrección.
 
-La eliminación de modificaciones locales no sincronizadas al cerrar sesión es un comportamiento anterior, documentado expresamente en `RecetasViewModel.kt:243-247`. No lo atribuyo a esta modificación.
+### 4.5. Descarga incompleta después del 403
 
-## 4. Riesgos anteriores y exclusiones
+`data/repository/Repositories.kt:732-738,1026-1034`
+
+El tratamiento de `IncompletePullException` es explícito y coincide con lo declarado en el encargo.
+
+En esa situación, el trabajo puede repetir también la subida rechazada mientras intenta continuar la descarga.
+
+El límite de cinco reintentos acota el coste por ejecución. No lo clasifico como un defecto independiente adicional, pero la afirmación de que nunca se insiste tras un 403 requiere esta excepción.
+
+## 5. Riesgos anteriores y exclusiones
 
 He respetado las exclusiones solicitadas.
 
-- **H25:** carrera al retirar un favorito durante la sustitución de su identificador.
-- **H27:** contenido antiguo de recetas conservado después de determinados reemplazos REST.
+- **H25:** carrera al retirar un favorito cuando cambia su identificador.
+- **H27:** riesgo aceptado y pendiente en tarea independiente.
 - **iOS:** fuera de ámbito.
-- **Escritorio y documentación M:** excluidos del veredicto.
+- **Escritorio y documentación M:** excluidos del veredicto técnico.
 
-No utilizo H25 ni H27 como motivo para solicitar cambios en esta ronda.
+No utilizo H25 ni H27 como motivos para solicitar cambios.
 
-Tampoco atribuyo al parche los problemas anteriores de las escrituras REST que pueden perder su respuesta antes de guardar localmente el resultado.
+Distingo también los problemas anteriores de los introducidos por la tarea.
 
-## 5. Validación
+| Comportamiento | Clasificación |
+|---|---|
+| Respuesta HTTP perdida por un corte de red | Anterior |
+| Resolución de conflictos versionados dando prioridad al servidor | Anterior |
+| Cancelación adicional por `REPLACE` | Nuevo en ronda 2 |
+| Selección del token vigente por el interceptor | Anterior |
+| Segunda subida inmediata tras 409 | Nuevo en la tarea |
+| Observación booleana de pendientes | Nuevo en la tarea |
+| Finalización con pendientes después de cinco reintentos | Nuevo en ronda 2 |
+| Pérdida de pendientes al vaciar cachés durante el cierre de sesión | Anterior |
 
-### Ejecutada directamente
+No he identificado evidencia suficiente para atribuir al parche una duplicación nueva de altas ni una filtración efectiva entre familias.
+
+## 6. Validación
+
+### 6.1. Ejecutada directamente
 
 | Comprobación | Resultado |
 |---|---|
-| Existencia del commit solicitado | Correcta |
-| Comparación del parche aportado con `git diff` del rango Android | Coincide tras normalizar saltos de línea |
-| Alcance Android | 8 archivos, 240 inserciones y 7 eliminaciones |
-| `git diff --check` del rango Android | Salida 0 |
-| Comparación de Android entre el commit revisado y el `HEAD` local | Sin diferencias |
+| Existencia y lectura del commit solicitado | Correcta |
+| Comparación de `diff-tarea.patch` con el rango Android completo | Coincide tras normalizar saltos de línea y extremos |
+| Comparación de `diff-ronda.patch` con el rango Android desde la primera ronda | Coincide tras la misma normalización |
+| Alcance Android completo | 9 archivos, 617 inserciones y 17 eliminaciones |
+| Alcance Android desde ronda 1 | 8 archivos, 457 inserciones y 90 eliminaciones |
+| `git diff --check` del rango completo Android | Salida 0 |
+| `git diff --check` del rango desde ronda 1 Android | Salida 0 |
+| Comparación Android entre el commit revisado y `HEAD` local | Sin diferencias |
 | SHA-256 de `evidencia.json` | Coincide |
-| SHA-256 de la evidencia versionada | Coincide |
-| Correspondencia con `base_commit`, `validated_commit` y `owned_paths` del registro | Correcta |
-| Consultas de pendientes de los tres agentes | Ejecutadas |
-| Comparación SQL en SQLite en memoria | 160 casos sin discrepancias |
-| Revisión estática de sincronización, sesión, migración, DAO y pruebas | Ejecutada |
+| SHA-256 de la evidencia obtenida directamente de Git | Coincide |
+| Correspondencia del commit base y validado con el registro | Correcta |
+| Archivos Android modificados fuera de `owned_paths` | Ninguno |
+| Consultas de pendientes de los tres agentes | Ejecutadas con Node 24.24.0 |
+| Revisión de código de sincronización, observación, sesión y pruebas | Ejecutada |
 | Consulta de documentación oficial de WorkManager | Ejecutada |
-| `validate-review-ledger.mjs --authorship` | Bloqueada por permisos |
 
-El validador de autoría terminó con salida 1 al intentar crear un directorio temporal mediante `mkdtemp`. El entorno es de solo lectura. No considero esta incidencia un defecto del parche ni doy el validador por superado.
+El `HEAD` local consultado es `0b89faed52f426817f4781a950a536af490634cf`. No contiene diferencias Android respecto al commit objeto de revisión.
 
-### Evidencia aportada por el implementador
+### 6.2. Evidencia aportada por el implementador
 
 He leído `log.txt`, `tests.txt`, `scan.txt` y `evidencia.json`.
 
-Constan los siguientes resultados declarados:
+La evidencia registra:
 
-- `gradle testDebugUnitTest --rerun-tasks`, salida 0.
-- Duración registrada de 107.706 ms.
-- `assembleDebug`, salida 0 según `tests.txt`.
-- Reconexión manual con la aplicación cerrada y subida a los ocho segundos.
-- Recuperación manual de conflicto con subida del elemento no conflictivo.
-- Semgrep sin hallazgos.
-- TruffleHog con tres coincidencias no verificadas y sin bloqueantes.
+| Comprobación | Resultado aportado |
+|---|---|
+| `gradle testDebugUnitTest --rerun-tasks` | Salida 0 |
+| Duración | 103.970 ms |
+| Pruebas totales | 255 |
+| Pruebas omitidas | 0 |
+| Fallos | 0 |
+| `SyncRepositoryRoomTest` | 15 pruebas |
+| `PendingUploadQueueTest` | 7 pruebas |
+| `SyncWorkerRunnerTest` | 7 pruebas |
+| `ConcurrentEditSyncTest` | 22 pruebas |
+| `SyncRepositoryTest` | 39 pruebas |
+| Semgrep | 0 hallazgos |
+| TruffleHog | 3 coincidencias no verificadas, ninguna bloqueante |
 
-La huella y el ámbito de la evidencia son coherentes con el commit revisado. No he repetido esas ejecuciones.
+La huella y el ámbito de la evidencia son coherentes con el commit revisado.
 
-### No ejecutada directamente
+La documentación del producto recoge una reconexión manual con subida ocho segundos después de recuperar la red. No he repetido esa prueba ni he encontrado en la evidencia de esta ronda una reproducción manual específica de R8 o R9.
 
-- Compilación Android.
+### 6.3. No ejecutada directamente
+
+- Compilación Android y `assembleDebug`.
 - Suite Gradle, Room y Robolectric.
-- Pruebas instrumentadas con WorkManager.
-- Emulador y dispositivo físico.
+- Pruebas instrumentadas, emulador o dispositivo físico.
 - Migración real desde 1.4.1.
-- Muerte del proceso inmediatamente después de confirmar una escritura.
-- Reintentos prolongados y restricciones de batería.
-- Reproducción concurrente de R1.
-- Reproducción integrada de R2 a R5.
-- Pruebas de una cuenta `MEMBER`.
-- Compilación release y R8.
+- Reproducción concurrente de la sustitución entre consulta y encolado.
+- Reproducción de pérdida del ACK de una modificación versionada seguida de otra edición.
+- Agotamiento temporal real de los cinco reintentos.
+- Cambio de persona durante la selección efectiva de credenciales HTTP.
+- Pruebas reales de cuenta `MEMBER`.
 - Semgrep y TruffleHog.
-- Comprobador independiente `owasp-compliance-checker`, no disponible en esta sesión.
+- `--authorship`, cuyo recorrido del historial utiliza un directorio temporal incompatible con la restricción de solo lectura.
+- `owasp-compliance-checker`, no disponible en esta sesión.
 
-No declaro una certificación OWASP. He aplicado revisión estática de los controles de sesión, autorización y tratamiento de errores pertinentes al alcance.
+No declaro una certificación OWASP. He aplicado revisión estática de los controles de sesión, continuidad de identidad y tratamiento de errores pertinentes al alcance.
 
-No he modificado archivos del repositorio, creado commits, lanzado subagentes ni consultado informes de otros revisores sobre esta tarea.
+No he modificado archivos, creado commits, ejecutado subagentes ni consultado informes de otros revisores sobre esta tarea.
 
-## 6. Condiciones para la siguiente ronda
+## 7. Condiciones para la siguiente ronda
 
 Solicito como mínimo:
 
-1. **R1.** Fijar la identidad de la operación durante los dos intentos y comprobar el cambio de sesión en los puntos de suspensión relevantes.
-2. **R2.** Evitar que un reintento antiguo impida programar una reconexión efectiva para modificaciones nuevas.
+1. **R8.** Garantizar que una escritura nueva pueda recuperar la programación inmediata después de agotarse los reintentos, sin reintroducir ciclos indefinidos.
+2. **R9.** Eliminar la posibilidad de cancelar una subida en ejecución por una decisión de sustitución basada en un estado anterior, o demostrar la conservación de la edición posterior cuando se pierde la confirmación de una fila versionada.
 3. Incorporar regresiones deterministas de ambos escenarios.
-4. Corregir la transición directa entre familias de R3.
-5. Documentar o corregir la política de rechazos permanentes de R4 y R5.
-6. Aportar evidencia nueva vinculada al commit corregido.
+4. **R10.** Resolver la continuidad efectiva de identidad o delimitar formalmente el riesgo anterior que queda fuera de las rutas asignadas.
+5. **R11.** Corregir o justificar la política distinta de 401 y 403 del periódico.
+6. **R12.** Corregir la respuesta simulada y comprobar el valor final persistido de la edición concurrente.
+7. Aportar evidencia nueva vinculada al commit corregido.
 
-**Revisión pendiente:** Codex, ronda siguiente sobre las correcciones. Google Antigravity figura pendiente en el registro consultado.
+**Revisiones pendientes según el registro consultado:** Codex y Google Antigravity, ronda 2. Este informe no modifica el registro.
 
-**Cierre:** la dirección técnica es adecuada para el caso ordinario, pero la continuidad de sesión y la espera heredada por las solicitudes nuevas impiden aprobar la implementación actual.
+**Cierre:** la corrección resuelve el caso ordinario de reconexión y gran parte de los hallazgos anteriores. La falta de reactivación después del último reintento y el riesgo de perder una modificación posterior a una cancelación impiden aprobar esta versión.
+
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
