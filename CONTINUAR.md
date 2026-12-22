@@ -7344,12 +7344,21 @@ DESPUES del `204`, en un comando aparte.
   pendiente que el servidor no cambió se conserva también en recetas, despensa, favoritos y notas. Las pruebas de
   concurrencia esperan a ver el bloqueo real y restoreItem tiene pruebas negativas. En escritorio, una lista nueva carga
   el historial y la despensa para las sugerencias; sin prueba automática, no hay arnés de interfaz.
+- 2026-12-22, ronda 1 de Codex: corregidos sus tres bloqueantes, reproducidos antes con pruebas (las de Android, contra una
+  base Room real). Lo creado por REST empieza en versión 0, la misma que marca un alta sin subir: un 409 ya no pisa lo
+  editado sin red sobre esas copias, y recibir otra vez ingredientes o pasos en versión 0 ya no retiene el cursor. Con la
+  receta al día dejan de contar como pendientes, así que también se aplica su borrado, que antes se ignoraba. El cursor de una
+  descarga de varias páginas es la hora de la primera, en Android y escritorio. Además, escritorio consulta la caché de
+  la despensa en el hilo de JavaFX y las pruebas de renombrado concurrente comprueban también el producto.
 - Residuos: una escritura que tarde más de 30 s en confirmarse seguiría quedando atrás hasta que alguien toque la fila. Las
   versiones de Android ya publicadas reciben otra vez lo cambiado en esos 30 s; si coincide con un 409, pueden perder una
-  edición sin subir hecha sobre esas filas. La versión nueva no.
+  edición sin subir hecha sobre esas filas: conviene repartir el APK nuevo justo después de desplegar. Las versiones
+  publicadas de Android y escritorio siguen guardando la hora de la última página. iOS también: su
+  arreglo va en tarea aparte, porque una tarea H no admite iOS sin perfil de validación (rama respaldo/compra-con-cursor-ios).
 - Aparte: tras un 409 gana el servidor en lo que otro también cambió, sin avisar, y las altas REST de la despensa con versión 0.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
+- Pruebas vigentes: las del último commit validado, en docs/operations/validation/feat-2026-12-22-lista-compra-main.json.
 - Pruebas (2026-12-17; al cerrar la ronda 3, el 2026-12-18, Android llegó a 191 tests, 0 fallos): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
   que ya estaba omitido. Escaneo Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
   /security-review del diff de las dos apps: sin vulnerabilidades de confianza alta (consultas Room parametrizadas y

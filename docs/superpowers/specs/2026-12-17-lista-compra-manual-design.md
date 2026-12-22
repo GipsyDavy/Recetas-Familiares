@@ -176,4 +176,9 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
 - **Cursor con margen (2026-12-22):** `updatedAt` se asigna antes de confirmar, así que el pull devuelve un `serverTime` 30 s
   por detrás. Los clientes reciben otra vez lo último y lo aplican sin efecto. Si aun así la fila que dio un 409 no llega
   desde el cursor, Android la busca desde el principio. Tras un 409 se conserva lo pendiente que el servidor no cambió,
-  también en recetas, despensa, favoritos y notas.
+  también en recetas, despensa, favoritos y notas, y aunque su versión en el servidor sea 0.
+- **Descargas de varias páginas:** el cursor que se guarda es el `serverTime` de la primera, porque la descarga puede durar
+  más que el margen. Si se corta en el tope de páginas, el avance guardado tampoco pasa de esa hora. Vale para
+  Android y escritorio; iOS queda pendiente en una tarea aparte.
+- **Qué retiene el cursor:** solo un pendiente cuya versión en el servidor ya no es su versión base. Los ingredientes y pasos
+  solo cuentan como pendientes si lo está su receta.
