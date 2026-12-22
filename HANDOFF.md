@@ -33,15 +33,14 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   `feat-2026-12-22-lista-compra-concurrencia` corrige H10, H11, H12 y H13. Los cuatro se reprodujeron antes con pruebas.
 - **Validada** sobre `f1e4746` el 2026-12-22: servidor 267 pruebas, escritorio 174 (1 omitida) y Android 220, sin fallos;
   `assembleDebug` correcto; escaneo sprint con salida 0. `/VibeSec` y `/security-review` sin hallazgos. Sin prueba manual.
-- **Ronda 1 de Codex: cambios requeridos.** H10 y H11, resueltos. Cuatro Altas, confirmadas por Claude Code leyendo el código,
-  sin reproducir: el servidor confirma una receta con contenido con una versión anterior a la definitiva (H14, heredado); una
-  respuesta antigua hace retroceder la base de una edición pendiente más nueva (H15); volver a marcar sin red un favorito
-  quitado antes choca con su clave única y detiene toda la sincronización de ese teléfono (H16, heredado, también en la 1.4.1);
-  y una fila que se crea a la vez que otra subida la reenvía puede leerse sin bloqueo (H18). Más una Media ya conocida: orden de
-  bloqueo entre varias listas de la compra (H17). [Informe](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md).
-- **Ronda 1 de Antigravity: sin informe.** Pidió una ruta mal escrita, se le denegó y la sesión se cortó. No cuenta como ronda;
-  conviene repetirla sobre el commit corregido.
-- **Siguiente paso:** decide el usuario si se corrigen H14 a H18. Después, ronda 2 de Codex y ronda 1 de Antigravity.
+- **Ronda 1 de Codex: cambios requeridos.** H10 y H11, resueltos; H14 a H18, nuevos.
+  [Informe](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md). **Corregidos los cinco** por orden
+  del usuario, reproducidos antes con pruebas. Detalle en `CONTINUAR.md`. H16 (volver a marcar sin red un favorito quitado
+  detenía toda la sincronización del teléfono) también afecta a la 1.4.1 publicada: el arreglo del servidor la desbloquea
+  sin actualizar la aplicación.
+- **Ronda 1 de Antigravity: sin informe.** Pidió una ruta mal escrita, se le denegó y la sesión se cortó. No cuenta como ronda.
+- **Siguiente paso:** validar el commit de la corrección y, con el permiso ya dado por el usuario, enviar la ronda 2 a Codex
+  y la ronda 1 a Antigravity.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.

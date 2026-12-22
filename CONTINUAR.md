@@ -7365,6 +7365,17 @@ DESPUES del `204`, en un comando aparte.
   subida ya no pisa lo cambiado mientras viajaba, igual que en la compra; y todo lo que se sube sale de una misma lectura.
   Servidor: toda escritura de recetas (con su contenido y fotos), despensa, favoritos y notas, por REST o por sincronización,
   bloquea antes su fila (SELECT ... FOR NO KEY UPDATE), y la sincronización lo hace siempre en el mismo orden.
+- 2026-12-22, ronda 1 de Codex a la sucesora: corregidas sus cuatro Altas y la Media (H14 a H18), reproducidas antes con
+  pruebas. Servidor: la respuesta de una receta lleva la versión que tiene tras guardar su contenido; un favorito marcado sin
+  red cuando la receta ya tenía otro (quitado o no) recupera el que existe en vez de fallar y detener toda la subida, y uno de
+  una receta ya borrada se descarta; y cada subida bloquea primero la fila de su familia, así que un reenvío espera al primer
+  envío y dos subidas con listas cruzadas no se interbloquean. Android: una respuesta vieja ya no rebaja la versión base de
+  un cambio posterior, y volver a marcar sin red reutiliza el favorito quitado. Lo de los favoritos afecta también a la 1.4.1
+  publicada, y el arreglo del servidor basta para desbloquearla.
+- Residuos: si se pierde la respuesta de un favorito marcado sin red y otra persona lo quita antes del reenvío, vuelve a
+  quedar marcado. Editar sin red una nota ligada a una receta que otro borró sigue dando 400 y detiene la subida; Android no
+  crea notas ligadas a recetas. Subir el identificador de una fila de otra familia falla con 500 y no la toca: lo impide
+  la base de datos, no una comprobación expresa, y queda protegido con una prueba.
 - Residuos: los menús no se bloquean (ningún cliente los edita sin red). Algo creado sin red, cuya subida llegó pero perdió la
   respuesta, y borrado después en el teléfono puede reaparecer. Un listado pedido por REST antes de una subida y recibido
   después puede mostrar el dato anterior hasta la siguiente sincronización. Mientras se sube una foto, otras escrituras de

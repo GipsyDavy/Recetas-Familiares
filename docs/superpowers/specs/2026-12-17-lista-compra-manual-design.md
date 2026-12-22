@@ -191,5 +191,13 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
   ingredientes, pasos, despensa, favoritos y notas. Android relee la fila en la transacción en que la escribe y no confía en
   la copia de la pantalla; la respuesta de una subida no pisa lo cambiado entretanto. El servidor bloquea cada fila antes de
   comprobar su versión, y la sincronización bloquea por orden de id: recetas, despensa, favoritos y notas.
+- **Una subida por familia cada vez:** cada subida bloquea primero la fila de su familia. Un reenvío espera a que termine el
+  primer envío, aunque este aún esté creando la fila, y dos subidas con varias listas no se esperan entre sí. Las escrituras
+  REST no esperan por la familia.
+- **La respuesta de una receta lleva su versión final,** contados sus ingredientes, pasos y fotos. En Android, una respuesta
+  más vieja que la versión base de la fila no la cambia, aunque la fila vuelva a estar pendiente.
+- **Un favorito por familia y receta:** si llega un alta con otro identificador, el servidor recupera el que ya existe y
+  devuelve el nuevo como borrado. Un favorito de una receta borrada se descarta igual. Ninguno de los dos detiene la subida.
+  Volver a marcar sin red reutiliza el favorito quitado y su versión base.
 - **Qué retiene el cursor:** solo un pendiente cuya versión en el servidor ya no es su versión base. Los ingredientes y pasos
   solo cuentan como pendientes si lo está su receta.
