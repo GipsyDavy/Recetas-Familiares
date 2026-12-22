@@ -173,5 +173,7 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
 - **Escritorio:** «Nueva lista» crea la lista en la familia activa al pulsar; si se cambia de familia antes de enviar,
   no se envía.
 - **«Deshacer»** devuelve el producto con su marca y su posición, con id nuevo.
-- El 409 que descarta pendientes de recetas, despensa y notas queda para una tarea H aparte. Incluye también la compra
-  cuando un cambio se confirma después de que otro cliente avance su cursor (Alta de la ronda 3 de Codex).
+- **Cursor con margen (2026-12-22):** `updatedAt` se asigna antes de confirmar, así que el pull devuelve un `serverTime` 30 s
+  por detrás. Los clientes reciben otra vez lo último y lo aplican sin efecto. Si aun así la fila que dio un 409 no llega
+  desde el cursor, Android la busca desde el principio. Tras un 409 se conserva lo pendiente que el servidor no cambió,
+  también en recetas, despensa, favoritos y notas.

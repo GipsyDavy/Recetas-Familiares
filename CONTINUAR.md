@@ -7338,7 +7338,16 @@ DESPUES del `204`, en un comando aparte.
   y lo llevó a la tarea H del 409.
 - 2026-12-22: rama rehecha sobre main (6aca131) con el mismo código. El riesgo aceptado y los veredictos estaban ligados a
   los commits anteriores, así que feat-2026-12-22-lista-compra-main sucede a la tarea anterior con rondas nuevas.
-- Aparte: el 409 de recetas, despensa, notas y compra (tarea H propia) y las altas REST de la despensa con versión 0.
+- 2026-12-22: corregida el Alta por orden del usuario, reproducida antes con pruebas. El pull devuelve un cursor 30 s por
+  detrás de la hora real, así que una escritura que se confirme después entra en el siguiente; vale para todos los clientes
+  y para todos los datos. En Android, si la fila que dio el 409 no llega desde el cursor, se busca desde el principio, y lo
+  pendiente que el servidor no cambió se conserva también en recetas, despensa, favoritos y notas. Las pruebas de
+  concurrencia esperan a ver el bloqueo real y restoreItem tiene pruebas negativas. En escritorio, una lista nueva carga
+  el historial y la despensa para las sugerencias; sin prueba automática, no hay arnés de interfaz.
+- Residuos: una escritura que tarde más de 30 s en confirmarse seguiría quedando atrás hasta que alguien toque la fila. Las
+  versiones de Android ya publicadas reciben otra vez lo cambiado en esos 30 s; si coincide con un 409, pueden perder una
+  edición sin subir hecha sobre esas filas. La versión nueva no.
+- Aparte: tras un 409 gana el servidor en lo que otro también cambió, sin avisar, y las altas REST de la despensa con versión 0.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
 - Pruebas (2026-12-17; al cerrar la ronda 3, el 2026-12-18, Android llegó a 191 tests, 0 fallos): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
