@@ -509,5 +509,8 @@ tasks:
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al crear o editar una receta con red, sin red y sin permiso, mensajes del formulario, qué se conserva cuando dos personas editan a la vez y privacidad entre familias"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "2cd58030d51507e20602cf6ccf75929c627f3519"
         requested_by: "Claude Code"
