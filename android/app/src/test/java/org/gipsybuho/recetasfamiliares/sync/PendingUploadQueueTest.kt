@@ -25,6 +25,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.gipsybuho.recetasfamiliares.MainDispatcherRule
 import org.gipsybuho.recetasfamiliares.core.AppContainer
+import org.gipsybuho.recetasfamiliares.data.local.PendingRow
 import org.gipsybuho.recetasfamiliares.data.local.PendingSyncDao
 import org.gipsybuho.recetasfamiliares.ui.RecetasViewModel
 import org.junit.After
@@ -45,8 +46,9 @@ class PendingUploadQueueTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val familyId = MutableStateFlow<String?>(FAMILY_A)
-    private val pendingA = MutableStateFlow(false)
-    private val pendingB = MutableStateFlow(false)
+    private val pendingA = MutableStateFlow(emptyList<PendingRow>())
+    private val pendingB = MutableStateFlow(emptyList<PendingRow>())
+    private var edits = 0
     private lateinit var workManager: WorkManagerImpl
     private lateinit var viewModel: RecetasViewModel
 
@@ -54,8 +56,8 @@ class PendingUploadQueueTest {
     fun setUp() {
         PreviousUpload.behaviour = { awaitCancellation() }
         val pendingDao = mockk<PendingSyncDao>()
-        every { pendingDao.observeAny(FAMILY_A) } returns pendingA
-        every { pendingDao.observeAny(FAMILY_B) } returns pendingB
+        every { pendingDao.observePending(FAMILY_A) } returns pendingA
+        every { pendingDao.observePending(FAMILY_B) } returns pendingB
         val container = mockk<AppContainer>(relaxed = true)
         every { container.sessionStore.familyIdFlow } returns familyId
         every { container.database.pendingSyncDao() } returns pendingDao
@@ -78,7 +80,7 @@ class PendingUploadQueueTest {
         settle()
         assertEquals("sin nada pendiente no se programa nada", emptyList<WorkInfo>(), unfinished())
 
-        pendingA.value = true
+        pendingA.value = listOf(edited())
 
         val upload = awaitQueue { it.size == 1 }.single()
         assertEquals(NetworkType.CONNECTED, upload.constraints.requiredNetworkType)
@@ -91,7 +93,7 @@ class PendingUploadQueueTest {
         val waiting = givenAnUploadWaitingHoursToRetry()
         viewModel.scheduleSync(workManager)
 
-        pendingA.value = true
+        pendingA.value = listOf(edited())
 
         val upload = awaitQueue { queue -> queue.isNotEmpty() && queue.none { it.id == waiting.id } }.single()
         assertStartsSoon(upload)
@@ -105,7 +107,7 @@ class PendingUploadQueueTest {
         awaitQueue { queue -> queue.singleOrNull()?.state == State.RUNNING }
         viewModel.scheduleSync(workManager)
 
-        pendingA.value = true
+        pendingA.value = listOf(edited())
         val next = awaitQueue { it.size == 2 }.single { it.id != running }
         assertEquals(State.BLOCKED, next.state)
         assertEquals(State.RUNNING, info(running).state)
@@ -121,7 +123,7 @@ class PendingUploadQueueTest {
     @Test
     fun `marcar muchos productos seguidos deja una sola subida programada`() {
         viewModel.scheduleSync(workManager)
-        pendingA.value = true
+        pendingA.value = listOf(edited())
         awaitQueue { it.size == 1 }
 
         editAgain(times = 5)
@@ -132,7 +134,7 @@ class PendingUploadQueueTest {
     @Test
     fun `volver a crear la pantalla no reinicia la espera de la subida`() {
         viewModel.scheduleSync(workManager)
-        pendingA.value = true
+        pendingA.value = listOf(edited())
         val upload = awaitQueue { it.size == 1 }.single()
 
         viewModel.scheduleSync(workManager)
@@ -144,8 +146,8 @@ class PendingUploadQueueTest {
     @Test
     fun `al pasar de una familia con pendientes a otra tambien se programa su subida`() {
         viewModel.scheduleSync(workManager)
-        pendingA.value = true
-        pendingB.value = true
+        pendingA.value = listOf(edited())
+        pendingB.value = listOf(edited())
         val uploadA = awaitQueue { it.size == 1 }.single()
         // La de la primera familia terminó sin poder subir, por ejemplo por falta de permiso
         workManager.cancelWorkById(uploadA.id).result.get()
@@ -155,16 +157,76 @@ class PendingUploadQueueTest {
         assertStartsSoon(awaitQueue { it.size == 1 }.single())
     }
 
+    /** Con el servidor caído, los reintentos se agotan y lo primero sigue sin subir. */
+    @Test
+    fun `lo que se guarda despues de agotar los reintentos programa otra subida`() {
+        val first = givenExhaustedUploadOf(edited("fila-1"))
+
+        pendingA.value = listOf(first, edited("fila-2"))
+
+        assertStartsSoon(awaitQueue { it.size == 1 }.single())
+    }
+
+    @Test
+    fun `volver a editar lo que no pudo subir programa otra subida`() {
+        givenExhaustedUploadOf(edited("fila-1"))
+
+        pendingA.value = listOf(edited("fila-1"))
+
+        assertStartsSoon(awaitQueue { it.size == 1 }.single())
+    }
+
+    /** Si ese intento es el último y termina sin subir, lo nuevo no puede quedarse sin turno. */
+    @Test
+    fun `lo que se guarda durante el ultimo intento espera detras`() {
+        val first = givenExhaustedUploadOf(edited("fila-1"))
+        val release = CompletableDeferred<Unit>()
+        PreviousUpload.behaviour = { release.await(); ListenableWorker.Result.success() }
+        val running = enqueuePrevious()
+        awaitQueue { queue -> queue.singleOrNull()?.state == State.RUNNING }
+
+        pendingA.value = listOf(first, edited("fila-2"))
+
+        val next = awaitQueue { it.size == 2 }.single { it.id != running }
+        assertEquals(State.BLOCKED, next.state)
+        release.complete(Unit)
+        assertStartsSoon(awaitQueue { queue -> queue.singleOrNull()?.state == State.ENQUEUED }.single())
+    }
+
+    /** Si no, lo que el servidor rechaza siempre volvería a intentarse sin fin. */
+    @Test
+    fun `lo que la sincronizacion sube o repite no programa otra subida`() {
+        val rejected = edited("fila-1")
+        givenExhaustedUploadOf(rejected, edited("fila-2"))
+
+        pendingA.value = listOf(rejected)
+        settle()
+
+        assertEquals(emptyList<WorkInfo>(), unfinished())
+    }
+
     @Test
     fun `al cerrar la sesion se cancela la subida programada`() {
         viewModel.scheduleSync(workManager)
-        pendingA.value = true
+        pendingA.value = listOf(edited())
         awaitQueue { it.size == 1 }
 
         familyId.value = null
 
         awaitQueue { it.isEmpty() }
     }
+
+    /** La subida acabó dejando pendientes esas filas. */
+    private fun givenExhaustedUploadOf(vararg rows: PendingRow): PendingRow {
+        viewModel.scheduleSync(workManager)
+        pendingA.value = rows.toList()
+        val upload = awaitQueue { it.size == 1 }.single()
+        workManager.cancelWorkById(upload.id).result.get()
+        awaitQueue { it.isEmpty() }
+        return rows.first()
+    }
+
+    private fun edited(id: String = "fila-1") = PendingRow(id, "edición ${++edits}")
 
     private fun givenAnUploadWaitingHoursToRetry(): WorkInfo {
         PreviousUpload.behaviour = { ListenableWorker.Result.retry() }
@@ -183,9 +245,9 @@ class PendingUploadQueueTest {
     }
 
     private fun editAgain(times: Int) = repeat(times) {
-        pendingA.value = false
+        pendingA.value = emptyList()
         settle()
-        pendingA.value = true
+        pendingA.value = listOf(edited())
         settle()
     }
 
@@ -193,7 +255,8 @@ class PendingUploadQueueTest {
         assertEquals(State.ENQUEUED, upload.state)
         assertEquals(0, upload.runAttemptCount)
         val wait = upload.nextScheduleTimeMillis - System.currentTimeMillis()
-        assertTrue("empieza en $wait ms", wait <= TimeUnit.SECONDS.toMillis(10))
+        assertTrue("empieza en $wait ms", wait in 1..TimeUnit.SECONDS.toMillis(10))
+        assertEquals(TimeUnit.SECONDS.toMillis(10), upload.initialDelayMillis)
     }
 
     private fun info(id: java.util.UUID): WorkInfo = workManager.getWorkInfoById(id).get()!!

@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import org.gipsybuho.recetasfamiliares.RecetasApplication
+import org.gipsybuho.recetasfamiliares.data.repository.IncompletePullException
 import retrofit2.HttpException
 
 class SyncWorker(
@@ -32,7 +33,7 @@ class SyncWorker(
     }
 
     companion object {
-        private const val ONLY_PENDING = "only-pending"
+        internal const val ONLY_PENDING = "only-pending"
         private const val PENDING_DELAY_SECONDS = 10L
         private const val PENDING_QUEUE = "sync-pending"
 
@@ -68,13 +69,13 @@ class SyncWorker(
 
 internal object SyncWorkerRunner {
     /**
-     * WorkManager dobla la espera en cada intento, hasta 5 horas, también en el trabajo periódico. Tras
-     * 5 reintentos (unos 15 minutos) se deja: el periódico vuelve a su ritmo de 30 minutos y sube lo que quede.
+     * WorkManager dobla la espera en cada intento, hasta 5 horas. Tras 5 reintentos (unos 15 minutos) se
+     * deja, y lo que quede lo intenta el trabajo periódico, cada 30 minutos, o la siguiente edición.
      */
     private const val MAX_RETRIES = 5
 
     /**
-     * Sin sesión o sin permiso no insiste: queda para el trabajo periódico. Al dejarlo devuelve success
+     * Si el servidor rechaza el lote no insiste: queda para el trabajo periódico. Al dejarlo devuelve success
      * porque failure haría fallar también a la subida que espera detrás, quizá de otra familia.
      */
     suspend fun runPending(attempt: Int, hasPending: suspend () -> Boolean, pushThenPull: suspend () -> Unit): Result {
@@ -86,20 +87,29 @@ internal object SyncWorkerRunner {
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
-            if (e.code() == 401 || e.code() == 403) Result.success() else retryOrLeave(attempt)
+            when (e.code()) {
+                // El primer 400 puede ser por productos de una lista que otro borró: el siguiente lote ya no los lleva
+                400 -> if (attempt == 0) Result.retry() else Result.success()
+                408, 429 -> retryOrLeave(attempt)
+                in 400..499 -> Result.success()
+                else -> retryOrLeave(attempt)
+            }
         } catch (_: Exception) {
             retryOrLeave(attempt)
         }
     }
 
+    /** Trabajo periódico: un intento cada 30 minutos. Solo reintenta una descarga a medias, que sí avanza. */
     suspend fun run(attempt: Int, pushThenPull: suspend () -> Unit): Result {
         return try {
             pushThenPull()
             Result.success()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (_: IncompletePullException) {
             retryOrLeave(attempt)
+        } catch (_: Exception) {
+            Result.success()
         }
     }
 

@@ -3,6 +3,10 @@
 package org.gipsybuho.recetasfamiliares.data.repository
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 import kotlinx.coroutines.sync.Mutex
@@ -827,7 +831,7 @@ class SyncRepository(
     /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
     suspend fun hasPending(): Boolean {
         val familyId = sessionStore.familyId ?: return false
-        return database.pendingSyncDao().observeAny(familyId).first()
+        return database.pendingSyncDao().observePending(familyId).first().isNotEmpty()
     }
 
     /**
@@ -1003,8 +1007,15 @@ class SyncRepository(
         // Mientras se leía Room pudo entrar otra persona: el lote saldría con su sesión.
         if (sessionStore.userId != ownerUserId) return
 
-        val response = try {
-            api.pushSync(familyId, pushRequest)
+        currentCoroutineContext().ensureActive()
+        try {
+            // Desde que se envía hasta guardar la respuesta no se corta, aunque WorkManager cancele: el
+            // servidor ya tendría una versión nueva y lo que se editara después perdería contra ella.
+            withContext(NonCancellable) {
+                val response = api.pushSync(familyId, pushRequest)
+                // Mismo guard que el pull: no aplicar ACKs de una sesion que ya no existe.
+                if (sessionStore.userId == ownerUserId) applyAcks(familyId, batch, response)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
@@ -1036,11 +1047,21 @@ class SyncRepository(
             throw e
         }
 
-        // Mismo guard que el pull: no aplicar ACKs de una sesion que ya no existe.
         if (sessionStore.userId != ownerUserId) return
-
         // La respuesta de push solo contiene ACKs de lo empujado, no los cambios de otros
-        // miembros: aplicar upserts SIN avanzar lastSyncTime y traer el resto con pullOnce().
+        // miembros: se aplican SIN avanzar lastSyncTime y el resto se trae con pullOnce().
+        pullOnce(familyId, ownerUserId, protectPending = true)
+    }
+
+    private suspend fun applyAcks(familyId: String, batch: PendingBatch, response: SyncPullDto) {
+        val (pendingRecipes, pendingRecipeDel) = batch.recipes
+        val pendingIngredients = batch.ingredients
+        val pendingSteps = batch.steps
+        val (pendingStock, pendingStockDelete) = batch.stock
+        val (pendingShoppingLists, pendingShoppingListDel) = batch.shoppingLists
+        val (pendingShoppingItems, pendingShoppingItemDel) = batch.shoppingItems
+        val (pendingFavorites, pendingFavoriteDel) = batch.favorites
+        val (pendingNotes, pendingNoteDelete) = batch.notes
         // Lectura del estado actual y escritura de los ACK en una transacción: una escritura de la
         // pantalla entre ambas quedaría pisada por un ACK calculado sobre la lectura anterior.
         transactor.run {
@@ -1115,8 +1136,6 @@ class SyncRepository(
             ))
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
         }
-
-        pullOnce(familyId, ownerUserId, protectPending = true)
     }
 
     /**
