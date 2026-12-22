@@ -14,18 +14,20 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
 - **Por qué hay una tarea nueva:** el riesgo que aceptó el usuario el 2026-12-18 y los veredictos estaban ligados al commit
   y a la evidencia de la rama original. Al cambiar los dos, `feat-2026-12-18-lista-compra-cierre` queda SUSTITUIDA y esta
   sucesora abre rondas nuevas. Estado y veredictos, en el [registro](.agents/review-ledger.yaml).
-- **Bloqueante conocido, sin corregir:** el Alta de la ronda 3 de Codex (cursor adelantado y 409 de la compra). El usuario lo
-  aplazó a una tarea H aparte. Decide si se corrige aquí o se vuelve a aceptar. Detalle en el
-  [informe de Codex](docs/operations/validation/feat-2026-12-18-lista-compra-cierre/codex.md).
+- **El Alta de la ronda 3 de Codex está corregida** por orden del usuario, tras reproducirla con pruebas: el cursor del pull va
+  30 s por detrás y Android busca desde el principio la fila que dio el 409 si no le llega. También las pruebas de
+  concurrencia, las negativas de `restoreItem` y las sugerencias de «Nueva lista» en escritorio. Residuos, en
+  [CONTINUAR.md](CONTINUAR.md).
+- **Siguiente paso:** ronda 1 de Codex y de Antigravity sobre el commit validado, con autorización del usuario para enviarlas.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica la migración V21. Después se distribuye el APK: antes de instalarlo, cada familiar debe abrir la aplicación con
   red y esperar a que sincronice.
 
 ## Pendiente en tareas aparte
 
-- Reservas de Antigravity a la compra (una Media y varias Bajas), en su
+- Reservas Bajas de Antigravity a la compra, en su
   [informe](docs/operations/validation/feat-2026-12-18-lista-compra-cierre/antigravity.md).
-- Recuperación tras un 409 en recetas, despensa y notas. Altas REST de la despensa con versión 0.
+- Avisar cuando un 409 descarta un cambio propio porque otro también lo tocó. Altas REST de la despensa con versión 0.
 - Bucle de reconexión de Android y escritorio tras el cierre 1008, y cortes de sesión que faltan (borrado de cuenta y otros).
   Detalle en el [informe del chat](docs/operations/validation/fix-2026-12-20-ws-expulsion/claude-code.md).
 - **Para la próxima revisión de la tabla de modelos** (Baja de Codex): al volver de un cambio de modelo por los filtros,
