@@ -7424,7 +7424,12 @@ DESPUES del `204`, en un comando aparte.
   - Android, tarea H fix-2026-12-22-subida-al-reconectar: lo guardado sin red esperaba hasta 30 minutos. Ahora sube al volver la
     red, aunque la aplicación esté cerrada, y tras un 409 lo que no chocaba sube en la misma sincronización.
 - Comprobado en pantalla con esos arreglos: con la aplicación cerrada, un producto añadido sin red subió 8 s después de volver.
-- Residuos: sin permiso para editar (403) o sin sesión (401) no se insiste y queda para el trabajo periódico. Al abrir la
-  aplicación el trabajo se programa solo para la familia activa, igual que la sincronización.
+- Tras la ronda 1 de revisión de esa tarea H: con todo ya subido, lo nuevo no hereda la espera de un intento anterior, que
+  podía llegar a 5 horas. Si aún quedaba algo pendiente, sube junto con ello en el siguiente reintento, a 8 minutos como mucho.
+  Hay como mucho una subida en marcha y otra detrás; al cerrar sesión o cambiar de servidor se cancela; y los reintentos,
+  también los del trabajo periódico, paran a los 5 (unos 15 minutos) para volver al ritmo de 30 minutos.
+- Residuos: sin permiso para editar (403) o sin sesión (401) no se insiste y queda para el trabajo periódico. Solo se sube lo de la
+  familia activa: si se cambia de familia antes de recuperar la red, lo de la otra espera a que se vuelva a ella. Si Android cierra
+  el proceso justo al guardar, antes de programar la subida, sube con el trabajo periódico o al abrir la aplicación.
 - Vistos y sin tocar: en Android «atrás» tampoco está tratado en receta ni en chats; en escritorio otras vistas muestran el error
   técnico, y el listado de listas sale blanco con tema oscuro.
