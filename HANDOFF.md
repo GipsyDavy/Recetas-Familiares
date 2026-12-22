@@ -35,9 +35,13 @@ La rama ya divergía de `origin/main` (7 propios y 19 ajenos antes de corregir).
    positivos). Sin prueba manual con Tomcat real ni clientes. Tarea `VALIDADA`, con el bloqueante abierto hasta la
    revisión independiente. Evidencia-SHA256: `a88ed779cc95b30a708b061f86c9faaa13cc637877b3e7df8e08fb0eccc2a7e8`.
 
-   **Siguiente paso: la ronda 2 de Antigravity (punto 3).** No se ha lanzado: falta que el usuario autorice el envío.
-   El usuario decidió el 2026-12-20 esperar a que Claude Code recupere su cuota semanal: ningún agente avanza hasta que
-   diga «continúa», y entonces se retoma justo aquí.
+   **2026-12-22: hecha la ronda 1 de Claude Code (punto 4), `APROBADA_CON_RESERVAS`, en `d81599b`.** Dos Bajas fuera
+   de `owned_paths` para tareas H aparte: el bucle de reconexión de Android y escritorio tras el cierre 1008, y que el
+   borrado de cuenta no publique `MemberRemoved`. Sigue `blockers_open: 1` hasta la ronda 2 de Antigravity.
+
+   **Siguiente paso: la ronda 2 de Antigravity (punto 3).** No se ha lanzado: falta que el usuario autorice el envío y
+   confirme que Antigravity tiene cuota. Sin cuota, no hay suplente elegible: la plaza pasa a
+   `PENDIENTE_INTERVENCION_HUMANA` y decide el usuario (`AGENTS.md` §4).
    Hay que preparar como entradas el diff del rango, el log, las pruebas y el escaneo.
 
    **Encargo para Google Antigravity · H · gemini-4-neon high · ronda 2.** Solo lectura, sin editar archivos.
@@ -49,7 +53,7 @@ La rama ya divergía de `origin/main` (7 propios y 19 ajenos antes de corregir).
 3. **A, ronda 2 de Antigravity** (`gemini-4-neon` high). Por CLI en modo `plan` y `--sandbox`. En un worktree, la CLI
    deniega la lectura salvo que `permissions.allow` incluya `read_file(<worktree>/**)` y `read_file(<entradas>/**)`.
    Nunca `--dangerously-skip-permissions`.
-4. **A, ronda 1 de Claude Code** (`claude-opus-5-5` high) sobre el código corregido, con `/VibeSec` y `/security-review`.
+4. **Hecho el 2026-12-22.** **A, ronda 1 de Claude Code** (`claude-opus-5-5` high) sobre el código corregido, con `/VibeSec` y `/security-review`.
    Seguir el ámbito del registro y comprobar la reconexión de los tres clientes.
 5. **B, proponer al usuario cómo integrar `main` y esperar su visto bueno.** Chocan `.agents/review-ledger.yaml` y
    `HANDOFF.md`. Un rebase cambia los SHA que cita el registro (`validated_commit`, `reviewed_commit`) y un merge con
@@ -85,4 +89,5 @@ Rama `rel/v1.4.2` desde `main` (`79235e9`, PR #33 fusionada). Empezar por [AGENT
 
 - La rama `archivo/gov-antigravity-2026-09-17` es histórica: no ejecutar sus scripts (su lanzador omite permisos).
 - Integrar en `main` requiere la orden del usuario, por PR con merge commit.
-- `mvn` no está en el `PATH` de este PC: los perfiles de backend y Desktop fallan hasta instalarlo.
+- `mvn` no está en el `PATH` de este PC: los perfiles de backend y Desktop fallan hasta instalarlo. Hay un Maven 3.9.11
+  en `%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.9.11\<hash>\bin\mvn.cmd`, que funciona con `-o`.
