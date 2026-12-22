@@ -318,9 +318,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 3
-    validated_commit: "0127e94016598bf6f1e6abe2326d29cce65ba57e"
-    evidence_sha256: "c5ff84ee043f9805a523e2ccce0821c832d4358bfa9c14c9529c3bbd461d5532"
+    blockers_open: 0
+    validated_commit: "6e16e8000b930c2a3d60dc0d689493ade859add4"
+    evidence_sha256: "7b486d807ee4f83f8977c7bcc7f5b2bb8c3ac3071672e225241c83fbfd8929ec"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/schemas"
@@ -332,11 +332,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la lista de la compra rehecha sobre main: equivalencia con lo revisado en feat-2026-12-18-lista-compra-cierre, convivencia con el corte del WebSocket, persistencia y sincronización sin red, concurrencia en el servidor, migraciones V21 y Room v4 y aislamiento entre familias"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "0127e94016598bf6f1e6abe2326d29cce65ba57e"
+        round: 3
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias, privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "PENDIENTE"
