@@ -549,6 +549,128 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.shoppingListItems[0].deleted").value(true));
     }
 
+    /** Los clientes sin red usan la versión 0 para «creado aquí y sin subir»: el servidor nunca la entrega. */
+    @Test
+    void whatRestCreatesIsPulledWithARealVersion() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-rest-version"), "Familia Version");
+        createAllThroughRest(user);
+
+        JsonNode pulled = pullSince(user, "1970-01-01T00:00:00Z");
+
+        for (String section : SECTIONS_WITH_PENDING_ROWS) {
+            org.junit.jupiter.api.Assertions.assertFalse(pulled.path(section).isEmpty(), section);
+            for (JsonNode row : pulled.path(section)) {
+                org.junit.jupiter.api.Assertions.assertTrue(row.path("syncVersion").asLong() >= 1, section + ": " + row);
+            }
+        }
+    }
+
+    /** No cambia la fecha: la aplicación nueva resuelve sus copias en 0 con una descarga completa. */
+    @Test
+    void theMigrationGivesARealVersionToOldRowsWithoutTouchingTheirDates() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-v22"), "Familia V22");
+        createAllThroughRest(user);
+        jdbcTemplate.update("UPDATE stock_items SET sync_version = 0 WHERE family_id = ?", user.familyId());
+        jdbcTemplate.update("UPDATE recipes SET sync_version = 0 WHERE family_id = ?", user.familyId());
+        jdbcTemplate.update("UPDATE recipe_steps SET sync_version = 0 WHERE recipe_id IN (SELECT id FROM recipes WHERE family_id = ?)",
+                user.familyId());
+        JsonNode before = pullSince(user, "1970-01-01T00:00:00Z");
+
+        jdbcTemplate.execute((java.sql.Connection connection) -> {
+            org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(connection,
+                    new org.springframework.core.io.ClassPathResource("db/migration/V22__sync_version_starts_at_one.sql"));
+            return null;
+        });
+
+        JsonNode after = pullSince(user, "1970-01-01T00:00:00Z");
+        for (String section : java.util.List.of("stockItems", "recipes", "steps")) {
+            org.junit.jupiter.api.Assertions.assertEquals(0L, before.path(section).path(0).path("syncVersion").asLong(), section);
+            org.junit.jupiter.api.Assertions.assertEquals(1L, after.path(section).path(0).path("syncVersion").asLong(), section);
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    before.path(section).path(0).path("updatedAt"), after.path(section).path(0).path("updatedAt"), section);
+        }
+    }
+
+    /** Como en la compra: sin versión base no se sabe si es una copia antigua, y lo borrado no vuelve. */
+    @Test
+    void resendingWithoutBaseDoesNotRestoreDeletedStockOrNotes() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-stock-resend"), "Familia Reenvio Despensa");
+        String stockId = UUID.randomUUID().toString();
+        String noteId = UUID.randomUUID().toString();
+        String create = """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "stockItems": [ { "id": "%s", "name": "Leche", "quantity": 1, "deleted": false } ],
+                  "familyNotes": [ { "id": "%s", "title": "Nota", "body": "Texto", "pinned": false, "deleted": false } ]
+                }
+                """.formatted(stockId, noteId);
+        pushSync(user, create).andExpect(status().isOk());
+        pushSync(user, """
+                {
+                  "recipes": [], "ingredients": [], "steps": [],
+                  "stockItems": [ { "id": "%s", "baseSyncVersion": 1, "deleted": true } ],
+                  "familyNotes": [ { "id": "%s", "baseSyncVersion": 1, "deleted": true } ]
+                }
+                """.formatted(stockId, noteId)).andExpect(status().isOk());
+
+        pushSync(user, create)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockItems[0].deleted").value(true))
+                .andExpect(jsonPath("$.familyNotes[0].deleted").value(true));
+    }
+
+    @Test
+    void resendingWithoutBaseDoesNotRestoreADeletedRecipeItsContentOrItsFavorite() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-recipe-resend"), "Familia Reenvio Receta");
+        String recipeId = UUID.randomUUID().toString();
+        String ingredientId = UUID.randomUUID().toString();
+        String stepId = UUID.randomUUID().toString();
+        String favoriteId = UUID.randomUUID().toString();
+        String create = """
+                {
+                  "recipes": [ { "id": "%s", "title": "Tarta", "deleted": false } ],
+                  "ingredients": [ { "id": "%s", "recipeId": "%s", "position": 1, "name": "Harina", "deleted": false } ],
+                  "steps": [ { "id": "%s", "recipeId": "%s", "position": 1, "instruction": "Mezclar", "deleted": false } ],
+                  "favoriteRecipes": [ { "id": "%s", "recipeId": "%s", "deleted": false } ]
+                }
+                """.formatted(recipeId, ingredientId, recipeId, stepId, recipeId, favoriteId, recipeId);
+        pushSync(user, create).andExpect(status().isOk());
+        pushSync(user, """
+                {
+                  "recipes": [ { "id": "%s", "deleted": true } ], "ingredients": [], "steps": [],
+                  "favoriteRecipes": [ { "id": "%s", "deleted": true } ]
+                }
+                """.formatted(recipeId, favoriteId)).andExpect(status().isOk());
+
+        pushSync(user, create)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].deleted").value(true))
+                .andExpect(jsonPath("$.ingredients[0].deleted").value(true))
+                .andExpect(jsonPath("$.steps[0].deleted").value(true))
+                .andExpect(jsonPath("$.favoriteRecipes[0].deleted").value(true));
+    }
+
+    private static final java.util.List<String> SECTIONS_WITH_PENDING_ROWS = java.util.List.of(
+            "recipes", "ingredients", "steps", "stockItems", "favoriteRecipes", "familyNotes");
+
+    private void createAllThroughRest(RegisteredUser user) throws Exception {
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        createRecipe(user, "Receta sin contenido");
+        replaceIngredient(user, recipeId, "Harina");
+        replaceStep(user, recipeId, "Mezclar");
+        postJson(user, "stock-items", "{ \"name\": \"Leche\", \"quantity\": 1 }");
+        postJson(user, "notes", "{ \"title\": \"Nota\", \"body\": \"Texto\", \"pinned\": false }");
+        postJson(user, "favorite-recipes", "{ \"recipeId\": \"%s\" }".formatted(recipeId));
+    }
+
+    private void postJson(RegisteredUser user, String path, String body) throws Exception {
+        mockMvc.perform(post("/api/v1/families/{familyId}/" + path, user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().is2xxSuccessful());
+    }
+
     @Test
     void syncedItemChangeWaitsForAConcurrentRenameInsteadOfOverwritingIt() throws Exception {
         RegisteredUser user = register(uniqueEmail("sync-shopping-race-rename"), "Familia Carrera Nombre");

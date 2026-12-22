@@ -337,6 +337,9 @@ public class SyncService {
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
         }
+        if (isResentCreateOfDeleted(existing.map(RecipeEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
+        }
         if (existing.isPresent() && item.deleted()) {
             RecipeEntity recipe = existing.get();
             softDeleteRecipeContents(recipe.getId());
@@ -376,6 +379,9 @@ public class SyncService {
         ));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(RecipeIngredientEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             RecipeIngredientEntity ingredient = existing.get();
@@ -418,6 +424,9 @@ public class SyncService {
         existing.ifPresent(step -> requireNoConflict(step.getSyncVersion(), item.baseSyncVersion(), "Recipe step conflict"));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(RecipeStepEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             RecipeStepEntity step = existing.get();
@@ -577,6 +586,9 @@ public class SyncService {
         ));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(StockItemEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             StockItemEntity stockItem = existing.get();
@@ -825,6 +837,9 @@ public class SyncService {
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
         }
+        if (isResentCreateOfDeleted(existing.map(FavoriteRecipeEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
+        }
         if (existing.isPresent() && item.deleted()) {
             FavoriteRecipeEntity favorite = existing.get();
             if (item.recipeId() != null && !item.recipeId().isBlank()) {
@@ -859,6 +874,9 @@ public class SyncService {
         existing.ifPresent(note -> requireNoConflict(note.getSyncVersion(), item.baseSyncVersion(), "Family note conflict"));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(FamilyNoteEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             FamilyNoteEntity note = existing.get();
