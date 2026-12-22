@@ -105,7 +105,7 @@ class SyncRepositoryTest {
         coEvery { shoppingListDao.findByIds(any()) } returns emptyList()
         coEvery { shoppingListItemDao.findByIds(any()) } returns emptyList()
         coEvery { favoriteDao.findByIds(any()) } returns emptyList()
-        coEvery { favoriteDao.findByRecipeId(any(), any()) } returns null
+        coEvery { favoriteDao.findAllByRecipeId(any(), any()) } returns emptyList()
         coEvery { noteDao.findByIds(any()) } returns emptyList()
         coEvery { recipeDao.upsertAll(any()) } just Runs
         coEvery { ingredientDao.upsertAll(any()) } just Runs

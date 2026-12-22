@@ -422,10 +422,10 @@ class SyncRepositoryE2eTest {
             coEvery { shoppingListItemDao.upsertAll(any()) } answers { upsert(shoppingItems, firstArg()) { it.id } }
 
             every { favoriteDao.observeFavorites(any()) } returns emptyFlow()
-            coEvery { favoriteDao.findByRecipeId(any(), any()) } answers {
+            coEvery { favoriteDao.findAllByRecipeId(any(), any()) } answers {
                 val recipeId = firstArg<String>()
                 val familyId = secondArg<String>()
-                favorites.values.firstOrNull { it.familyId == familyId && it.recipeId == recipeId && !it.deleted }
+                favorites.values.filter { it.familyId == familyId && it.recipeId == recipeId && !it.deleted }
             }
             coEvery { favoriteDao.findPendingCreate(any()) } answers {
                 val familyId = firstArg<String>()
@@ -436,6 +436,10 @@ class SyncRepositoryE2eTest {
                 favorites.values.filter { it.familyId == familyId && it.syncVersion <= 0 && it.deleted }
             }
             coEvery { favoriteDao.deleteById(any()) } answers { favorites.remove(firstArg<String>()) }
+            coEvery { favoriteDao.deleteByRecipeId(any()) } answers {
+                val recipeId = firstArg<String>()
+                favorites.values.removeAll { it.recipeId == recipeId }
+            }
             coEvery { favoriteDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { favorites[it] } }
             coEvery { favoriteDao.upsertAll(any()) } answers { upsert(favorites, firstArg()) { it.id } }
 

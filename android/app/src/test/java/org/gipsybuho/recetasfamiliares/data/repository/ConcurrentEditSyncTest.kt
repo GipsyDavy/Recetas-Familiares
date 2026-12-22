@@ -66,6 +66,7 @@ class ConcurrentEditSyncTest {
         recipes = RecipeRepository(api, database, sessionStore, transactor)
         notes = FamilyNoteRepository(api, database, sessionStore, transactor)
         favorites = FavoriteRepository(api, database, sessionStore, transactor)
+        coEvery { api.createStockItem(any(), any()) } throws IOException("sin red")
         coEvery { api.updateStockItem(any(), any(), any()) } throws IOException("sin red")
         coEvery { api.deleteStockItem(any(), any()) } throws IOException("sin red")
         coEvery { api.updateRecipe(any(), any(), any()) } throws IOException("sin red")
@@ -330,18 +331,63 @@ class ConcurrentEditSyncTest {
         assertEquals(listOf("f-1" to 5L), shownFavorites())
     }
 
+    /** Su versión puede haber cambiado sin saberlo aquí: se crea otro y el servidor lo une al que ya tiene. */
     @Test
-    fun `volver a marcar sin red reutiliza el favorito quitado`() = runTest {
+    fun `volver a marcar sin red no parte de la version del favorito quitado`() = runTest {
         coEvery { api.addFavorite(any(), any()) } throws IOException("sin red")
         database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
         for (removed in listOf(4L, -4L)) {
+            database.favoriteRecipeDao().deleteByRecipeId("r-1")
             database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = removed).copy(deleted = true)))
 
             favorites.toggle("r-1")
 
-            assertEquals(listOf("f-1" to -4L), shownFavorites())
-            assertEquals(emptyList<FavoriteRecipeEntity>(), database.favoriteRecipeDao().findPendingDelete(FAMILY_ID))
+            assertEquals(listOf(0L), shownFavorites().map { it.second })
+            assertEquals(emptyList<String>(), shownFavorites().map { it.first }.filter { it == "f-1" })
         }
+    }
+
+    @Test
+    fun `volver a marcar sin red mientras se sube el borrado no se pierde con su respuesta`() = runTest {
+        coEvery { api.addFavorite(any(), any()) } throws IOException("sin red")
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = -3L).copy(deleted = true)))
+        whilePushing {
+            favorites.toggle("r-1")
+            page(favoriteRecipes = listOf(favoriteDto(4L).copy(deleted = true)))
+        }
+
+        sync.pushThenPull()
+
+        assertEquals(1, shownFavorites().size)
+        assertEquals(listOf("r-1"), database.favoriteRecipeDao().findPendingCreate(FAMILY_ID).map { it.recipeId })
+    }
+
+    /** Aquí conviven el creado sin red y el que trajo el servidor: quitarlo quita los dos. */
+    @Test
+    fun `quitar el favorito alcanza a todas sus copias`() = runTest {
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L), favorite(syncVersion = 0L).copy(id = "f-2")))
+
+        favorites.toggle("r-1")
+
+        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+        assertEquals(listOf("f-1" to -3L), database.favoriteRecipeDao().findPendingDelete(FAMILY_ID).map { it.id to it.syncVersion })
+    }
+
+    /** El servidor nunca conocerá esa receta: su favorito detendría cada subida. */
+    @Test
+    fun `borrar una receta que nunca subio olvida tambien su favorito`() = runTest {
+        coEvery { api.addFavorite(any(), any()) } throws IOException("sin red")
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 0L)))
+        favorites.toggle("r-1")
+        stock.create("Leche", 1.0, null, null, null, null)
+        whilePushing { page() }
+
+        recipes.delete(recipe(syncVersion = 0L))
+        sync.pushThenPull()
+
+        assertEquals(emptyList<String>(), pushed.single().favoriteRecipes.orEmpty().map { it.recipeId })
+        assertEquals(1, pushed.single().stockItems.orEmpty().size)
     }
 
     /** El servidor ya tenía el favorito con otro identificador, conocido aquí o no: responde con el suyo. */

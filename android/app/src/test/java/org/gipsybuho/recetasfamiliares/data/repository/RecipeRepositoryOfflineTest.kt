@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
@@ -42,6 +43,7 @@ class RecipeRepositoryOfflineTest {
     private val recipeDao = mockk<RecipeDao>()
     private val ingredientDao = mockk<RecipeIngredientDao>()
     private val stepDao = mockk<RecipeStepDao>()
+    private val favoriteDao = mockk<FavoriteRecipeDao>()
 
     private lateinit var repository: RecipeRepository
 
@@ -52,6 +54,7 @@ class RecipeRepositoryOfflineTest {
         every { database.recipeDao() } returns recipeDao
         every { database.recipeIngredientDao() } returns ingredientDao
         every { database.recipeStepDao() } returns stepDao
+        every { database.favoriteRecipeDao() } returns favoriteDao
         every { recipeDao.observeRecipes(FAMILY_ID) } returns emptyFlow()
 
         coEvery { recipeDao.upsertAll(any()) } just Runs
@@ -60,6 +63,7 @@ class RecipeRepositoryOfflineTest {
         coEvery { recipeDao.deleteById(any()) } just Runs
         coEvery { ingredientDao.deleteByRecipeId(any()) } just Runs
         coEvery { stepDao.deleteByRecipeId(any()) } just Runs
+        coEvery { favoriteDao.deleteByRecipeId(any()) } just Runs
 
         repository = RecipeRepository(api, database, sessionStore, PassThroughTransactor)
     }

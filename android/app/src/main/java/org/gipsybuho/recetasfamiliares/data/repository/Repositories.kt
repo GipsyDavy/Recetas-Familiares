@@ -568,6 +568,8 @@ class RecipeRepository(
             forget = {
                 database.recipeIngredientDao().deleteByRecipeId(recipe.id)
                 database.recipeStepDao().deleteByRecipeId(recipe.id)
+                // El servidor nunca conocerá la receta: un favorito suyo sin subir se rechazaría siempre
+                database.favoriteRecipeDao().deleteByRecipeId(recipe.id)
                 database.recipeDao().deleteById(recipe.id)
             },
             deleteOnServer = { api.deleteRecipe(familyId, recipe.id) },
@@ -1063,18 +1065,18 @@ class SyncRepository(
             )
             val favoriteAcks = response.favoriteRecipes.orEmpty().map { it.toEntity() }
             val sentFavorites = pendingFavorites + pendingFavoriteDel
-            val sentFavoriteIds = sentFavorites.map { it.id }.toSet()
+            val createdFavoriteIds = pendingFavorites.map { it.id }.toSet()
             // Si el servidor ya tenía el favorito con otro identificador, responde con el suyo. Quien lo
             // quitó durante la subida quitó el de aquí: lo que queda por borrar es el del servidor.
             val unmarkedRecipes = pendingFavorites.map { it.recipeId }.toSet()
-                .filter { database.favoriteRecipeDao().findByRecipeId(it, familyId) == null }
+                .filter { database.favoriteRecipeDao().findAllByRecipeId(it, familyId).isEmpty() }
             database.favoriteRecipeDao().upsertAll(reconcileAcks(
                 favoriteAcks, sentFavorites,
                 database.favoriteRecipeDao().findByIds(favoriteAcks.map { it.id }),
                 withVersion = { row, version -> row.copy(syncVersion = version) },
                 missing = { it.copy(deleted = true, syncVersion = dirtyVersion(it.syncVersion)) }
             ).map {
-                if (it.id in sentFavoriteIds || it.deleted || it.recipeId !in unmarkedRecipes) it
+                if (it.id in createdFavoriteIds || it.deleted || it.recipeId !in unmarkedRecipes) it
                 else it.copy(deleted = true, syncVersion = dirtyVersion(it.syncVersion))
             })
             val noteAcks = response.familyNotes.orEmpty().map { it.toEntity() }
@@ -1301,34 +1303,34 @@ class FavoriteRepository(
 
     suspend fun toggle(recipeId: String) {
         val familyId = sessionStore.familyId ?: return
-        val existing = database.favoriteRecipeDao().findByRecipeId(recipeId, familyId)
-        if (existing != null) {
-            val favoriteDao = database.favoriteRecipeDao()
-            deleteRow(
-                transactor,
-                current = { favoriteDao.findByIds(listOf(existing.id)).firstOrNull { !it.deleted } },
-                forget = { favoriteDao.deleteById(existing.id) },
-                deleteOnServer = { api.removeFavorite(familyId, existing.id) },
-                saveDeleted = { row, updatedAt, version ->
-                    favoriteDao.upsertAll(listOf(row.copy(deleted = true, updatedAt = updatedAt, syncVersion = version)))
-                }
-            )
+        val favoriteDao = database.favoriteRecipeDao()
+        val marked = favoriteDao.findAllByRecipeId(recipeId, familyId)
+        if (marked.isNotEmpty()) {
+            marked.forEach { favorite ->
+                deleteRow(
+                    transactor,
+                    current = { favoriteDao.findByIds(listOf(favorite.id)).firstOrNull { !it.deleted } },
+                    forget = { favoriteDao.deleteById(favorite.id) },
+                    deleteOnServer = { api.removeFavorite(familyId, favorite.id) },
+                    saveDeleted = { row, updatedAt, version ->
+                        favoriteDao.upsertAll(listOf(row.copy(deleted = true, updatedAt = updatedAt, syncVersion = version)))
+                    }
+                )
+            }
         } else {
             if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
             try {
                 val dto = api.addFavorite(familyId, AddFavoriteRequestDto(recipeId))
-                database.favoriteRecipeDao().upsertAll(listOf(dto.toEntity()))
+                favoriteDao.upsertAll(listOf(dto.toEntity()))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                // Sin red: queda pendiente para SyncWorker, sobre el favorito quitado antes si lo hay
+                // Sin red: siempre un favorito nuevo, que el servidor une al que ya tenga de esa receta. Uno
+                // quitado antes no sirve: su versión aquí puede ser vieja o estar subiéndose su borrado.
                 transactor.run {
-                    val favoriteDao = database.favoriteRecipeDao()
-                    if (favoriteDao.findByRecipeId(recipeId, familyId) != null) return@run
+                    if (favoriteDao.findAllByRecipeId(recipeId, familyId).isNotEmpty()) return@run
                     val now = Instant.now().toString()
-                    val removed = favoriteDao.findDeletedByRecipeId(recipeId, familyId)
                     favoriteDao.upsertAll(listOf(
-                        removed?.copy(deleted = false, updatedAt = now, syncVersion = dirtyVersion(removed.syncVersion))
-                            ?: FavoriteRecipeEntity(UUID.randomUUID().toString(), familyId, recipeId, null, now, now, 0L, false)
+                        FavoriteRecipeEntity(UUID.randomUUID().toString(), familyId, recipeId, null, now, now, 0L, false)
                     ))
                 }
             }

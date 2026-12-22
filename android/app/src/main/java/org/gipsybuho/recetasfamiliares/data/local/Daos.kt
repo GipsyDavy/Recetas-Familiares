@@ -262,12 +262,9 @@ interface FavoriteRecipeDao {
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND deleted = 0 ORDER BY updatedAt DESC")
     fun observeFavorites(familyId: String): Flow<List<FavoriteRecipeEntity>>
 
-    @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 0 LIMIT 1")
-    suspend fun findByRecipeId(recipeId: String, familyId: String): FavoriteRecipeEntity?
-
-    /** El favorito quitado de esa receta: el servidor solo admite uno por receta y volver a marcarla lo reutiliza. */
-    @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 1 ORDER BY updatedAt DESC LIMIT 1")
-    suspend fun findDeletedByRecipeId(recipeId: String, familyId: String): FavoriteRecipeEntity?
+    /** Puede haber dos hasta la siguiente subida: el creado aquí sin red y el que ya tenía el servidor. */
+    @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 0")
+    suspend fun findAllByRecipeId(recipeId: String, familyId: String): List<FavoriteRecipeEntity>
 
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 0")
     suspend fun findPendingCreate(familyId: String): List<FavoriteRecipeEntity>
@@ -281,6 +278,9 @@ interface FavoriteRecipeDao {
 
     @Query("DELETE FROM favorite_recipes WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM favorite_recipes WHERE recipeId = :recipeId")
+    suspend fun deleteByRecipeId(recipeId: String)
 
     @Upsert
     suspend fun upsertAll(favorites: List<FavoriteRecipeEntity>)
