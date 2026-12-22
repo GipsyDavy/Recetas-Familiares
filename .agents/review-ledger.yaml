@@ -448,3 +448,35 @@ tasks:
         round: 3
         verdict: "APROBADA_CON_RESERVAS"
         reviewed_commit: "cacd2fc4f0c10c1c557f2ac0b70607511b13fd38"
+  - id: "rel-2026-12-22-v150"
+    name: "Versión 1.5.0 de Android y escritorio"
+    risk: "H"
+    subsystem: "build-clientes"
+    status: "APROBADA"
+    implementer: "Claude Code"
+    base_commit: "503eb3560cce5b685667df346071522ce54d539e"
+    blockers_open: 0
+    validated_commit: "abf2c770324fb80fc6efa969406f469a72918d1a"
+    evidence_sha256: "727080a07f2b8755e83a32a650e977d8cba08b2e40e74b89ea4dce4ff984dfe5"
+    owned_paths:
+      - "android/app/build.gradle.kts"
+      - "desktop/pom.xml"
+      - "desktop/dependency-reduced-pom.xml"
+      - "desktop/build-installer.ps1"
+      - "desktop/installer/nsis-welcome.bmp"
+      - "docs/versiones/v1.5.0.md"
+    reviews:
+      - agent: "Codex"
+        scope: "Que el cambio se limite a los números de versión (versionCode 6 y versionName 1.5.0 en Android; 1.5.0 en pom.xml, dependency-reduced-pom.xml, build-installer.ps1 y la imagen del asistente, que el script redibuja con la versión), sin tocar dependencias, firma, R8 ni configuración de build, y que las comprobaciones de la compilación release sean suficientes"
+        status: "REVISADA"
+        requested_by: "Claude Code"
+        round: 2
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "abf2c770324fb80fc6efa969406f469a72918d1a"
+      - agent: "Google Antigravity"
+        scope: "Que las notas de la versión describan con exactitud lo que cambia desde la 1.4.1 en Android y en escritorio, se entiendan sin conocimientos técnicos, avisen de lo necesario antes de actualizar y no prometan nada más"
+        status: "REVISADA"
+        requested_by: "Claude Code"
+        round: 2
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "abf2c770324fb80fc6efa969406f469a72918d1a"
