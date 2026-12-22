@@ -22,8 +22,14 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
 - **Los bloqueantes de la ronda 2 también están corregidos,** con la reserva de escritorio y el fallo de los widgets que
   encontró Claude Code. Lo creado por REST nace en versión 1 (migración V22) y Android resuelve al actualizar lo que tenía en 0,
   antes de subir nada. Detalle en `CONTINUAR.md`.
-- **Siguiente paso:** con autorización del usuario, enviar la ronda 3 a Codex (última) y la 2 a Antigravity, cuyo primer envío
-  acabó sin informe por una lectura denegada. Encargos y entradas en `.superpowers/revision-3/` de este worktree (no versionado).
+- **Ronda 3 de Codex, la última: cambios requeridos.** H7, H8 y H9 quedan resueltas. Tres Altas y una Media nuevas, confirmadas
+  por Claude Code leyendo el código, sin reproducir. De la última corrección: una pantalla abierta puede devolver a una fila la
+  marca de la migración y perder un borrado (H10), y los borrados sin red no cambian `updatedAt` (H11, Media). Anteriores a la
+  tarea: el ACK pisa lo editado durante la subida en recetas, despensa, favoritos y notas (H12), y el servidor no bloquea la
+  fila en esos mismos datos (H13). La compra ya está protegida de H12 y H13.
+- **Ronda 2 de Antigravity:** aprobada con reservas, todas Bajas. Añade una: textos de `SyncRepositoryRoomTest` que aún hablan
+  de la versión 0.
+- **Siguiente paso:** decide el usuario. Corregir abre una tarea sucesora con rondas nuevas; aceptar el riesgo cierra esta.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. Después se distribuye el APK: antes de instalarlo, cada familiar debe abrir la aplicación con
   red y esperar a que sincronice.
