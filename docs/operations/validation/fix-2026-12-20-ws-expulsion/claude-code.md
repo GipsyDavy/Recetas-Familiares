@@ -1,12 +1,20 @@
-Commit: e79512ff495d81ecbaa20cc0e659a623ff239231
-Evidencia-SHA256: a88ed779cc95b30a708b061f86c9faaa13cc637877b3e7df8e08fb0eccc2a7e8
+Commit: b2643a1fb8e2ac82e00fde11a4dad3dc25bbb63c
+Evidencia-SHA256: f42daec7b55ee0aa5a775f0c885896c6408666108cc9f5c28104b51e8acf8a1f
 Veredicto: APROBADA_CON_RESERVAS
 
-> **[Agente: Claude Code | Modelo: claude-opus-5-5 | Esfuerzo: high (confirmado por el usuario; el host no lo informa) | Nivel: H]**
+> **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high (ambos informados por el host) | Nivel: H]**
 
-Ronda 1, en solo lectura sobre el código. El ámbito es el rango completo `e9bb55a..e79512f`: aislamiento familiar,
-integración con los clientes Android, escritorio e iOS, concurrencia y calidad de las pruebas. Se aplicaron
-`/security-review` y `/VibeSec`.
+Ronda 2, en solo lectura sobre el código. La rama se rehízo sobre `main` (`e8a044f`) y cambian los commits, no el
+código. Ámbito: el rango completo del arreglo, `1f184f5` a `b2643a1`, en aislamiento familiar, integración con los
+clientes, concurrencia y calidad de las pruebas.
+
+- **Equivalencia comprobada:** `git range-diff` marca como iguales los dos commits de producto (`f2169c6` = `1317aad`,
+  `e79512f` = `b2643a1`). Entre `e79512f` y `b2643a1` no hay diferencias en `backend/`, `android/`, `desktop/`, `ios/`,
+  `infra/`, `scripts/backend/` ni `.github/`. Lo que aporta `main` es gobernanza y documentación. Por eso el análisis
+  de la ronda 1, hecho con `claude-opus-5-5` high, `/security-review` y `/VibeSec`, sigue siendo válido y se conserva.
+- **Duda resuelta:** en la ronda 1 no confirmé ni descarté la espera circular con `closeLock`. Leído el bytecode de Spring
+  WebSocket 6.2.19, `ConcurrentWebSocketSessionDecorator.close(CloseStatus)` usa `tryLock()` y sale sin esperar si está
+  ocupado. Esa espera circular no puede darse.
 
 ## Resumen
 
@@ -24,8 +32,8 @@ integración con los clientes Android, escritorio e iOS, concurrencia y calidad 
   sobrevive al DISCONNECT. El cierre físico, posiblemente lento, va en un hilo virtual por sesión y no retiene la
   respuesta HTTP ni la conexión JDBC. El segundo `afterConnectionClosed`, el del contenedor, no hace nada porque la
   sesión ya no está en el registro. Con esto quedan atendidos el hallazgo Alta y el Media de la ronda 1 de
-  Antigravity. No confirmo ni descarto por mi cuenta la espera circular con `closeLock`: el diseño actual ya no
-  retiene el monitor durante `super.handleMessage` ni durante los callbacks, que era la condición necesaria.
+  Antigravity. El diseño actual no retiene el monitor durante
+  `super.handleMessage` ni durante los callbacks.
 - **Pruebas:** `MemberExpulsionTest` usa el endpoint, el broker y `FamilyService` reales con un gestor de
   transacciones falso. Cubre: rollback, commit, varios dispositivos, fallo y lentitud del transporte, trama en curso,
   cierre reentrante, alta ya cerrada, lectura de pertenencia obsoleta y CONNECT que termina después del corte. No hay
@@ -73,10 +81,8 @@ integración con los clientes Android, escritorio e iOS, concurrencia y calidad 
 
 ## Validación
 
-- **Ejecutada en esta sesión (2026-12-22):** JDK 21.0.13 y Maven 3.9.11 en modo offline sobre `f3fd65f`, cuyo
-  código coincide con `e79512f`: desde allí solo cambian el registro, `HANDOFF.md` y el JSON de evidencia. Comando:
-  `mvn -o -B -f backend/pom.xml '-Dtest=MemberExpulsionTest,ChatStompAuthChannelInterceptorTest,FamilyServiceTest,PresenceDisconnectListenerTest,PresenceRegistryTest,PresencePublisherTest' test`.
-  Resultado: 49 pruebas, 0 fallos, 0 errores y 0 omitidas, 10 de ellas de expulsión. `BUILD SUCCESS`.
-- **No ejecutada:** la suite completa del backend (236 pruebas en verde el 2026-12-20, sesión anterior); el escaneo
-  Semgrep y TruffleHog (salida 0 el 2026-12-20, sesión anterior); una prueba con Tomcat real; la reconexión real de
-  los clientes Android y escritorio.
+- **Ejecutada en esta sesión (2026-12-22) sobre `b2643a1`:** suite completa del backend con la base de pruebas
+  (`mvn -B -f backend/pom.xml test`, JDK 21 y Maven 3.9.11): 236 pruebas, 0 fallos, 0 errores y 0 omitidas. Antes, las 49 de
+  chat, familia y presencia, también en verde. Escaneo en modo `sprint` con salida 0: Semgrep sin hallazgos y TruffleHog
+  sin secretos verificados (3 URL de ejemplo `example.test`, falsos positivos conocidos).
+- **No ejecutada:** una prueba con Tomcat real y la reconexión real de los clientes Android y escritorio.
