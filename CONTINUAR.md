@@ -7431,7 +7431,8 @@ DESPUES del `204`, en un comando aparte.
 - Una subida ya enviada no se corta hasta guardar la respuesta: antes, sustituirla podía hacer perder lo que se editara después.
 - Android, tarea H fix-2026-12-22-subida-y-sesion, sucesora de la anterior: cerrar sesión con una subida en vuelo y volver a entrar
   enseguida con la misma cuenta podía borrar del servidor lo que se acababa de subir. Reproducido en el emulador y corregido: lo que
-  responde a una sesión cerrada se descarta. Tras un 400, lo que sigue siendo válido sube en la misma sincronización.
+  responde a lo que había antes de vaciar los datos del teléfono se descarta. Tras un 400, lo que sigue siendo válido sube en la misma
+  sincronización. Si la sesión caduca sola no se vacía nada, y lo editado durante la subida se conserva al volver a entrar.
 - Residuos: si el servidor rechaza el lote (401, 403 y otros 4xx, salvo 408 y 429, que se reintentan; el 400, a la segunda) no se insiste, y queda para el trabajo
   periódico o la siguiente edición. Si la red o el proceso caen después de que el servidor acepte y antes de que llegue la
   respuesta, y se vuelve a editar lo mismo, gana el servidor y ese último cambio se pierde (sprint 2.2). Solo se sube lo de la
