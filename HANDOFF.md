@@ -63,8 +63,9 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
     después. Está documentado en `CONTINUAR.md`. Codex lo considera bloqueante; Antigravity, aceptable.
   - H27 (Media, heredado): al editar con red, Android no retira los ingredientes y pasos sustituidos hasta la siguiente
     descarga. Editar sin red antes de ella da un 409 propio, del que se recupera conservando la edición de la receta.
-  - Antigravity (Baja): volver a marcar con red un favorito cuyo borrado sin red ya viaja puede perderse, y el servidor simulado de
-    `FavoriteSyncSequencesTest` no lo refleja. Y un comentario obsoleto en `SyncControllerTest` (el contenido ya no sube la versión).
+  - Antigravity (Baja), descartado: suponía que `FavoriteRecipeEntity.restore()` no sube la versión de un favorito activo, pero la
+    sube siempre, igual que el servidor simulado de la prueba. Sí es cierto el comentario obsoleto en `SyncControllerTest` (el
+    contenido ya no sube la versión de la receta).
   - Informes: [Codex](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md),
     [Antigravity](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/antigravity.md).
 - **Siguiente paso:** decide el usuario: aceptar el riesgo de la ronda 3 de Codex o abrir una sucesora que lo corrija.
