@@ -60,6 +60,7 @@ class FavoriteAndNoteRepositoryOfflineTest {
     @Test
     fun `toggle favorite offline crea favorito pendiente con syncVersion 0`() = runTest {
         coEvery { favoriteDao.findByRecipeId("r1", FAMILY_ID) } returns null
+        coEvery { favoriteDao.findDeletedByRecipeId("r1", FAMILY_ID) } returns null
         coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns recipe("r1")
         coEvery { api.addFavorite(any(), any()) } throws IOException("sin red")
         val saved = slot<List<FavoriteRecipeEntity>>()

@@ -265,6 +265,10 @@ interface FavoriteRecipeDao {
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 0 LIMIT 1")
     suspend fun findByRecipeId(recipeId: String, familyId: String): FavoriteRecipeEntity?
 
+    /** El favorito quitado de esa receta: el servidor solo admite uno por receta y volver a marcarla lo reutiliza. */
+    @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 1 ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun findDeletedByRecipeId(recipeId: String, familyId: String): FavoriteRecipeEntity?
+
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 0")
     suspend fun findPendingCreate(familyId: String): List<FavoriteRecipeEntity>
 

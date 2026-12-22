@@ -280,6 +280,105 @@ class ConcurrentEditSyncTest {
         assertEquals(7.0 to 5L, shown.quantity to shown.syncVersion)
     }
 
+    /** Se guardó con red (versión 5) y se volvió a cambiar sin red: la respuesta de la versión 4 no rebaja la base. */
+    @Test
+    fun `una respuesta vieja no rebaja la version base de un cambio posterior`() = runTest {
+        for (deleted in listOf(false, true)) {
+            pushed.clear()
+            database.stockDao().upsertAll(listOf(stockItem(quantity = 5.0, syncVersion = -3L)))
+            whilePushing {
+                database.stockDao().upsertAll(listOf(stockItem(quantity = 9.0, syncVersion = -5L).copy(deleted = deleted)))
+                page(stockItems = listOf(stockDto(5.0, 4L)))
+            }
+            sync.pushThenPull()
+            whilePushing { page() }
+            sync.pushThenPull()
+
+            assertEquals(listOf(5L to deleted), pushed.last().stockItems.orEmpty().map { it.baseSyncVersion to it.deleted })
+        }
+    }
+
+    /** Las marcas de la app anterior no son versiones: ninguna cuenta como posterior a la respuesta. */
+    @Test
+    fun `una marca de la app anterior no pasa por version posterior`() = runTest {
+        for ((mark, expected) in listOf(LEGACY_SYNC_VERSION to 4L, UNRESOLVED_SYNC_VERSION to -4L)) {
+            database.stockDao().upsertAll(listOf(stockItem(quantity = 5.0, syncVersion = -3L)))
+            whilePushing {
+                database.stockDao().upsertAll(listOf(stockItem(quantity = 5.0, syncVersion = mark)))
+                page(stockItems = listOf(stockDto(5.0, 4L)))
+            }
+            sync.pushThenPull()
+
+            assertEquals(expected, database.stockDao().observeStock(FAMILY_ID).first().single().syncVersion)
+        }
+    }
+
+    // Un solo favorito por receta
+
+    @Test
+    fun `el favorito vuelto a marcar con red no se pierde con la respuesta de haberlo quitado`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = -3L).copy(deleted = true)))
+        coEvery { api.addFavorite(any(), any()) } returns favoriteDto(5L)
+        whilePushing {
+            favorites.toggle("r-1")
+            page(favoriteRecipes = listOf(favoriteDto(4L).copy(deleted = true)))
+        }
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("f-1" to 5L), shownFavorites())
+    }
+
+    @Test
+    fun `volver a marcar sin red reutiliza el favorito quitado`() = runTest {
+        coEvery { api.addFavorite(any(), any()) } throws IOException("sin red")
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        for (removed in listOf(4L, -4L)) {
+            database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = removed).copy(deleted = true)))
+
+            favorites.toggle("r-1")
+
+            assertEquals(listOf("f-1" to -4L), shownFavorites())
+            assertEquals(emptyList<FavoriteRecipeEntity>(), database.favoriteRecipeDao().findPendingDelete(FAMILY_ID))
+        }
+    }
+
+    /** El servidor ya tenía el favorito con otro identificador, conocido aquí o no: responde con el suyo. */
+    @Test
+    fun `el favorito que el servidor ya tenia sustituye al creado aqui`() = runTest {
+        for (known in listOf(false, true)) {
+            pushed.clear()
+            database.favoriteRecipeDao().deleteById("f-1")
+            if (known) database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+            database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 0L).copy(id = "f-2")))
+            whilePushing { page(favoriteRecipes = listOf(favoriteDto(3L), favoriteDto(1L).copy(id = "f-2", deleted = true))) }
+
+            repeat(2) { sync.pushThenPull() }
+
+            assertEquals(listOf("f-1" to 3L), shownFavorites())
+            assertEquals(1, pushed.size)
+        }
+    }
+
+    @Test
+    fun `el favorito quitado durante la subida no vuelve con el identificador del servidor`() = runTest {
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 0L).copy(id = "f-2")))
+        whilePushing {
+            favorites.toggle("r-1")
+            page(favoriteRecipes = listOf(favoriteDto(3L), favoriteDto(1L).copy(id = "f-2", deleted = true)))
+        }
+        sync.pushThenPull()
+        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+        whilePushing { page() }
+        sync.pushThenPull()
+
+        assertEquals(
+            listOf(Triple("f-1", 3L, true)),
+            pushed.last().favoriteRecipes.orEmpty().map { Triple(it.id, it.baseSyncVersion, it.deleted) }
+        )
+    }
+
     /** Sin cambios entretanto, lo subido queda sincronizado y no se repite. */
     @Test
     fun `lo que no cambio durante la subida queda al dia`() = runTest {
@@ -291,6 +390,9 @@ class ConcurrentEditSyncTest {
         assertEquals(1, pushed.size)
         assertEquals(4L, database.stockDao().observeStock(FAMILY_ID).first().single().syncVersion)
     }
+
+    private suspend fun shownFavorites() =
+        database.favoriteRecipeDao().observeFavorites(FAMILY_ID).first().map { it.id to it.syncVersion }
 
     private suspend fun editStock(item: StockItemEntity, quantity: Double) =
         stock.update(item, "Leche", quantity, null, null, null, null)

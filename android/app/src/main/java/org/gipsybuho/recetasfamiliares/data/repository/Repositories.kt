@@ -195,10 +195,11 @@ private fun serverWinsWithoutBase(local: SyncRow, remote: SyncRow): Boolean =
 
 /**
  * La respuesta de un push refleja lo que se subió, no lo que la persona hizo mientras estaba en vuelo:
- *  - un ACK borrado gana siempre: es el reenvío de un alta que otro borró, y el servidor no la resucita;
+ *  - la fila parte de una versión posterior a la del ACK: se guardó con red entretanto y el ACK es viejo,
+ *    aunque después haya vuelto a cambiar sin red;
+ *  - un ACK borrado gana: es el reenvío de un alta que otro borró, y el servidor no la resucita;
  *  - la fila ya no está: se borró sin haber subido nunca, y [missing] decide qué queda pendiente;
- *  - la fila no cambió desde que se envió: queda como dice el servidor;
- *  - tiene una versión posterior a la del ACK: se guardó con red entretanto y el ACK es viejo;
+ *  - la fila no cambió desde que se envió, o no tiene nada pendiente: queda como dice el servidor;
  *  - cambió: conserva sus cambios (o su borrado) sobre la nueva versión base y sigue pendiente.
  */
 private fun <E : SyncRow> reconcileAcks(
@@ -212,11 +213,12 @@ private fun <E : SyncRow> reconcileAcks(
     val currentById = current.associateBy { it.id }
     return acks.mapNotNull { ack ->
         val now = currentById[ack.id]
+        val base = now?.let { pushBaseVersion(it.syncVersion) }
         when {
+            base != null && base > ack.syncVersion -> null
             ack.deleted -> ack
-            now == null -> missing(ack)
-            now == sentById[ack.id] -> ack
-            now.syncVersion > ack.syncVersion -> null
+            now == null -> if (ack.id in sentById) missing(ack) else ack
+            now == sentById[ack.id] || now.syncVersion > 0 -> ack
             else -> withVersion(now, dirtyVersion(ack.syncVersion))
         }
     }
@@ -1060,12 +1062,21 @@ class SyncRepository(
                 response.shoppingListItems.orEmpty().map { it.id }.toSet()
             )
             val favoriteAcks = response.favoriteRecipes.orEmpty().map { it.toEntity() }
+            val sentFavorites = pendingFavorites + pendingFavoriteDel
+            val sentFavoriteIds = sentFavorites.map { it.id }.toSet()
+            // Si el servidor ya tenía el favorito con otro identificador, responde con el suyo. Quien lo
+            // quitó durante la subida quitó el de aquí: lo que queda por borrar es el del servidor.
+            val unmarkedRecipes = pendingFavorites.map { it.recipeId }.toSet()
+                .filter { database.favoriteRecipeDao().findByRecipeId(it, familyId) == null }
             database.favoriteRecipeDao().upsertAll(reconcileAcks(
-                favoriteAcks, pendingFavorites + pendingFavoriteDel,
+                favoriteAcks, sentFavorites,
                 database.favoriteRecipeDao().findByIds(favoriteAcks.map { it.id }),
                 withVersion = { row, version -> row.copy(syncVersion = version) },
                 missing = { it.copy(deleted = true, syncVersion = dirtyVersion(it.syncVersion)) }
-            ))
+            ).map {
+                if (it.id in sentFavoriteIds || it.deleted || it.recipeId !in unmarkedRecipes) it
+                else it.copy(deleted = true, syncVersion = dirtyVersion(it.syncVersion))
+            })
             val noteAcks = response.familyNotes.orEmpty().map { it.toEntity() }
             database.familyNoteDao().upsertAll(reconcileAcks(
                 noteAcks, pendingNotes + pendingNoteDelete, database.familyNoteDao().findByIds(noteAcks.map { it.id }),
@@ -1309,11 +1320,17 @@ class FavoriteRepository(
                 database.favoriteRecipeDao().upsertAll(listOf(dto.toEntity()))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                // Offline: save locally with syncVersion=0 for SyncWorker to push later
-                val now = Instant.now().toString()
-                database.favoriteRecipeDao().upsertAll(listOf(
-                    FavoriteRecipeEntity(UUID.randomUUID().toString(), familyId, recipeId, null, now, now, 0L, false)
-                ))
+                // Sin red: queda pendiente para SyncWorker, sobre el favorito quitado antes si lo hay
+                transactor.run {
+                    val favoriteDao = database.favoriteRecipeDao()
+                    if (favoriteDao.findByRecipeId(recipeId, familyId) != null) return@run
+                    val now = Instant.now().toString()
+                    val removed = favoriteDao.findDeletedByRecipeId(recipeId, familyId)
+                    favoriteDao.upsertAll(listOf(
+                        removed?.copy(deleted = false, updatedAt = now, syncVersion = dirtyVersion(removed.syncVersion))
+                            ?: FavoriteRecipeEntity(UUID.randomUUID().toString(), familyId, recipeId, null, now, now, 0L, false)
+                    ))
+                }
             }
         }
     }

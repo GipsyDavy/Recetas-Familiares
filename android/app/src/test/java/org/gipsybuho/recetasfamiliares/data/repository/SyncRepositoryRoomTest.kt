@@ -38,7 +38,7 @@ import retrofit2.Response
 
 /**
  * Sincronización contra una base Room de verdad: qué cuenta como pendiente lo deciden las consultas
- * SQL. En el servidor, lo creado por REST empieza en versión 0, la misma que marca un alta sin subir.
+ * SQL. La versión 0 marca un alta sin subir; la app anterior también la guardaba en copias del servidor.
  */
 @RunWith(RobolectricTestRunner::class)
 class SyncRepositoryRoomTest {
