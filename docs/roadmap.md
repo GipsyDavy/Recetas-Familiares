@@ -13,14 +13,14 @@ publicar necesitan cada vez una orden del usuario.
 | 0 | Cerrar `fix-2026-12-22-subida-al-reconectar`: ronda 2, PR y fusión | Android, escritorio | H |
 | 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | M |
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
-| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room) | Android | H |
+| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6) | Android | H |
 | 2.3 | Avisar cuando un conflicto descarta un cambio propio | Android, escritorio | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
 | 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar el formulario antes de guardar | Android | M |
 | 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. Publicar la **1.6.0** | Escritorio | M |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
-| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio. Publicar la **1.7.0** | Servidor, escritorio | H |
+| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10). Publicar la **1.7.0** | Servidor, escritorio | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
 | 8.1 | Pizarra: tarjeta y listado de recetas | Android, escritorio | M |
 | 8.2 | Pizarra: detalle de receta | Android, escritorio | M |
