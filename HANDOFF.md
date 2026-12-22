@@ -18,31 +18,25 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   de 30 minutos, y tras un 409 lo que no chocaba no se volvía a subir hasta la siguiente sincronización.
 - **Diseño:** tras resolver un 409 se repite la subida una sola vez, si siguen la misma familia y sesión. Si queda algo pendiente
   se programa un trabajo único que Android lanza al haber red. Sin cambios en el servidor ni en el esquema de Room.
-- **Rondas 1 y 2:** [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md) pidieron cambios sobre `696ec8b` y `9a4be4f`. Los de la ronda 1 se
-  corrigieron en `9a4be4f`; H1 de Antigravity se descartó.
-- **Corregido tras la ronda 2** en `70a3853`, con cada fallo reproducido antes por una prueba en rojo:
-  - **R8 y H7:** se observan las filas pendientes con su fecha, no solo si hay alguna: cada edición programa su subida aunque los
-    reintentos anteriores se agotaran. Lo que la sincronización retira o repite no programa nada.
-  - **R9:** desde que se envía el lote hasta guardar la respuesta no se cancela.
-  - **R11 y H6:** el trabajo periódico hace un intento por ciclo y solo reintenta una descarga a medias. Los rechazos permanentes
-    no se repiten; el 400, una vez.
-  - **R12 y R13:** las respuestas simuladas confirman lo que se envió, se comprueban valor y versión finales, y `SyncWorkerTest`
-    ejecuta el `doWork()` real.
-- **No corregido, en la [hoja de ruta](docs/roadmap.md):** R6 (respuesta perdida por la red o por la muerte del proceso y nueva edición de lo mismo)
-  en el sprint 2.2, y R10 (la petición toma la sesión vigente; anterior a la tarea) en el 6.2.
-- **Validado:** suite de Android sobre `70a3853`, 263 pruebas y 0 fallos; escaneo sin bloqueantes. En emulador, contra la
-  base de pruebas: tras un rechazo, lo guardado después sin red hizo subir todo 7 s después de volver la red, con la aplicación
-  en segundo plano. El corte de una subida ya enviada solo está cubierto por la prueba automática: en el emulador no se logró provocar.
-- **Ronda 3, la última:** Codex pide cambios y Antigravity aprueba con reservas Bajas (H8 a H10). R8 y R9 quedan cerrados.
-  - **Bloqueante R14:** si se cierra la sesión con una subida en vuelo y la misma persona vuelve a entrar antes de que llegue la
-    respuesta, `reconcileAcks` no encuentra la fila, que quitó el vaciado de Room, la toma por borrada y deja pendiente su
-    borrado en el servidor. Contrastado leyendo el código, sin reproducir. Ya podía ocurrir con «Actualizar» y con el trabajo
-    periódico; `NonCancellable` lo extiende a la subida inmediata. Antigravity no lo vio: da por suficiente comparar la persona.
-  - **R15 (Media):** un fallo de red seguido del primer 400 deja lo válido para el trabajo periódico. **R16 (Baja):** ninguna prueba
-    agota de verdad los reintentos.
-- **Decisión del usuario (2026-12-22): corregir.** `fix-2026-12-22-subida-al-reconectar` queda SUSTITUIDA y la sucesora `fix-2026-12-22-subida-y-sesion` corrige R14, R15,
-  R16 y las reservas H9 y H10. R10 (y H8) siguen en el sprint 6.2, y R6 en el 2.2.
-- **Siguiente paso:** reproducir R14, corregir, validar y, con autorización del usuario, enviar la ronda 1 a Codex y a Antigravity.
+- **Tarea anterior, `fix-2026-12-22-subida-al-reconectar`:** agotó tres rondas y quedó SUSTITUIDA. En la última, Antigravity aprobó con reservas y
+  Codex pidió cambios por R14. Informes de [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md).
+- **Decisión del usuario (2026-12-22): corregir**, junto con los avisos menores. Hecho en `077f07a`, con cada fallo de código
+  reproducido antes por una prueba en rojo:
+  - **R14:** si se cerraba la sesión con una subida en vuelo y la misma persona volvía a entrar antes de la respuesta, lo que el
+    vaciado de Room había quitado se tomaba por borrado, y la siguiente sincronización lo borraba del servidor. Cada sesión lleva ahora
+    un número (`SessionStore.generation`) que se comprueba dentro de la transacción que aplica respuestas y descargas, antes de
+    enviar y al mover el cursor.
+  - **R15:** tras un 400, lo que sigue siendo válido se sube en la misma sincronización si la descarga cambió el lote.
+  - **H9:** si cancelan el trabajo durante la subida, no se pide después la descarga. **R16 y H10:** pruebas y documentación.
+- **No corregido, en la [hoja de ruta](docs/roadmap.md):** R6 en el sprint 2.2; R10 y H8 (la petición toma la sesión vigente) en el 6.2.
+- **Límite conocido:** el número también cambia si la sesión caduca sola, que no vacía Room. Una respuesta de subida que llegue
+  después se descarta y esa fila sigue pendiente: al resolver el 409 gana el servidor, que ya tiene lo enviado. Solo se perdería
+  lo que se volviera a editar en la misma fila antes de sincronizar, como en R6.
+- **Validado:** suite de Android sobre `077f07a`, 268 pruebas y 0 fallos; escaneo sin bloqueantes. En el emulador, contra la base de
+  pruebas y con la respuesta retenida 28 s: la versión anterior borró el producto del servidor al volver a entrar; la corregida lo
+  conservó, y no envió ningún borrado.
+- **Sin probar:** dispositivo real, compilación `release` y corte de una subida en el emulador (solo prueba automática).
+- **Siguiente paso:** con autorización del usuario, ronda 1 de Codex y Antigravity sobre `077f07a`.
 
 ## Pendiente en tareas aparte
 
