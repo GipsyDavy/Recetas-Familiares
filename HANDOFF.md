@@ -17,7 +17,9 @@ Rama `gov/modelos-opus-5-6` desde `main` (`f0c7c6e`), en el worktree `recetas-go
 - **Correcciones aplazadas de `gov-2026-12-20-modelos`, hechas aquí:** se retira la excepción «salvo aceptación expresa
   del usuario» y se remite a `AGENTS.md` §4; la fila de Sol queda acotada a las H que no son de seguridad ni de bajo
   nivel.
-- **Siguiente acción:** revisiones independientes de Codex (`gpt-6.2-sol` high) y de Google Antigravity
+- **Ronda 1 (2026-12-22):** Codex `CAMBIOS_REQUERIDOS` (una Media: comprobar también el esfuerzo en las H), ya corregida.
+  Antigravity `APROBADA`, sobre el texto anterior a esa corrección.
+- **Siguiente acción:** ronda 2 de Codex (`gpt-6.2-sol` high) y de Google Antigravity
   (`gemini-4-carbon` high), en solo lectura y con autorización del usuario para enviarlas. El estado manda en el
   [registro](.agents/review-ledger.yaml).
 - **No mezclar:** `feat/lista-compra-manual` (PR #37) y `fix/ws-expulsion-miembro` también editan el registro y este

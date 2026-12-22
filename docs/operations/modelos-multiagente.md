@@ -63,8 +63,13 @@ Cambio: <modelo y esfuerzo anteriores> → <nuevos> · <tarea, nivel y motivo>
 ```
 
 - Cómo: con las herramientas de sesión de la aplicación de escritorio (`set_session_model` y `set_session_effort` sobre
-  la propia sesión, `self`) y comprobándolo después con `get_session`. La aplicación puede pedir permiso al usuario; si
-  se deniega, no se insiste ni se busca otra vía.
+  la propia sesión, `self`). La aplicación puede pedir permiso al usuario; si se deniega, no se insiste ni se busca otra
+  vía.
+- Son dos cambios separados y puede aplicarse solo uno. Después se comprueban **los dos valores**, modelo y esfuerzo, con
+  `get_session`. Si falta alguno, se corrige; si no se puede, una H no empieza o se detiene, queda pendiente y se avisa
+  al usuario.
+- En una H se comprueban modelo y esfuerzo al empezar, antes de emitir un veredicto y al cerrar. Lo hecho por debajo del
+  mínimo en cualquiera de los dos no vale: se declara y se repite con el perfil de la tabla.
 - Sin esas herramientas (terminal, IDE) rige la regla general: recomendar el cambio en una línea y esperar.
 - Subir se puede en cualquier momento, y es obligatorio si una tarea resulta ser H: lo ya hecho por debajo del mínimo
   se repasa entero. Bajar, solo entre tareas: nunca con una H a medias, incluidos su revisión, registro y relevo.
@@ -79,8 +84,7 @@ la conversación y **la sesión se queda en ese modelo**. Desde Opus 5.6: a Opus
 biología y a Opus 5.5 por criptoanálisis o investigación de LLM. Puede ocurrir en las revisiones de seguridad de este
 proyecto.
 
-- En una H se comprueba el modelo al empezar, antes de emitir un veredicto y al cerrar. Opus 4.8 y Opus 5 no alcanzan
-  el mínimo.
+- Lo detectan las comprobaciones de una H (apartado anterior). Opus 4.8 y Opus 5 no alcanzan el mínimo.
 - Si ha cambiado, se vuelve a Opus 5.6 `high`, se declara en el informe y se repite lo hecho con el modelo inferior.
 - Si el filtro vuelve a saltar, no se reformula el encargo para eludirlo: se informa al usuario, que decide.
 

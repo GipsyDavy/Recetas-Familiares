@@ -205,8 +205,9 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
   medias ni usa modelos de pago aparte. Condiciones en
   [modelos-multiagente.md](docs/operations/modelos-multiagente.md#cambio-automático-de-modelo-y-esfuerzo). Codex y
   Google Antigravity siguen recomendando y esperando.
-- Si el host cambia el modelo por su cuenta (por ejemplo, un filtro de seguridad del proveedor), lo hecho en una H por
-  debajo del mínimo no vale: se vuelve al modelo de la tabla, se declara y se repite.
+- Si el modelo o el esfuerzo efectivos de una H quedan por debajo del mínimo, también si los cambia el host por su cuenta
+  (por ejemplo, un filtro de seguridad del proveedor), lo hecho así no vale: se vuelve al perfil de la tabla, se declara
+  y se repite.
 - Nunca se baja de modelo ni de esfuerzo para cerrar una H. Cada agente usa solo modelos de su proveedor.
 - No participan funciones del host que lancen trabajo fuera del registro (subagentes paralelos, automatizaciones,
   ramas o PR automáticas, búsquedas externas con datos del proyecto) sin orden expresa. Ningún modelo recibe datos
