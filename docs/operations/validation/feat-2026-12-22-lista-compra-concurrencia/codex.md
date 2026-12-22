@@ -1,5 +1,5 @@
-Commit: f1e47467739bda3f86b4b0c1f4b857717f045859
-Evidencia-SHA256: 78dde0e6ea991f803f8415c427c0dcde1b507db065b131c87098c5aa284eb8c9
+Commit: 5193356de60ad736b48595827b4010eb1a5ac26a
+Evidencia-SHA256: 6c799a329fbee865a3643cd44f1c60e2a0680f2bfb1d5e83eb4faa5d8a816dbb
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
@@ -7,625 +7,687 @@ Veredicto: CAMBIOS_REQUERIDOS
 [Modelo recomendado: gpt-6.3-astra high]
 
 **Tarea:** `feat-2026-12-22-lista-compra-concurrencia`  
-**Ronda:** 1  
+**Ronda:** 2  
 **Ámbito:** corrección, persistencia y sincronización.  
 **Modalidad:** revisión estática independiente, exclusivamente en lectura.
 
 ## 1. Resumen ejecutivo
 
-La corrección mejora sustancialmente la protección de las modificaciones locales y la serialización de escrituras del servidor. H10 y H11 quedan resueltos para las secuencias originales.
+La corrección resuelve las secuencias originales de H14, H15, H17 y H18. También elimina el conflicto de unicidad que motivó H16 cuando el favorito ya existe en el servidor.
 
-**H12 y H13 requieren todavía cambios.** He identificado dos secuencias en las que pueden perderse modificaciones locales durante la sincronización y una ventana de concurrencia que queda fuera del bloqueo inicial del servidor.
+**Persisten cuatro secuencias de pérdida de cambios o bloqueo de la sincronización.** Dos afectan directamente a la nueva reutilización de favoritos. Las otras dos afectan a recetas y favoritos mediante rutas anteriores a esta ronda.
 
-Además, persisten dos problemas heredados que afectan a la continuidad de la sincronización.
+El bloqueo por familia me parece una solución proporcionada para H17 y H18. No considero necesario añadir ordenación entre listas ni reintentos generales de adquisición de filas para resolver aquellos escenarios concretos.
 
 | Hallazgo | Severidad | Resultado |
 |---|---|---|
-| H10. Reintroducción de la marca de migración | Alta | Resuelto |
-| H11. Fecha antigua en borrados offline | Media | Resuelto |
+| H10. Marcas de migración | Alta | Resuelto |
+| H11. Fechas de borrados offline | Media | Resuelto |
 | H12. ACK que sobrescribe cambios posteriores | Alta | Parcialmente resuelto |
-| H13. Escrituras concurrentes del servidor | Alta | Parcialmente resuelto |
-| H14. ACK de receta anterior a su versión definitiva | Alta | Bloqueante |
-| H15. Pérdida de una versión base posterior pendiente | Alta | Bloqueante |
-| H16. Reactivación offline de favoritos con otro identificador | Alta | Bloqueante heredado |
-| H17. Orden de bloqueo de varias listas de compra | Media | Reserva heredada |
-| H18. Filas creadas después del bloqueo inicial | Alta | Bloqueante residual de H13 |
+| H13. Escrituras concurrentes del servidor | Alta | Resuelto para las secuencias originales, con reserva |
+| H14. Versión definitiva de receta en el ACK | Alta | Resuelto |
+| H15. Retroceso de la versión base pendiente | Alta | Resuelto |
+| H16. Reactivación offline de favoritos | Alta | Parcialmente resuelto |
+| H17. Interbloqueo de listas cruzadas | Media | Resuelto |
+| H18. Filas aparecidas después del bloqueo inicial | Alta | Resuelto para las secuencias originales |
+| H19. Reactivación offline durante el ACK de borrado | Alta | Nuevo bloqueante |
+| H20. Reactivación tras un borrado REST confirmado | Alta | Nuevo bloqueante |
+| H21. Favorito huérfano de una receta nunca subida | Alta | Bloqueante heredado |
+| H22. Versión antigua tras guardar contenido por REST | Alta | Bloqueante heredado, agravado por el rango completo |
+| H23. Reutilización de identificadores descartados | Media | Reserva nueva |
+| H24. Alta simultánea de favorito por REST y sincronización | Media | Reserva residual |
 
-Los hallazgos nuevos se fundamentan en el seguimiento estático de las operaciones. **No he ejecutado reproducciones adicionales** debido a la restricción expresa de solo lectura.
+Los hallazgos H19 a H24 proceden del seguimiento estático del código. No los he reproducido mediante ejecución.
 
 ## 2. Estado de los hallazgos anteriores
 
-### H10. Alta — Reintroducción de marcas de migración
+### H10. Reintroducción de marcas de migración
 
-**Resuelto para la secuencia original.**
+**Resuelto para las secuencias originales.**
 
-Archivos comprobados:
+Referencias:
 
-- `Repositories.kt:230-257,549-556,560-575`
-- `Repositories.kt:603-604,641-663`
-- `Repositories.kt:1291-1304,1356-1381`
-- `Daos.kt:29-34,128-130,265-275`
+- `Repositories.kt:105-112,136-141`
+- `Repositories.kt:232-259,551-558,1324-1333`
 - `AppContainer.kt:80-88`
 
-Las modificaciones offline releen la entidad vigente dentro de la transacción que realiza la escritura. La versión pendiente se calcula a partir de esa entidad.
+Las operaciones offline releen la fila vigente dentro de la transacción. Las marcas especiales de migración se excluyen del cálculo de la versión base enviada al servidor.
 
-`deleteRow` también distingue correctamente entre una entidad nueva todavía almacenada con versión cero y otra cuya subida ya se confirmó mientras permanecía abierta la pantalla.
+La nueva comparación de versiones tampoco interpreta `Long.MAX_VALUE` como una versión real posterior al ACK.
 
-Esto corrige las secuencias anteriores en las que una copia retenida por la interfaz podía:
-
-- Reintroducir `UNRESOLVED_SYNC_VERSION`.
-- Eliminar físicamente una fila que ya había sido confirmada.
-- Recuperar una entidad cuyo borrado ya figuraba en Room.
-
-La configuración de `AppContainer` proporciona el mismo `RoomTransactor` a los repositorios afectados.
-
-Las pruebas de `ConcurrentEditSyncTest.kt:86-153` cubren las secuencias principales.
-
-La conclusión se limita a estas rutas. Las respuestas satisfactorias de algunas operaciones REST continúan escribiéndose directamente, como se indica en el apartado de residuos.
-
-### H11. Media — Fechas antiguas de borrado
+### H11. Fechas antiguas de borrado
 
 **Resuelto.**
 
-Archivos comprobados:
+`Repositories.kt:250-254` actualiza la fecha del borrado pendiente mediante `Instant.now()`.
 
-- `Repositories.kt:192-194,245-252`
-- `ConcurrentEditSyncTest.kt:166-198`
+La corrección evita que una eliminación offline conserve la fecha antigua utilizada al decidir entre cambios locales y remotos.
 
-El borrado offline registra `Instant.now().toString()` y conserva la versión base vigente.
-
-La comparación realizada por `serverWinsWithoutBase` puede utilizar ahora la fecha de la operación de borrado.
-
-Se conserva la prioridad del borrado remoto.
-
-Permanece la limitación conocida de comparar relojes de dispositivos diferentes. No considero que impida cerrar H11 dentro de la política de resolución elegida.
-
-### H12. Alta — ACK que sobrescribe cambios posteriores
+### H12. ACK que sobrescribe cambios posteriores
 
 **Parcialmente resuelto.**
 
-Archivos comprobados:
+Referencias:
 
-- `Repositories.kt:204-223`
-- `Repositories.kt:862-875`
-- `Repositories.kt:1014-1076`
-- `ConcurrentEditSyncTest.kt:203-293`
+- `Repositories.kt:205-224`
+- `Repositories.kt:1016-1086`
+- `Repositories.kt:1324-1333`
 
-La extracción de `reconcileAcks` y la lectura transaccional de `readPendingBatch` son adecuadas.
+La protección de cambios pendientes funciona para los ACK activos y para versiones base posteriores.
 
-El caso original de despensa, con una modificación posterior durante el envío y sin otra escritura intermedia, queda corregido.
+Continúa existiendo una excepción cuando se recibe un ACK borrado y el usuario ha reactivado sin red el mismo favorito mientras viajaba la petición.
 
-También mejora el tratamiento de entidades eliminadas durante su primera subida.
+La nueva reutilización del identificador hace alcanzable esa secuencia. Se desarrolla en H19.
 
-Sin embargo, la reconciliación depende de dos condiciones que no siempre se cumplen:
+### H13. Escrituras concurrentes del servidor
 
-1. Que la versión del ACK corresponda al estado definitivo de la transacción del servidor.
-2. Que una versión local posterior pueda reconocerse mediante una comparación numérica directa de `syncVersion`.
+**Resuelto para las secuencias originales, con la reserva H24.**
 
-H14 y H15 detallan ambos casos.
+Referencias:
 
-### H13. Alta — Escrituras concurrentes del servidor
+- `SyncService.java:262-274,351-376`
+- `FamilyRepository.java:19-20`
+- `ShoppingListService.java:149,163,199,230,248,278-281`
+- `FavoriteRecipeService.java:55-65,74-81`
 
-**Parcialmente resuelto.**
+La adquisición del bloqueo de familia antes de las filas del lote elimina el solapamiento entre dos subidas de la misma familia.
 
-Archivos comprobados:
+Los bloqueos de las entidades continúan siendo necesarios frente a las escrituras REST. La corrección los conserva.
 
-- `SyncService.java:262-269,338-369`
-- `RecipeRepository.java:28-37`
-- `StockItemRepository.java:24-33`
-- `FavoriteRecipeRepository.java:24-36`
-- `FamilyNoteRepository.java:24-33`
-- `RecipeService.java:106-133`
-- `RecipeContentService.java:49-65,87-102`
-- `RecipePhotoService.java:154-163`
-- `StockItemService.java:80-106`
-- `FamilyNoteService.java:86-104`
-- `FavoriteRecipeService.java:55-65,74-82`
+No he encontrado otro ciclo concreto de espera entre las escrituras REST de compra examinadas y una subida que tenga adquirida la familia. Queda una carrera de creación de favoritos por su clave lógica, distinta del interbloqueo anterior.
 
-Para las filas existentes cuando se ejecuta la consulta inicial, la solución es coherente.
+### H14. ACK de receta anterior a su versión definitiva
 
-El servidor obtiene los bloqueos en un orden fijo de tablas y ordena los identificadores dentro de cada consulta. Las escrituras REST pertinentes utilizan la consulta con bloqueo antes de modificar la entidad.
+**Resuelto en `push`.**
 
-Los ingredientes, pasos y fotos quedan protegidos mediante su receta.
+Referencias:
 
-La secuencia original de borrado concurrente sobre una fila existente queda cubierta.
+- `SyncService.java:274-278,323-329`
+- `SyncService.java:523-527`
+- `SyncControllerTest.java:660-682`
 
-Persisten dos límites:
+La respuesta conserva las entidades de receta hasta terminar de procesar su contenido. Los DTO se construyen después de los ingredientes, pasos y fotos.
 
-- Las listas de compra conservan un orden de adquisición dependiente de la petición, descrito en H17.
-- Una fila ausente durante el bloqueo inicial puede aparecer antes de la lectura posterior sin bloqueo, descrito en H18.
+La prueba nueva comprueba correctamente:
 
-## 3. Hallazgos de la ronda 1
+1. La versión devuelta por la subida.
+2. Su igualdad con una descarga posterior.
+3. La aceptación de un borrado basado en esa versión.
 
-### H14. Alta — El ACK de receta contiene una versión anterior a la definitiva
+La corrección cubre el supuesto original. Existe una ruta REST independiente con un efecto equivalente, descrita en H22.
 
-**Bloqueante. Defecto del servidor anterior a esta corrección que impide completar H12.**
+### H15. Retroceso de una versión base posterior pendiente
 
-Archivos:
+**Resuelto.**
 
-- `SyncService.java:271-283,318-325`
-- `SyncService.java:454-456,495-497,1007-1009`
-- `RecipeEntity.java:234-236,258-260`
-- `Repositories.kt:162-185,990-994,1015-1020`
-- `SyncControllerTest.java:100-155`
-- `ConcurrentEditSyncTest.kt:248-265`
+`Repositories.kt:215-222` calcula la versión base antes de examinar `ack.deleted`.
 
-#### Causa
+Una fila pendiente con versión `-5` conserva su contenido y su base frente a un ACK de versión 4, independientemente de que el ACK sea activo o borrado.
 
-`SyncService.push` construye la respuesta de cada receta inmediatamente después de `upsertRecipe`.
+Las pruebas de `ConcurrentEditSyncTest.kt:285-313` aportan cobertura del retroceso y de las marcas heredadas.
 
-```java
-upsertRecipe(family, pushUser, item)
-    .ifPresent(recipe -> recipes.add(toRecipeResponse(recipe)));
-```
+### H16. Reactivación offline de favoritos
 
-Después procesa ingredientes, pasos y fotos.
+**Resuelto el bloqueo original por duplicidad. Parcialmente resuelta la conservación de la intención del usuario.**
 
-Estas operaciones ejecutan `recipe.markContentChanged()`, que termina incrementando `syncVersion`.
+Referencias:
 
-El DTO de receta ya construido conserva la versión anterior.
-
-La propia prueba `SyncControllerTest.java:144` espera una versión 1 para una receta enviada junto con un ingrediente y un paso. La descarga posterior comprueba los identificadores, pero no comprueba que la versión de la receta coincida con la del ACK.
-
-#### Secuencia de pérdida
-
-| Operación | Versión |
-|---|---:|
-| Android crea una receta offline con un ingrediente y un paso | 0 |
-| El servidor guarda la receta y construye su ACK | 1 |
-| El servidor guarda el ingrediente | 2 |
-| El servidor guarda el paso | 3 |
-| El usuario borra la receta local mientras espera la respuesta | Fila ausente |
-| `reconcileAcks` reconstruye el borrado pendiente usando el ACK | -1 |
-| El servidor recibe el siguiente borrado con versión base 1 | 409 |
-| La recuperación descarga la receta activa en versión 3 | 3 |
-
-El borrado local puede desaparecer y la receta reaparecer.
-
-La misma causa afecta a una edición posterior de los metadatos de la receta.
-
-**No hace falta que otro miembro modifique la receta.** El propio lote produjo la diferencia de versiones.
-
-#### Insuficiencia de la prueba actual
-
-`ConcurrentEditSyncTest.kt:248-265` reproduce la desaparición local durante el envío, pero simula un ACK con versión 1 y posteriormente comprueba que se envía un borrado con base 1.
-
-No simula la versión definitiva del servidor ni el rechazo de ese segundo envío.
-
-La prueba puede quedar verde mientras la operación real continúa fallando.
-
-#### Propuesta mínima
-
-- Conservar las entidades de receta devueltas por `upsertRecipe`.
-- Construir los `RecipeResponse` después de procesar todas las operaciones que modifican su versión, incluidas las fotos.
-- Aplicar el mismo criterio de construcción tardía que ya utiliza la compra en `SyncService.java:296-306`.
-- Actualizar la prueba del servidor para exigir igualdad entre la versión del ACK y la versión de la descarga inmediata.
-- Añadir una prueba de Android que complete el segundo envío y compruebe el resultado definitivo del borrado y de la edición.
-
-No modificaría la política general de resolución de conflictos para solucionar este caso.
-
-### H15. Alta — Una versión base posterior pendiente puede retroceder al recibir un ACK antiguo
-
-**Bloqueante. Deficiencia de la nueva reconciliación generalizada.**
-
-Archivos:
-
-- `Repositories.kt:92-112,136-141`
-- `Repositories.kt:204-223`
-- `Repositories.kt:627-647`
-- `Repositories.kt:1034-1039`
-- `ConcurrentEditSyncTest.kt:269-281`
-
-#### Causa
-
-La comprobación actual es:
-
-```kotlin
-now.syncVersion > ack.syncVersion -> null
-```
-
-La representación de las entidades pendientes utiliza valores negativos. Una fila con `syncVersion = -5` conserva una versión base 5, aunque numéricamente sea inferior a un ACK de versión 4.
-
-#### Secuencia de pérdida
-
-1. Android envía una modificación de despensa basada en la versión 3.
-2. El servidor confirma esa modificación en la versión 4, pero su respuesta todavía no ha llegado al repositorio.
-3. Una edición REST posterior se confirma en versión 5 y se guarda en Room.
-4. El usuario realiza otra modificación y falla la conexión.
-5. Room conserva correctamente esta última modificación con versión `-5`.
-6. Llega el ACK antiguo de versión 4.
-7. La comparación `-5 > 4` devuelve falso.
-8. `reconcileAcks` conserva los campos editados, pero sustituye su versión por `-4`.
-9. El siguiente envío utiliza base 4, aunque el servidor ya está en versión 5.
-10. El 409 y su recuperación pueden descartar la última modificación.
-
-La prueba existente cubre la versión positiva 5. Falta la variante en la que esa versión ya ha vuelto a quedar pendiente.
-
-#### Propuesta mínima
-
-Comparar la versión base conocida mediante `pushBaseVersion(now.syncVersion)`, preservando las excepciones de versión cero y las marcas de migración.
-
-Una base real posterior al ACK debe conservarse intacta.
-
-La comprobación debe considerar también el orden respecto a `ack.deleted`, especialmente para entidades que admiten restauración explícita, como favoritos.
-
-Añadir pruebas de Room para:
-
-- ACK activo de versión 4 frente a edición pendiente `-5`.
-- ACK activo de versión 4 frente a borrado pendiente `-5`.
-- ACK de borrado anterior frente a una restauración confirmada posterior.
-- Marcas de migración positivas y negativas, evitando tratarlas como versiones reales extremadamente altas.
-
-### H16. Alta — Reactivar un favorito offline puede bloquear el lote completo
-
-**Bloqueante heredado. Existía antes de `6e16e80` y también en la base del rango revisado.**
-
-Archivos:
-
-- `Daos.kt:265-272`
-- `Repositories.kt:1291-1316`
-- `Repositories.kt:958-962,985-1004`
-- `SyncService.java:867-894`
-- `FavoriteRecipeService.java:55-65`
+- `SyncService.java:311-318,879-931`
+- `Repositories.kt:1064-1079,1324-1333`
+- `Daos.kt:268-276`
 - `V7__create_favorites_schema.sql:13`
 
-#### Causa
+La recuperación por familia y receta permite reutilizar un favorito existente aunque llegue otro identificador.
 
-PostgreSQL mantiene una restricción de unicidad para el par familiar y receta:
+Procesar primero los borrados y acumular la respuesta por identificador permite resolver el lote habitual que genera Android 1.4.1 al quitar y volver a marcar sin conexión.
 
-```sql
-UNIQUE (family_id, recipe_id)
-```
+Los problemas restantes son H19, H20 y H23.
 
-Esta restricción incluye las filas borradas mediante soft delete.
+### H17. Interbloqueo de varias listas
 
-El alta REST busca el favorito anterior por familia y receta y lo restaura.
+**Resuelto.**
 
-La ruta offline de Android busca únicamente favoritos activos. Cuando no encuentra ninguno, crea una entidad con un UUID nuevo.
+`SyncService.java:268-272,730-731,769-778`.
 
-El servidor de sincronización busca el favorito por su identificador y familia. Cuando no encuentra ese UUID, intenta crear una entidad nueva.
+Las dos subidas que traigan las mismas listas en orden inverso deben adquirir primero el mismo bloqueo de familia. La segunda no puede retener una lista mientras espera otra retenida por la primera.
+
+`SyncControllerTest.java:1073-1093` recoge una prueba dirigida de este escenario.
+
+No considero necesario imponer adicionalmente un orden global de listas mientras se mantenga la serialización por familia y las operaciones REST sigan reteniendo una sola lista.
+
+### H18. Fila creada durante la adquisición de bloqueos
+
+**Resuelto para el escenario original.**
+
+`FamilyRepository.java:19-20` y `SyncService.java:268-272`.
+
+Un segundo envío del mismo identificador espera a que termine el primero antes de ejecutar `lockPushedRows`.
+
+`SyncControllerTest.java:1047-1071` cubre reenvíos de recetas, despensa, favoritos, notas y listas.
+
+La conclusión depende de que las rutas REST ordinarias continúen generando sus propios identificadores. La clave lógica de favoritos requiere una consideración adicional en H24.
+
+## 3. Hallazgos bloqueantes
+
+### H19. Alta — El ACK de un borrado elimina una reactivación offline posterior
+
+**Introducido por la interacción entre la corrección de esta ronda y la prioridad del ACK borrado.**
+
+Archivos:
+
+- `Repositories.kt:215-222`
+- `Repositories.kt:1064-1079`
+- `Repositories.kt:1324-1333`
+- `ConcurrentEditSyncTest.kt:318-345`
 
 #### Secuencia
 
-1. Existe un favorito confirmado con identificador F1.
-2. El usuario lo elimina y el servidor conserva F1 como borrado.
-3. Posteriormente, sin conexión, vuelve a marcar la misma receta como favorita.
-4. Android crea F2.
-5. El servidor intenta insertar F2 para la misma familia y receta.
-6. La restricción de unicidad impide la inserción.
-
-Como el envío es transaccional, pueden quedar sin confirmar también la despensa, las notas y las modificaciones de compra incluidas en el mismo lote.
-
-El problema puede repetirse en los reintentos mientras permanezca F2 pendiente.
-
-No he verificado mediante ejecución el código HTTP exacto que devuelve el manejador de excepciones.
-
-#### Propuesta mínima
-
-- Consultar el favorito por familia y receta incluyendo las filas borradas.
-- Reutilizar su identificador y versión base cuando se reactive offline.
-- Realizar la lectura y la restauración local dentro de la misma transacción.
-- Resolver explícitamente las altas pendientes con identificador diferente que ya puedan existir en dispositivos actualizados.
-- Mantener la protección del servidor frente a reenvíos antiguos sin intención explícita de restaurar.
-
-Añadir una prueba de eliminación confirmada, reactivación offline y sincronización conjunta con una modificación de compra.
-
-### H17. Media — Dos envíos que afectan a varias listas todavía pueden interbloquearse
-
-**Reserva heredada del desarrollo de la compra. No introducida por esta corrección.**
-
-Archivos:
-
-- `SyncService.java:296-304,723-725,762-771`
-- `ShoppingListRepository.java:23-30`
-- `Daos.kt:170-175,201-215`
-- `Repositories.kt:870-871,930-956`
-
-El bloqueo de recetas, despensa, favoritos y notas sigue un orden determinado.
-
-Las listas de compra todavía se bloquean al procesar cada lista o producto. El orden depende del contenido de la petición.
-
-Las consultas de pendientes de Android tampoco establecen un orden común por identificador de lista.
-
-#### Secuencia posible
-
-| Transacción A | Transacción B |
+| Paso | Estado |
 |---|---|
-| Bloquea lista L1 | Bloquea lista L2 |
-| Solicita L2 | Solicita L1 |
-| Espera a B | Espera a A |
+| 1 | Favorito F confirmado en versión 3. |
+| 2 | El usuario lo quita sin red. Room conserva F borrado en `-3`. |
+| 3 | Empieza la subida del borrado. |
+| 4 | El usuario vuelve a marcarlo mientras viaja la subida. La llamada REST falla. |
+| 5 | La nueva implementación reutiliza F y lo deja activo en `-3`. |
+| 6 | Llega el ACK del borrado, F borrado en versión 4. |
 
-PostgreSQL puede abortar una de las transacciones para resolver el interbloqueo.
+En `reconcileAcks`:
 
-También existe este orden cruzado cuando una operación modifica los metadatos de una lista y contiene productos de otra.
+```kotlin
+base != null && base > ack.syncVersion -> null
+ack.deleted -> ack
+```
 
-La prueba `SyncControllerTest.java:867-890` comprueba el orden de despensa. No cubre esta combinación de listas.
+La versión base local es 3. El ACK tiene versión 4.
+
+La primera condición es falsa y se aplica directamente el borrado, aunque la fila actual sea distinta de la enviada.
+
+La reactivación desaparece de Room y de la cola de pendientes.
+
+No ha intervenido ningún otro miembro de la familia.
+
+#### Cobertura insuficiente
+
+`ConcurrentEditSyncTest.kt:319-331` prueba la reactivación **con red**, que obtiene la versión 5 y queda protegida frente al ACK 4.
+
+`ConcurrentEditSyncTest.kt:334-345` prueba reutilizar un favorito sin red, sin un ACK de borrado en vuelo.
+
+Falta combinar ambos casos.
 
 #### Propuesta mínima
 
-Recopilar los identificadores de listas afectadas tanto por `shoppingLists` como por `shoppingListItems` y bloquear las listas existentes en orden de identificador antes de realizar las modificaciones.
+Distinguir en la reconciliación de favoritos:
 
-Mantener las comprobaciones actuales de familia, pertenencia y borrado.
+- El ACK borrado correspondiente a un alta reenviada que el servidor ya había eliminado.
+- El ACK que confirma un borrado enviado por este cliente cuando la fila actual ha vuelto a estar activa.
 
-Añadir una prueba PostgreSQL con dos listas y dos lotes de orden inverso.
+En el segundo caso, conservar la reactivación pendiente sobre la versión confirmada por el ACK.
 
-Lo clasifico como Media porque la transacción abortada debería poder reintentarse y la cola local permanece disponible. No he identificado una pérdida directa de datos causada exclusivamente por este interbloqueo.
+La prueba debe comprobar que queda F activo en `-4`, que el siguiente envío utiliza base 4 y que la descarga final mantiene el favorito activo.
 
-### H18. Alta — Una fila ausente durante el bloqueo inicial puede aparecer después sin quedar protegida
+No cambiar globalmente la prioridad de todos los ACK borrados sin distinguir ambos supuestos.
 
-**Bloqueante residual de H13. La ventana pertenece al nuevo mecanismo de bloqueo en dos fases.**
+---
+
+### H20. Alta — Volver a marcar offline después de un borrado REST confirmado utiliza una versión caducada
+
+**Regresión introducida por la reutilización del favorito borrado en esta ronda.**
 
 Archivos:
 
-- `SyncService.java:344-369`
-- `SyncService.java:371-373,617-633`
-- `StockItemRepository.java:22,31-33`
-- `StockItemEntity.java:167-196`
-- `application.yml:12`
+- `Repositories.kt:257-258,1305-1315,1328-1331`
+- `FavoriteRecipeController.java:61-68`
+- `FavoriteRecipeService.java:74-81`
+- `FavoriteRecipeEntity.java:120-130`
+- `SyncService.java:880-885,1080-1084`
+- `Repositories.kt:173-179,746-754`
 
 #### Causa
 
-`lockPushedRows` ejecuta consultas con bloqueo sobre los identificadores presentes y descarta las colecciones devueltas.
+El borrado REST devuelve HTTP 204.
 
-Posteriormente, los métodos `upsert` vuelven a consultar esos identificadores mediante métodos ordinarios sin bloqueo.
+El servidor incrementa la versión mediante `softDelete()` y `touch()`.
 
-Para una fila existente y cargada durante la primera consulta, el contexto de persistencia conserva la entidad bloqueada.
+Android conserva la versión anterior como positiva:
 
-Una fila que todavía no existe de forma visible durante esa consulta no obtiene esa protección.
+```kotlin
+saveDeleted(it, it.updatedAt, kotlin.math.abs(it.syncVersion))
+```
 
-#### Secuencia posible
+Esa versión no representa el estado confirmado tras el borrado.
 
-Bajo el aislamiento habitual `READ COMMITTED` de PostgreSQL:
+#### Secuencia
 
-1. Una primera subida está creando una fila de despensa X y todavía no ha confirmado.
-2. Llega un reenvío del mismo identificador.
-3. La consulta inicial de bloqueo del reenvío no obtiene X.
-4. El reenvío continúa con las demás consultas del lote.
-5. La primera subida confirma X.
-6. Otra operación comienza a borrar X.
-7. El reenvío ejecuta `findByIdAndFamily_Id`, sin bloqueo, y puede leer la última versión confirmada activa.
-8. El borrado confirma.
-9. El reenvío escribe la entidad activa que leyó anteriormente.
+1. F existe en versión 3.
+2. El usuario lo elimina con conexión.
+3. El servidor guarda F borrado en versión 4 y responde 204.
+4. Room conserva F borrado en versión 3.
+5. Antes de recibir una descarga, el usuario pierde la conexión y vuelve a marcarlo.
+6. La nueva implementación reutiliza F en `-3`.
+7. El siguiente `push` envía base 3.
+8. El servidor compara con 4 y devuelve 409.
+9. `recoverFromConflict` aplica la fila borrada de versión 4.
 
-`StockItemEntity.update` establece expresamente `deleted = false`.
+Se pierde la reactivación del mismo usuario.
 
-Por tanto, el mecanismo inicial no garantiza por sí solo que toda entidad utilizada posteriormente para escribir haya quedado bloqueada.
-
-No he observado una configuración explícita de aislamiento superior que elimine esta secuencia. Tampoco he ejecutado la reproducción.
+Este 409 no representa una edición concurrente de otra persona.
 
 #### Propuesta mínima
 
-Conservar la información de cuáles fueron las filas realmente bloqueadas y evitar modificar una entidad encontrada posteriormente sin adquirir protección sobre su estado vigente.
+Conseguir y persistir la versión confirmada por el borrado REST antes de reutilizar el favorito.
 
-La solución debe mantener el orden global de adquisición. Si aparece una fila concurrente que no estaba en el conjunto bloqueado, una opción conservadora es abortar y reintentar la transacción completa con una nueva lectura ordenada.
+La opción más fiable es devolver el estado borrado con su versión o recuperarlo mediante una operación que permita consultar la fila borrada y manejar expresamente la imposibilidad de obtenerla.
 
-Añadir una prueba que retenga un alta inicial y permita que el reenvío avance entre la consulta de bloqueo y la consulta de escritura.
+No asumir automáticamente que la versión anterior más uno siempre representa el estado real del servidor si no existe un contrato que lo garantice.
 
-## 4. Matriz de comprobación de `reconcileAcks`
+Añadir una prueba que ejecute el borrado REST satisfactorio, la pérdida de conexión antes del siguiente `pull` y la reactivación offline.
 
-| Estado al recibir el ACK | Evaluación |
-|---|---|
-| Fila idéntica a la enviada | Correcto. Se aplica el ACK |
-| Edición posterior sobre la misma base | Correcto si el ACK contiene la versión definitiva |
-| Borrado posterior sobre la misma base | Correcto con la misma condición |
-| Alta de despensa eliminada físicamente durante el envío | Correcto. Se genera un borrado pendiente |
-| Alta de receta eliminada durante el envío, sin contenido | Correcto para la secuencia examinada |
-| Alta de receta eliminada durante el envío, con contenido | Incorrecto. H14 |
-| Ingrediente o paso desaparecido junto con su receta | Es razonable omitir su ACK si se garantiza el borrado posterior de la receta |
-| Versión positiva posterior a un ACK activo | Correcto |
-| Versión negativa con base posterior al ACK | Incorrecto. H15 |
-| ACK borrado frente a un reenvío antiguo sin base | Correcto |
-| ACK borrado frente a una restauración posterior confirmada | La prioridad incondicional del ACK requiere corrección |
-| Marca pendiente de migración negativa | Se conserva la modificación sobre la versión confirmada cuando procede |
-| Marca positiva de migración de compra | No debe interpretarse como una versión real al ampliar la comparación |
-| Lista cuyo borrado ha sido confirmado | Correcta la liquidación de sus productos pendientes |
+---
 
-### Lectura de las colas
+### H21. Alta — Un favorito huérfano de una receta creada y eliminada offline puede bloquear todas las subidas
 
-`Repositories.kt:862-875` reúne las ocho categorías de pendientes en una única transacción.
+**Problema heredado. Sigue presente después de la corrección de H16.**
 
-Esta modificación evita construir una petición mezclando el estado de una receta o lista anterior a su borrado con el estado posterior de sus hijos.
+Archivos:
 
-La considero correcta.
+- `Repositories.kt:507-530,562-577`
+- `Repositories.kt:864-875,960-964,998-1006`
+- `Repositories.kt:1317-1333`
+- `Daos.kt:272-276`
+- `Entities.kt:123-133`
+- `SyncService.java:900-906`
 
-## 5. Bloqueos, contexto de persistencia y aislamiento familiar
+#### Secuencia
+
+1. El usuario crea una receta R sin conexión.
+2. La marca como favorita sin conexión.
+3. Android guarda un favorito F con versión cero asociado a R.
+4. Antes de sincronizar, el usuario elimina R.
+5. `RecipeRepository.delete` elimina físicamente ingredientes, pasos y receta.
+6. El favorito F permanece en Room.
+7. `findPendingCreate(familyId)` sigue seleccionando F porque la consulta no comprueba la existencia de R.
+8. El servidor intenta recuperar R y devuelve 400.
+
+La corrección nueva distingue una receta existente con `deleted = true`. Aquí la receta nunca existió en el servidor.
+
+El `pull` protegido posterior al 400 tampoco puede descargar una receta que jamás llegó al servidor ni resolver por sí mismo el favorito local.
+
+El siguiente envío puede contener de nuevo F y bloquear también cambios de compra, despensa y notas.
+
+#### Propuesta mínima
+
+Eliminar en la misma transacción los favoritos locales asociados cuando se olvida físicamente una receta nunca confirmada.
+
+Contemplar, además, los favoritos huérfanos que puedan existir en bases locales anteriores.
+
+La limpieza debe estar acotada a la familia correspondiente y distinguir los favoritos nunca confirmados de los borrados que realmente deban llegar al servidor.
+
+Añadir una prueba con una modificación de compra independiente en el mismo lote y comprobar que la subida termina correctamente.
+
+---
+
+### H22. Alta — Guardar contenido de una receta por REST deja una versión base anterior a la definitiva
+
+**Problema anterior a esta ronda. El cambio del rango completo que inicia las versiones en 1 agrava la ruta de creación.**
+
+Archivos:
+
+- `Repositories.kt:497-505,542-556,894-901`
+- `RecipeService.java:79-97`
+- `RecipeContentService.java:50-67,88-104`
+- `RecipeEntity.java:142-145,234-235,258-260`
+- `SyncService.java:379-380`
+- `RecetasViewModel.kt:922-954`
+
+#### Causa
+
+Android guarda en Room la respuesta de creación o edición de los metadatos de la receta.
+
+Después llama a `replaceIngredients` y `replaceSteps`.
+
+Cada operación ejecuta `recipe.markContentChanged()`, que incrementa la versión de la receta. Android solamente guarda los DTO del contenido devueltos por estas operaciones.
+
+La fila padre conserva la versión anterior.
+
+#### Secuencia
+
+| Operación | Versión en Room | Versión en servidor |
+|---|---:|---:|
+| Crear receta por REST | 1 | 1 |
+| Guardar ingredientes | 1 | 2 |
+| Guardar pasos | 1 | 3 |
+| Editar metadatos sin conexión | -1 | 3 |
+| Subir la edición | Base 1 | 409 |
+
+La recuperación del conflicto puede descartar la edición local aunque todas las modificaciones anteriores pertenezcan al mismo usuario.
+
+La creación REST y los reemplazos ya existían antes de esta ronda. El inicio de las versiones en 1 cambia el comportamiento de las creaciones que antes conservaban versión cero y subían sin base.
+
+La modificación de H14 corrige la construcción de la respuesta de `SyncService.push`. No corrige estas llamadas REST encadenadas.
+
+#### Propuesta mínima
+
+Sincronizar la versión de la receta padre después de guardar su contenido por REST.
+
+Puede obtenerse mediante un contrato que devuelva la versión definitiva o una lectura posterior que preserve cualquier cambio local producido entretanto.
+
+Añadir pruebas para:
+
+- Creación REST con ingredientes y pasos seguida de edición offline.
+- Edición REST con reemplazo de contenido seguida de borrado offline.
+- Fallo de la recuperación de la versión definitiva, evitando presentar como fiable una base antigua.
+
+## 4. Reservas de severidad media
+
+### H23. Media — Puede reutilizarse un identificador que el servidor descartó sin persistir
+
+**Introducido por la combinación de las correcciones Android y servidor de esta ronda.**
+
+Archivos:
+
+- `SyncService.java:886-888,909-920,927-931`
+- `Daos.kt:268-276`
+- `Repositories.kt:1064-1079,1328-1331`
+
+Cuando el servidor sustituye F2 por F1, devuelve F2 borrado con versión 1 y fechas nuevas, aunque nunca haya persistido F2.
+
+Android conserva ese registro.
+
+Posteriormente, `findDeletedByRecipeId` selecciona el borrado más reciente por `updatedAt`, sin distinguir entre un favorito real y una respuesta de descarte.
+
+Puede ocurrir lo siguiente:
+
+1. F1 es el favorito real y F2 queda descartado.
+2. Se elimina F1 con conexión. Android conserva su fecha anterior en la ruta de éxito.
+3. Una nueva reactivación offline recupera F2 por su fecha más reciente.
+4. El usuario vuelve a quitar F2 sin conexión.
+5. Android deja F2 borrado pendiente con versión negativa.
+6. El servidor recibe el borrado de un identificador inexistente y devuelve una colección vacía.
+7. Android no recibe ACK para retirar ese pendiente.
+
+`forgetDeletesUnknownToServer` solamente se aplica a listas y productos.
+
+El resultado posible es un borrado que se vuelve a enviar indefinidamente. No he identificado que este caso, por sí solo, provoque la transacción fallida de H21.
+
+**Propuesta mínima:** retirar de Room el identificador descartado al reconocer una sustitución confirmada, siempre que no exista una modificación posterior que deba conservarse. Comprobar también la limpieza de borrados desconocidos para favoritos.
+
+### H24. Media — La primera creación simultánea del mismo favorito por REST y `push` sigue pudiendo chocar
+
+**Reserva de concurrencia heredada que la recuperación por receta no elimina completamente.**
+
+Archivos:
+
+- `FavoriteRecipeService.java:55-65`
+- `FavoriteRecipeRepository.java:22-23`
+- `SyncService.java:909-924`
+- `V7__create_favorites_schema.sql:13`
+
+REST y `push` pueden consultar simultáneamente un favorito aún inexistente para la misma familia y receta.
+
+La consulta pesimista del favorito no encuentra una fila que bloquear. Ambas operaciones pueden intentar crear identificadores distintos para la misma clave `(family_id, recipe_id)`.
+
+La restricción de unicidad impide que queden dos favoritos persistidos, pero una operación puede abortar.
+
+El argumento de que REST genera sus propios identificadores es válido para H18 por identificador. No resuelve esta coincidencia por familia y receta.
+
+No clasifico esta carrera como interbloqueo demostrado ni como pérdida permanente de datos. Una nueva subida puede recuperar el favorito ya creado.
+
+**Propuesta mínima:** serializar la primera creación mediante una fila existente común a ambas rutas, respetando el orden de adquisición, o resolver de manera transaccional la concurrencia de inserción por la clave única. Añadir una prueba simultánea REST/`push`.
+
+## 5. Matriz de comprobación de `reconcileAcks`
+
+Referencias principales: `Repositories.kt:205-224,1016-1086`.
+
+| Estado actual | ACK | Resultado observado en el código | Evaluación |
+|---|---|---|---|
+| Sin cambios desde el envío | Activo | Aplica ACK | Correcto |
+| Edición pendiente en `-3` | Activo v4 | Conserva cambios en `-4` | Correcto |
+| Borrado pendiente en `-3` | Activo v4 | Conserva borrado en `-4` | Correcto |
+| Edición pendiente en `-5` | Activo v4 | Conserva `-5` | Correcto |
+| Edición pendiente en `-5` | Borrado v4 | Conserva `-5` | Correcto |
+| Confirmado v5 | Borrado v4 | Conserva v5 | Correcto |
+| Marca positiva de migración | Activo v4 | Aplica v4 | Correcto |
+| Marca negativa de migración | Activo v4 | Conserva pendiente sobre v4 | Correcto |
+| Alta enviada y eliminada físicamente | Activo v4 | Genera borrado pendiente | Correcto |
+| Identificador no enviado, ausente localmente | Activo v4 | Aplica ACK | Correcto |
+| Favorito reactivado offline en `-3` durante su borrado | Borrado v4 | Aplica borrado | **H19** |
+| Alta reenviada que otro eliminó | Borrado | Aplica borrado | Correcto según la política declarada |
+
+La prioridad de la comparación de versiones es correcta. El problema restante es que `ack.deleted` no distingue la finalidad de la petición enviada.
+
+## 6. Compatibilidad con Android 1.4.1
+
+He consultado directamente el código de la etiqueta `v1.4.1`.
+
+Referencias de esa versión:
+
+- `Repositories.kt:623-628`, composición de favoritos enviados.
+- `Repositories.kt:665`, aplicación directa del ACK.
+- `Repositories.kt:726-748`, eliminación y creación offline.
+- `Daos.kt`, consultas de favoritos pendientes.
+- `Entities.kt`, clave primaria por identificador del favorito.
+
+### Sustitución del identificador
+
+La versión publicada aplica todos los favoritos recibidos mediante `upsertAll`.
+
+La respuesta del servidor que contiene F1 activo y F2 borrado permite:
+
+- Conservar el favorito canónico.
+- Retirar F2 de las altas pendientes mediante su versión positiva.
+- Mantener la compatibilidad con el formato de respuesta anterior.
+
+La solución resulta adecuada para el supuesto original de H16.
+
+### Quitar y volver a marcar en el mismo lote
+
+Android 1.4.1 compone primero las altas y después los borrados.
+
+La ordenación del servidor coloca primero los borrados. El mapa de respuestas conserva el estado final por identificador.
+
+`SyncControllerTest.java:728-742` representa correctamente esa combinación.
+
+### Limitaciones
+
+La versión 1.4.1 sigue aplicando directamente los ACK. No obtiene las garantías de reconciliación del cliente nuevo.
+
+Por tanto, el servidor puede desbloquear el conflicto de unicidad de la aplicación publicada, pero no puede garantizar por sí solo la conservación de todas las modificaciones realizadas mientras una respuesta estaba en vuelo.
+
+Tampoco considero cubierto por esta compatibilidad el escenario del favorito huérfano H21.
+
+## 7. Bloqueos, persistencia y aislamiento familiar
 
 ### Orden de adquisición
 
-El orden incorporado por `lockPushedRows` es consistente:
+El orden principal observado en `SyncService.java` es:
 
-1. Recetas, incluidas las asociadas al contenido enviado.
-2. Despensa.
-3. Favoritos.
-4. Notas.
-5. Listas de compra durante su procesamiento.
+1. Comprobación del permiso de editor.
+2. Bloqueo de la familia.
+3. Recuperación del usuario.
+4. Recetas.
+5. Despensa.
+6. Favoritos.
+7. Notas.
+8. Procesamiento de las listas y productos conforme se encuentran en el lote.
 
-Las cuatro primeras categorías utilizan consultas ordenadas por identificador.
+Las subidas de una misma familia quedan serializadas antes de adquirir los bloqueos del contenido.
 
-No he identificado un orden inverso entre esas cuatro categorías en las escrituras REST examinadas que produzca por sí mismo un interbloqueo equivalente al de H17.
+Las operaciones REST de compra examinadas utilizan `requireActiveShoppingListForUpdate` y retienen una única lista para modificarla o modificar sus productos.
 
-### Lecturas anteriores al bloqueo
+No he encontrado una secuencia concreta que reproduzca H17 entre estas rutas.
 
-Antes de `lockPushedRows`, `SyncService.push` comprueba permisos y obtiene familia y usuario.
+### Contexto de persistencia
 
-La consulta adicional de fotos devuelve identificadores de receta mediante una proyección escalar:
+La serialización previa de los `push` evita que un reenvío ordinario observe como ausente una fila que otra subida de la misma familia todavía está creando.
 
-- `RecipePhotoRepository.java:63-64`
-
-No he identificado en esa consulta una carga anticipada de la entidad mutable de receta que invalide la lectura posterior bloqueada.
-
-En el alta REST de favoritos se consulta previamente la receta asociada y posteriormente se bloquea el favorito. Esa operación modifica el favorito.
-
-La ventana descrita en H18 permanece para aquellas entidades que todavía no eran visibles durante la adquisición inicial.
+La construcción diferida de los DTO de receta aprovecha las entidades gestionadas por la transacción y refleja los incrementos de versión del contenido.
 
 ### Bloqueos de claves ajenas
 
-`SyncControllerTest.java:892-919` aporta una prueba específica sobre la convivencia de las escrituras de receta con `FOR KEY SHARE`.
+`FamilyRepository.findLockedById` utiliza `PESSIMISTIC_WRITE`.
 
-La considero una comprobación pertinente para las referencias desde notas, favoritos y menús.
+La documentación del proyecto indica que el SQL empleado es `FOR NO KEY UPDATE`. No he capturado personalmente el SQL generado ni observado los bloqueos en PostgreSQL durante esta revisión.
 
-La afirmación de que Hibernate emite `FOR NO KEY UPDATE` procede del contexto y de la evidencia aportada. No he capturado personalmente el SQL generado.
+Por ello, la conclusión sobre ausencia de ciclos se limita al orden estático de las operaciones examinadas y a las pruebas aportadas. No constituye una demostración general de ausencia de interbloqueos bajo cualquier escritura REST o configuración del proveedor.
 
 ### Aislamiento entre familias
 
-En las rutas examinadas se mantienen los filtros familiares de las nuevas consultas con bloqueo, las comprobaciones de permisos y la validación de pertenencia de las entidades relacionadas.
+He comprobado los criterios funcionales relevantes de aislamiento en las rutas revisadas.
 
-La proyección de identificadores de receta de las fotos también incorpora el filtro familiar.
+- `SyncService.java:265-269` comprueba el rol y recupera la familia solicitada.
+- `SyncService.java:351-376` acota las consultas de bloqueo a la familia.
+- `SyncService.java:730-731,771-778` consulta listas y productos por su pertenencia familiar.
+- `SyncService.java:880,901,911` consulta favoritos y recetas dentro de la familia.
+- `Daos.kt:265-276` acota la recuperación y las colas de favoritos a la familia.
+- `SyncRepository.java:48-68` de escritorio comprueba la familia activa antes de aplicar las cachés descargadas.
 
-En Android, las colas se seleccionan por familia y las consultas de productos e ingredientes utilizan sus entidades padre.
+No he identificado en los cambios examinados una transferencia efectiva de datos persistidos de una familia a otra.
 
-Las consultas auxiliares `findByIds` de reconciliación dependen de la unicidad global de los identificadores y de que los ACK correspondan al lote familiar solicitado. No he constatado una regresión concreta de aislamiento familiar en esta corrección.
+`SyncControllerTest.java:771-797` aporta una prueba de conservación de la fila completa ante la presentación de un identificador perteneciente a otra familia en diez secciones.
 
-Esta conclusión corresponde a la revisión funcional del ámbito solicitado. No constituye una certificación integral de seguridad.
+La prueba acepta cualquier estado HTTP igual o superior a 400. Acredita el rechazo y la conservación de la fila para los casos ejecutados. No acredita que todos se resuelvan mediante una respuesta controlada de cliente.
 
-## 6. Evaluación de los residuos declarados
+Mantengo el 500 declarado como deuda de manejo de errores.
+
+## 8. Evaluación de los residuos declarados
 
 | Residuo | Evaluación |
 |---|---|
-| Menús sin bloqueo | **Aceptable con reservas** mientras los clientes no los editen offline y se mantenga documentado el límite de concurrencia |
-| Alta offline cuya respuesta se pierde y que se borra posteriormente | **No aceptable como garantía general de conservación de borrados.** Existe pérdida de intención del usuario |
-| Listado REST antiguo recibido después de una subida | **Aceptable únicamente si existe recuperación efectiva.** La siguiente sincronización no garantiza siempre recuperar la fila si su modificación ya quedó detrás del cursor |
-| Subida de foto que retiene la receta | **Aceptable con reservas.** Es un coste de concurrencia razonable si existen tiempos de espera y límites operativos adecuados |
-| Versiones antiguas ya publicadas | **Aceptable como transición limitada.** Conviene reducir el periodo de convivencia |
-| Descarte silencioso tras un 409 real | **Aceptable con reservas** bajo la política actual de servidor ganador, pendiente de información al usuario |
-
-### Alta con respuesta perdida
-
-`Repositories.kt:237-242` olvida físicamente una entidad cuya versión sigue siendo cero.
-
-Si la petición anterior llegó al servidor y únicamente se perdió la respuesta, esa versión cero no demuestra que la entidad sea exclusivamente local.
-
-La compra ya aplica un tratamiento más conservador para este supuesto en:
-
-- `Repositories.kt:1081-1104`
-- `Repositories.kt:1180-1194`
-
-Recomiendo extender ese criterio a las demás entidades cuando resulte aplicable.
-
-Este residuo es distinto de H14. En H14 la respuesta sí llega y aun así el borrado puede terminar descartado.
+| Menús sin bloqueo | Aceptable provisionalmente mientras no existan escrituras offline de los clientes afectados. |
+| Alta cuya respuesta se perdió y que se elimina después | Riesgo real de reaparición. Aceptable únicamente como limitación conocida y diferenciada de una eliminación realizada durante una subida con respuesta recibida. |
+| Listado REST antiguo recibido después de una subida | Reserva. La recuperación en la siguiente sincronización no está garantizada si la fila queda detrás del cursor. |
+| Subida de foto que retiene la receta | Aceptable como coste de consistencia. Conviene vigilar la duración de la transacción. |
+| Versiones publicadas | Aceptable como limitación transitoria de compatibilidad. Persisten los riesgos documentados hasta actualizar los clientes. |
+| 409 que descarta una modificación propia sin avisar | Aceptable como política declarada para conflictos reales. No justifica H20 ni H22. |
+| Favorito reenviado tras perder la respuesta y eliminado entretanto por otro miembro | Riesgo declarado de reactivación. Requiere una decisión de producto si se quiere garantizar la intención más reciente entre dispositivos. |
+| Nota ligada a una receta borrada | Reserva condicionada a que no existan clientes que produzcan esas notas pendientes. Puede bloquear el lote. |
+| Identificador de otra familia rechazado con 500 | Reserva de tratamiento de errores. La prueba aportada protege la integridad de la fila en los casos comprobados. |
 
 ### Listados REST tardíos
 
-`Repositories.kt:476-479,594-600` protege las filas pendientes de subida.
+`Repositories.kt:478-480` protege los identificadores pendientes, pero una fila que acaba de recibir un ACK deja de estar pendiente.
 
-Una vez aplicado el ACK, una fila deja de estar pendiente y una respuesta REST anterior puede volver a escribir una versión inferior.
+Una respuesta REST anterior todavía puede sobrescribirla con una versión inferior.
 
-El margen de treinta segundos de `SyncService.java:73,130` reduce la probabilidad de permanencia, pero no demuestra que una descarga incremental posterior vaya a incluir la fila.
+El margen temporal de treinta segundos reduce la probabilidad de permanencia del problema. No garantiza que la siguiente descarga incremental recupere el estado correcto.
 
-La propuesta mínima es impedir el retroceso de versiones conocidas al aplicar listados REST, contemplando expresamente las marcas de migración.
+Mantengo la recomendación de impedir retrocesos de versiones conocidas al aplicar listados REST, contemplando expresamente las marcas heredadas.
 
-### Conflictos 409
+## 9. Validación ejecutada
 
-La aceptación de la política de servidor ganador debe limitarse a conflictos reales.
-
-H14 y H15 producen conflictos derivados de una versión base incorrecta del propio cliente o de una respuesta incompleta del servidor. No quedan cubiertos por esa aceptación.
-
-## 7. Validación ejecutada
-
-### Integridad de los artefactos
+### Integridad y procedencia
 
 | Comprobación | Resultado |
 |---|---|
-| Commit revisado frente al JSON | Coincide |
-| Commit base frente al JSON | Coincide |
-| SHA-256 de `evidencia.json` suministrado | Coincide |
+| Identificador completo del commit solicitado | Coincide |
+| Commit base | Coincide |
+| Commit registrado en `evidencia.json` | Coincide |
+| SHA-256 de la evidencia suministrada | Coincide |
 | SHA-256 del JSON versionado | Coincide |
-| Parche completo frente al diff Git del rango solicitado, en las rutas suministradas | Coincide |
-| Parche de corrección frente al diff desde `54f80fd` | Coincide |
-| Cambios funcionales desde `6e16e80` incluidos en el parche de corrección | Comprobados |
-| Diferencias funcionales entre el commit revisado y el árbol local de Android, backend y escritorio | Ninguna observada |
+| Estado y huella del registro | Coinciden con la evidencia |
+| Parche de ronda frente a Git desde `f1e4746` | Coinciden los 10 archivos funcionales |
+| Parche de corrección frente a Git desde `54f80fd` | Coinciden los 25 archivos funcionales |
+| Parche completo frente a Git desde `e9bb55a` | Coinciden los 74 archivos funcionales |
+| Diferencias funcionales entre el commit revisado y el árbol local | Ninguna observada |
 | `git diff --check` del ámbito funcional completo | Salida 0 |
-| Consultas `--pending` de los tres agentes | Ejecutadas |
+| Consultas `--pending` de los tres agentes | Ejecutadas con Node 24.24.0 |
+| Consulta del código de Android `v1.4.1` | Ejecutada |
 
-El `HEAD` local durante la revisión es:
+La comparación de los parches funcionales se ha realizado en memoria, normalizando los saltos de línea.
 
-`cef01f207c4f4f4706eb81aff5d9db00a53fecfa`
+El `HEAD` local durante la revisión es `f9d5b9453b3fe5f3b1aa5f3c58fcb5958797ea7d`.
 
-Los cambios posteriores al commit revisado corresponden al registro, al relevo y a la evidencia de validación.
-
-El parche prioritario coincide exactamente, tras normalizar los saltos de línea, con el rango desde `54f80fd`. La diferencia respecto a utilizar `6e16e80` como origen corresponde a la coordinación intermedia. El contenido funcional de Android y backend desde `6e16e80` está incluido.
+Los cambios posteriores al commit revisado corresponden al registro, al relevo y al JSON de evidencia.
 
 ### Revisión estática realizada
 
-- Contraste del informe anterior propio de Codex.
-- Revisión de las modificaciones de los repositorios Android y sus consultas Room.
-- Seguimiento de las versiones cero, pendientes, confirmadas y de migración.
-- Análisis de la composición transaccional del lote.
-- Seguimiento del ACK, descarga protegida y recuperación de conflictos.
-- Contraste entre las respuestas simuladas de Android y la construcción efectiva de respuestas del servidor.
-- Revisión de las consultas con bloqueo y de su orden de adquisición.
-- Comprobación de las rutas REST de escritura afectadas.
-- Revisión de las restricciones de persistencia de favoritos.
-- Comprobación de los filtros familiares pertinentes.
-- Aplicación manual de los criterios relevantes de `owasp-security` sobre autorización, integridad de datos y tratamiento de errores.
+- Contraste del informe propio de la ronda 1.
+- Seguimiento de las versiones positivas, negativas, cero y especiales de migración.
+- Análisis de la composición transaccional de los pendientes.
+- Seguimiento de `reconcileAcks`, `mergePulled` y recuperación de conflictos.
+- Contraste de las operaciones REST de creación, edición y borrado con las versiones persistidas.
+- Revisión de la sustitución de favoritos en Android actual y Android 1.4.1.
+- Revisión de la restricción de unicidad de favoritos.
+- Análisis del orden de adquisición de bloqueos.
+- Comprobación de las rutas de compra, cursores y aplicación de cachés de escritorio pertinentes.
+- Comprobación manual de criterios de `owasp-security` relacionados con pertenencia familiar, integridad de datos y tratamiento de errores.
 
 ### Evidencia aportada por el implementador
 
-Los tres perfiles del JSON registran código de salida cero.
+Los tres perfiles de `evidencia.json` registran salida cero.
 
 | Perfil | Resultado comunicado en `tests.txt` |
 |---|---|
-| Backend | 267 pruebas, 0 fallos |
+| Backend | 279 pruebas, 0 fallos |
 | Escritorio | 174 pruebas, 0 fallos, 1 omitida |
-| Android | 220 pruebas, 0 fallos |
+| Android | 226 pruebas, 0 fallos |
 | Android `assembleDebug` | Correcto |
 
-La evidencia también documenta el rojo previo:
+La batería dirigida comunicada incluye:
 
-- `ConcurrentEditSyncTest`: 12 fallos de 13 pruebas.
-- `SyncRepositoryTest`: un fallo en la lectura transaccional del lote.
-- `SyncControllerTest`: 17 fallos y un error en 18 casos.
+- `SyncControllerTest`, 62 pruebas.
+- `FavoriteRecipeControllerTest`, 3 pruebas.
 
-`scan.txt` comunica cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a ejemplos en pruebas y documentación.
+El documento de rojo previo registra 22 fallos de servidor y 5 fallos de Android en las ejecuciones indicadas.
 
-He contrastado los archivos aportados. No he repetido esas ejecuciones.
+También documenta que la prueba de identificadores de otra familia esperaba inicialmente 400 y se adaptó al rechazo existente, y que la prueba de quitar un favorito durante la sustitución ya pasaba inicialmente.
 
-## 8. Validación no ejecutada
+`scan.txt` comunica cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a ejemplos de pruebas y documentación.
 
-- Compilaciones Maven y Gradle.
-- Suites automatizadas de Android, backend y escritorio.
+He contrastado los artefactos aportados. No he repetido esas ejecuciones.
+
+## 10. Validación no ejecutada
+
+Por la restricción expresa de solo lectura y las capacidades disponibles, no he ejecutado:
+
+- Compilaciones Maven o Gradle.
+- Suites automatizadas de Android, backend o escritorio.
 - `assembleDebug`.
-- Reproducción ejecutada de H14 a H18.
-- Ejecución de Room y Robolectric.
+- Reproducciones ejecutadas de H19 a H24.
+- Room o Robolectric.
 - Pruebas sobre PostgreSQL real.
-- Captura del SQL de Hibernate y observación directa de bloqueos.
-- Pruebas manuales en Android y JavaFX.
-- Semgrep y TruffleHog.
+- Captura del SQL de Hibernate.
+- Observación directa de bloqueos o interbloqueos.
+- Pruebas manuales con Android 1.4.1 o la versión nueva.
+- Semgrep o TruffleHog.
 - `owasp-compliance-checker`, no disponible entre las herramientas identificadas. No emito un PASS de cumplimiento OWASP.
-- `--authorship` y `--gate`, cuyo recorrido del historial puede crear almacenamiento temporal para comprobar los merges.
+- `--authorship` y `--gate`, cuyo recorrido del historial puede necesitar almacenamiento temporal.
 - `git fetch` y `git pull`, incompatibles con la orden de solo lectura.
 - iOS, excluido expresamente del encargo.
 
-El entorno tampoco permite acreditar el modelo y esfuerzo efectivos. La declaración de ambos como `DESCONOCIDO` no acredita de forma independiente el cumplimiento del perfil mínimo H.
+El entorno no me permite acreditar el identificador exacto del modelo efectivo ni el esfuerzo. La declaración de ambos como `DESCONOCIDO` no acredita el cumplimiento independiente del perfil mínimo H.
 
 No he modificado archivos, creado commits, lanzado subagentes ni consultado informes de otros agentes sobre esta tarea.
 
-## 9. Criterios para la siguiente ronda
+## 11. Criterios para la siguiente ronda
 
-Antes de emitir un veredicto favorable, considero necesario comprobar como mínimo:
+Antes de emitir un veredicto favorable considero necesario comprobar, como mínimo:
 
-1. Que el ACK de una receta con contenido devuelve la misma versión que una descarga inmediata.
-2. Que una receta creada offline y borrada durante su subida permanece borrada después de completar el siguiente envío y la descarga.
-3. Que una edición pendiente basada en versión 5 conserva esa base frente a un ACK anterior de versión 4.
-4. Que la reactivación offline de un favorito previamente borrado no impide confirmar el resto del lote.
-5. Que las filas aparecidas durante la adquisición de bloqueos no se modifican posteriormente a partir de una lectura desprotegida.
+1. **H19.** Reactivar offline un favorito mientras se confirma su borrado conserva la reactivación sobre la nueva versión base.
+2. **H20.** Borrar mediante REST y reactivar offline antes del siguiente `pull` no genera un conflicto causado por la propia operación anterior.
+3. **H21.** Crear una receta offline, marcarla como favorita y eliminarla antes de subirla permite confirmar una modificación de compra independiente.
+4. **H22.** Crear o editar una receta con contenido por REST conserva una versión válida para la siguiente modificación offline.
 
-Recomiendo incluir también la prueba de orden inverso de dos listas de compra y la protección frente a respuestas REST antiguas.
+Recomiendo añadir también:
 
-La nueva evidencia debe quedar vinculada al commit que incorpore las correcciones.
+5. Una prueba de reutilización posterior a la sustitución de un identificador descartado.
+6. Una prueba de alta simultánea del primer favorito por REST y `push`.
+7. Una comprobación de que un listado REST tardío no rebaja una versión ya confirmada.
 
-## 10. Cierre de la ronda 1
+La nueva evidencia debe vincularse al commit que incorpore las correcciones.
 
-**No recomiendo integrar en `main` con el estado actual.**
+## 12. Cierre de la ronda 2
 
-H10 y H11 están corregidos. H12 y H13 presentan mejoras reales, pero todavía existen secuencias que contradicen la garantía de conservar modificaciones simultáneas establecida en la especificación.
+**No recomiendo integrar en `main`.**
 
-La prioridad inmediata es corregir H14 y H15. Ambos permiten perder cambios propios sin intervención de otro miembro de la familia.
+El bloqueo por familia y la construcción diferida de la respuesta de receta resuelven los problemas concretos que motivaron H14, H17 y H18. La comparación de versiones base resuelve H15.
+
+La prioridad inmediata es corregir H19 a H22. Las cuatro secuencias pueden producirse sin una modificación concurrente de otro miembro de la familia y afectan a la conservación de cambios o a la continuidad de la sincronización.
 
 **Revisiones pendientes según el registro consultado:**
 
-- Codex, ronda 1, cuyo resultado se entrega en este informe.
-- Google Antigravity, ronda 1, en su ámbito independiente.
+- Codex, ronda 2, cuyo resultado se entrega en este informe.
+- Google Antigravity, en su ámbito independiente.
 
 El registro permanece sin modificar por la restricción de solo lectura.
 
