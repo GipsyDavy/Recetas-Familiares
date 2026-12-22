@@ -4,6 +4,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -87,6 +89,38 @@ class RecetasViewModelTest {
 
         return RecetasViewModel(container)
     }
+
+    // --- Respuestas que llegan tarde ---
+
+    @Test
+    fun `cerrar la sesion invalida las respuestas pendientes antes de vaciar Room`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = buildViewModel()
+
+            viewModel.logout()
+
+            verify(timeout = 5_000) { database.clearAllTables() }
+            verifyOrder {
+                authRepository.logout()
+                sessionStore.invalidateCache()
+                database.clearAllTables()
+            }
+        }
+
+    /** Con la sesion caducada no se vacia Room, pero lo que responda el servidor anterior no es de este. */
+    @Test
+    fun `cambiar de servidor sin sesion invalida las respuestas pendientes`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = buildViewModel(loggedIn = false)
+            every { container.serverUrlStore.baseUrl } returns "https://antes.example.test/"
+
+            viewModel.saveServerBaseUrl("https://despues.example.test/") {}
+            verify(exactly = 1) { sessionStore.invalidateCache() }
+
+            viewModel.saveServerBaseUrl("https://antes.example.test/") {}
+            verify(exactly = 1) { sessionStore.invalidateCache() }
+            verify(exactly = 0) { database.clearAllTables() }
+        }
 
     // --- Aislamiento entre familias ---
 

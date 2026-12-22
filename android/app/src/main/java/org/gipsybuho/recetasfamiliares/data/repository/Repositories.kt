@@ -311,6 +311,7 @@ class AuthRepository(
         val response = api.login(LoginRequestDto(email.trim(), password))
         val previousUser = sessionStore.lastKnownUserId
         if (sessionStore.pendingWipe || (previousUser != null && previousUser != response.user.id)) {
+            sessionStore.invalidateCache()
             clearLocalData()
             sessionStore.pendingWipe = false
         }
@@ -695,17 +696,21 @@ class SyncRepository(
     private val syncMutex = Mutex()
 
     /**
-     * Quién sincroniza y en qué sesión. No basta con la persona: cerrar la sesión vacía Room, y si vuelve a
-     * entrar con la misma cuenta, una respuesta anterior tomaría por borrado todo lo que ya no está.
+     * Quién sincroniza y sobre qué contenido de Room. No basta con la persona: cerrar la sesión vacía Room, y si
+     * vuelve a entrar con la misma cuenta, una respuesta anterior tomaría por borrado todo lo que ya no está.
      */
-    private data class SyncSession(val userId: String, val generation: Int)
+    private data class SyncSession(val userId: String, val cacheGeneration: Int)
 
     private fun currentSession(): SyncSession? {
-        val generation = sessionStore.generation // antes que la persona: si cambia entre medias, no coincidirá
+        val generation = sessionStore.cacheGeneration // antes que la persona: si cambia entre medias, no coincidirá
         return sessionStore.userId?.let { SyncSession(it, generation) }
     }
 
     private fun isCurrent(session: SyncSession): Boolean = currentSession() == session
+
+    /** Con la sesión caducada los ACK aún valen: Room es la misma y dicen sobre qué versión va lo que se editó después. */
+    private fun acceptsAcks(session: SyncSession): Boolean =
+        sessionStore.cacheGeneration == session.cacheGeneration && sessionStore.userId.let { it == null || it == session.userId }
 
     suspend fun pullOnce() = syncMutex.withLock {
         val session = currentSession() ?: return@withLock
@@ -742,7 +747,7 @@ class SyncRepository(
                 // la proxima sincronizacion repite paginas (upsert idempotente).
                 // Tampoco avanza si se conservaron pendientes en conflicto: el pull tras su 409
                 // debe volver a traerlos desde este cursor.
-                if (!skippedPending) sessionStore.setLastSyncTime(familyId, serverTime, session.generation)
+                if (!skippedPending) sessionStore.setLastSyncTime(familyId, serverTime, session.cacheGeneration)
                 return true
             }
             if (++pages >= maxPages) {
@@ -750,7 +755,7 @@ class SyncRepository(
                 // traer) y se avisa para que el worker reintente y siga desde aquí.
                 if (!skippedPending) sessionStore.setLastSyncTime(
                     familyId, if (Instant.parse(nextSince) < Instant.parse(serverTime)) nextSince else serverTime,
-                    session.generation
+                    session.cacheGeneration
                 )
                 throw IncompletePullException()
             }
@@ -880,7 +885,7 @@ class SyncRepository(
     }
 
     /** Lo pendiente de subir; en cada pareja, primero altas y ediciones y después borrados. */
-    private data class PendingBatch(
+    private class PendingBatch(
         val recipes: Pair<List<RecipeEntity>, List<RecipeEntity>>,
         val ingredients: List<RecipeIngredientEntity>,
         val steps: List<RecipeStepEntity>,
@@ -889,7 +894,11 @@ class SyncRepository(
         val shoppingItems: Pair<List<ShoppingListItemEntity>, List<ShoppingListItemEntity>>,
         val favorites: Pair<List<FavoriteRecipeEntity>, List<FavoriteRecipeEntity>>,
         val notes: Pair<List<FamilyNoteEntity>, List<FamilyNoteEntity>>
-    )
+    ) {
+        /** Ingredientes y pasos solo van con su receta. */
+        fun isEmpty() = listOf(recipes, stock, shoppingLists, shoppingItems, favorites, notes)
+            .all { (edited, deleted) -> edited.isEmpty() && deleted.isEmpty() }
+    }
 
     /**
      * Todas las colas salen de una misma foto de Room: un borrado entre ellas mezclaría contenido
@@ -910,14 +919,7 @@ class SyncRepository(
         )
     }
 
-    /**
-     * Como [pullOnce], opera siempre sobre la familia y la persona capturadas por el llamador.
-     * [secondTry]: segunda y última subida de esta sincronización, con lo que sigue siendo válido tras un 409 o un 400.
-     */
-    private suspend fun pushThenPullLocked(familyId: String, session: SyncSession, secondTry: Boolean = false) {
-        if (!resolveLegacyCopies(familyId, session)) return
-
-        val batch = readPendingBatch(familyId)
+    private fun pushRequestFor(batch: PendingBatch): SyncPushRequestDto {
         val (pendingRecipes, pendingRecipeDel) = batch.recipes
         val pendingIngredients = batch.ingredients
         val pendingSteps = batch.steps
@@ -999,18 +1001,7 @@ class SyncRepository(
             SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), deleted = true)
         }
 
-        val nothingToPush = listOf(
-            recipePushItems, ingredientPushItems, stepPushItems, stockPushItems, notePushItems,
-            shoppingItemPushItems, shoppingListPushItems, favoritePushItems
-        ).all { it.isEmpty() }
-        if (nothingToPush) {
-            // Sin cambios propios no hay push: a un MEMBER le daría 403 y nunca llegaría al pull.
-            // En la segunda subida la descarga acaba de hacerse.
-            if (!secondTry) pullOnce(familyId, session, protectPending = true)
-            return
-        }
-
-        val pushRequest = SyncPushRequestDto(
+        return SyncPushRequestDto(
             recipes = recipePushItems,
             ingredients = ingredientPushItems,
             steps = stepPushItems,
@@ -1020,6 +1011,24 @@ class SyncRepository(
             favoriteRecipes = favoritePushItems.ifEmpty { null },
             familyNotes = notePushItems.ifEmpty { null }
         )
+    }
+
+    /**
+     * Como [pullOnce], opera siempre sobre la familia y la persona capturadas por el llamador.
+     * [secondTry]: segunda y última subida de esta sincronización, con lo que sigue siendo válido tras un 409 o un 400.
+     */
+    private suspend fun pushThenPullLocked(familyId: String, session: SyncSession, secondTry: Boolean = false) {
+        if (!resolveLegacyCopies(familyId, session)) return
+
+        val batch = readPendingBatch(familyId)
+        if (batch.isEmpty()) {
+            // Sin cambios propios no hay push: a un MEMBER le daría 403 y nunca llegaría al pull.
+            // En la segunda subida la descarga acaba de hacerse.
+            if (!secondTry) pullOnce(familyId, session, protectPending = true)
+            return
+        }
+
+        val pushRequest = pushRequestFor(batch)
 
         // Mientras se leía Room pudo entrar otra persona: el lote saldría con su sesión.
         if (!isCurrent(session)) return
@@ -1034,14 +1043,16 @@ class SyncRepository(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: HttpException) {
+        } catch (e: Exception) {
+            // NonCancellable no avisa al terminar de que cancelaron el trabajo entretanto
+            currentCoroutineContext().ensureActive()
+            if (e !is HttpException) throw e
             if (e.code() == 409) {
                 // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir ya, o
                 // esperaría a la siguiente sincronización. Una sola vez: si vuelve a chocar, espera.
                 if (secondTry) return
                 recoverFromConflict(familyId, session, pushRequest.baseVersions())
-                val sameSession = sessionStore.familyId == familyId && isCurrent(session)
-                if (sameSession) pushThenPullLocked(familyId, session, secondTry = true)
+                if (sessionStore.familyId == familyId && isCurrent(session)) pushThenPullLocked(familyId, session, secondTry = true)
                 return
             }
             if (e.code() == 400 || e.code() == 403) {
@@ -1050,7 +1061,7 @@ class SyncRepository(
                 // del servidor conservando lo pendiente, y el siguiente push ya no incluye los
                 // productos de listas borradas. Con 403 no hay permiso para subir: en lo que otro
                 // cambió gana el servidor, o el cursor esperaría para siempre.
-                try {
+                val updated = try {
                     pullOnce(familyId, session, protectPending = e.code() == 400)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -1058,10 +1069,13 @@ class SyncRepository(
                     throw incomplete // la siguiente ronda sigue desde el avance guardado
                 } catch (pullError: Exception) {
                     e.addSuppressed(pullError) // cuenta el rechazo, no el corte al traer cambios
+                    false
                 }
-                // Si la descarga quitó del lote lo que sobraba, lo demás se sube ya. El mismo lote
+                // Si la descarga quitó del lote lo que sobraba, lo demás se sube ya. La misma petición
                 // volvería a rechazarse.
-                if (e.code() == 400 && !secondTry && isCurrent(session) && readPendingBatch(familyId) != batch) {
+                if (e.code() == 400 && !secondTry && updated && sessionStore.familyId == familyId && isCurrent(session) &&
+                    pushRequestFor(readPendingBatch(familyId)) != pushRequest
+                ) {
                     pushThenPullLocked(familyId, session, secondTry = true)
                     return
                 }
@@ -1069,7 +1083,6 @@ class SyncRepository(
             throw e
         }
 
-        // NonCancellable no avisa al terminar de que cancelaron el trabajo entretanto.
         currentCoroutineContext().ensureActive()
         if (!isCurrent(session)) return
         // La respuesta de push solo contiene ACKs de lo empujado, no los cambios de otros
@@ -1089,8 +1102,8 @@ class SyncRepository(
         // Lectura del estado actual y escritura de los ACK en una transacción: una escritura de la
         // pantalla entre ambas quedaría pisada por un ACK calculado sobre la lectura anterior.
         transactor.run {
-            // Mismo guard que el pull: tras vaciar Room, cada fila que falta parecería borrada a propósito.
-            if (!isCurrent(session)) return@run
+            // Dentro, como en el pull: tras vaciar Room, cada fila que falta parecería borrada a propósito.
+            if (!acceptsAcks(session)) return@run
             val recipeAcks = response.recipes.orEmpty().map { it.toEntity() }
             database.recipeDao().upsertAll(reconcileAcks(
                 recipeAcks, pendingRecipes + pendingRecipeDel, database.recipeDao().findByIds(recipeAcks.map { it.id }),

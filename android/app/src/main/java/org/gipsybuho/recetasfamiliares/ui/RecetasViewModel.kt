@@ -246,6 +246,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
      *  siguiente login (fail-closed). */
     private fun wipeLocalCaches() {
         container.sessionStore.pendingWipe = true
+        container.sessionStore.invalidateCache()
         wipeJob = viewModelScope.launch(Dispatchers.IO) {
             runCatching { container.database.clearAllTables() }
                 .onSuccess { container.sessionStore.pendingWipe = false }
@@ -360,6 +361,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             _avatarUrl.value = null
             _families.value = emptyList()
             clearFamilyScopedState()
+        } else if (before != normalized) {
+            // Con la sesion caducada Room no se vacia, pero lo que responda el servidor anterior ya no vale
+            container.sessionStore.invalidateCache()
         }
         return true
     }
@@ -380,6 +384,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             _avatarUrl.value = null
             _families.value = emptyList()
             clearFamilyScopedState()
+        } else if (before != after) {
+            // Con la sesion caducada Room no se vacia, pero lo que responda el servidor anterior ya no vale
+            container.sessionStore.invalidateCache()
         }
     }
 

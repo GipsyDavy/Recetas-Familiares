@@ -121,7 +121,7 @@ class SyncRepositoryTest {
         savedLastSyncTime = null
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.userId } returns USER_ID
-        every { sessionStore.generation } returns 0
+        every { sessionStore.cacheGeneration } returns 0
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
         every { sessionStore.lastSyncTimeFor(FAMILY_ID) } returns null
         every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { savedLastSyncTime = secondArg() }

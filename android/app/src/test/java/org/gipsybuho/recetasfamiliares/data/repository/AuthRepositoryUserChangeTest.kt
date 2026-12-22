@@ -71,13 +71,14 @@ class AuthRepositoryUserChangeTest {
     fun `el wipe corre antes de escribir la sesion nueva`() = runTest {
         val events = mutableListOf<String>()
         every { sessionStore.lastKnownUserId } returns "user-anterior"
+        every { sessionStore.invalidateCache() } answers { events += "invalidate" }
         every { sessionStore.accessToken = any() } answers { events += "session" }
         stubLogin("user-nuevo")
         val repo = AuthRepository(api, sessionStore) { events += "wipe" }
 
         repo.login("u@example.com", "password")
 
-        assertEquals(listOf("wipe", "session"), events)
+        assertEquals(listOf("invalidate", "wipe", "session"), events)
     }
 
     @Test

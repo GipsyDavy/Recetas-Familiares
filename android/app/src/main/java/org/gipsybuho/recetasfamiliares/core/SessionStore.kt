@@ -81,12 +81,12 @@ class SessionStore(context: Context) {
         preferences.getString(lastSyncKey(familyId), null)
 
     /** El cursor se escribe bajo la familia del pull: un sync en vuelo de la
-     *  familia anterior no puede corromper el cursor de la nueva. Tampoco el
-     *  de una sesion anterior ([generation]): Room se vacio al cerrarla y lo
-     *  ya descargado no volveria a bajar. */
+     *  familia anterior no puede corromper el cursor de la nueva. Tampoco
+     *  vale si Room se vacio desde que empezo ([generation]) o si ya no hay
+     *  sesion: lo ya descargado no volveria a bajar. */
     @Synchronized
     fun setLastSyncTime(familyId: String, value: String?, generation: Int) {
-        if (generation != this.generation) return
+        if (generation != cacheGeneration || userId == null) return
         preferences.edit { putString(lastSyncKey(familyId), value) }
     }
 
@@ -113,10 +113,19 @@ class SessionStore(context: Context) {
         get() = preferences.getBoolean("pending_wipe", false)
         set(value) = preferences.edit { putBoolean("pending_wipe", value) }
 
-    /** Cambia al cerrar la sesión: volver a entrar con la misma cuenta es otra sesión. */
+    /**
+     * Identifica el contenido de Room. Cambia cuando se va a vaciar, no al terminar la sesion: si caduca
+     * sola, Room sigue intacta y las respuestas que falten por llegar todavia valen.
+     */
     @Volatile
-    var generation: Int = 0
+    var cacheGeneration: Int = 0
         private set
+
+    /** Llamar antes de vaciar Room, sin sesion abierta: lo que responda a lo anterior se descarta. */
+    @Synchronized
+    fun invalidateCache() {
+        cacheGeneration++
+    }
 
     @Synchronized
     fun clear() {
@@ -127,8 +136,6 @@ class SessionStore(context: Context) {
             if (lastUser != null) putString("last_user_id", lastUser)
             if (wipePending) putBoolean("pending_wipe", true)
         }
-        // Despues de borrar la persona: quien lea antes obtiene la sesion vieja, nunca la nueva con la persona anterior
-        generation++
         _familyId.value = null
         _familyRole.value = null
     }

@@ -73,7 +73,7 @@ class SyncRepositoryE2eTest {
         lastSyncTimes.clear()
         every { sessionStore.familyId } answers { familyId }
         every { sessionStore.userId } returns "user-e2e"
-        every { sessionStore.generation } returns 0
+        every { sessionStore.cacheGeneration } returns 0
         every { sessionStore.familyIdFlow } returns familyIdFlow
         every { sessionStore.lastSyncTimeFor(any()) } answers { lastSyncTimes[firstArg()] }
         every { sessionStore.setLastSyncTime(any(), any(), any()) } answers {

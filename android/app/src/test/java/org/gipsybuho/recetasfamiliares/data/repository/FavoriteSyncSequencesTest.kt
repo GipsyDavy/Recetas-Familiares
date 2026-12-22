@@ -74,7 +74,7 @@ class FavoriteSyncSequencesTest {
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
         every { sessionStore.userId } returns "user-1"
-        every { sessionStore.generation } returns 0
+        every { sessionStore.cacheGeneration } returns 0
         every { sessionStore.lastSyncTimeFor(FAMILY_ID) } answers { cursor }
         every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { cursor = secondArg() }
         val transactor = RoomTransactor(database)

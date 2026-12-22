@@ -8,6 +8,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -38,6 +39,7 @@ import org.gipsybuho.recetasfamiliares.sync.SyncWorkerRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,7 +68,7 @@ class SyncRepositoryRoomTest {
         ).build()
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.userId } returns "user-1"
-        every { sessionStore.generation } answers { generation }
+        every { sessionStore.cacheGeneration } answers { generation }
         every { sessionStore.lastSyncTimeFor(FAMILY_ID) } answers { cursor }
         every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { if (thirdArg<Int>() == generation) cursor = secondArg() }
         repository = SyncRepository(api, database, sessionStore, RoomTransactor(database))
@@ -268,7 +270,7 @@ class SyncRepositoryRoomTest {
     }
 
     @Test
-    fun `un lote preparado en la sesion anterior no se envia en la nueva`() = runTest {
+    fun `un lote preparado antes de vaciar Room no se envia despues`() = runTest {
         givenOfflineEditsAndAnotherMembersChange()
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns serverState(serverTime = T1)
         val room = RoomTransactor(database)
@@ -318,6 +320,78 @@ class SyncRepositoryRoomTest {
         assertEquals(listOf(true, false), pushes.map { it.shoppingListItems != null })
         assertEquals("s-1", pushes.last().stockItems.orEmpty().single().id)
         assertEquals(false, repository.hasPending())
+    }
+
+    /** Volver a guardar lo mismo cambia la fecha local, que no se envía: el servidor lo rechazaría igual. */
+    @Test
+    fun `tras un 400 no se repite una peticion identica`() = runTest {
+        val milk = givenARejectedStockEdit()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } coAnswers {
+            database.stockDao().upsertAll(listOf(milk.copy(updatedAt = T2)))
+            pull(serverTime = T1)
+        }
+
+        assertRejectedAfterASinglePush()
+    }
+
+    @Test
+    fun `tras un 400 no se repite si no se pudo descargar que sobraba`() = runTest {
+        val milk = givenARejectedStockEdit()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } coAnswers {
+            database.stockDao().upsertAll(listOf(milk.copy(quantity = 7.0, updatedAt = T2)))
+            throw IOException("sin red")
+        }
+
+        assertRejectedAfterASinglePush()
+    }
+
+    @Test
+    fun `tras un 400 no se repite si ya se esta en otra familia`() = runTest {
+        val milk = givenARejectedStockEdit()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } coAnswers {
+            database.stockDao().upsertAll(listOf(milk.copy(quantity = 7.0, updatedAt = T2)))
+            every { sessionStore.familyId } returns "fam-2"
+            pull(serverTime = T1)
+        }
+
+        assertRejectedAfterASinglePush()
+    }
+
+    @Test
+    fun `si se cancela durante una subida que falla no se pide la descarga`() = runTest {
+        for (error in listOf(http(409), http(400), IOException("sin red"))) {
+            givenARejectedStockEdit()
+            val sent = CompletableDeferred<Unit>()
+            val answer = CompletableDeferred<Unit>()
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(serverTime = T1)
+            coEvery { api.pushSync(FAMILY_ID, any()) } coAnswers {
+                sent.complete(Unit)
+                answer.await()
+                throw error
+            }
+            var ended: Throwable? = null
+
+            val upload = launch { ended = runCatching { repository.pushThenPull() }.exceptionOrNull() }
+            sent.await()
+            upload.cancel()
+            answer.complete(Unit)
+            upload.join()
+
+            assertTrue("con $error acabó en $ended", ended is CancellationException)
+        }
+        coVerify(exactly = 0) { api.pullSync(any(), any(), any()) }
+    }
+
+    private suspend fun givenARejectedStockEdit(): StockItemEntity {
+        cursor = T0
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws http(400)
+        return StockItemEntity("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T1, -1L, false)
+            .also { database.stockDao().upsertAll(listOf(it)) }
+    }
+
+    private suspend fun assertRejectedAfterASinglePush() {
+        assertEquals(400, (runCatching { repository.pushThenPull() }.exceptionOrNull() as? HttpException)?.code())
+        coVerify(exactly = 1) { api.pushSync(any(), any()) }
     }
 
     /** Lo que hace la aplicación al salir (vacía sesión y Room) y al volver a entrar con la misma cuenta. */
