@@ -7324,8 +7324,8 @@ DESPUES del `204`, en un comando aparte.
   fallaban sin el bloqueo); el escritorio crea la lista en la familia donde se pidió y no envía nada si entretanto se
   cambió de familia; «Deshacer» devuelve el producto marcado y en su posición.
 - Residuo declarado: un producto marcado sin red en la app anterior y no subido antes de actualizar se pierde
-  (las copias con versión 0 no distinguen limpio de pendiente). Instrucción para la familia al distribuir el APK:
-  abrir la app con red y esperar a que sincronice antes de instalar la versión nueva. Sobre copias antiguas y altas
+  (las copias con versión 0 no distinguen limpio de pendiente). Instrucción al distribuir el APK, solo
+  para quien haya marcado productos sin red: abrir la app con red y esperar a que sincronice antes de instalar la nueva. Sobre copias antiguas y altas
   reenviadas gana la última escritura.
 - Residuos aceptados (ronda 2): si el alta original de una lista sigue ejecutándose en el servidor después de que el
   móvil diera la petición por perdida y el borrado llega antes de que se confirme, el móvil olvida el borrado y la
@@ -7358,6 +7358,17 @@ DESPUES del `204`, en un comando aparte.
   escritura, y un borrado del servidor gana siempre. Con la subida prohibida (403), lo que otro cambió se aplica y el
   avance sigue. La aplicación y los widgets abren la base con las mismas migraciones: antes, un widget refrescado antes que la
   aplicación nueva fallaba. Escritorio guarda el avance al llegar al tope de 50 páginas.
+- 2026-12-22, ronda 3 de Codex: por orden del usuario, feat-2026-12-22-lista-compra-concurrencia sucede a la tarea y corrige
+  sus tres Altas y la Media, reproducidas antes con pruebas. Android: editar o borrar recetas, despensa, favoritos y notas
+  relee la fila en la misma transacción en que la escribe, así que una pantalla abierta desde antes ya no devuelve una
+  versión vieja, no recupera algo borrado ni olvida un borrado; los borrados sin red cambian la fecha; la respuesta de una
+  subida ya no pisa lo cambiado mientras viajaba, igual que en la compra; y todo lo que se sube sale de una misma lectura.
+  Servidor: toda escritura de recetas (con su contenido y fotos), despensa, favoritos y notas, por REST o por sincronización,
+  bloquea antes su fila (SELECT ... FOR NO KEY UPDATE), y la sincronización lo hace siempre en el mismo orden.
+- Residuos: los menús no se bloquean (ningún cliente los edita sin red). Algo creado sin red, cuya subida llegó pero perdió la
+  respuesta, y borrado después en el teléfono puede reaparecer. Un listado pedido por REST antes de una subida y recibido
+  después puede mostrar el dato anterior hasta la siguiente sincronización. Mientras se sube una foto, otras escrituras de
+  esa receta esperan.
 - Residuos: hasta que un teléfono instale la versión nueva, la 1.4.1 sigue subiendo sus copias en versión 0 de despensa, notas,
   favoritos y recetas sin contenido: puede pisar un cambio ajeno, pero ya no resucita lo borrado. Lo que en la 1.4.1 se borró
   solo en el teléfono, por estar en versión 0, reaparece al actualizar, porque el servidor nunca lo supo.
@@ -7369,7 +7380,7 @@ DESPUES del `204`, en un comando aparte.
 - Aparte: tras un 409 gana el servidor en lo que otro también cambió, sin avisar.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
-- Pruebas vigentes: las del último commit validado, en docs/operations/validation/feat-2026-12-22-lista-compra-main.json.
+- Pruebas vigentes: las del último commit validado, en docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia.json.
 - Pruebas (2026-12-17; al cerrar la ronda 3, el 2026-12-18, Android llegó a 191 tests, 0 fallos): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
   que ya estaba omitido. Escaneo Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
   /security-review del diff de las dos apps: sin vulnerabilidades de confianza alta (consultas Room parametrizadas y

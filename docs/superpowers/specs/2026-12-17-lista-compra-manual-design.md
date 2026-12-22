@@ -187,5 +187,9 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
   red: se conserva sobre la versión del servidor, salvo que el cambio de allí sea posterior o un borrado. Desconocida para el
   servidor: alta sin subir, o se olvida si estaba borrada. Si la descarga falla, no se sube nada y se repite.
 - **Sin permiso para subir (403):** en lo que otro cambió gana el servidor, para no retener el cursor para siempre.
+- **Cambios simultáneos en todos los datos (2026-12-22):** lo que ya protegía a la compra vale también para recetas,
+  ingredientes, pasos, despensa, favoritos y notas. Android relee la fila en la transacción en que la escribe y no confía en
+  la copia de la pantalla; la respuesta de una subida no pisa lo cambiado entretanto. El servidor bloquea cada fila antes de
+  comprobar su versión, y la sincronización bloquea por orden de id: recetas, despensa, favoritos y notas.
 - **Qué retiene el cursor:** solo un pendiente cuya versión en el servidor ya no es su versión base. Los ingredientes y pasos
   solo cuentan como pendientes si lo está su receta.
