@@ -349,10 +349,12 @@ tasks:
     name: "Lista de la compra manual: cambios simultáneos sin pérdidas"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 4
+    blockers_open: 0
+    validated_commit: "f1e47467739bda3f86b4b0c1f4b857717f045859"
+    evidence_sha256: "78dde0e6ea991f803f8415c427c0dcde1b507db065b131c87098c5aa284eb8c9"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/schemas"

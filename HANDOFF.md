@@ -31,7 +31,10 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   de la versión 0.
 - **Decisión del usuario (2026-12-22): corregir.** `feat-2026-12-22-lista-compra-main` queda SUSTITUIDA y la sucesora
   `feat-2026-12-22-lista-compra-concurrencia` corrige H10, H11, H12 y H13. Los cuatro se reprodujeron antes con pruebas.
-- **Siguiente paso:** validar la sucesora y, con autorización del usuario, enviar la ronda 1 a Codex y a Antigravity.
+- **Validada** sobre `f1e4746` el 2026-12-22: servidor 267 pruebas, escritorio 174 (1 omitida) y Android 220, sin fallos;
+  `assembleDebug` correcto; escaneo sprint con salida 0. `/VibeSec` y `/security-review` sin hallazgos. Sin prueba manual.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity, enviada con autorización del usuario. Encargos y salidas en
+  `.superpowers/revision-4/` de este worktree (no versionado). Al recibirlas, registrar los informes y contrastar los hallazgos.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.
