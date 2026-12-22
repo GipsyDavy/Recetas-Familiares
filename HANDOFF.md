@@ -15,8 +15,8 @@ Rama local `fix/recetas-guardado`, en el worktree `recetas-lista-compra`, desde 
 - **Cómo:** como la compra, la receta y su contenido se guardan primero en Room, con identificador propio y en una transacción, y los sube
   la sincronización. Solo sube lo que cambió, borrados incluidos. Lo que otra persona cambió con el formulario abierto se respeta si aquí no se
   tocó. Si en la receta gana el servidor, su contenido editado aquí sigue subiendo. Solo Android, sin cambios de servidor.
-- **Validado sobre `2cd5803`:** 299 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Nueve errores
-  introducidos a propósito, uno a uno, hacen fallar las pruebas.
+- **Validado sobre `2cd5803`:** 299 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Ocho errores
+  introducidos a propósito, uno a uno, hacen fallar las pruebas. La descripción pisada se vio fallar antes de corregirla.
 - **Probado en el emulador** (API 33) contra la base de pruebas: tres datos no válidos avisan y conservan lo escrito; un alta sin red con
   doble toque sube una sola vez; una edición sin red, con la aplicación cerrada después y la descripción cambiada por otra persona, llega entera.
 - **Residuos:** si dos personas cambian el mismo campo o la misma fila, gana una sin aviso (sprint 2.3). Una respuesta perdida seguida de otra
