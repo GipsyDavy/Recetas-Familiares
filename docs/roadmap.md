@@ -1,13 +1,60 @@
 # Roadmap
 
-## Fase 0 - Base del repositorio
+## Plan vigente (2026-12-22)
+
+Orden aprobado por el usuario el 2026-12-22. Prioridad: Android y escritorio. iOS queda aplazado hasta que el usuario decida
+generarlo. El estado del trabajo en curso está en `HANDOFF.md`; este apartado solo fija el orden y el alcance.
+
+Cada fila se cierra por separado. El nivel (L, M o H) se confirma al abrirla según `AGENTS.md`. Subir, fusionar, desplegar y
+publicar necesitan cada vez una orden del usuario.
+
+| Sprint | Alcance | Plataforma | Nivel previsto |
+|---|---|---|---|
+| 0 | Cerrar `fix-2026-12-22-subida-al-reconectar`: ronda 2, PR y fusión | Android, escritorio | H |
+| 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | M |
+| 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
+| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room) | Android | H |
+| 2.3 | Avisar cuando un conflicto descarta un cambio propio | Android, escritorio | H |
+| 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
+| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar el formulario antes de guardar | Android | M |
+| 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. Publicar la **1.6.0** | Escritorio | M |
+| 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
+| 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
+| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio. Publicar la **1.7.0** | Servidor, escritorio | H |
+| 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
+| 8.1 | Pizarra: tarjeta y listado de recetas | Android, escritorio | M |
+| 8.2 | Pizarra: detalle de receta | Android, escritorio | M |
+| 8.3 | Pizarra: modo cocina, con los ingredientes a la vista | Android, escritorio | M |
+| 9.1 | Pizarra: compra y despensa | Android, escritorio | M |
+| 9.2 | Pizarra: menú y notas | Android, escritorio | M |
+| 9.3 | Pizarra: chats | Android, escritorio | M |
+| 9.4 | Pizarra: perfil, ajustes, ayuda y entrada. Publicar la **2.0** | Android, escritorio | M |
+
+Notas:
+
+- **Antes de corregir, reproducir.** El 2026-12-22 se comprobó en el código que siguen abiertos: «atrás» (solo resuelto en la
+  compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en
+  escritorio. El resto procede de la [auditoría del 2026-12-17](auditoria-2026-12-17/README.md) y de las revisiones, y puede haber cambiado.
+- **H25 y H27** están descritos en el [informe de Codex](operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md).
+- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 6.2 y a cualquier otro que toque el
+  servidor.
+- **La 1.4.2 de Android** está firmada y en borrador. La 1.5.0 la sustituye, así que no hace falta publicarla. Su `versionCode` fue el
+  5: la 1.5.0 necesita el 6 o superior.
+- **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).
+- **Orden alternativo** ofrecido al usuario: pasar los sprints 5 y 6 detrás del 9. El 2 no se mueve, porque evita perder datos.
+
+## Fases originales
+
+Plan inicial del proyecto. Se conserva como referencia histórica.
+
+### Fase 0 - Base del repositorio
 
 - Monorepo limpio.
 - Git y GitHub configurados.
 - `.gitignore` global.
 - Documentacion inicial.
 
-## Fase 1 - Backend base
+### Fase 1 - Backend base
 
 - Proyecto Spring Boot.
 - MySQL y Flyway.
@@ -15,7 +62,7 @@
 - Usuarios y familias.
 - OpenAPI.
 
-## Fase 2 - Recetas MVP
+### Fase 2 - Recetas MVP
 
 - CRUD de recetas.
 - Ingredientes y pasos.
@@ -23,7 +70,7 @@
 - Busqueda simple.
 - Paginacion.
 
-## Fase 3 - Desktop MVP
+### Fase 3 - Desktop MVP
 
 - Proyecto JavaFX real.
 - Login.
@@ -31,7 +78,7 @@
 - Listado y detalle de recetas.
 - Crear y editar recetas.
 
-## Fase 4 - Android MVP
+### Fase 4 - Android MVP
 
 - Proyecto Android real.
 - Login.
@@ -39,14 +86,14 @@
 - Cache Room inicial.
 - Sincronizacion basica.
 
-## Fase 5 - Sincronizacion
+### Fase 5 - Sincronizacion
 
 - Pull incremental.
 - Push de cambios locales.
 - Soft delete.
 - Last Write Wins inicial.
 
-## Fase 6 - Experiencia premium
+### Fase 6 - Experiencia premium
 
 - Modo cocina.
 - Menus semanales.
@@ -55,7 +102,7 @@
 - Fotos.
 - Dark mode.
 
-## Fase 7 - Ayuda integrada y documentacion de usuario
+### Fase 7 - Ayuda integrada y documentacion de usuario
 
 - Centro de ayuda dentro de la aplicacion.
 - Manual de usuario integrado.
@@ -68,7 +115,7 @@
 - Enlaces desde errores a soluciones.
 - Modo principiante / avanzado.
 
-## Fase 8 - Chat familiar
+### Fase 8 - Chat familiar
 
 - Chat por familia como modulo independiente de notas.
 - Backend con mensajes paginados, autor, fecha, familia y validacion estricta de ownership.

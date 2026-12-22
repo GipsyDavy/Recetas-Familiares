@@ -10,4 +10,4 @@ Documentos previstos:
 - `sync-strategy.md`: estrategia offline y sincronizacion.
 - `security.md`: seguridad, ownership y secretos.
 - `ux-design-system.md`: sistema visual y componentes.
-- `roadmap.md`: plan MVP y evolucion premium.
+- `roadmap.md`: orden vigente de los sprints y fases originales del proyecto.
