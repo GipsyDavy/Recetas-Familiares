@@ -17,6 +17,9 @@ Rama `fix/aviso-novedades-sync`, en el worktree `recetas-ws-expulsion`, desde `m
   servidor, sin cambios de contrato, de base de datos ni de clientes.
 - **Fuera de esta tarea:** la señal en vivo llega también a quien hizo el cambio, como ya pasaba con el alta directa (sprint 2.3).
 - **Al fusionar se despliega en producción.** Después hay que comprobar la salud del servidor.
-- **Siguiente paso:** validar, evidencia y ronda 1 de Codex y Antigravity.
+- **Validado sobre `cf94c8f`:** 292 pruebas del servidor contra la base de pruebas, 0 fallos; escaneo del sprint sin bloqueantes. Ocho
+  errores introducidos a propósito, uno a uno, hacen fallar las pruebas.
+- **Residuo:** no se ha probado con las aplicaciones reales contra este servidor.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.

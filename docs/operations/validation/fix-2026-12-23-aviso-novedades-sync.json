@@ -1,0 +1,23 @@
+{
+  "commit": "cf94c8fff459f27c1b461b5db111c81b737fa13d",
+  "ran_at": "2026-12-22T23:30:06.666Z",
+  "scope": {
+    "base_commit": "7839dc62d5949b859a548689db4702e594095aea",
+    "owned_paths": [
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityService.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncService.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityControllerTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityServiceTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/sync/SyncServiceTest.java"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "backend",
+      "command": "mvn -B -f backend/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 764573
+    }
+  ]
+}

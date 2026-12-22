@@ -520,10 +520,12 @@ tasks:
     name: "Lo que sube la sincronización enciende el aviso de novedades en el resto de la familia"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "7839dc62d5949b859a548689db4702e594095aea"
     blockers_open: 0
+    validated_commit: "cf94c8fff459f27c1b461b5db111c81b737fa13d"
+    evidence_sha256: "05c5cd55b26813d9057e1b3b89dfa323952b26e24a540059dcc701e7d5b8f0e1"
     owned_paths:
       - "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityService.java"
       - "backend/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncService.java"
