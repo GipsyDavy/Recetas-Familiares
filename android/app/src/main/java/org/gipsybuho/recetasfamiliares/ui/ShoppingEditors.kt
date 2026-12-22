@@ -42,7 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -138,6 +141,7 @@ internal fun ShoppingItemDialog(
     var quantity by remember {
         mutableStateOf(initialQuantity?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "")
     }
+    var quantityError by remember { mutableStateOf(false) }
     var unit by remember { mutableStateOf(initialUnit ?: "") }
     var note by remember { mutableStateOf(initialNote ?: "") }
 
@@ -149,12 +153,22 @@ internal fun ShoppingItemDialog(
                 OutlinedTextField(name, { name = it.take(180) }, label = { Text("Nombre") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     OutlinedTextField(
-                        quantity, { quantity = it.take(12) }, label = { Text("Cantidad") }, singleLine = true,
+                        quantity, { quantity = it.take(12); quantityError = false },
+                        label = { Text("Cantidad") }, singleLine = true, isError = quantityError,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(unit, { unit = it.take(40) }, label = { Text("Unidad") }, singleLine = true,
                         modifier = Modifier.weight(1f))
+                }
+                // A todo el ancho: bajo «Cantidad», que ocupa media fila, el texto se partiría en varias líneas
+                AnimatedVisibility(quantityError) {
+                    Text(
+                        INVALID_SHOPPING_QUANTITY,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
                 }
                 OutlinedTextField(
                     note, { note = it.take(255) }, label = { Text("Observaciones") },
@@ -163,7 +177,14 @@ internal fun ShoppingItemDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(name, quantity, unit, note) }, enabled = name.isNotBlank()) { Text("Guardar") }
+            Button(
+                onClick = {
+                    // Se comprueba aquí: el aviso general queda tapado por este diálogo
+                    if (quantity.isNotBlank() && parseQuantity(quantity) == null) quantityError = true
+                    else onSave(name, quantity, unit, note)
+                },
+                enabled = name.isNotBlank()
+            ) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )

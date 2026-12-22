@@ -939,6 +939,15 @@
     -fx-text-fill: recetas-text-body;
 }
 
+/* Comprado: apagado y tachado. El tachado es del Text interior: Label no lo admite. */
+.recetas-dialog-pane .shopping-item-checked {
+    -fx-text-fill: recetas-text-second;
+}
+
+.recetas-dialog-pane .shopping-item-checked .text {
+    -fx-strikethrough: true;
+}
+
 .recetas-dialog-pane .button-bar {
     -fx-background-color: recetas-bg;
     -fx-padding: 12 16 16 16;

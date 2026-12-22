@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,12 +13,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -72,6 +79,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -562,7 +570,7 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { AppSnackbarHost(snackbarHostState) },
         bottomBar = {
             val sectionsWithUnseenActivity by viewModel.sectionsWithUnseenActivity.collectAsState()
             NavigationBar {
@@ -685,11 +693,28 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     }
 }
 
+/** Alto de la barra de pestañas (NavigationBar), sin el margen del sistema. */
+private val BottomBarHeight = 80.dp
+
+/**
+ * Avisos de la pantalla principal. El Scaffold los coloca sobre la barra de pestañas y no cuenta con
+ * el teclado: aquí suben lo que el teclado sobresale de ella, o «Deshacer» quedaría tapado.
+ */
+@Composable
+internal fun AppSnackbarHost(state: SnackbarHostState) {
+    SnackbarHost(
+        state,
+        Modifier.windowInsetsPadding(
+            WindowInsets.ime.exclude(WindowInsets.navigationBars.add(WindowInsets(bottom = BottomBarHeight)))
+        )
+    )
+}
+
 // ── Shopping ──────────────────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShoppingListScreen(
+internal fun ShoppingListScreen(
     lists: List<ShoppingListEntity>,
     modifier: Modifier,
     viewModel: RecetasViewModel,
@@ -806,12 +831,15 @@ private fun ShoppingListDetail(
     var showHabituales by remember { mutableStateOf(false) }
     val canEdit by viewModel.isAdmin.collectAsState()
 
+    BackHandler(onBack = onBack)
+
     fun remove(item: ShoppingListItemEntity) {
         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         viewModel.deleteShoppingItem(item) {
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "«${item.name}» quitado", actionLabel = "Deshacer", withDismissAction = true
+                    message = "«${item.name}» quitado", actionLabel = "Deshacer", withDismissAction = true,
+                    duration = SnackbarDuration.Long
                 )
                 if (result == SnackbarResult.ActionPerformed) viewModel.restoreShoppingItem(item)
             }
