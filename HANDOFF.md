@@ -64,8 +64,17 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   volver a entrar no se borró nada. R20 no se reprodujo en el emulador con la versión anterior, solo con la prueba automática.
 - **R6, visto en el emulador:** un fallo del intermediario de pruebas estropeó una respuesta ya aceptada y la segunda edición se perdió en
   el 409. Es el caso previsto para el sprint 2.2 y no lo cambia esta tarea.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity sobre `cacd2fc`, **la última**, ya autorizada por el usuario. Si queda un bloqueante, decide
-  él entre aceptar el riesgo y abrir otra tarea.
+- **Ronda 3 sobre `cacd2fc`, la última:** [Codex](docs/operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) pide cambios por R23 y R24, y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md) aprueba con reservas
+  Bajas. R20, R21, R22 y H12 (con servidor conocido), cerrados. Contrastado leyendo el código, sin reproducir:
+  - **R23 (bloqueante):** si al entrar con otra cuenta o en otro servidor falla el vaciado de Room, el número ya ha cambiado y se descarta un ACK
+    válido. Con una segunda edición y vuelta a la cuenta de antes, esa edición se pierde. Viene de `5a727b2`.
+  - **R24 (bloqueante):** si al actualizar la sesión está caducada y ya hay otro servidor escrito, Room se atribuye a ese servidor. Al volver al
+    de siempre se borra lo pendiente (introducido en `cacd2fc`); al entrar en una copia se mezcla (anterior). Solo puede pasar al actualizar.
+  - **R25 (Alta):** una receta o un producto cuyo envío falla después de cerrar sesión y volver a entrar se guarda en la sesión nueva. El guardado
+    tardío es anterior; la subida automática de esta tarea lo agrava. Misma familia que R18.
+  - **R26 (Media):** dos accesos a la vez pueden dejar dirección y sesión descoordinadas. **R27 (Baja):** dos pruebas no comprueban la excepción.
+  - **H13 y H14 (Bajas):** una descarga de más tras un 409, 400 o 403 de otra sesión, y `cacheServer` sin sincronizar con `clear()`.
+- **Siguiente paso:** decide el usuario, según [AGENTS.md](AGENTS.md): aceptar el riesgo, con su orden literal, o abrir una sucesora H.
 
 ## Pendiente en tareas aparte
 
