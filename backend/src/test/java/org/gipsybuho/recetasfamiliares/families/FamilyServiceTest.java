@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -48,6 +49,8 @@ class FamilyServiceTest {
     private UserRepository userRepository;
     @Mock
     private RefreshTokenService refreshTokenService;
+    @Mock
+    private ApplicationEventPublisher events;
     @Mock
     private AccountActionTokenService accountActionTokenService;
     @Mock
@@ -80,6 +83,7 @@ class FamilyServiceTest {
                 familyRepository,
                 userRepository,
                 refreshTokenService,
+                events,
                 accountActionTokenService,
                 accountEmailService,
                 recipeRepository,

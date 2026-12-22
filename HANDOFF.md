@@ -1,32 +1,35 @@
 # Relevo operativo
 
-**Tarea activa:** `gov-2026-12-22-modelos-claude`
+**Tarea activa:** `fix-2026-12-20-ws-expulsion`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-22
 
 ## Retomar aquí
 
-Rama `gov/modelos-opus-5-6` desde `main` (`f0c7c6e`), en el worktree `recetas-gov-modelos`. Empezar por
-[AGENTS.md §1](AGENTS.md).
+Rama `fix/ws-expulsion-miembro`, en el worktree `recetas-ws-expulsion`. Empezar por [AGENTS.md §1](AGENTS.md).
 
-- **Qué es:** incorpora Opus 5.6 y Sonnet 5.6 a [modelos-multiagente.md](docs/operations/modelos-multiagente.md), con los
-  modelos disponibles en Claude Pro, y recoge la orden del usuario de que Claude Code cambie él mismo su modelo y su
-  esfuerzo (`AGENTS.md` §6). Añade qué hacer cuando un filtro de seguridad cambia el modelo. No rebaja ningún mínimo de
-  H. Codex y Antigravity no cambian de reglas. El lanzador `Invoke-ClaudeCode.ps1` pasa a los 5.6: el `claude` del terminal
-  se actualizó a la 2.1.355 y respondió con ambos modelos.
-- **Correcciones aplazadas de `gov-2026-12-20-modelos`, hechas aquí:** se retira la excepción «salvo aceptación expresa
-  del usuario» y se remite a `AGENTS.md` §4; la fila de Sol queda acotada a las H que no son de seguridad ni de bajo
-  nivel.
-- **Siguiente acción:** integrar en `main` por PR con merge commit, solo con la orden del usuario. Estado y veredictos, en el
-  [registro](.agents/review-ledger.yaml).
-- **Para la próxima revisión de la tabla** (Baja de Codex, ronda 2): al volver de un cambio de modelo por los filtros,
+- **Qué es:** al expulsar a un miembro de la familia se corta su chat en todos sus dispositivos. Implementa Codex.
+- **Punto de corte:** la rama se rehízo el 2026-12-22 sobre `main` (`e8a044f`), con los mismos commits y el código idéntico.
+  La anterior está en `backup/ws-expulsion-pre-main` (`69c9083`, solo local). Evidencia renovada sobre `b2643a1`. Estado y
+  veredictos, en el [registro](.agents/review-ledger.yaml).
+- **Siguiente acción:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción**,
+  porque cambia `backend/` (`.github/workflows/backend-ci-cd.yml`): la orden debe cubrir las dos cosas. La tarea queda
+  congelada y no admite más commits.
+- **No mezclar:** `feat/lista-compra-manual` (PR #37) también edita el registro y este archivo. Se rebasa después de esta.
+
+## Pendiente en tareas aparte
+
+- Bucle de reconexión de Android y escritorio tras el cierre 1008, y borrado de cuenta que no corta el chat. Detalle en el
+  [informe de Claude Code](docs/operations/validation/fix-2026-12-20-ws-expulsion/claude-code.md).
+- Reservas de Antigravity a la PR #37, los demás cortes de sesión que faltan y la recuperación tras un 409.
+- **Para la próxima revisión de la tabla de modelos** (Baja de Codex): al volver de un cambio de modelo por los filtros,
   restaurar el perfil que tenía esa H, incluido `xhigh` si ya estaba justificado, y no siempre `high`.
-- **No mezclar:** `feat/lista-compra-manual` (PR #37) y `fix/ws-expulsion-miembro` también editan el registro y este
-  archivo. Se integran de una en una y se rebasa la siguiente.
-- **Pendiente aparte:** recorte de lo que se lee siempre al arrancar (`CONTINUAR.md` y `CLAUDE.md`), sin aplicar.
+- Recorte de lo que se lee siempre al arrancar (`CONTINUAR.md` y `CLAUDE.md`), sin aplicar.
 
 ## Avisos
 
 - La rama `archivo/gov-antigravity-2026-09-17` es histórica: no ejecutar sus scripts (su lanzador omite permisos).
 - Integrar en `main` requiere la orden del usuario, por PR con merge commit.
-- `mvn` no está en el `PATH` de este PC: los perfiles de backend y Desktop fallan hasta instalarlo.
+- `mvn` no está en el `PATH` de este PC. Hay un Maven 3.9.11 en
+  `%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.9.11\<hash>\bin`. La suite del backend necesita además `DB_TEST_*` y el
+  túnel WireGuard activo.
