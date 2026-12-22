@@ -20,8 +20,19 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   se programa un trabajo único que Android lanza al haber red. Sin cambios en el servidor ni en el esquema de Room.
 - **Validado:** suite de Android en verde sobre `696ec8b`, escaneo sin bloqueantes y los seis arreglos vistos en pantalla, en
   emulador y escritorio contra la base de pruebas. Con la aplicación cerrada, lo añadido sin red subió 8 s después de volver.
-- **Siguiente paso:** ronda 1 de Codex y de Antigravity, con autorización del usuario para enviarlas. Después, PR y fusión con sus
-  propias órdenes, y publicar la 1.5.0.
+- **Ronda 1 terminada:** [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md) piden cambios sobre `696ec8b`.
+  Claude Code contrastó los hallazgos leyendo el código, sin reproducirlos todavía. **Nada corregido.**
+  - **Dos bloqueantes (R1 y R2 de Codex):** la segunda subida tras un 409 vuelve a leer la familia y la persona activas; y el
+    trabajo nuevo se encola detrás de otro que puede llevar horas de espera, también de otra cuenta (H4 de Antigravity).
+  - **Ciertos, menores:** cadena de trabajos al editar seguido con red (H2), cambio directo entre dos familias con pendientes (R3),
+    400 permanente sin tope de reintentos (R4 y H3), 403 oculto si falla la descarga posterior (R5), pruebas incompletas (R7) y el
+    matiz del cambio de familia en `CONTINUAR.md` (H5).
+  - **Límite sin pérdida de datos (R6):** si el proceso muere justo tras guardar, sube con el trabajo de 30 minutos o al abrir.
+  - **Descartado, H1 de Antigravity (Alta):** el servidor sí responde con el identificador enviado (`discardedFavorite` en
+    `SyncService`) y `FavoriteSyncSequencesTest` exige que no quede ningún favorito pendiente. El encargo no incluía ese archivo.
+- **Siguiente paso:** corregir con autorización del usuario, con prueba en rojo antes; rehacer la evidencia y pedir la ronda 2.
+  Codex y Antigravity discrepan en la cola: Antigravity propone respetar la espera y Codex, no heredarla. Propuesta de Claude Code:
+  sustituir el trabajo que espera y encolar detrás solo del que está en marcha.
 
 ## Pendiente en tareas aparte
 
