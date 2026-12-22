@@ -39,8 +39,8 @@ if ($bytes.Length -gt 32768 -or $digest -ne $ApprovedSha256) {
 $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes)
 $profiles = @{
     'L' = @{ Model = 'claude-haiku-5-5'; Effort = 'medium' }
-    'M' = @{ Model = 'claude-sonnet-5-5'; Effort = 'high' }
-    'H' = @{ Model = 'claude-opus-5-5'; Effort = 'high' }
+    'M' = @{ Model = 'claude-sonnet-5-6'; Effort = 'high' }
+    'H' = @{ Model = 'claude-opus-5-6'; Effort = 'high' }
 }
 $profile = $profiles[$Risk]
 $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
