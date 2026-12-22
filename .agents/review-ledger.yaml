@@ -385,9 +385,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "48f58b835bfa4cf42fc5cb926086891c622b3bbe"
-    blockers_open: 2
-    validated_commit: "696ec8b16811cca97b5bcf30601087973e52dc8e"
-    evidence_sha256: "b6cb55ee15ed567771f2224dc2b6088753e5388dc07e48ef40dd89fd3fe97f63"
+    blockers_open: 0
+    validated_commit: "9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465"
+    evidence_sha256: "ee92b6232a2d1c220d928a72e2eb69574699ea4a464a829bb6b103f64b49ba5c"
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/RecetasDatabase.kt"
@@ -400,15 +400,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Sincronización sin red en Android: repetición de la subida tras un 409 (una sola vez, misma familia y sesión), consulta de pendientes, trabajo único de WorkManager con red (política de cola, reintentos, 400 y 403 permanentes), carreras con «Actualizar» y el trabajo periódico, y pruebas"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "696ec8b16811cca97b5bcf30601087973e52dc8e"
+        round: 2
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué ve la familia al recuperar la red, consumo de batería y de datos, cambio de cuenta o de familia con trabajo programado y privacidad entre familias"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "696ec8b16811cca97b5bcf30601087973e52dc8e"
+        round: 2

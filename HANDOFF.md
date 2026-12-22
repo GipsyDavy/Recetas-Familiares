@@ -18,21 +18,24 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   de 30 minutos, y tras un 409 lo que no chocaba no se volvía a subir hasta la siguiente sincronización.
 - **Diseño:** tras resolver un 409 se repite la subida una sola vez, si siguen la misma familia y sesión. Si queda algo pendiente
   se programa un trabajo único que Android lanza al haber red. Sin cambios en el servidor ni en el esquema de Room.
-- **Validado:** suite de Android en verde sobre `696ec8b`, escaneo sin bloqueantes y los seis arreglos vistos en pantalla, en
-  emulador y escritorio contra la base de pruebas. Con la aplicación cerrada, lo añadido sin red subió 8 s después de volver.
-- **Ronda 1 terminada:** [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md) piden cambios sobre `696ec8b`.
-  Claude Code contrastó los hallazgos leyendo el código, sin reproducirlos todavía. **Nada corregido.**
-  - **Dos bloqueantes (R1 y R2 de Codex):** la segunda subida tras un 409 vuelve a leer la familia y la persona activas; y el
-    trabajo nuevo se encola detrás de otro que puede llevar horas de espera, también de otra cuenta (H4 de Antigravity).
-  - **Ciertos, menores:** cadena de trabajos al editar seguido con red (H2), cambio directo entre dos familias con pendientes (R3),
-    400 permanente sin tope de reintentos (R4 y H3), 403 oculto si falla la descarga posterior (R5), pruebas incompletas (R7) y el
-    matiz del cambio de familia en `CONTINUAR.md` (H5).
-  - **Límite sin pérdida de datos (R6):** si el proceso muere justo tras guardar, sube con el trabajo de 30 minutos o al abrir.
-  - **Descartado, H1 de Antigravity (Alta):** el servidor sí responde con el identificador enviado (`discardedFavorite` en
-    `SyncService`) y `FavoriteSyncSequencesTest` exige que no quede ningún favorito pendiente. El encargo no incluía ese archivo.
-- **Siguiente paso:** corregir con autorización del usuario, con prueba en rojo antes; rehacer la evidencia y pedir la ronda 2.
-  Codex y Antigravity discrepan en la cola: Antigravity propone respetar la espera y Codex, no heredarla. Propuesta de Claude Code:
-  sustituir el trabajo que espera y encolar detrás solo del que está en marcha.
+- **Ronda 1:** [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md) pidieron cambios sobre `696ec8b`.
+- **Corregido** en `9a4be4f`, con cada fallo reproducido antes por una prueba en rojo:
+  - **R1:** la familia y la persona se capturan una vez y valen para los dos intentos; si la persona cambia mientras se prepara el
+    lote, no se envía.
+  - **R2, H2 y H4:** lo nuevo sustituye a la subida que espera y solo se pone detrás de la que está en marcha. Girar la pantalla no la
+    reinicia. Sin familia activa se cancela.
+  - **R3:** pasar de una familia con pendientes a otra también programa su subida.
+  - **R4 y H3:** 5 reintentos como máximo, también en el trabajo periódico, que compartía la espera creciente de hasta 5 horas.
+  - **R5:** un corte al traer cambios ya no oculta el 400 o el 403 original.
+  - **R7:** cola probada con WorkManager real en Robolectric; ACK, valores y cursor comprobados tras un 409.
+  - **R6 y H5:** límites sin pérdida de datos, escritos en `CONTINUAR.md`.
+  - **H1 de Antigravity, descartado:** el servidor sí responde con el identificador enviado (`discardedFavorite` en `SyncService`) y
+    `FavoriteSyncSequencesTest` exige que no quede ningún favorito pendiente. Al encargo le faltaba ese archivo.
+- **Validado:** suite de Android sobre `9a4be4f`, 255 pruebas y 0 fallos; escaneo sin bloqueantes. En emulador, contra la base de
+  pruebas: con 87 s de espera vieja, lo añadido sin red subió con la aplicación cerrada 13 s después de volver la red, y cerrar la
+  sesión canceló la subida programada.
+- **Límite conocido:** si ya quedaba algo pendiente, lo nuevo sube con el siguiente reintento de esa tanda, a 8 minutos como mucho.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity, con autorización del usuario. Incluir `SyncService.java` en los dos encargos.
 
 ## Pendiente en tareas aparte
 
