@@ -10,7 +10,7 @@ publicar necesitan cada vez una orden del usuario.
 
 | Sprint | Alcance | Plataforma | Nivel previsto |
 |---|---|---|---|
-| 0 | Cerrar `fix-2026-12-22-subida-al-reconectar`: ronda 2, PR y fusión | Android, escritorio | H |
+| 0 | Cerrar `fix-2026-12-22-subida-y-sesion`, sucesora de `fix-2026-12-22-subida-al-reconectar`: revisión, PR y fusión | Android, escritorio | H |
 | 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | M |
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
 | 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6) | Android | H |

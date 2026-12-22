@@ -7424,12 +7424,15 @@ DESPUES del `204`, en un comando aparte.
   - Android, tarea H fix-2026-12-22-subida-al-reconectar: lo guardado sin red esperaba hasta 30 minutos. Ahora sube al volver la
     red, aunque la aplicación esté cerrada, y tras un 409 lo que no chocaba sube en la misma sincronización.
 - Comprobado en pantalla con esos arreglos: con la aplicación cerrada, un producto añadido sin red subió 8 s después de volver.
-- Tras las rondas 1 y 2 de revisión de esa tarea H: cada edición sin subir programa su propia subida a los 10 s de haber red, aunque
-  quede algo anterior que no pudo subir. Hay como mucho una subida en marcha y otra detrás; al cerrar sesión o cambiar de
-  servidor se cancela. Los reintentos paran a los 5 (unos 15 minutos). El trabajo periódico hace un intento cada 30 minutos y solo
+- Tras la revisión de esa tarea H: cada edición sin subir programa su propia subida, que espera 10 s desde que se guarda y a que haya
+  red, aunque quede algo anterior que no pudo subir. Hay como mucho una subida en marcha y otra detrás; al cerrar sesión o cambiar de
+  servidor se cancela la que está programada. Los reintentos paran a los 5 (unos 15 minutos). El trabajo periódico hace un intento cada 30 minutos y solo
   repite antes una descarga a medias.
 - Una subida ya enviada no se corta hasta guardar la respuesta: antes, sustituirla podía hacer perder lo que se editara después.
-- Residuos: si el servidor rechaza el lote (401, 403 y otros 4xx; el 400, a la segunda) no se insiste, y queda para el trabajo
+- Android, tarea H fix-2026-12-22-subida-y-sesion, sucesora de la anterior: cerrar sesión con una subida en vuelo y volver a entrar
+  enseguida con la misma cuenta podía borrar del servidor lo que se acababa de subir. Reproducido en el emulador y corregido: lo que
+  responde a una sesión cerrada se descarta. Tras un 400, lo que sigue siendo válido sube en la misma sincronización.
+- Residuos: si el servidor rechaza el lote (401, 403 y otros 4xx, salvo 408 y 429, que se reintentan; el 400, a la segunda) no se insiste, y queda para el trabajo
   periódico o la siguiente edición. Si la red o el proceso caen después de que el servidor acepte y antes de que llegue la
   respuesta, y se vuelve a editar lo mismo, gana el servidor y ese último cambio se pierde (sprint 2.2). Solo se sube lo de la
   familia activa: si se cambia de familia antes de recuperar la red, lo de la otra espera a que se vuelva a ella. Si Android cierra
