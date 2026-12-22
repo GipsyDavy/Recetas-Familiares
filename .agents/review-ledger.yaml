@@ -443,6 +443,8 @@ tasks:
         reviewed_commit: "cacd2fc4f0c10c1c557f2ac0b70607511b13fd38"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al recuperar la red, cierre de sesión y cambio de cuenta con una subida en vuelo, consumo de batería y de datos, y privacidad entre familias"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
         round: 3
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "cacd2fc4f0c10c1c557f2ac0b70607511b13fd38"
