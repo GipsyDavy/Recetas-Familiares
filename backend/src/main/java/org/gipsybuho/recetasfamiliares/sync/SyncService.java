@@ -324,7 +324,7 @@ public class SyncService {
         for (SyncRecipePhotoPushItem item : optionalRecipePhotos(request)) {
             upsertRecipePhoto(family.getId(), item).ifPresent(photo -> recipePhotos.add(toRecipePhotoResponse(photo)));
         }
-        // Tras su contenido, que sube la versión de la receta: el ACK es la base del siguiente cambio del cliente.
+        // Tras su contenido, que cambia la fecha y la portada de la receta: el ACK lleva el estado final.
         List<RecipeResponse> recipes = pushedRecipes.stream().map(this::toRecipeResponse).toList();
 
         return new SyncPullResponse(
@@ -345,7 +345,8 @@ public class SyncService {
     /**
      * Bloquea lo que va a escribir el push antes de leer nada más: versión y borrado se comprueban sobre
      * filas que nadie puede cambiar hasta confirmar. Las lecturas posteriores devuelven estas mismas
-     * entidades. Ingredientes, pasos y fotos se escriben siempre con su receta bloqueada, también por REST.
+     * entidades. Ingredientes, pasos, fotos y altas de favoritos se escriben siempre con su receta bloqueada,
+     * también por REST.
      * La compra bloquea cada lista al llegar a ella: REST nunca retiene más de una y los push van en fila.
      */
     private void lockPushedRows(String familyId, SyncPushRequest request) {
@@ -355,6 +356,7 @@ public class SyncService {
         request.ingredients().forEach(item -> recipeIds.add(item.recipeId()));
         request.steps().forEach(item -> recipeIds.add(item.recipeId()));
         optionalRecipePhotos(request).stream().map(SyncRecipePhotoPushItem::recipeId).filter(Objects::nonNull).forEach(recipeIds::add);
+        optionalFavoriteRecipes(request).stream().map(SyncFavoriteRecipePushItem::recipeId).filter(Objects::nonNull).forEach(recipeIds::add);
         if (!photoIds.isEmpty()) {
             recipeIds.addAll(photoRepository.findRecipeIdsByPhotoIds(familyId, photoIds));
         }
@@ -898,13 +900,18 @@ public class SyncService {
             return List.of(toFavoriteRecipeResponse(favoriteRecipeRepository.save(favorite)));
         }
         requireFavoriteRecipePayload(item);
-        RecipeEntity recipe = recipeRepository.findByIdAndFamily_Id(item.recipeId(), family.getId())
+        // Rechazar el favorito de una receta que ya no está, o que se creó y se borró sin red y nunca llegó,
+        // dejaría al cliente repitiendo el mismo lote para siempre.
+        Optional<RecipeEntity> knownRecipe = recipeRepository.findByIdAndFamily_Id(item.recipeId(), family.getId());
+        if (knownRecipe.isEmpty() && existing.isEmpty()) {
+            return List.of(discardedFavorite(item, family, null));
+        }
+        RecipeEntity recipe = knownRecipe
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Recipe not found for favorite"));
         if (recipe.isDeleted()) {
-            // Otro borró la receta: rechazarlo dejaría al cliente repitiendo el mismo lote para siempre.
             existing.ifPresent(FavoriteRecipeEntity::softDelete);
             return List.of(existing.map(favoriteRecipeRepository::save).map(this::toFavoriteRecipeResponse)
-                    .orElseGet(() -> discardedFavorite(item, recipe)));
+                    .orElseGet(() -> discardedFavorite(item, family, recipe.getTitle())));
         }
         Optional<FavoriteRecipeEntity> sameRecipe = existing.isPresent()
                 ? Optional.empty()
@@ -916,7 +923,7 @@ public class SyncService {
             }
             return List.of(
                     toFavoriteRecipeResponse(favoriteRecipeRepository.save(favorite)),
-                    discardedFavorite(item, recipe)
+                    discardedFavorite(item, family, recipe.getTitle())
             );
         }
         FavoriteRecipeEntity favorite = existing.orElseGet(() -> new FavoriteRecipeEntity(item.id(), family, recipe));
@@ -925,10 +932,11 @@ public class SyncService {
     }
 
     /** Respuesta para un favorito que no se guarda: el cliente lo quita y deja de enviarlo. */
-    private static FavoriteRecipeResponse discardedFavorite(SyncFavoriteRecipePushItem item, RecipeEntity recipe) {
+    private static FavoriteRecipeResponse discardedFavorite(
+            SyncFavoriteRecipePushItem item, FamilyEntity family, String recipeTitle) {
         Instant now = Instant.now();
         return new FavoriteRecipeResponse(
-                item.id(), recipe.getFamilyId(), recipe.getId(), recipe.getTitle(), now, now, 1L, true);
+                item.id(), family.getId(), item.recipeId(), recipeTitle, now, now, 1L, true);
     }
 
     private FavoriteRecipeResponse toFavoriteRecipeResponse(FavoriteRecipeEntity favorite) {

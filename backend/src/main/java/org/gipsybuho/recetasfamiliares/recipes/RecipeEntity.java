@@ -231,8 +231,12 @@ public class RecipeEntity {
         }
     }
 
+    /**
+     * Ingredientes, pasos y fotos tienen su propia versión: aquí solo cambia la fecha, para que las descargas
+     * traigan la receta. Subir también la versión haría chocar la siguiente edición sin red de quien los guardó.
+     */
     public void markContentChanged() {
-        touch();
+        updatedAt = Instant.now();
     }
 
     public void applySync(

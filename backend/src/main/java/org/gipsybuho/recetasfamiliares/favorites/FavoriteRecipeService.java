@@ -57,7 +57,8 @@ public class FavoriteRecipeService {
         requireEditor(familyId, userId);
         FamilyEntity family = familyRepository.findById(familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Family not found"));
-        RecipeEntity recipe = recipeRepository.findByIdAndFamily_IdAndDeletedFalse(request.recipeId(), familyId)
+        // Bloquear la receta ordena la primera vez que se marca: aún no hay favorito que bloquear.
+        RecipeEntity recipe = recipeRepository.findLockedByIdAndFamily_IdAndDeletedFalse(request.recipeId(), familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Recipe not found for favorite"));
         FavoriteRecipeEntity favorite = favoriteRecipeRepository.findLockedByFamily_IdAndRecipe_Id(familyId, recipe.getId())
                 .orElseGet(() -> new FavoriteRecipeEntity(family, recipe));

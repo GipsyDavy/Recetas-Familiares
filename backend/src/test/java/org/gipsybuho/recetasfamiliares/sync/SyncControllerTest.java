@@ -145,7 +145,7 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.serverTime", notNullValue()))
                 .andExpect(jsonPath("$.recipes[0].id").value(recipeId))
                 .andExpect(jsonPath("$.recipes[0].title").value("Pure familiar"))
-                .andExpect(jsonPath("$.recipes[0].syncVersion").value(3))
+                .andExpect(jsonPath("$.recipes[0].syncVersion").value(1))
                 .andExpect(jsonPath("$.ingredients[0].id").value(ingredientId))
                 .andExpect(jsonPath("$.ingredients[0].recipeId").value(recipeId))
                 .andExpect(jsonPath("$.steps[0].id").value(stepId))
@@ -758,6 +758,114 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.stockItems[0].id").value(stockId))
                 .andExpect(jsonPath("$.favoriteRecipes[0].id").value(favoriteId))
                 .andExpect(jsonPath("$.favoriteRecipes[0].deleted").value(true));
+    }
+
+    /** La receta se creó, se marcó y se borró sin red: su favorito sube solo. El de otra familia recibe la misma respuesta. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFavoriteOfARecipeTheFamilyNeverHadIsDiscardedWithoutBlockingTheBatch(boolean ofAnotherFamily) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-favorite-orphan"), "Familia Favorito Huérfano");
+        String recipeId = ofAnotherFamily
+                ? read(createRecipe(register(uniqueEmail("sync-favorite-other"), "Familia Ajena"), "Secreta").andReturn(), "id")
+                : UUID.randomUUID().toString();
+        String favoriteId = UUID.randomUUID().toString();
+        String stockId = UUID.randomUUID().toString();
+
+        pushSync(user, """
+                { "recipes": [], "ingredients": [], "steps": [], "favoriteRecipes": [ %s ], "stockItems": [ %s ] }
+                """.formatted(rowOf("favoriteRecipes", favoriteId, recipeId, null), rowOf("stockItems", stockId, null, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockItems[0].id").value(stockId))
+                .andExpect(jsonPath("$.favoriteRecipes.length()").value(1))
+                .andExpect(jsonPath("$.favoriteRecipes[0].id").value(favoriteId))
+                .andExpect(jsonPath("$.favoriteRecipes[0].familyId").value(user.familyId()))
+                .andExpect(jsonPath("$.favoriteRecipes[0].recipeTitle").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.favoriteRecipes[0].deleted").value(true));
+        org.junit.jupiter.api.Assertions.assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM favorite_recipes WHERE id = ?", Integer.class, favoriteId));
+    }
+
+    /**
+     * Cambiar el contenido de una receta no cambia su versión: el móvil sigue con la que recibió al guardarla
+     * y su siguiente edición sin red no choca con sus propios cambios. Las descargas la traen igualmente.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"ingredients", "steps", "photos"})
+    void changingTheContentOfARecipeKeepsItsVersionValidForTheNextOfflineEdit(String content) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-content-version"), "Familia Contenido");
+        JsonNode recipe = readTree(createRecipe(user, "Tarta").andReturn());
+        String recipeId = recipe.get("id").asText();
+        Instant beforeContent = Instant.now();
+
+        switch (content) {
+            case "ingredients" -> replaceIngredient(user, recipeId, "Harina");
+            case "steps" -> replaceStep(user, recipeId, "Mezclar");
+            default -> postJson(user, "recipes/" + recipeId + "/photos",
+                    "{ \"position\": 1, \"url\": \"https://example.test/foto.jpg\", \"contentType\": \"image/jpeg\" }");
+        }
+
+        org.junit.jupiter.api.Assertions.assertEquals(recipeId,
+                pullSince(user, beforeContent.toString()).at("/recipes/0/id").asText());
+        pushSync(user, pushOf("recipes", rowOf("recipes", recipeId, null, recipe.get("syncVersion").asLong())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].syncVersion").value(recipe.get("syncVersion").asLong() + 1));
+    }
+
+    /** Cada ingrediente conserva su versión: editar sin red una receta no pisa el contenido que otro cambió. */
+    @Test
+    void anOfflineEditStillConflictsWithIngredientsSomeoneElseReplaced() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-content-conflict"), "Familia Contenido Ajeno");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        replaceIngredient(user, recipeId, "Harina");
+        JsonNode before = pullSince(user, "1970-01-01T00:00:00Z");
+        String ingredientId = before.at("/ingredients/0/id").asText();
+        replaceIngredient(user, recipeId, "Harina integral");
+
+        pushSync(user, """
+                { "recipes": [ %s ], "ingredients": [ %s ], "steps": [] }
+                """.formatted(
+                        rowOf("recipes", recipeId, null, before.at("/recipes/0/syncVersion").asLong()),
+                        rowOf("ingredients", ingredientId, recipeId, before.at("/ingredients/0/syncVersion").asLong())))
+                .andExpect(status().isConflict());
+
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("Harina integral"), jdbcTemplate.queryForList(
+                "SELECT name FROM recipe_ingredients WHERE recipe_id = ? AND deleted = false", String.class, recipeId));
+    }
+
+    /** Dos personas marcan a la vez una receta que nadie había marcado: aún no hay favorito que bloquear. */
+    @ParameterizedTest
+    @CsvSource({"push,rest", "rest,push", "rest,rest"})
+    void markingTheSameRecipeAtTheSameTimeLeavesOneFavorite(String first, String second) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-favorite-race"), "Familia Favorito Simultáneo");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        CountDownLatch written = new CountDownLatch(1);
+        CompletableFuture<Boolean> holder = CompletableFuture.supplyAsync(() ->
+                new TransactionTemplate(transactionManager).execute(status -> {
+                    try {
+                        markFavorite(user, recipeId, first);
+                        entityManager.flush();
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                    written.countDown();
+                    return someoneWaitsForThisTransaction();
+                }));
+        org.junit.jupiter.api.Assertions.assertTrue(written.await(10, TimeUnit.SECONDS));
+
+        markFavorite(user, recipeId, second);
+
+        org.junit.jupiter.api.Assertions.assertTrue(holder.get(20, TimeUnit.SECONDS), "la segunda no llegó a esperar");
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(false), jdbcTemplate.queryForList(
+                "SELECT deleted FROM favorite_recipes WHERE family_id = ?", Boolean.class, user.familyId()));
+    }
+
+    private void markFavorite(RegisteredUser user, String recipeId, String route) throws Exception {
+        if (route.equals("rest")) {
+            postJson(user, "favorite-recipes", "{ \"recipeId\": \"%s\" }".formatted(recipeId));
+        } else {
+            pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", UUID.randomUUID().toString(), recipeId, null)))
+                    .andExpect(status().isOk());
+        }
     }
 
     private void assertOnlyFavorite(RegisteredUser user, String id, boolean deleted, long syncVersion) {
