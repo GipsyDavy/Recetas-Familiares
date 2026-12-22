@@ -7441,3 +7441,12 @@ DESPUES del `204`, en un comando aparte.
   el proceso justo al guardar, antes de programar la subida, sube con el trabajo periódico o al abrir la aplicación.
 - Vistos y sin tocar: en Android «atrás» tampoco está tratado en receta ni en chats; en escritorio otras vistas muestran el error
   técnico, y el listado de listas sale blanco con tema oscuro.
+
+## 2026-12-22 - Versión 1.5.0 preparada, sin publicar
+
+- La PR #43, con los defectos de uso, está en main (503eb35) y no desplegó nada. La rama local rel/v1.5.0 sube Android a la 1.5.0
+  (versionCode 6) y escritorio a la 1.5.0. Las notas para la familia están en docs/versiones/v1.5.0.md.
+- Falta: dos revisiones, PR, firma del APK por el usuario, publicar en GitHub, cambiar en el servidor las variables que anuncian la versión
+  (docs/publicar-una-version.md, paso 6) y cerrar la PR #37. Cada paso necesita una orden del usuario.
+- Visto y sin tocar: la ayuda de escritorio dice que cualquiera de la familia puede añadir y marcar en la compra, pero solo
+  pueden quienes la administran.
