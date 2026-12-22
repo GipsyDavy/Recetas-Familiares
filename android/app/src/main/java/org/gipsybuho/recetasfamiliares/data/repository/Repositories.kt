@@ -818,7 +818,11 @@ class SyncRepository(
         return lists.conflict || items.conflict
     }
 
-    suspend fun pushThenPull() = syncMutex.withLock { pushThenPullLocked() }
+    suspend fun pushThenPull() = syncMutex.withLock {
+        val familyId = sessionStore.familyId ?: return@withLock
+        val ownerUserId = sessionStore.userId ?: return@withLock
+        pushThenPullLocked(familyId, ownerUserId)
+    }
 
     /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
     suspend fun hasPending(): Boolean {
@@ -885,10 +889,11 @@ class SyncRepository(
         )
     }
 
-    /** [afterConflict]: segunda y última subida de esta sincronización, con lo que no chocaba en un 409. */
-    private suspend fun pushThenPullLocked(afterConflict: Boolean = false) {
-        val familyId = sessionStore.familyId ?: return
-        val ownerUserId = sessionStore.userId ?: return
+    /**
+     * Como [pullOnce], opera siempre sobre la familia y la persona capturadas por el llamador.
+     * [afterConflict]: segunda y última subida de esta sincronización, con lo que no chocaba en un 409.
+     */
+    private suspend fun pushThenPullLocked(familyId: String, ownerUserId: String, afterConflict: Boolean = false) {
         if (!resolveLegacyCopies(familyId, ownerUserId)) return
 
         val batch = readPendingBatch(familyId)
@@ -995,6 +1000,9 @@ class SyncRepository(
             familyNotes = notePushItems.ifEmpty { null }
         )
 
+        // Mientras se leía Room pudo entrar otra persona: el lote saldría con su sesión.
+        if (sessionStore.userId != ownerUserId) return
+
         val response = try {
             api.pushSync(familyId, pushRequest)
         } catch (e: CancellationException) {
@@ -1006,7 +1014,7 @@ class SyncRepository(
                 if (afterConflict) return
                 recoverFromConflict(familyId, ownerUserId, pushRequest.baseVersions())
                 val sameSession = sessionStore.familyId == familyId && sessionStore.userId == ownerUserId
-                if (sameSession) pushThenPullLocked(afterConflict = true)
+                if (sameSession) pushThenPullLocked(familyId, ownerUserId, afterConflict = true)
                 return
             }
             if (e.code() == 400 || e.code() == 403) {
@@ -1015,7 +1023,15 @@ class SyncRepository(
                 // del servidor conservando lo pendiente, y el siguiente push ya no incluye los
                 // productos de listas borradas. Con 403 no hay permiso para subir: en lo que otro
                 // cambió gana el servidor, o el cursor esperaría para siempre.
-                pullOnce(familyId, ownerUserId, protectPending = e.code() == 400)
+                try {
+                    pullOnce(familyId, ownerUserId, protectPending = e.code() == 400)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (incomplete: IncompletePullException) {
+                    throw incomplete // la siguiente ronda sigue desde el avance guardado
+                } catch (pullError: Exception) {
+                    e.addSuppressed(pullError) // cuenta el rechazo, no el corte al traer cambios
+                }
             }
             throw e
         }

@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -22,7 +21,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -695,22 +693,23 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     private var pendingSyncJob: Job? = null
 
-    /** Programa la subida de lo pendiente cada vez que la familia activa pasa a tener algo sin subir. */
+    /**
+     * Programa la subida de lo pendiente cada vez que la familia activa pasa a tener algo sin subir. Sin
+     * familia activa (sesión cerrada u otro servidor) cancela la que hubiera.
+     */
     private fun uploadPendingWhenOnline(workManager: WorkManager) {
-        pendingSyncJob?.cancel()
+        // La pantalla se vuelve a crear al girar el móvil: no es una edición nueva
+        if (pendingSyncJob?.isActive == true) return
         pendingSyncJob = viewModelScope.launch {
             container.sessionStore.familyIdFlow
                 .flatMapLatest { familyId ->
-                    if (familyId.isNullOrBlank()) flowOf(false)
-                    else container.database.pendingSyncDao().observeAny(familyId)
+                    if (familyId.isNullOrBlank()) flowOf(null to false)
+                    else container.database.pendingSyncDao().observeAny(familyId).map { familyId to it }
                 }
                 .distinctUntilChanged()
-                .filter { it }
-                .collect {
-                    // Detrás de la que esté en marcha, que pudo leer lo pendiente antes de esta edición
-                    workManager.enqueueUniqueWork(
-                        "sync-pending", ExistingWorkPolicy.APPEND_OR_REPLACE, SyncWorker.pendingRequest()
-                    )
+                .collect { (familyId, pending) ->
+                    if (familyId == null) SyncWorker.cancelPending(workManager)
+                    else if (pending) SyncWorker.enqueuePending(workManager)
                 }
         }
     }

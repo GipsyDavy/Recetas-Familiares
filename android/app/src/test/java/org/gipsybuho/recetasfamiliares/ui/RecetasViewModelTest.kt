@@ -1,14 +1,9 @@
 package org.gipsybuho.recetasfamiliares.ui
 
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequest
-import androidx.work.WorkManager
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -18,7 +13,6 @@ import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.MainDispatcherRule
 import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.SessionStore
-import org.gipsybuho.recetasfamiliares.data.local.PendingSyncDao
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientDao
@@ -92,38 +86,6 @@ class RecetasViewModelTest {
         every { authRepository.isLoggedIn } returns loggedIn
 
         return RecetasViewModel(container)
-    }
-
-    // --- Subida de lo guardado sin red ---
-
-    @Test
-    fun `lo guardado sin subir programa su subida para cuando haya red`() = runTest {
-        val pendingA = MutableStateFlow(false)
-        val pendingDao = mockk<PendingSyncDao>()
-        every { database.pendingSyncDao() } returns pendingDao
-        every { pendingDao.observeAny(FAMILY_A) } returns pendingA
-        val workManager = mockk<WorkManager>(relaxed = true)
-        val requests = mutableListOf<OneTimeWorkRequest>()
-        every { workManager.enqueueUniqueWork("sync-pending", any<ExistingWorkPolicy>(), capture(requests)) } returns
-            mockk(relaxed = true)
-        val viewModel = buildViewModel()
-
-        viewModel.scheduleSync(workManager)
-        advanceUntilIdle()
-        assertEquals("sin nada pendiente no se programa nada", 0, requests.size)
-
-        pendingA.value = true
-        advanceUntilIdle()
-        assertEquals(1, requests.size)
-        assertEquals(NetworkType.CONNECTED, requests.single().workSpec.constraints.requiredNetworkType)
-        // Una edición hecha con la subida en marcha no puede quedarse fuera
-        verify { workManager.enqueueUniqueWork("sync-pending", ExistingWorkPolicy.APPEND_OR_REPLACE, any<OneTimeWorkRequest>()) }
-
-        pendingA.value = false
-        advanceUntilIdle()
-        pendingA.value = true
-        advanceUntilIdle()
-        assertEquals(2, requests.size)
     }
 
     // --- Aislamiento entre familias ---

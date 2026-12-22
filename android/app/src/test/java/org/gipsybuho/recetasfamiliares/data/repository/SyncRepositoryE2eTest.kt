@@ -284,7 +284,7 @@ class SyncRepositoryE2eTest {
         familyId = null
         store.stockItems["stock-pending"] = stockEntity("stock-pending", syncVersion = -2L)
 
-        val result = SyncWorkerRunner.run {
+        val result = SyncWorkerRunner.run(0) {
             repository.pushThenPull()
         }
 

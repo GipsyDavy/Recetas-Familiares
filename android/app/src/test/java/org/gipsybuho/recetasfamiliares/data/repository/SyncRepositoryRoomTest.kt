@@ -2,15 +2,18 @@ package org.gipsybuho.recetasfamiliares.data.repository
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
@@ -26,6 +29,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
+import org.gipsybuho.recetasfamiliares.sync.SyncWorkerRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -92,17 +96,81 @@ class SyncRepositoryRoomTest {
         givenOfflineEditsAndAnotherMembersChange()
         val pushes = mutableListOf<SyncPushRequestDto>()
         coEvery { api.pushSync(FAMILY_ID, capture(pushes)) } answers {
-            if (pushes.size == 1) throw HttpException(Response.error<Any>(409, "{}".toResponseBody(null)))
-            pull(serverTime = T1)
+            if (pushes.size == 1) throw http(409)
+            uploaded(serverTime = T2)
         }
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns serverState(serverTime = T1)
+        coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns serverState(serverTime = T1)
+        coEvery { api.pullSync(FAMILY_ID, T1, any()) } returns pull(serverTime = T2)
 
         repository.pushThenPull()
 
         assertEquals(2, pushes.size)
-        assertEquals(listOf("s-1"), pushes[1].stockItems.orEmpty().map { it.id })
-        assertEquals(listOf("n-1"), pushes[1].familyNotes.orEmpty().map { it.id })
+        assertEquals(listOf("s-1" to 1L), pushes[1].stockItems.orEmpty().map { it.id to it.baseSyncVersion })
+        assertEquals(5.0, pushes[1].stockItems.orEmpty().single().quantity)
+        assertEquals(listOf("n-1" to "Mía"), pushes[1].familyNotes.orEmpty().map { it.id to it.body })
         assertNull("lo que ganó el servidor no se vuelve a subir", pushes[1].shoppingListItems)
+        assertEquals("nada queda pendiente", false, repository.hasPending())
+        assertEquals(5.0, database.stockDao().observeStock(FAMILY_ID).first().single().quantity)
+        assertEquals("Pan integral", database.shoppingListItemDao().findByIds(listOf("p-1")).single().name)
+        assertEquals(T2, cursor)
+    }
+
+    /** La segunda subida es de la familia que tuvo el conflicto, aunque la pantalla ya esté en otra. */
+    @Test
+    fun `la segunda subida tras un 409 no cambia de familia`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            // Cambia justo después de comprobar que sigue siendo la misma
+            every { sessionStore.familyId } returnsMany listOf(FAMILY_ID, "fam-2")
+            serverState(serverTime = T1)
+        }
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 2) { api.pushSync(FAMILY_ID, any()) }
+    }
+
+    @Test
+    fun `si cambia la persona mientras se prepara el lote no se envia`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns serverState(serverTime = T1)
+        val room = RoomTransactor(database)
+        val sync = SyncRepository(api, database, sessionStore, object : Transactor {
+            override suspend fun <R> run(block: suspend () -> R): R =
+                room.run(block).also { every { sessionStore.userId } returns "user-2" }
+        })
+
+        sync.pushThenPull()
+
+        coVerify(exactly = 0) { api.pushSync(any(), any()) }
+    }
+
+    /** Sin permiso no se insiste, aunque la red se corte justo al traer lo que cambió. */
+    @Test
+    fun `un corte de red tras un 403 no lo convierte en reintento`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws http(403)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } throws IOException("sin red")
+
+        assertEquals(403, (runCatching { repository.pushThenPull() }.exceptionOrNull() as? HttpException)?.code())
+    }
+
+    @Test
+    fun `lo editado mientras se sube se sube en el siguiente intento`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        val pushes = mutableListOf<SyncPushRequestDto>()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(serverTime = T2)
+        coEvery { api.pushSync(FAMILY_ID, capture(pushes)) } coAnswers {
+            if (pushes.size == 1) database.stockDao().upsertAll(listOf(
+                StockItemEntity("s-1", FAMILY_ID, "Leche", 7.0, null, null, null, null, T0, T2, -1L, false)))
+            uploaded(serverTime = T2, version = pushes.size + 1L)
+        }
+
+        assertEquals(ListenableWorker.Result.retry(), SyncWorkerRunner.runPending(0, repository::hasPending, repository::pushThenPull))
+        assertEquals(ListenableWorker.Result.success(), SyncWorkerRunner.runPending(1, repository::hasPending, repository::pushThenPull))
+
+        assertEquals(listOf(5.0, 7.0), pushes.map { it.stockItems.orEmpty().single().quantity })
+        assertEquals(false, repository.hasPending())
     }
 
     @Test
@@ -152,6 +220,28 @@ class SyncRepositoryRoomTest {
         database.familyNoteDao().upsertAll(listOf(
             FamilyNoteEntity("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T1, -1L, true)))
         assertEquals("un borrado sin subir también cuenta", true, pending.observeAny(FAMILY_ID).first())
+    }
+
+    /** -Long.MAX_VALUE: filas de la aplicación 1.4.1 que aún no se sabe si se subieron. */
+    @Test
+    fun `cuenta lo pendiente de recetas, despensa y favoritos y lo heredado de la version anterior`() = runTest {
+        suspend fun counts(what: String, save: suspend (Long) -> Unit) {
+            for (version in listOf(0L, -1L, UNRESOLVED_SYNC_VERSION)) {
+                save(version)
+                assertEquals("$what con versión $version", true, repository.hasPending())
+            }
+            save(1L)
+            assertEquals("$what ya subido", false, repository.hasPending())
+        }
+        counts("receta") {
+            database.recipeDao().upsertAll(listOf(RecipeEntity("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T0, it, false)))
+        }
+        counts("despensa") {
+            database.stockDao().upsertAll(listOf(StockItemEntity("s-1", FAMILY_ID, "Leche", 1.0, null, null, null, null, T0, T0, it, false)))
+        }
+        counts("favorito") {
+            database.favoriteRecipeDao().upsertAll(listOf(FavoriteRecipeEntity("f-1", FAMILY_ID, "r-1", null, T0, T0, it, false)))
+        }
     }
 
     /** Volver a recibir una copia sin cambios no es un conflicto: retener el cursor la repetiría siempre. */
@@ -240,6 +330,17 @@ class SyncRepositoryRoomTest {
         assertEquals(5.0, uploaded.single().stockItems.orEmpty().single().quantity)
         assertEquals("Mía", uploaded.single().familyNotes.orEmpty().single().body)
     }
+
+    private fun http(code: Int) = HttpException(Response.error<Any>(code, "{}".toResponseBody(null)))
+
+    /** Confirmación de la leche y la nota de [givenOfflineEditsAndAnotherMembersChange] y del pan ajeno. */
+    private fun uploaded(serverTime: String, version: Long = 2L) = pull(
+        serverTime = serverTime,
+        stockItems = listOf(StockItemDto("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T2, version, false)),
+        familyNotes = listOf(FamilyNoteDto("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T2, version, false)),
+        shoppingListItems = listOf(
+            ShoppingListItemDto("p-1", "l-1", 1, "Pan integral", null, null, false, null, T0, T2, 2L, false))
+    )
 
     private fun serverState(serverTime: String) = pull(
         serverTime = serverTime,
