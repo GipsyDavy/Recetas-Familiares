@@ -1,219 +1,324 @@
-Commit: 0ebd640e56b4d1f3883e48a07bb18a13851c7025
-Evidencia-SHA256: 357ae7bbcbab88a96de1eeb796f89e06965b921bcd708fb348c0cbc69c6b66cf
+Commit: abf2c770324fb80fc6efa969406f469a72918d1a
+Evidencia-SHA256: 727080a07f2b8755e83a32a650e977d8cba08b2e40e74b89ea4dce4ff984dfe5
 Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `rel-2026-12-22-v150` · Ronda 1 de 3 · Revisión independiente en solo lectura.
+**Tarea:** `rel-2026-12-22-v150` · Ronda 2 de 3 · Revisión independiente en solo lectura.
 
-El host no me permite confirmar el modelo ni el esfuerzo efectivos.
+El host identifica la familia GPT-6, pero no permite confirmar el identificador exacto del modelo ni el esfuerzo efectivo.
 
-**No encuentro bloqueantes introducidos por este cambio. Las comprobaciones son suficientes para solicitar la firma oficial de Android.** La publicación de Windows debe esperar a que se compruebe el arranque del ejecutable empaquetado y la actualización sobre la 1.4.1.
+**No encuentro bloqueantes para aprobar el cambio de versión ni para solicitar la firma oficial de Android.** Persisten reservas documentales sobre la ejecución consecutiva de los comandos de publicación y comprobaciones pendientes antes de distribuir los binarios.
 
-## 1. Archivos revisados
+## 1. Estado de las reservas anteriores
 
-| Archivo | Resultado |
+| Reserva | Severidad | Estado | Prueba |
+|---|---|---|---|
+| R1. Arranque del ejecutable Windows | Media | PARCIAL | El implementador acredita que el ejecutable empaquetado abrió su ventana en el segundo intento con el Java incluido. Sigue pendiente comprobar la actualización sobre Windows 1.4.1. |
+| R2. Generación y firma del APK | Media | CERRADO | `docs/publicar-una-version.md:44-51` utiliza Gradle del PATH, advierte del APK sin firmar y remite a las comprobaciones de firma. Confirmada la disponibilidad de Gradle 9.5.1. |
+| R3. Nombre del APK distribuido | Baja | CERRADO | `docs/publicar-una-version.md:56,68,97` y `docs/versiones/v1.5.0.md:34` coinciden en `RecetasFamiliares-v1.5.0.apk`. |
+| R4. Metadatos de versión del instalador | Baja | ABIERTO | Inspección directa del instalador existente. `FileVersion` y `ProductVersion` siguen mostrando `1.5.0.0.0`. |
+
+### R1. Arranque de Windows
+
+La nueva comprobación aporta evidencia relevante porque ejercita el lanzador distribuido y su runtime incluido.
+
+El primer intento fallido sigue sin explicación confirmada. No hay fundamento suficiente para atribuirlo al antivirus ni para concluir que existe un defecto reproducible del instalador.
+
+**Decisión:** suficientemente acotado para aprobar esta tarea con reservas. Antes de distribuir Windows se debe comprobar la instalación encima de la 1.4.1, el arranque desde el acceso directo, la conservación de sesión y preferencias y la versión mostrada.
+
+### R2. Generación y firma
+
+La corrección documental resuelve el problema original.
+
+He comprobado que:
+
+- El Gradle disponible en el PATH corresponde a 9.5.1.
+- `android/app/build.gradle.kts:6-12,39-52` mantiene la configuración condicional de firma.
+- Están disponibles `apksigner.bat` y `aapt2.exe` de Build Tools 36.1.0.
+- El APK existente sigue siendo `app-release-unsigned.apk`, según el directorio de salida y `output-metadata.json`.
+
+La reserva documental queda cerrada. La firma efectiva sigue pendiente.
+
+### R3. Nombre del APK
+
+La secuencia de nombres es coherente una vez sustituido `<version>` por `1.5.0`.
+
+| Etapa | Nombre |
 |---|---|
-| `.agents/review-ledger.yaml` | Correcto. Nivel H, base, alcance y revisores coherentes. |
-| `HANDOFF.md` | Correcto para el punto de corte del commit. |
-| `android/app/build.gradle.kts` | Correcto. Únicamente `5 → 6` y `1.4.2 → 1.5.0`. |
-| `desktop/pom.xml` | Correcto. Solo cambia la versión del proyecto. |
-| `desktop/dependency-reduced-pom.xml` | Correcto. Solo cambia la versión del proyecto. |
-| `desktop/build-installer.ps1` | Correcto. Solo cambia `$AppVersion`. |
-| `desktop/installer/nsis-welcome.bmp` | Correcto. Verificado el cambio de los dígitos de versión. |
-| `docs/publicar-una-version.md` | Correctas las dos modificaciones. Quedan reservas sobre el procedimiento anterior. |
-| `docs/roadmap.md` | Correcto. Reclasificación de M a H justificada. |
-| `docs/versiones/v1.5.0.md` | Coherente con la versión. Reserva sobre el nombre del APK. |
+| Salida firmada de Gradle | `app-release.apk` |
+| Copia para distribución | `RecetasFamiliares-v1.5.0.apk` |
+| Adjunto de GitHub Releases | `RecetasFamiliares-v1.5.0.apk` |
+| URL de actualización Android | `RecetasFamiliares-v1.5.0.apk` |
+| Notas para la familia | `RecetasFamiliares-v1.5.0.apk` |
 
-El rango contiene cuatro commits. He separado el commit documental M `9d3bfb7` de los tres correspondientes a la tarea H.
+El problema de directorio de trabajo descrito en R5 es independiente de la coherencia de los nombres.
 
-## 2. Hallazgos
+### R4. Metadatos del instalador
 
-### R1 — Media. Arranque del ejecutable de Windows sin acreditar
+Se mantiene el diagnóstico de la ronda anterior.
 
-**Archivo:** `desktop/build-installer.ps1:431-440`.
+`desktop/installer.iss:46-47` añade `.0.0` a una versión comercial que ya tiene tres componentes. `desktop/installer.nsi:65-70` contiene una construcción equivalente.
 
-**Origen:** limitación de validación de la entrega actual. La lógica de empaquetado es anterior.
+**Decisión:** tarea posterior, conforme al alcance indicado por el usuario.
 
-**Escenario:** el instalador se genera correctamente y los archivos empaquetados funcionan con el Java de desarrollo, pero el ejecutable distribuido utiliza su propio lanzador y runtime. Podría instalarse correctamente y después no mostrar ninguna ventana.
+## 2. Hallazgos nuevos
 
-La existencia del ejecutable que comprueba el script no acredita su funcionamiento. Tampoco hay evidencia suficiente para atribuir el problema al antivirus.
+### R5 — Media. Falta regresar a la raíz antes de crear la versión
 
-**Propuesta mínima:** antes de publicar Windows, instalar sobre una 1.4.1 en un entorno de prueba, arrancar desde el acceso directo con el runtime incluido y comprobar ventana, sesión, preferencias y versión.
+**Archivo:** `docs/publicar-una-version.md:44-56,63-70`.
 
-**Decisión:** condiciona la publicación de Windows. No impide aprobar el cambio de numeración ni solicitar la firma de Android.
+**Origen:** la transición incorrecta entre directorios ya existía. Esta ronda añade la ruta relativa del archivo de notas y mantiene el problema.
 
-### R2 — Media. El procedimiento de publicación de Android presupone una configuración local
+**Escenario:** siguiendo consecutivamente los pasos de la guía:
 
-**Archivos:** `docs/publicar-una-version.md:43-49`, `android/gradle/wrapper/gradle-wrapper.properties:3`, `android/app/build.gradle.kts:3-12,50-52`.
+1. Se genera el instalador desde la raíz.
+2. `cd android` sitúa la sesión en `android/`.
+3. Gradle genera el APK.
+4. `Copy-Item` utiliza correctamente rutas relativas a `android/`.
+5. El paso 4 ejecuta `gh release create` con rutas relativas a la raíz del repositorio.
+
+Si se conserva el directorio de trabajo, las rutas resultantes son incorrectas.
+
+| Ruta que intentaría resolver | Resultado |
+|---|---|
+| `android/desktop/output/...` | Incorrecta |
+| `android/android/app/build/...` | Incorrecta |
+| `android/docs/versiones/v1.5.0.md` | Incorrecta |
+
+Además, la guía cambia de PowerShell a Bash sin indicar expresamente desde qué carpeta abrir la segunda terminal. Las barras invertidas de continuación del comando Bash tampoco sirven como continuación en PowerShell.
+
+**Propuesta mínima:** añadir al final del paso 3, después de las comprobaciones y la copia:
+
+```powershell
+cd ..
+```
+
+Indicar que el paso 4 se ejecuta en Bash desde la raíz del repositorio, sustituyendo `<version>` por `1.5.0`.
+
+**Decisión:** corregir antes de utilizar la guía para publicar. No impide solicitar la firma ni aprobar la numeración.
+
+### R6 — Media. El comando de generación de Windows presupone herramientas y rutas ausentes en el entorno revisado
+
+**Archivos:** `docs/publicar-una-version.md:34-39`, `desktop/build-installer.ps1:58-78,88-113,306-311`.
 
 **Origen:** anterior a esta tarea.
 
-**Escenario:** el procedimiento utiliza `./gradlew assembleRelease`, pero el wrapper apunta a un ZIP local en `C:/tmp/tools/`. Además, el resultado documentado presupone que está configurada la firma.
+**Escenario:** una persona copia literalmente el comando de compilación de escritorio de la guía en la sesión actual.
 
-El artefacto disponible durante esta revisión es `app-release-unsigned.apk`, confirmado también por `output-metadata.json`.
+He comprobado lo siguiente:
 
-**Propuesta mínima:** documentar el uso de Gradle 9.5.1 disponible en el entorno, como ya establece el proyecto, y distinguir expresamente la compilación sin firmar de la generación del APK oficial. Comprobar la firma antes de distribuir.
-
-**Decisión:** corregible en una tarea documental posterior. La comprobación de la firma resulta necesaria antes de publicar.
-
-### R3 — Baja. Nombre del APK diferente entre las notas y el procedimiento
-
-**Archivos:** `docs/versiones/v1.5.0.md:36` y `docs/publicar-una-version.md:58-60,89`.
-
-**Origen:** discrepancia introducida al añadir las notas nuevas frente al procedimiento existente.
-
-Las notas indican `RecetasFamiliares-v1.5.0.apk`. El procedimiento sube `app-release.apk` sin incluir un paso de renombrado.
-
-**Escenario:** una persona sigue las instrucciones de la página de la versión y no encuentra el fichero indicado.
-
-**Propuesta mínima:** conservar el nombre descriptivo de las notas, renombrar el APK firmado antes de subirlo y utilizar la URL efectiva del archivo publicado.
-
-**Decisión:** resolver durante la preparación de la publicación. No requiere modificar el código de producto.
-
-### R4 — Baja. Metadatos de versión del instalador con cinco componentes
-
-**Archivos:** `desktop/installer.iss:46-47` y `desktop/installer.nsi:65-70`.
-
-**Origen:** anterior a esta tarea.
-
-El instalador generado presenta `FileVersion` y `ProductVersion` textuales `1.5.0.0.0`. El ejecutable de la aplicación presenta `1.5.0`.
-
-**Escenario:** las propiedades del instalador muestran una numeración distinta de la aplicación, aunque identifican la misma versión. No afecta al `AppId` ni al comparador de actualizaciones.
-
-**Propuesta mínima:** normalizar posteriormente los recursos de versión de Windows a cuatro componentes cuando la versión comercial tenga tres.
-
-**Decisión:** tarea posterior. No bloqueante.
-
-## 3. Coherencia de las versiones
-
-### Android
-
-Comparación directa con la etiqueta Git `v1.4.1` y el commit revisado.
-
-| Propiedad | 1.4.1 publicada | 1.4.2 | 1.5.0 |
-|---|---:|---:|---:|
-| `versionCode` | 4 | 5 | 6 |
-| `versionName` | 1.4.1 | 1.4.2 | 1.5.0 |
-| Esquema Room | 3 | — | 4 |
-
-He comprobado que se conserva `org.gipsybuho.recetasfamiliares` como `applicationId`.
-
-El manifiesto generado de release contiene efectivamente `versionCode="6"` y `versionName="1.5.0"`.
-
-El rango no modifica dependencias, configuración de firma, reglas ProGuard, R8, reducción de recursos, SDK ni dirección del servidor.
-
-La actualización desde la 1.4.1 es compatible por identificación y numeración, condicionada a utilizar el certificado oficial correspondiente.
-
-### Escritorio
-
-| Elemento comprobado | Resultado |
+| Requisito | Resultado observado |
 |---|---|
-| POM principal | `1.5.0` |
-| POM reducido | `1.5.0` |
-| `$AppVersion` | `1.5.0` |
-| Imagen del asistente | `v1.5.0` |
-| `Implementation-Version` del JAR empaquetado | `1.5.0` |
-| Configuración generada de `jpackage` | `1.5.0` |
-| Ejecutable de la aplicación | `1.5.0` |
-| Nombre del instalador | `RecetasFamiliares-Instalador-v1.5.0.exe` |
+| `pwsh.exe` en el PATH | No localizado |
+| JDK `21.0.11.10-hotspot` indicado en la guía | Ruta inexistente |
+| JDK 21 con `jpackage.exe` | Disponibles versiones `21.0.13.10002` y `21.0.13.9` |
+| `mvn` o `mvn.cmd` en el PATH | No localizado |
+| Rutas alternativas de Maven declaradas por el script para NetBeans e IntelliJ | No existentes |
 
-La comparación binaria del BMP confirma dimensiones y cabecera idénticas. Cambian únicamente 104 píxeles, localizados en los dígitos de la versión.
+El script dispone de búsqueda alternativa de JDK, por lo que la ruta obsoleta por sí sola puede recuperarse. La ausencia de `pwsh` y de un Maven detectable impide reproducir literalmente el procedimiento en esta sesión.
 
-El `AppId` de Inno Setup permanece idéntico al de `v1.4.1`. También se conservan el directorio de instalación y los privilegios de instalación por usuario.
+La existencia del instalador demuestra que se consiguió empaquetar en un entorno preparado. No demuestra que una terminal nueva reúna esos requisitos.
 
-Los valores antiguos de reserva `1.2` de `installer.iss:2` e `installer.nsi:10` quedan sustituidos por los parámetros enviados desde `build-installer.ps1:455,472`. No afectan al procedimiento normal revisado.
+**Propuesta mínima:** documentar la preparación del PATH para PowerShell 7 y Maven, y utilizar como ejemplo una ruta de JDK 21 instalada o indicar expresamente que debe sustituirse por la disponible.
 
-No he encontrado otro número antiguo activo que altere la versión comercial o el aviso de actualización.
+**Decisión:** reserva de reproducibilidad documental. Puede resolverse en una tarea posterior o al preparar la terminal de publicación.
 
-## 4. Actualización desde la 1.4.1
+### R7 — Baja. El ejemplo del servidor conserva la versión antigua de escritorio
 
-### Migración de Android
+**Archivo:** `docs/publicar-una-version.md:93-98`.
 
-Comprobaciones realizadas:
+**Origen:** los valores de escritorio son anteriores. Esta ronda actualiza únicamente los valores Android del mismo bloque.
 
-- `RecetasDatabase.kt:19` declara el esquema 4.
-- `AppContainer.kt:100-103` conserva el nombre de la base y registra `MIGRATION_3_4`.
-- `AppContainer.kt:118` contiene la migración explícita desde el esquema 3.
-- El esquema histórico `3.json` coincide con el de la etiqueta publicada.
-- `UpgradeSyncTest.kt:169-185` reconstruye una base de versión 3 y la abre mediante el procedimiento real de la aplicación.
+**Escenario:** se copia el ejemplo completo durante la publicación conjunta de las dos aplicaciones. Android anunciaría la 1.5.0 y escritorio seguiría anunciando la 1.3.
 
-Los resultados XML existentes acreditan dos pruebas correctas de `ShoppingVersionMigrationTest` y seis de `UpgradeSyncTest`.
+En particular, una instalación de escritorio 1.4.1 no detectaría la 1.5.0 mediante ese ejemplo.
 
-La cobertura automática aporta evidencia específica del salto 3→4. La prueba comunicada de actualización desde la 1.4.2 con firma de depuración aporta cobertura adicional del comportamiento de la release.
+**Propuesta mínima:** actualizar también el ejemplo de escritorio a `1.5.0` y al nombre `RecetasFamiliares-Instalador-v1.5.0.exe`, conservando la instrucción de utilizar las URL reales de los adjuntos publicados.
 
-**Reserva:** sigue pendiente la actualización directa de una instalación oficial 1.4.1 mediante el APK oficial 1.5.0. Es recomendable realizarla antes de distribuir.
+**Decisión:** corregir o sustituir los valores antes del anuncio. No bloquea la firma ni la aprobación del build.
 
-Mantengo fuera de esta revisión los riesgos previamente aceptados H25, H26, H27 y R23–R26. R6 continúa en el sprint 2.2. El cambio revisado no modifica su implementación.
+## 3. Comprobación del alcance desde la ronda 1
 
-### Aviso de versión nueva
+He comparado directamente los objetos Git de los dos commits, además de los parches facilitados.
 
-He comprobado la cadena completa mediante lectura de código.
+| Árbol Git | Ronda 1 | Ronda 2 | Resultado |
+|---|---|---|---|
+| `android/` | `3b8b13322b188914b0bfd05aeca22bbadbc0ad4d` | `3b8b13322b188914b0bfd05aeca22bbadbc0ad4d` | Idéntico |
+| `desktop/` | `44cfdc0eb60f1616d56b190f963f10b3ac35c651` | `44cfdc0eb60f1616d56b190f963f10b3ac35c651` | Idéntico |
 
-| Plataforma | Lectura de la versión instalada |
+El rango desde `0ebd640` comprende siete commits. Los cambios afectan exclusivamente a documentación, registro, evidencia e informes de revisión.
+
+El parche `diff-ronda.patch` recoge los dos documentos modificados de producto y publicación. La comparación directa de Git confirma que los demás cambios son de coordinación.
+
+**No hay cambios intermedios de código ni de build.**
+
+En el rango completo desde `503eb35` se mantienen los resultados de la ronda anterior:
+
+| Elemento | Cambio |
 |---|---|
-| Android | `RecetasApp.kt:418` utiliza `BuildConfig.VERSION_NAME`. |
-| Escritorio | `AppVersion.java:18` utiliza `Implementation-Version` del JAR. |
-| Backend | `AppVersionController.java:26-48` obtiene versión y URL de cada plataforma. |
+| Android `versionCode` | 5 → 6 |
+| Android `versionName` | 1.4.2 → 1.5.0 |
+| `desktop/pom.xml` | 1.4.1 → 1.5.0 |
+| `desktop/dependency-reduced-pom.xml` | 1.4.1 → 1.5.0 |
+| `desktop/build-installer.ps1` | 1.4.1 → 1.5.0 |
+| Imagen del asistente | Mismo objeto binario revisado en la ronda 1 |
 
-Ambos comparadores evalúan numéricamente los componentes de la versión. Para los valores revisados, `1.5.0` supera a `1.4.1` y `1.4.2`. Una instalación `1.5.0` no debería anunciarse a sí misma.
+La etiqueta publicada `v1.4.1` contiene `versionCode=4`. La nueva numeración es creciente y conserva el identificador de aplicación.
 
-Android ya disponía de esta funcionalidad en la etiqueta `v1.4.1`. Es correcta la eliminación de la afirmación contraria en la guía de publicación.
+No se modifican dependencias, configuración de firma, reglas R8, configuración de red, persistencia ni lógica de sincronización.
 
-La comprobación funcional del aviso sigue pendiente.
+**Es técnicamente razonable reutilizar la evidencia de compilación release, emulador y empaquetado obtenida sobre `0ebd640`.** Los árboles completos de ambas plataformas permanecen idénticos.
+
+Esta conclusión se limita a los artefactos y pruebas ya realizados. La futura compilación con la firma oficial requiere sus propias comprobaciones.
+
+## 4. Procedimiento de publicación y firma
+
+### Directorios y orden
+
+| Operación | Directorio requerido | Evaluación |
+|---|---|---|
+| Generar instalador Windows | Raíz del repositorio | Ruta del script correcta. Reserva R6. |
+| `cd android` | Raíz del repositorio | Correcto. |
+| `gradle :app:clean :app:assembleRelease` | `android/` | Correcto. |
+| Comprobar certificado y firma | `android/` | Correcto siguiendo `android-release.md:99-109`. |
+| Comprobar APK no depurable | `android/` | Correcto con herramientas compatibles con la terminal. |
+| Comprobar `mapping.txt` | `android/` | Correcto. |
+| Copiar APK con nombre descriptivo | `android/` | Correcto si se ha generado el APK firmado. |
+| Guardar APK y mapping fuera del repositorio | Antes de otra compilación | Correcto. |
+| Crear la versión con `gh` | Raíz del repositorio, en Bash | Falta explicitar la transición. R5. |
+| Configurar el anuncio | Después de verificar los adjuntos | Revisar el ejemplo de escritorio. R7. |
+
+Al consultar `android-release.md` desde el paso 3 de la guía general debe utilizarse directamente el bloque de comprobaciones de las líneas 99-109. Repetir su `cd android` desde dentro de `android/` produciría otra ruta incorrecta.
+
+Los ejemplos de esa sección están escritos en Bash. En Windows deben utilizarse los ejecutables correspondientes y la sintaxis de la terminal elegida.
+
+### Comprobaciones exigibles al APK definitivo
+
+Antes de distribuir, verificar sobre la compilación oficial:
+
+1. `apksigner verify --print-certs` termina correctamente.
+2. El SHA-256 del certificado coincide con `docs/android-release.md:54`.
+
+```text
+CB:92:93:26:90:F3:22:45:00:B0:EB:E9:54:02:FC:16:47:59:D5:88:37:65:D7:9F:70:AE:3A:48:79:BD:3E:E7
+```
+
+3. `aapt2 dump badging` termina correctamente y su salida no contiene `application-debuggable`.
+4. El paquete es `org.gipsybuho.recetasfamiliares`, con `versionCode=6` y `versionName=1.5.0`.
+5. `AuthResponseDto` conserva su nombre en el mapping de esa misma compilación.
+6. Se conserva el `mapping.txt` correspondiente al APK distribuido.
+7. Se comprueba la actualización directa de una instalación oficial 1.4.1 en un móvil real, incluyendo una petición autenticada y la conservación de los datos.
+
+Es importante comprobar que `aapt2` se ejecutó correctamente. Una búsqueda sin coincidencias tampoco mostraría resultados si la herramienta anterior hubiera fallado.
+
+### Aviso previo a la actualización
+
+He contrastado la justificación técnica de H3 con las fuentes facilitadas de la 1.4.1:
+
+- `RecetasViewModel.kt:631-637` ejecuta `pullOnce()` al refrescar.
+- `RecetasViewModel.kt:664-671` programa el trabajo periódico cada 30 minutos con conexión requerida.
+- `SyncWorker.kt:18` ejecuta `pushThenPull()`.
+- `SyncWorker.kt:27-32` contempla reintentos ante errores.
+
+La indicación de esperar alrededor de una hora con conexión está justificada como medida de precaución. Deslizar hacia abajo no garantiza la subida.
+
+La espera tampoco garantiza por sí sola que el trabajo periódico se haya ejecutado correctamente. La revisión de la comunicación de este riesgo corresponde al ámbito asignado a Antigravity.
 
 ## 5. Validación ejecutada
 
-**Comprobaciones propias en solo lectura:**
+### Comprobaciones propias en solo lectura
 
-- Comparación directa del rango Git y contraste con el parche proporcionado.
-- `git diff --check` sin incidencias.
-- Comparación con la etiqueta `v1.4.1`.
-- Verificación SHA-256 de la evidencia entregada y de su copia registrada. Ambas coinciden con la huella solicitada.
-- Inspección del manifiesto Android generado, metadatos de release y `mapping.txt`.
-- Confirmación de que R8 conserva los nombres de `AuthResponseDto`, `AppVersionDto` y `PlatformReleaseDto`.
-- Lectura del manifiesto del JAR empaquetado, configuración de `jpackage` y propiedades de los ejecutables.
-- Comparación de los BMP de ambos commits.
+- Comparación directa del rango completo y del rango incremental mediante Git.
+- Inspección de los archivos afectados por cada commit desde la ronda anterior.
+- Comparación de los identificadores de árbol Git de Android y escritorio.
+- Contraste con `diff-ronda.patch`, `diff-tarea.patch` y `log.txt`.
+- `git diff --check` sobre los archivos de producto y documentación de publicación, sin incidencias.
+- Lectura de la guía completa de publicación y de `android-release.md` en el commit revisado.
+- Comprobación de las rutas de compilación y disponibilidad de herramientas.
+- Inspección del APK existente mediante sus metadatos de salida.
+- Inspección de `mapping.txt`, que conserva `AuthResponseDto`.
+- Inspección de las propiedades del instalador Windows.
+- Contraste de la sincronización de la 1.4.1 con las fuentes facilitadas.
+- Consulta de las tres colas de revisión con Node 24.24.0.
+- Lectura del informe anterior de Codex y del resultado de escaneo aportado.
 - Recuento independiente de los XML de pruebas existentes.
-- Consulta de las tres colas de revisión mediante Node 24.
-- Lectura del resultado de escaneo aportado.
 
-| Suite | Pruebas | Fallos | Errores | Omitidas |
+### Integridad de la evidencia
+
+He calculado el SHA-256 de los dos archivos:
+
+- `.superpowers/revision-14/evidencia.json`
+- `docs/operations/validation/rel-2026-12-22-v150.json`
+
+Ambos coinciden exactamente con la huella solicitada.
+
+El JSON declara el commit revisado, la base correcta, las seis rutas de la tarea y los dos perfiles de pruebas con código de salida cero.
+
+El HEAD local consultado es `8826428`. Sus diferencias respecto al commit objeto de revisión se limitan al registro, al relevo y a la evidencia actualizada.
+
+### Resultados de pruebas existentes
+
+| Plataforma | Pruebas | Fallos | Errores | Omitidas |
 |---|---:|---:|---:|---:|
 | Android | 284 | 0 | 0 | 0 |
 | Escritorio | 177 | 0 | 0 | 1 |
+| **Total** | **461** | **0** | **0** | **1** |
 
-La prueba omitida pertenece a `TokenVaultTest` y figura deshabilitada en Windows 11.
+El recuento independiente coincide con el comunicado.
 
-El escaneo aportado registra cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a ejemplos de prueba conocidos. Ningún bloqueante comunicado.
+### Escaneo aportado
 
-### Validación no ejecutada personalmente
+| Herramienta | Resultado registrado |
+|---|---|
+| Semgrep | 0 hallazgos con cinco paquetes locales de reglas. |
+| TruffleHog | 3 coincidencias no verificadas en ejemplos conocidos de pruebas y documentación. |
+| Bloqueantes | 0 |
 
-- Compilaciones y suites de pruebas. He inspeccionado sus resultados existentes.
-- Semgrep y TruffleHog. He revisado la salida aportada.
-- Pruebas de emulador y sincronización descritas por el implementador.
-- Firma oficial, instalación en móvil real y actualización directa del APK publicado.
-- Arranque del lanzador Windows, instalación sobre la 1.4.1 y prueba funcional del aviso.
-- `--authorship` y `--gate`, porque su comprobación histórica puede crear almacenamiento temporal para `merge-tree`, incompatible con la restricción expresa de solo lectura.
-- Auditoría OWASP independiente. El alcance es una revisión de numeración y empaquetado sin cambios de lógica, dependencias o superficie web. No declaro un resultado de conformidad OWASP.
+He revisado la salida facilitada. No he ejecutado de nuevo los escáneres.
 
-No he modificado archivos, realizado commits, lanzado subagentes ni consultado informes de otros revisores de esta tarea.
+## 6. Validación no ejecutada personalmente
 
-## 6. Decisión de entrega
+Por la restricción expresa de solo lectura y el alcance de esta revisión:
+
+- Compilaciones de Android y escritorio.
+- Ejecución de las suites de pruebas.
+- Generación del instalador y apertura del ejecutable empaquetado.
+- Repetición del ensayo de emulador sobre la 1.4.2.
+- Firma oficial y verificación del APK definitivo.
+- Instalación en móvil real sobre la 1.4.1 oficial.
+- Instalación de Windows 1.5.0 sobre la 1.4.1.
+- Comprobación funcional del aviso de versión nueva.
+- Creación de la versión en GitHub y descarga de sus adjuntos.
+- Modificaciones del servidor o comprobaciones de producción.
+- `--authorship` y `--gate`, por la posibilidad de escritura temporal durante la comprobación histórica.
+- Auditoría independiente de conformidad OWASP. El cambio no introduce lógica, dependencias ni superficie web. Se han revisado los aspectos aplicables de integridad, empaquetado y firma, sin declarar un resultado global de conformidad.
+
+No he modificado archivos, realizado commits, lanzado subagentes ni consultado los informes de otros revisores de esta tarea.
+
+## 7. Decisión de entrega
 
 | Acción | Decisión |
 |---|---|
-| Aprobar el cambio de versión | Sí, con reservas. |
-| Solicitar la firma oficial de Android | Sí. |
-| Distribuir el APK | Pendiente de firma oficial y comprobación de actualización. |
-| Publicar Windows | Pendiente de validar el ejecutable y la instalación sobre 1.4.1. |
-| Anunciar la versión desde el servidor | Después de verificar los archivos publicados y sus enlaces. |
-| Integrar en `main` | Pendiente del resto de requisitos de gobernanza y autorización del usuario. |
+| Aprobar el cambio de versión 1.5.0 | **Sí, con reservas.** |
+| Solicitar al propietario la firma oficial de Android | **Sí.** |
+| Repetir el ensayo anterior por los cambios documentales | No resulta necesario. |
+| Distribuir el APK actual | No. Está sin firmar. |
+| Distribuir el APK oficial | Pendiente de comprobaciones de firma y actualización real. |
+| Publicar Windows | Pendiente de validar la actualización sobre la 1.4.1. |
+| Ejecutar literalmente la guía de publicación | Corregir o tener en cuenta R5 y R6. |
+| Anunciar la versión desde el servidor | Verificar enlaces, versiones y R7 previamente. |
+| Normalizar los metadatos del instalador | Tarea posterior, R4. |
+| Integrar en `main` | Pendiente de los requisitos de gobernanza y autorización del usuario. |
 
-**Bloqueantes del cambio revisado: 0.** Las reservas documentales y de metadatos pueden tratarse posteriormente. El arranque del ejecutable Windows debe quedar resuelto antes de su distribución.
+Los riesgos previamente aceptados H25, H26, H27 y R23–R26 permanecen fuera del alcance de esta revisión. P1–P4 e iOS quedan igualmente fuera por decisión del usuario.
 
-**Revisión pendiente:** Google Antigravity, notas de versión y comunicación a la familia, según el registro consultado.
+**Bloqueantes del cambio revisado: 0.**
+
+**Revisión pendiente:** Google Antigravity, ronda 2, exactitud de las notas y comunicación a la familia, según el registro consultado.
+
+La evidencia disponible sigue siendo suficiente para solicitar la firma oficial. Las reservas identificadas condicionan la preparación y distribución de la versión, sin exigir cambios adicionales en el código de producto ni en su configuración de build.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
