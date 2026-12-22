@@ -70,7 +70,6 @@ class ConcurrentEditSyncTest {
         coEvery { api.createStockItem(any(), any()) } throws IOException("sin red")
         coEvery { api.updateStockItem(any(), any(), any()) } throws IOException("sin red")
         coEvery { api.deleteStockItem(any(), any()) } throws IOException("sin red")
-        coEvery { api.updateRecipe(any(), any(), any()) } throws IOException("sin red")
         coEvery { api.deleteRecipe(any(), any()) } throws IOException("sin red")
         coEvery { api.updateNote(any(), any(), any()) } throws IOException("sin red")
         coEvery { api.deleteNote(any(), any()) } throws IOException("sin red")
@@ -116,7 +115,7 @@ class ConcurrentEditSyncTest {
         database.recipeDao().upsertAll(listOf(oldRecipe.copy(syncVersion = 3L)))
         database.familyNoteDao().upsertAll(listOf(oldNote.copy(syncVersion = 5L)))
 
-        recipes.update(oldRecipe, "Nueva", null, null, null, null, null, emptyList(), emptyList())
+        recipes.update(oldRecipe, emptyList(), emptyList(), RecipeInput("Nueva"))
         notes.update(oldNote, "Nota", "Nueva", false)
         assertEquals(-3L, database.recipeDao().findPendingCreate(FAMILY_ID).single().syncVersion)
         assertEquals(-5L, database.familyNoteDao().findPendingCreate(FAMILY_ID).single().syncVersion)
@@ -208,7 +207,7 @@ class ConcurrentEditSyncTest {
         database.familyNoteDao().upsertAll(listOf(note(body = "Primera", syncVersion = -3L)))
         whilePushing {
             editStock(stockItem(syncVersion = -3L), 7.0)
-            recipes.update(recipe(syncVersion = -3L), "Segunda", null, null, null, null, null, emptyList(), emptyList())
+            recipes.update(recipe(syncVersion = -3L), emptyList(), emptyList(), RecipeInput("Segunda"))
             notes.update(note(syncVersion = -3L), "Nota", "Segunda", false)
             page(
                 stockItems = listOf(stockDto(5.0, 4L)),

@@ -27,6 +27,8 @@ import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
 import kotlinx.coroutines.flow.first
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeRepository
 import org.gipsybuho.recetasfamiliares.data.repository.StockRepository
 import org.gipsybuho.recetasfamiliares.data.repository.UserRepository
@@ -287,6 +289,63 @@ class RecetasViewModelTest {
 
         coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
         assertTrue(messages.isEmpty())
+    }
+
+    /** Se guarda en el teléfono: el formulario se cierra ya y la subida va aparte, también sin red. */
+    @Test
+    fun `una receta guardada cierra el formulario y sube enseguida`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } throws java.io.IOException("sin red")
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        val input = RecipeInput("Tarta")
+        var closed = 0
+
+        viewModel.createRecipe(input, onSaved = { closed++ }, onError = { throw AssertionError(it) })
+        advanceUntilIdle()
+
+        assertEquals(1, closed)
+        coVerify(exactly = 1) { recipeRepository.create(input) }
+        coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
+        assertEquals(listOf("Receta creada"), messages)
+    }
+
+    @Test
+    fun `si la receta no se guarda el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { recipeRepository.create(any()) } throws RecipeNotSavedException("Las porciones deben estar entre 1 y 100.")
+        coEvery { recipeRepository.update(any(), any(), any(), any()) } throws IllegalStateException("database is locked")
+        val viewModel = buildViewModel()
+        val errors = mutableListOf<String>()
+        var closed = 0
+
+        viewModel.createRecipe(RecipeInput("Tarta", servings = 0), { closed++ }) { errors += it }
+        viewModel.updateRecipe(mockk(), emptyList(), emptyList(), RecipeInput("Tarta"), { closed++ }) { errors += it }
+        advanceUntilIdle()
+
+        assertEquals(0, closed)
+        assertEquals(listOf("Las porciones deben estar entre 1 y 100.", "No se ha podido guardar. Prueba de nuevo."), errors)
+        coVerify(exactly = 0) { syncRepository.syncUntilComplete() }
+    }
+
+    @Test
+    fun `si el servidor rechaza una receta se explica que se queda en el movil`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } throws retrofit2.HttpException(
+            retrofit2.Response.error<Any>(403, okhttp3.ResponseBody.Companion.run { "{}".toResponseBody(null) })
+        )
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.createRecipe(RecipeInput("Tarta"), {}, {})
+        advanceUntilIdle()
+
+        assertEquals(setOf("Receta creada", FORBIDDEN_RECIPE), messages.toSet())
     }
 
     @Test

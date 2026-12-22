@@ -66,8 +66,6 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyStatsDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientItemDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
 import org.gipsybuho.recetasfamiliares.core.ServerUrlConfig
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
@@ -83,6 +81,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
 import org.gipsybuho.recetasfamiliares.sync.ExpiryNotificationWorker
 import org.gipsybuho.recetasfamiliares.sync.SyncWorker
 import java.util.concurrent.TimeUnit
@@ -93,8 +93,11 @@ private const val CHAT_POLL_MS = 15_000L
 internal const val INVALID_SHOPPING_ITEM =
     "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
 internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
+internal const val INVALID_RECIPE_NUMBER = "Las porciones y los minutos deben ser números enteros, por ejemplo 4"
 internal const val NOT_SAVED_SHOPPING = "No se ha podido guardar. Prueba de nuevo."
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
+internal const val FORBIDDEN_RECIPE =
+    "Solo quien administra la familia puede cambiar las recetas. Lo que has guardado se queda solo en este móvil."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
@@ -820,7 +823,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         } catch (e: Exception) {
             false
         }
-        if (saved) syncShoppingSoon() else _userMessage.emit(invalidMessage)
+        if (saved) syncSoon(FORBIDDEN_SHOPPING) else _userMessage.emit(invalidMessage)
         return saved
     }
 
@@ -828,14 +831,14 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
      * Sube lo guardado sin esperar al worker. Sin red o con el servidor caído no se avisa: queda
      * pendiente y SyncWorker lo reintenta. Un 403 (solo OWNER y ADMIN escriben) sí se explica.
      */
-    private fun syncShoppingSoon() {
+    private fun syncSoon(forbiddenMessage: String) {
         viewModelScope.launch {
             try {
                 container.syncRepository.syncUntilComplete()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: retrofit2.HttpException) {
-                if (e.code() == 403) _userMessage.emit(FORBIDDEN_SHOPPING)
+                if (e.code() == 403) _userMessage.emit(forbiddenMessage)
             } catch (e: Exception) {
                 // Queda pendiente: lo sube SyncWorker cuando haya red
             }
@@ -849,7 +852,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 _userMessage.emit(NOT_SAVED_SHOPPING)
                 return@launch
             }
-            syncShoppingSoon()
+            syncSoon(FORBIDDEN_SHOPPING)
             onCreated(id)
         }
     }
@@ -886,7 +889,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 runCatching { container.shoppingListRepository.addItem(listId, s.name, s.quantity, s.unit, s.note) }
                     .getOrDefault(false)
             }
-            if (results.any { it }) syncShoppingSoon()
+            if (results.any { it }) syncSoon(FORBIDDEN_SHOPPING)
             if (results.any { !it }) _userMessage.emit(INVALID_SHOPPING_ITEM)
         }
     }
@@ -955,31 +958,33 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun createRecipe(
-        title: String, description: String?, servings: Int?,
-        prepMinutes: Int?, cookMinutes: Int?, difficulty: String?,
-        ingredients: List<RecipeIngredientItemDto>, steps: List<RecipeStepItemDto>,
-        onError: (String) -> Unit
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                container.recipeRepository.create(title, description, servings, prepMinutes, cookMinutes, difficulty, ingredients, steps)
-            }.onSuccess { _userMessage.emit("Receta creada") }
-             .onFailure { onError(it.message ?: "Error al crear receta") }
-        }
-    }
+    fun createRecipe(input: RecipeInput, onSaved: () -> Unit, onError: (String) -> Unit) =
+        saveRecipe("Receta creada", onSaved, onError) { container.recipeRepository.create(input) }
 
     fun updateRecipe(
-        recipe: RecipeEntity, title: String, description: String?, servings: Int?,
-        prepMinutes: Int?, cookMinutes: Int?, difficulty: String?,
-        ingredients: List<RecipeIngredientItemDto>, steps: List<RecipeStepItemDto>,
-        onError: (String) -> Unit
-    ) {
+        recipe: RecipeEntity, shownIngredients: List<RecipeIngredientEntity>, shownSteps: List<RecipeStepEntity>, input: RecipeInput,
+        onSaved: () -> Unit, onError: (String) -> Unit
+    ) = saveRecipe("Receta actualizada", onSaved, onError) {
+        container.recipeRepository.update(recipe, shownIngredients, shownSteps, input)
+    }
+
+    /** Se guarda en el teléfono y se sube enseguida. [onSaved] solo corre si se ha guardado: si no, el formulario conserva lo escrito. */
+    private fun saveRecipe(doneMessage: String, onSaved: () -> Unit, onError: (String) -> Unit, save: suspend () -> Unit) {
         viewModelScope.launch {
-            runCatching {
-                container.recipeRepository.update(recipe, title, description, servings, prepMinutes, cookMinutes, difficulty, ingredients, steps)
-            }.onSuccess { _userMessage.emit("Receta actualizada") }
-             .onFailure { onError(it.message ?: "Error al actualizar receta") }
+            try {
+                save()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RecipeNotSavedException) {
+                onError(e.message)
+                return@launch
+            } catch (e: Exception) {
+                onError(NOT_SAVED_SHOPPING)
+                return@launch
+            }
+            onSaved()
+            syncSoon(FORBIDDEN_RECIPE)
+            _userMessage.emit(doneMessage)
         }
     }
 

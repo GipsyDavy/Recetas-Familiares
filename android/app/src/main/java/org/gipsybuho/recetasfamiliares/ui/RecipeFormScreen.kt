@@ -40,8 +40,9 @@ import androidx.compose.ui.unit.dp
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientItemDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepItemDto
+import org.gipsybuho.recetasfamiliares.data.repository.IngredientInput
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
+import org.gipsybuho.recetasfamiliares.data.repository.StepInput
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -49,12 +50,14 @@ private data class IngredientDraft(
     val name: String = "",
     val quantity: String = "",
     val unit: String = "",
+    val from: RecipeIngredientEntity? = null,
     val id: String = java.util.UUID.randomUUID().toString()
 )
 
 private data class StepDraft(
     val instruction: String = "",
     val timerMinutes: String = "",
+    val from: RecipeStepEntity? = null,
     val id: String = java.util.UUID.randomUUID().toString()
 )
 
@@ -76,15 +79,16 @@ internal fun RecipeForm(
     var difficulty  by remember(initial) { mutableStateOf(initial?.difficulty ?: "") }
     var titleError  by remember { mutableStateOf(false) }
     var error       by remember { mutableStateOf<String?>(null) }
+    var saving      by remember { mutableStateOf(false) }
 
     val ingredients: SnapshotStateList<IngredientDraft> = remember(initialIngredients) {
         if (initialIngredients.isNotEmpty())
-            initialIngredients.map { IngredientDraft(it.name, it.quantity?.toString() ?: "", it.unit ?: "") }.toMutableStateList()
+            initialIngredients.map { IngredientDraft(it.name, it.quantity?.toString() ?: "", it.unit ?: "", it) }.toMutableStateList()
         else mutableListOf(IngredientDraft()).toMutableStateList()
     }
     val steps: SnapshotStateList<StepDraft> = remember(initialSteps) {
         if (initialSteps.isNotEmpty())
-            initialSteps.map { StepDraft(it.instruction, it.timerMinutes?.toString() ?: "") }.toMutableStateList()
+            initialSteps.map { StepDraft(it.instruction, it.timerMinutes?.toString() ?: "", it) }.toMutableStateList()
         else mutableListOf(StepDraft()).toMutableStateList()
     }
 
@@ -290,26 +294,32 @@ internal fun RecipeForm(
                     style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Button(onClick = {
+                Button(enabled = !saving, onClick = {
+                    // Dos toques seguidos llegan antes de que el botón se desactive
+                    if (saving) return@Button
                     if (title.isBlank()) { titleError = true; return@Button }
-                    val ingDtos = ingredients.filter { it.name.isNotBlank() }
-                        .map { RecipeIngredientItemDto(it.name.trim(), it.quantity.toDoubleOrNull(), it.unit.trim().ifBlank { null }, null) }
-                    val stepDtos = steps.filter { it.instruction.isNotBlank() }
-                        .map { RecipeStepItemDto(it.instruction.trim(), it.timerMinutes.toIntOrNull()) }
-                    if (initial == null) {
-                        viewModel.createRecipe(
-                            title.trim(), description.trim().ifBlank { null },
-                            servings.toIntOrNull(), prepMinutes.toIntOrNull(), cookMinutes.toIntOrNull(),
-                            difficulty.ifBlank { null }, ingDtos, stepDtos
-                        ) { error = it }
-                    } else {
-                        viewModel.updateRecipe(
-                            initial, title.trim(), description.trim().ifBlank { null },
-                            servings.toIntOrNull(), prepMinutes.toIntOrNull(), cookMinutes.toIntOrNull(),
-                            difficulty.ifBlank { null }, ingDtos, stepDtos
-                        ) { error = it }
+                    val filled = ingredients.filter { it.name.isNotBlank() }
+                    val filledSteps = steps.filter { it.instruction.isNotBlank() }
+                    if ((listOf(servings, prepMinutes, cookMinutes) + filledSteps.map { it.timerMinutes })
+                            .any { it.isNotBlank() && it.trim().toIntOrNull() == null }) {
+                        error = INVALID_RECIPE_NUMBER
+                        return@Button
                     }
-                    onSaved()
+                    if (filled.any { it.quantity.isNotBlank() && parseQuantity(it.quantity) == null }) {
+                        error = INVALID_SHOPPING_QUANTITY
+                        return@Button
+                    }
+                    val input = RecipeInput(
+                        title.trim(), description.trim().ifBlank { null },
+                        servings.trim().toIntOrNull(), prepMinutes.trim().toIntOrNull(), cookMinutes.trim().toIntOrNull(), difficulty.ifBlank { null },
+                        filled.map { IngredientInput(it.name.trim(), parseQuantity(it.quantity), it.unit.trim().ifBlank { null }, it.from?.note, it.from) },
+                        filledSteps.map { StepInput(it.instruction.trim(), it.timerMinutes.trim().toIntOrNull(), it.from) }
+                    )
+                    saving = true
+                    error = null
+                    val onError: (String) -> Unit = { error = it; saving = false }
+                    if (initial == null) viewModel.createRecipe(input, onSaved, onError)
+                    else viewModel.updateRecipe(initial, initialIngredients, initialSteps, input, onSaved, onError)
                 }) { Text(if (initial == null) "Guardar receta" else "Guardar cambios") }
                 OutlinedButton(onClick = onCancel) { Text("Cancelar") }
             }
