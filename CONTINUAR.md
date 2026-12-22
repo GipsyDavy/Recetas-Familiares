@@ -7453,3 +7453,14 @@ DESPUES del `204`, en un comando aparte.
   al servidor. La de Android sitúa el icono de la paleta donde ya no está. El instalador de Windows muestra 1.5.0.0.0 en sus propiedades.
 - La 1.4.1 de Android solo sube lo hecho sin conexión con su trabajo periódico de 30 minutos: abrirla o deslizar solo descarga. Por eso las
   notas piden una hora con internet antes de actualizar.
+
+## 2026-12-22 - Versión 1.5.0 publicada y sprint 2.1 en curso
+
+- La PR #44 está en main (669ed1e, etiqueta v1.5.0). El usuario firmó el APK y probó la 1.5.0 en un móvil real y en Windows. La
+  versión está publicada en GitHub, con las descargas comprobadas, y el servidor la anuncia en Android y en escritorio.
+- La PR #37 se cerró sin fusionar, porque la #42 la sustituye, y el borrador de la 1.4.2 se borró.
+- Sprint 2.1 (rama local fix/recetas-guardado, tarea fix-2026-12-22-recetas-guardado): en Android, una receta se guarda entera en el teléfono
+  y la sube la sincronización. Ya no se duplica ni pierde ingredientes o pasos. Codex y
+  Antigravity lo aprueban con reservas en la ronda 2.
+- Antes de la próxima versión de Android va el sprint 2.4: lo que sube la sincronización no enciende en los demás el aviso de novedades de
+  recetas. Se arregla en el servidor.

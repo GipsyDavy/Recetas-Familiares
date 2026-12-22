@@ -85,6 +85,8 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { ingredientDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { stepDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
@@ -245,8 +247,8 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns listOf(
             recipeEntity("r-deleted", syncVersion = -2L, deleted = true)
         )
-        coEvery { ingredientDao.findByRecipeIds(any()) } returns emptyList()
-        coEvery { stepDao.findByRecipeIds(any()) } returns emptyList()
+        coEvery { ingredientDao.findPending(any()) } returns emptyList()
+        coEvery { stepDao.findPending(any()) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
@@ -506,8 +508,8 @@ class SyncRepositoryTest {
     fun `un 409 conserva recetas despensa favoritos y notas pendientes que el servidor no cambio`() = runTest {
         stubNoOtherPending()
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns listOf(recipeEntity("r-mine", -2L), recipeEntity("r-clash", -2L))
-        coEvery { ingredientDao.findByRecipeIds(any()) } returns emptyList()
-        coEvery { stepDao.findByRecipeIds(any()) } returns emptyList()
+        coEvery { ingredientDao.findPending(any()) } returns emptyList()
+        coEvery { stepDao.findPending(any()) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns listOf(stockEntity("s-mine", -2L, deleted = true))
         coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns listOf(favoriteEntity("f-mine", -2L, deleted = true))
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns listOf(noteEntity("n-mine", -2L))
@@ -652,8 +654,8 @@ class SyncRepositoryTest {
         val seen = mutableListOf<Boolean>()
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; listOf(recipeEntity("r-1", 0L)) }
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
-        coEvery { ingredientDao.findByRecipeIds(listOf("r-1")) } answers { seen += transactor.inTransaction; emptyList() }
-        coEvery { stepDao.findByRecipeIds(listOf("r-1")) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { ingredientDao.findPending(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { stepDao.findPending(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }

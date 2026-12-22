@@ -14,15 +14,9 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.SendChatMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateFamilyRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateNoteRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepItemDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.ReplaceIngredientsRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.ReplaceStepsRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateFamilyMemberRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateMemberRoleRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
@@ -144,23 +138,10 @@ interface RecetasApi {
         @Query("size") size: Int = 50
     ): PageDto<RecipeDto>
 
-    @POST("api/v1/families/{familyId}/recipes")
-    suspend fun createRecipe(
-        @Path("familyId") familyId: String,
-        @Body request: CreateRecipeRequestDto
-    ): RecipeDto
-
     @GET("api/v1/families/{familyId}/recipes/{recipeId}")
     suspend fun recipe(
         @Path("familyId") familyId: String,
         @Path("recipeId") recipeId: String
-    ): RecipeDto
-
-    @PUT("api/v1/families/{familyId}/recipes/{recipeId}")
-    suspend fun updateRecipe(
-        @Path("familyId") familyId: String,
-        @Path("recipeId") recipeId: String,
-        @Body request: UpdateRecipeRequestDto
     ): RecipeDto
 
     @DELETE("api/v1/families/{familyId}/recipes/{recipeId}")
@@ -168,20 +149,6 @@ interface RecetasApi {
         @Path("familyId") familyId: String,
         @Path("recipeId") recipeId: String
     )
-
-    @PUT("api/v1/families/{familyId}/recipes/{recipeId}/ingredients")
-    suspend fun replaceIngredients(
-        @Path("familyId") familyId: String,
-        @Path("recipeId") recipeId: String,
-        @Body request: ReplaceIngredientsRequestDto
-    ): List<RecipeIngredientDto>
-
-    @PUT("api/v1/families/{familyId}/recipes/{recipeId}/steps")
-    suspend fun replaceSteps(
-        @Path("familyId") familyId: String,
-        @Path("recipeId") recipeId: String,
-        @Body request: ReplaceStepsRequestDto
-    ): List<RecipeStepDto>
 
     @GET("api/v1/families/{familyId}/stock-items")
     suspend fun stockItems(

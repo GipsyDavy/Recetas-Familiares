@@ -351,12 +351,16 @@ class SyncRepositoryE2eTest {
             }
             coEvery { ingredientDao.findPending(any()) } answers {
                 val familyId = firstArg<String>()
-                val recipeIds = recipes.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }.toSet()
+                val recipeIds = recipes.values.filter { it.familyId == familyId && !it.deleted }.map { it.id }.toSet()
                 ingredients.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
             coEvery { ingredientDao.deleteByRecipeId(any()) } answers {
                 val recipeId = firstArg<String>()
                 ingredients.entries.removeIf { it.value.recipeId == recipeId }
+            }
+            coEvery { ingredientDao.forgetUnsentDeletes(any()) } answers {
+                val ids = firstArg<List<String>>().toSet()
+                ingredients.values.removeIf { it.id in ids && it.deleted && it.syncVersion == 0L }
             }
             coEvery { ingredientDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { ingredients[it] } }
             coEvery { ingredientDao.upsertAll(any()) } answers { upsert(ingredients, firstArg()) { it.id } }
@@ -368,12 +372,16 @@ class SyncRepositoryE2eTest {
             }
             coEvery { stepDao.findPending(any()) } answers {
                 val familyId = firstArg<String>()
-                val recipeIds = recipes.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }.toSet()
+                val recipeIds = recipes.values.filter { it.familyId == familyId && !it.deleted }.map { it.id }.toSet()
                 steps.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
             coEvery { stepDao.deleteByRecipeId(any()) } answers {
                 val recipeId = firstArg<String>()
                 steps.entries.removeIf { it.value.recipeId == recipeId }
+            }
+            coEvery { stepDao.forgetUnsentDeletes(any()) } answers {
+                val ids = firstArg<List<String>>().toSet()
+                steps.values.removeIf { it.id in ids && it.deleted && it.syncVersion == 0L }
             }
             coEvery { stepDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { steps[it] } }
             coEvery { stepDao.upsertAll(any()) } answers { upsert(steps, firstArg()) { it.id } }

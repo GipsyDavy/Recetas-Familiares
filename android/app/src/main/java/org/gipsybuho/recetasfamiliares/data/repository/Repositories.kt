@@ -42,15 +42,9 @@ import java.time.Instant
 import java.util.UUID
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateFamilyRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateStockItemRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientItemDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepItemDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.ReplaceIngredientsRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.ReplaceStepsRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateFamilyMemberRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateNoteRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateMemberRoleRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
@@ -137,6 +131,11 @@ private fun fitsServerQuantity(quantity: Double): Boolean =
 
 private val MAX_SHOPPING_QUANTITY = java.math.BigDecimal("9999999.999")
 
+private const val NOT_SAVED_RECIPE = "No se ha podido guardar la receta. Prueba de nuevo."
+private const val OTHER_FAMILY_RECIPE = "Ya no estás en la familia en la que empezaste esta receta, así que no se ha guardado. " +
+    "Cancela y vuelve a crearla en la familia actual."
+private const val DELETED_RECIPE = "Alguien de tu familia ha borrado esta receta, así que no se han guardado los cambios."
+
 /** Version base a enviar en push: permite al backend detectar conflictos reales. */
 private fun pushBaseVersion(syncVersion: Long): Long? = when {
     kotlin.math.abs(syncVersion) == LEGACY_SYNC_VERSION -> null
@@ -192,11 +191,11 @@ private fun <E : SyncRow> mergePulled(
 
 /**
  * Sin versión base, el servidor gana si aquí nadie tocó la fila desde que se creó (editar sin red
- * siempre cambia updatedAt) y, en lo que viene de la app anterior, si su cambio es posterior.
+ * siempre cambia updatedAt) y, en lo que viene de la app anterior, salvo que el cambio de aquí sea posterior.
  */
 private fun serverWinsWithoutBase(local: SyncRow, remote: SyncRow): Boolean =
     (!local.deleted && local.createdAt == local.updatedAt) ||
-        (local.syncVersion == UNRESOLVED_SYNC_VERSION && Instant.parse(remote.updatedAt) > Instant.parse(local.updatedAt))
+        (local.syncVersion == UNRESOLVED_SYNC_VERSION && Instant.parse(remote.updatedAt) >= Instant.parse(local.updatedAt))
 
 /**
  * La respuesta de un push refleja lo que se subió, no lo que la persona hizo mientras estaba en vuelo:
@@ -261,6 +260,53 @@ private suspend fun <E : SyncRow> deleteRow(
     }
     // Confirmado: con versión positiva no queda nada que subir, tampoco una edición anterior
     transactor.run { current()?.let { saveDeleted(it, it.updatedAt, kotlin.math.abs(it.syncVersion)) } }
+}
+
+/**
+ * Filas de ingredientes o pasos que hay que escribir al guardar el formulario. [typed] es lo escrito, en orden, con el id
+ * de la fila de la que salió cada uno (null si es nuevo). La sincronización pudo cambiar [live] mientras el formulario
+ * mostraba [shown], así que solo se toca lo que la persona cambió:
+ *  - lo que dejó igual conserva lo que haya ahora, y sigue borrado si otra persona lo quitó;
+ *  - lo que quitó queda como borrado pendiente, también si nunca se confirmó: pudo llegar al servidor;
+ *  - lo que cambió sobre algo que ya no está se guarda como nuevo;
+ *  - lo que llegó entretanto se queda.
+ * El orden es el que haya ahora, salvo que la persona lo cambiara: entonces manda el suyo, con lo que llegó entretanto al
+ * final. Si no añadió, quitó ni movió nada, las posiciones tampoco se tocan.
+ */
+private fun <E : SyncRow> editedContent(
+    live: List<E>,
+    shown: List<E>,
+    typed: List<Pair<String?, E>>,
+    write: (row: E, content: E, position: Int?) -> E,
+    mark: (row: E, syncVersion: Long, deleted: Boolean) -> E
+): List<E> {
+    val liveById = live.associateBy { it.id }
+    val shownById = shown.associateBy { it.id }
+    val typedById = typed.mapNotNull { (fromId, content) -> fromId?.let { it to content } }.toMap()
+    fun untouched(fromId: String?, content: E) = shownById[fromId]?.let { write(it, content, null) == it } == true
+
+    val moved = typedById.keys.toList() != shown.map { it.id }.filter { it in typedById }
+    val arrived = live.filter { it.id !in shownById }
+    val kept = if (moved) typedById.keys.mapNotNull { liveById[it] } + arrived else live.filter { it.id in typedById || it in arrived }
+    val rows = kept.map { row ->
+        val content = typedById[row.id]
+        if (content == null || untouched(row.id, content)) row else write(row, content, null)
+    }.toMutableList()
+    // Lo nuevo va delante de lo que tenía detrás en el formulario, o al final
+    typed.forEachIndexed { index, (fromId, content) ->
+        if (fromId in liveById || untouched(fromId, content)) return@forEachIndexed
+        val next = typed.drop(index + 1).firstOrNull { it.first in liveById }?.first
+        rows.add(if (next == null) rows.size else rows.indexOfFirst { it.id == next }, content)
+    }
+
+    val sameRows = !moved && typedById.size == shown.size && rows.size == kept.size
+    val written = rows.mapIndexedNotNull { index, row ->
+        val current = liveById[row.id]
+        val placed = if (sameRows) row else write(row, row, index + 1)
+        if (placed == current) null else mark(placed, dirtyVersion(placed.syncVersion), false)
+    }
+    val removed = live.filter { it.id in shownById && it.id !in typedById }.map { mark(it, dirtyVersion(it.syncVersion), true) }
+    return written + removed
 }
 
 /** Versiones base enviadas en un push, por id: las que el servidor comparó para dar el 409. */
@@ -498,76 +544,88 @@ class RecipeRepository(
         saveUnlessPending(familyId, page.items)
     }
 
-    suspend fun create(
-        title: String, description: String?, servings: Int?,
-        prepMinutes: Int?, cookMinutes: Int?, difficulty: String?,
-        ingredients: List<RecipeIngredientItemDto>, steps: List<RecipeStepItemDto>
-    ) {
-        val familyId = sessionStore.familyId ?: return
-        try {
-            val dto = api.createRecipe(familyId, CreateRecipeRequestDto(title, description, servings, prepMinutes, cookMinutes, difficulty))
-            database.recipeDao().upsertAll(listOf(dto.toEntity()))
-            if (ingredients.isNotEmpty()) {
-                val ingDtos = api.replaceIngredients(familyId, dto.id, ReplaceIngredientsRequestDto(ingredients))
-                database.recipeIngredientDao().upsertAll(ingDtos.map { it.toEntity() })
-            }
-            if (steps.isNotEmpty()) {
-                val stepDtos = api.replaceSteps(familyId, dto.id, ReplaceStepsRequestDto(steps))
-                database.recipeStepDao().upsertAll(stepDtos.map { it.toEntity() })
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // Offline: save full recipe locally with syncVersion=0 for SyncWorker to push later
-            val now = Instant.now().toString()
-            val recipeId = UUID.randomUUID().toString()
-            // En una transacción: el worker no puede subir la receta antes de que tenga su contenido
-            transactor.run {
-                database.recipeDao().upsertAll(listOf(
-                    RecipeEntity(recipeId, familyId, title, description, servings,
-                        prepMinutes, cookMinutes, difficulty, now, now, 0L, false)
-                ))
-                if (ingredients.isNotEmpty()) {
-                    database.recipeIngredientDao().upsertAll(ingredients.mapIndexed { idx, ing ->
-                        RecipeIngredientEntity(UUID.randomUUID().toString(), recipeId, idx + 1,
-                            ing.name, ing.quantity, ing.unit, ing.note, now, now, 0L, false)
-                    })
-                }
-                if (steps.isNotEmpty()) {
-                    database.recipeStepDao().upsertAll(steps.mapIndexed { idx, step ->
-                        RecipeStepEntity(UUID.randomUUID().toString(), recipeId, idx + 1,
-                            step.instruction, step.timerMinutes, now, now, 0L, false)
-                    })
-                }
-            }
+    /** De quién será la receta que se empieza a escribir ahora. */
+    fun newRecipeOwner(): RecipeOwner? {
+        val generation = sessionStore.cacheGeneration // antes que la persona: si cambia entre medias, no coincidirá
+        return RecipeOwner(sessionStore.familyId ?: return null, sessionStore.userId ?: return null, generation)
+    }
+
+    /**
+     * La receta y su contenido van primero a Room, con identificadores generados aquí, y los sube SyncRepository:
+     * sin red no se pierde nada y un corte a medias no la duplica, porque el reintento lleva los mismos.
+     */
+    suspend fun create(input: RecipeInput, owner: RecipeOwner?) {
+        if (owner == null) throw RecipeNotSavedException(NOT_SAVED_RECIPE)
+        input.problem()?.let { throw RecipeNotSavedException(it) }
+        val now = Instant.now().toString()
+        val recipe = RecipeEntity(UUID.randomUUID().toString(), owner.familyId, input.title, input.description, input.servings,
+            input.prepMinutes, input.cookMinutes, input.difficulty, now, now, 0L, false)
+        transactor.run {
+            // Dentro: la familia activa o la sesión pueden cambiar mientras se espera para escribir
+            if (newRecipeOwner() != owner) throw RecipeNotSavedException(OTHER_FAMILY_RECIPE)
+            database.recipeDao().upsertAll(listOf(recipe))
+            saveContent(recipe.id, emptyList(), emptyList(), input, now)
         }
     }
 
+    /**
+     * [recipe], [shownIngredients] y [shownSteps]: lo que mostraba el formulario al abrirse. Lo que la persona no tocó
+     * se queda como esté ahora, por si llegó un cambio de otra entretanto. Ver [editedContent].
+     */
     suspend fun update(
-        recipe: RecipeEntity, title: String, description: String?, servings: Int?,
-        prepMinutes: Int?, cookMinutes: Int?, difficulty: String?,
-        ingredients: List<RecipeIngredientItemDto>, steps: List<RecipeStepItemDto>
+        recipe: RecipeEntity, shownIngredients: List<RecipeIngredientEntity>, shownSteps: List<RecipeStepEntity>, input: RecipeInput
     ) {
-        val familyId = sessionStore.familyId ?: return
-        if (recipe.familyId != familyId) return
-        try {
-            val dto = api.updateRecipe(familyId, recipe.id, UpdateRecipeRequestDto(title, description, servings, prepMinutes, cookMinutes, difficulty))
-            database.recipeDao().upsertAll(listOf(dto.toEntity()))
-            val ingDtos = api.replaceIngredients(familyId, recipe.id, ReplaceIngredientsRequestDto(ingredients))
-            database.recipeIngredientDao().upsertAll(ingDtos.map { it.toEntity() })
-            val stepDtos = api.replaceSteps(familyId, recipe.id, ReplaceStepsRequestDto(steps))
-            database.recipeStepDao().upsertAll(stepDtos.map { it.toEntity() })
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // Offline: save recipe metadata locally; ingredients/steps unchanged until next sync
-            transactor.run {
-                val current = database.recipeDao().findByIdForFamily(recipe.id, familyId) ?: return@run
-                database.recipeDao().upsertAll(listOf(
-                    current.copy(title = title, description = description, servings = servings,
-                        prepMinutes = prepMinutes, cookMinutes = cookMinutes, difficulty = difficulty,
-                        updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
-                ))
+        val familyId = sessionStore.familyId
+        if (recipe.familyId != familyId) throw RecipeNotSavedException(NOT_SAVED_RECIPE)
+        input.problem()?.let { throw RecipeNotSavedException(it) }
+        transactor.run {
+            val current = database.recipeDao().findByIdForFamily(recipe.id, familyId) ?: throw RecipeNotSavedException(DELETED_RECIPE)
+            val now = Instant.now().toString()
+            val changed = current.copy(
+                title = edited(recipe.title, input.title, current.title),
+                description = edited(recipe.description, input.description, current.description),
+                servings = edited(recipe.servings, input.servings, current.servings),
+                prepMinutes = edited(recipe.prepMinutes, input.prepMinutes, current.prepMinutes),
+                cookMinutes = edited(recipe.cookMinutes, input.cookMinutes, current.cookMinutes),
+                difficulty = edited(recipe.difficulty, input.difficulty, current.difficulty)
+            )
+            // Si solo cambia su contenido no se sube: haría perder el título que otra persona cambiara sin red
+            if (changed != current) {
+                database.recipeDao().upsertAll(listOf(changed.copy(updatedAt = now, syncVersion = dirtyVersion(current.syncVersion))))
             }
+            saveContent(recipe.id, shownIngredients, shownSteps, input, now)
         }
+    }
+
+    private fun <T> edited(shown: T, typed: T, current: T): T = if (typed == shown) current else typed
+
+    private suspend fun saveContent(
+        recipeId: String, shownIngredients: List<RecipeIngredientEntity>, shownSteps: List<RecipeStepEntity>, input: RecipeInput, now: String
+    ) {
+        val ingredientDao = database.recipeIngredientDao()
+        ingredientDao.upsertAll(editedContent(
+            live = ingredientDao.findByRecipeIds(listOf(recipeId)),
+            shown = shownIngredients,
+            typed = input.ingredients.map {
+                it.from?.id to RecipeIngredientEntity(UUID.randomUUID().toString(), recipeId, 0, it.name, it.quantity, it.unit, it.note, now, now, 0L, false)
+            },
+            write = { row, content, position ->
+                row.copy(name = content.name, quantity = content.quantity, unit = content.unit, note = content.note, position = position ?: row.position)
+            },
+            mark = { row, version, deleted -> row.copy(updatedAt = now, syncVersion = version, deleted = deleted) }
+        ))
+        val stepDao = database.recipeStepDao()
+        stepDao.upsertAll(editedContent(
+            live = stepDao.findByRecipeIds(listOf(recipeId)),
+            shown = shownSteps,
+            typed = input.steps.map {
+                it.from?.id to RecipeStepEntity(UUID.randomUUID().toString(), recipeId, 0, it.instruction, it.timerMinutes, now, now, 0L, false)
+            },
+            write = { row, content, position ->
+                row.copy(instruction = content.instruction, timerMinutes = content.timerMinutes, position = position ?: row.position)
+            },
+            mark = { row, version, deleted -> row.copy(updatedAt = now, syncVersion = version, deleted = deleted) }
+        ))
     }
 
     suspend fun delete(recipe: RecipeEntity) {
@@ -799,7 +857,7 @@ class SyncRepository(
                 if (merge.conflict) skipped = true
                 return merge.rows
             }
-            // Todo lo pendiente se lee antes de escribir: el contenido solo cuenta como tal con su receta.
+            // Todo lo pendiente se lee antes de escribir: el contenido deja de estarlo si llega el borrado de su receta.
             val pendingRecipes = with(database.recipeDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
             val pendingIngredients = database.recipeIngredientDao().findPending(familyId)
             val pendingSteps = database.recipeStepDao().findPending(familyId)
@@ -900,8 +958,7 @@ class SyncRepository(
         val favorites: Pair<List<FavoriteRecipeEntity>, List<FavoriteRecipeEntity>>,
         val notes: Pair<List<FamilyNoteEntity>, List<FamilyNoteEntity>>
     ) {
-        /** Ingredientes y pasos solo van con su receta. */
-        fun isEmpty() = listOf(recipes, stock, shoppingLists, shoppingItems, favorites, notes)
+        fun isEmpty() = ingredients.isEmpty() && steps.isEmpty() && listOf(recipes, stock, shoppingLists, shoppingItems, favorites, notes)
             .all { (edited, deleted) -> edited.isEmpty() && deleted.isEmpty() }
     }
 
@@ -910,12 +967,10 @@ class SyncRepository(
      * activo con su receta o su lista ya borrada.
      */
     private suspend fun readPendingBatch(familyId: String): PendingBatch = transactor.run {
-        val recipes = with(database.recipeDao()) { findPendingCreate(familyId) to findPendingDelete(familyId) }
-        val recipeIds = recipes.first.map { it.id }
         PendingBatch(
-            recipes = recipes,
-            ingredients = if (recipeIds.isEmpty()) emptyList() else database.recipeIngredientDao().findByRecipeIds(recipeIds),
-            steps = if (recipeIds.isEmpty()) emptyList() else database.recipeStepDao().findByRecipeIds(recipeIds),
+            recipes = with(database.recipeDao()) { findPendingCreate(familyId) to findPendingDelete(familyId) },
+            ingredients = database.recipeIngredientDao().findPending(familyId),
+            steps = database.recipeStepDao().findPending(familyId),
             stock = with(database.stockDao()) { findPendingCreate(familyId) to findPendingDelete(familyId) },
             shoppingLists = with(database.shoppingListDao()) { findPendingUpsert(familyId) to findPendingDelete(familyId) },
             shoppingItems = with(database.shoppingListItemDao()) { findPendingUpsert(familyId) to findPendingDelete(familyId) },
@@ -943,16 +998,17 @@ class SyncRepository(
             SyncRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), deleted = true)
         }
 
+        // Los borrados van sin contenido: un dato no válido de una versión anterior haría rechazar todo el lote
         val ingredientPushItems = pendingIngredients.map {
-            SyncIngredientPushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), recipeId = it.recipeId,
-                position = it.position, name = it.name, quantity = it.quantity,
-                unit = it.unit, note = it.note, deleted = false)
+            val item = SyncIngredientPushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), recipeId = it.recipeId,
+                position = it.position, deleted = it.deleted)
+            if (it.deleted) item else item.copy(name = it.name, quantity = it.quantity, unit = it.unit, note = it.note)
         }
 
         val stepPushItems = pendingSteps.map {
-            SyncStepPushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), recipeId = it.recipeId,
-                position = it.position, instruction = it.instruction,
-                timerMinutes = it.timerMinutes, deleted = false)
+            val item = SyncStepPushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), recipeId = it.recipeId,
+                position = it.position, deleted = it.deleted)
+            if (it.deleted) item else item.copy(instruction = it.instruction, timerMinutes = it.timerMinutes)
         }
 
         val stockPushItems = pendingStock.map {
@@ -1124,12 +1180,14 @@ class SyncRepository(
                 withVersion = { row, version -> row.copy(syncVersion = version) },
                 missing = { null }
             ))
+            database.recipeIngredientDao().forgetUnsentDeletes(pendingIngredients.filter { it.deleted }.map { it.id } - ingredientAcks.map { it.id }.toSet())
             val stepAcks = response.steps.orEmpty().map { it.toEntity() }
             database.recipeStepDao().upsertAll(reconcileAcks(
                 stepAcks, pendingSteps, database.recipeStepDao().findByIds(stepAcks.map { it.id }),
                 withVersion = { row, version -> row.copy(syncVersion = version) },
                 missing = { null }
             ))
+            database.recipeStepDao().forgetUnsentDeletes(pendingSteps.filter { it.deleted }.map { it.id } - stepAcks.map { it.id }.toSet())
             val stockAcks = response.stockItems.orEmpty().map { it.toEntity() }
             database.stockDao().upsertAll(reconcileAcks(
                 stockAcks, pendingStock + pendingStockDelete, database.stockDao().findByIds(stockAcks.map { it.id }),
