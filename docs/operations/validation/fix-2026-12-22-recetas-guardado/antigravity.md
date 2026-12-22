@@ -1,149 +1,108 @@
-Commit: 2cd58030d51507e20602cf6ccf75929c627f3519
-Evidencia-SHA256: 327da6694ef24b5b247b0a93866e12d938a64e8bd52713fbbb1a9f5918e58fef
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: b47bf537556272f3a74b0d14b9de33924820729d
+Evidencia-SHA256: 4d0562d5090ce0333aa75a00b8c3693427c037b42877e394caa2466b43e2252c
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Google Antigravity | Modelo: Gemini Neon | Esfuerzo: xhigh | Nivel: H]**
 
-Perfil efectivo acorde con el recomendado (`gemini-4-neon` `xhigh` en `docs/operations/modelos-multiagente.md`). Revisión en solo lectura sobre el rango `669ed1e806d0d625c78757e7c8a3eb1d0a481bc8..2cd58030d51507e20602cf6ccf75929c627f3519` (solo rutas de Android).
+Perfil efectivo acorde con el recomendado (`gemini-4-neon` `xhigh` en `docs/operations/modelos-multiagente.md`). Revisión de ronda 2 en solo lectura sobre el rango `669ed1e806d0d625c78757e7c8a3eb1d0a481bc8..b47bf537556272f3a74b0d14b9de33924820729d` (solo rutas de Android), con contraste de la evolución desde la ronda 1 (`diff-ronda.patch`), los contratos reales del servidor (`SyncService.java`, DTOs de push) y la documentación operativa.
 
 ---
 
 ## Resumen de decisión: qué impide aprobar y qué puede ir a una tarea posterior
 
-- **Impide aprobar (ronda actual):** **H28** (Alta) y **H29** (Alta), ambos introducidos por este cambio en la sincronización de recetas y con impacto directo en pérdida silenciosa de cambios concurrentes en campos distintos y estado pendiente zombi en Room. Se recomienda aprovechar el mismo ajuste para corregir **H30** (Media, 1 línea en el formulario) y **H32** (Media, consistencia documental y compuerta de publicación en `docs/roadmap.md`).
-- **Puede ir a una tarea posterior:** **H31** (Media, ocultar la escritura en UI de recetas a `MEMBER` y cubrir el aviso tras 403 sin red), **H33** (Baja, pulido de mensajes y formato numérico en el formulario) y **H34** (Baja, borrado tras respuesta perdida en `RecipeRepository.delete`, alineable con R6 en Sprint 2.2).
+- **Qué impide aprobar:** **nada** (cero hallazgos Bloqueantes, Altos o Medios nuevos; todos los hallazgos que impedían aprobar o se recomendaron en la ronda 1 —**H28**, **H29**, **H30** y **H32**— quedan resueltos).
+- **Reservas y qué puede ir a tareas posteriores:**
+  - **Compuerta obligatoria antes de publicar la siguiente versión de Android (ya registrada):** completar el **Sprint 2.4** en el servidor (`docs/roadmap.md:22`) para que las recetas subidas por `sync/push` enciendan el aviso de novedades en los demás miembros de la familia.
+  - **Diferidos de ronda 1 (ya registrados):** **H31** (Media, ocultar la edición a `MEMBER` en UI de recetas; sin sprint), **H33** (Baja, pulido de mensajes y formato numérico en el formulario; sin sprint) y **H34** (Baja, borrado de receta tras respuesta perdida; Sprint 2.2).
+  - **Hallazgos nuevos de ronda 2 (todos Baja, ninguno impide aprobar):** **H35** (mensaje genérico «Prueba de nuevo» al guardar una *edición* tras cambio de familia con el formulario abierto), **H36** (desfase menor en `CONTINUAR.md:7464-7465` y nota histórica de la 1.4.2 en `docs/roadmap.md:52-53`) y **H37** (`observeAllIngredients` sin filtro `r.deleted = 0`, preexistente y levemente ampliado al quedar en Room ingredientes sin subir de recetas borradas).
 
 ---
 
-## Hallazgos
+## Seguimiento uno a uno de los hallazgos de la ronda 1
 
-### H28 · Alta · Introducido por este cambio · Impide aprobar
-**Editar solo ingredientes o pasos (o guardar sin cambios) marca sucia la cabecera de la receta y descarta en silencio una edición concurrente de título/descripción/tiempos si sincroniza primero**
+| ID | Severidad (R1) | Estado en `b47bf53` | Comprobación |
+|---|---|---|---|
+| **H28** | Alta | **Resuelto** | `RecipeRepository.update` (`Repositories.kt:584-595`) solo marca sucia la cabecera si `changed != current`. `RecipeIngredientDao.findPending`, `RecipeStepDao.findPending` (`Daos.kt:64-69,100-105`), `PendingSyncDao.observePending` (`Daos.kt:364-367`), `PendingBatch.isEmpty()` y `readPendingBatch` (`Repositories.kt:961,969-974`) tratan ingredientes y pasos como pendientes propios siempre que `r.deleted = 0`, y `applyPullPage` retira `editedRecipeIds`. Verificado contra `SyncService.java:337-363,530-617` (el servidor ya bloquea `recipeId` desde ingredientes/pasos y actualiza solo `updatedAt` con `markContentChanged()`). Cubierto por pruebas en ambos órdenes (`RecipeSaveTest.kt:181,291,309,324`, `UpgradeSyncTest.kt:89,104`) y en emulador. El caso de resurrección de contenido descartado tras un 409 en borrado local queda trazado como R33 en Sprint 2.3. |
+| **H29** | Alta | **Resuelto** | `Daos.kt:79-80,115-116` añade `forgetUnsentDeletes` (`deleted = 1 AND syncVersion = 0`) y `applyAcks` (`Repositories.kt:1183,1190`) lo ejecuta sobre los borrados sin ACK. Cubierto por `RecipeSaveTest.kt:167` (`lo añadido y quitado antes de subir no deja restos`) y `RecipeSaveTest.kt:113` (respuesta perdida). |
+| **H30** | Media | **Resuelto** | `RecipeFormScreen.kt:303-308` asigna `error = MISSING_RECIPE_TITLE` (`RecipeInput.kt:56`) junto al botón al fallar por título vacío, y `RecipeFormScreen.kt:131` lo limpia al escribir si `titleError` estaba activo. Cubierto por `RecipeFormRenderTest.kt:32-49` y verificado en emulador. |
+| **H31** | Media | **Diferido (sin sprint)** | Se mantiene intencionadamente fuera de este sprint; ahora queda documentado en `HANDOFF.md:31` y `docs/roadmap.md:48-49`. |
+| **H32** | Media | **Resuelto** | `docs/roadmap.md:22` incorpora el Sprint 2.4 como compuerta previa a la próxima versión de Android, `docs/roadmap.md:24` precisa el Sprint 3.2 y `HANDOFF.md:14-34` refleja el comportamiento real, los 315 tests y los residuos. Queda solo el fleco menor en `CONTINUAR.md` recogido en **H36**. |
+| **H33** | Baja | **Diferido (sin sprint)** | Se mantiene fuera de este sprint; registrado en `HANDOFF.md:31` y `docs/roadmap.md:48-49`. |
+| **H34** | Baja | **Diferido (Sprint 2.2)** | Programado en `docs/roadmap.md:20` junto a R6 y anotado en `HANDOFF.md:30`. |
+
+---
+
+## Hallazgos nuevos (ronda 2)
+
+### H35 · Baja · Introducido por este cambio · Puede ir a una tarea posterior
+**Al editar una receta con cambio de familia en segundo plano, el aviso sugiere «Prueba de nuevo» aunque el reintento nunca podrá guardar**
 
 - **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:556-579` (`RecipeRepository.update`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:850-854,959-967` (`applyPullPage` y `readPendingBatch`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt:62-68,93-99,353-366` (`findPending` y `PendingSyncDao`)
-  - Contraste en servidor (sin cambios): `backend/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncService.java:461-462,518-527,571,613`
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:134-136,557-568,574-580` (`RecipeRepository.create` vs `RecipeRepository.update`)
 - **Escenario concreto:**
-  1. Receta `r-1` sincronizada en dos móviles (`syncVersion = 1`, título «Tarta», ingrediente «Harina»).
-  2. Persona A, sin red, solo añade el ingrediente «Azúcar» (o edita un paso, o incluso abre la receta y pulsa «Guardar cambios» sin modificar nada). `RecipeRepository.update` siempre escribe `r-1` con `syncVersion = -1` y el mismo título «Tarta», porque `readPendingBatch` y `findPending` exigen `r.syncVersion <= 0` para subir ingredientes y pasos.
-  3. Persona B, sin red, solo cambia el título a «Tarta de la abuela» (o la descripción, porciones, tiempos o dificultad), con `baseSyncVersion = 1`.
-  4. **A recupera la red antes que B:** el push de A envía `r-1` (metadatos sin cambios, `baseSyncVersion = 1`) junto a «Azúcar». `SyncService.upsertRecipe` ejecuta `recipe.applySync(...)` y sube `r-1.syncVersion` de `1` a `2`.
-  5. **B recupera la red después:** su push envía `r-1` («Tarta de la abuela», `baseSyncVersion = 1`), recibe **409 Conflict** y `recoverFromConflict` sobrescribe silenciosamente el cambio de B con el valor viejo de A («Tarta»).
-  - Nótese la asimetría: si B sincroniza primero y A después, ambos cambios sobreviven (el único orden cubierto por `RecipeSaveTest.kt:202`); en el orden inverso, B pierde su edición **sin que ambos hayan tocado el mismo campo ni la misma fila**, lo que contradice el residuo declarado (*«si dos personas cambian el mismo campo o la misma fila, gana una sin aviso»*) y anula en Android el desacople de versión del servidor introducido en la PR #42 (`recipe.markContentChanged()`).
-- **Propuesta mínima (solo Android, mismo patrón que `ShoppingListItemEntity`):**
-  1. En `RecipeRepository.update`, solo escribir la fila de `recipes` (y marcarla sucia) si algún campo de cabecera ha cambiado respecto a `current`.
-  2. Desacoplar `recipe_ingredients` y `recipe_steps` de `r.syncVersion <= 0`: en `Daos.kt`, cambiar `findPending` a `r.familyId = :familyId AND r.deleted = 0 AND ri.syncVersion <= 0` (y análogo en pasos), añadir ambos a `PendingSyncDao.observePending` filtrando `r.deleted = 0`, incluir `ingredients` y `steps` en `PendingBatch.isEmpty()`, y en `readPendingBatch` leer `findPending(familyId)` directamente (`SyncService.push` ya bloquea `recipeIds` desde `ingredients`/`steps` sin requerir la receta en `request.recipes()`, y `V22` ya garantiza en producción `syncVersion >= 1` en copias del servidor).
-  3. Al confirmar o descargar el borrado de una receta (`applyPullPage` y `applyAcks`), liquidar su contenido pendiente con un `settleContentOfDeletedRecipe` equivalente a `settleItemsOfDeletedList` (lo que además permite retirar `editedRecipeIds` en `applyPullPage` y elimina el residuo declarado de salto desde 1.4.1).
-  4. Añadir en `RecipeSaveTest` el caso simétrico: A solo edita un ingrediente/paso sin red y sincroniza **antes** que B (que cambió título/descripción sin red), verificando que ambos cambios llegan al servidor.
+  1. Para **crear** una receta (R28), `RecipeRepository.create` comprueba `RecipeOwner` dentro de `transactor.run` y, si la familia activa cambió mientras el formulario estaba abierto (p. ej., tras `refreshFamiliesFromServer`), devuelve `OTHER_FAMILY_RECIPE` (*«Ya no estás en la familia en la que empezaste esta receta, así que no se ha guardado. Cancela y vuelve a crearla en la familia actual.»*).
+  2. Si el mismo cambio de familia ocurre con el formulario de **edición** abierto, `RecipeRepository.update` protege correctamente el aislamiento (`if (recipe.familyId != familyId)` impide escribir en otra familia), pero lanza `NOT_SAVED_RECIPE` (*«No se ha podido guardar la receta. Prueba de nuevo.»*). La persona puede pulsar «Guardar cambios» repetidamente sin entender por qué falla ni que debe cancelar.
+  3. Además, la comprobación de `familyId` en `update` ocurre antes de entrar en `transactor.run` (a diferencia de `create`, que valida `newRecipeOwner()` dentro de la transacción), aunque en `update` no hay fuga entre familias porque `findByIdForFamily(recipe.id, familyId)` siempre liga la escritura a `recipe.familyId`.
+- **Propuesta mínima:** En una tarea posterior (p. ej., junto a R25 en Sprint 6.2 o en el pulido de textos de H33), mover la comprobación de familia activa dentro de `transactor.run` en `RecipeRepository.update` y devolver un mensaje específico para cambio de familia en edición (*«Ya no estás en la familia de esta receta, así que no se han guardado los cambios.»*) en lugar de `NOT_SAVED_RECIPE`.
 
 ---
 
-### H29 · Alta · Introducido por este cambio · Impide aprobar
-**Ingredientes y pasos creados sin confirmar y eliminados antes de subir quedan como borrados pendientes zombi (`syncVersion = 0, deleted = true`) para siempre en Room**
+### H36 · Baja · Introducido por este cambio (y una nota preexistente) · Puede cerrarse en el commit de cierre o tarea posterior
+**`CONTINUAR.md` aún marca como «Por decidir» el Sprint 2.4 ya fijado en `docs/roadmap.md`, y `docs/roadmap.md` conserva una nota obsoleta sobre el borrador de la 1.4.2**
 
 - **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:297` (`editedContent`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:850-854,1107-1117,1134-1138,1166-1187` (`applyPullPage`, `applyAcks` y `forgetDeletesUnknownToServer`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt:78,108` (`RecipeIngredientDao` y `RecipeStepDao` sin `deleteById`)
-  - Contraste en servidor: `backend/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncService.java:539-541,580-582`
+  - `CONTINUAR.md:7464-7465` (desfase tras añadir Sprint 2.4 en `902c8be`)
+  - `docs/roadmap.md:52-53` (preexistente, anterior a esta tarea)
 - **Escenario concreto:**
-  1. Sin red, la usuaria crea una receta con «Harina» y «Sal» (o añade «Sal» a una receta existente; «Sal» tiene `syncVersion = 0`).
-  2. Antes de sincronizar (sin respuesta perdida previa), vuelve a editar la receta y quita «Sal». `editedContent` guarda «Sal» con `deleted = true, syncVersion = 0L`.
-  3. Al sincronizar, el push envía «Sal» (`deleted = true, baseSyncVersion = null`). Como el servidor nunca conoció esa fila, `SyncService.upsertIngredient` devuelve `Optional.empty()` (no hay ACK).
-  4. `applyAcks` solo invoca `forgetDeletesUnknownToServer` para `shoppingLists` y `shoppingListItems`; «Sal» no se limpia y permanece en `recipe_ingredients` con `deleted = true, syncVersion = 0L` indefinidamente.
-  5. Consecuencias: cada edición futura de esa receta vuelve a enviar el borrado fantasma en `sync/push`; y en cualquier 409 futuro sobre la cabecera de esa receta, `applyPullPage` la incluye en `editedRecipeIds` solo por esa fila zombi, re-ensucia la receta y dispara una subida redundante que incrementa su versión en el servidor. (Además, al aplicar H28, esa fila zombi dejaría `hasPending()` permanentemente activo si no se limpia.) Ninguna de las 15 pruebas de `RecipeSaveTest` cubre quitar un ingrediente/paso que nunca llegó al servidor.
-- **Propuesta mínima:** Añadir `deleteById(id: String)` en `RecipeIngredientDao` y `RecipeStepDao`, ampliar `forgetDeletesUnknownToServer` en `applyAcks` para eliminar los ingredientes y pasos enviados con `deleted = true && syncVersion == 0L` que no vuelvan en el ACK y sigan intactos en Room (igual que listas y productos de la compra), y añadir una prueba en `RecipeSaveTest` que verifique que tras sincronizar no quedan filas pendientes ni se reenvía el borrado en ediciones posteriores.
+  1. `CONTINUAR.md:7464-7465` sigue indicando *«Por decidir antes de la próxima versión de Android: lo que sube la sincronización no enciende en los demás el aviso de novedades de recetas»*, cuando `docs/roadmap.md:22` y `HANDOFF.md:32-33` ya fijan la decisión como **Sprint 2.4** en el servidor antes de la próxima versión de Android.
+  2. `docs/roadmap.md:52-53` aún afirma que *«La 1.4.2 de Android está firmada y en borrador»*, mientras `HANDOFF.md:11` y `CONTINUAR.md:7461` confirman que la 1.5.0 está publicada y ese borrador ya se borró.
+- **Propuesta mínima:** Al actualizar `CONTINUAR.md` en el cierre del sprint 2.1, sustituir «Por decidir» por la referencia al Sprint 2.4, y retirar la nota ya superada de la 1.4.2 en `docs/roadmap.md`.
 
 ---
 
-### H30 · Media · Preexistente agravado por este cambio · Recomendado en esta ronda
-**Con el título vacío al final de un formulario largo, «Guardar» no muestra ningún mensaje visible ni limpia un error anterior**
+### H37 · Baja · Preexistente con superficie ligeramente ampliada · Puede ir a una tarea posterior (Sprint 2.3 junto a R33)
+**Los ingredientes añadidos sin red a una receta borrada después pueden seguir apareciendo como sugerencias en la lista de la compra**
 
 - **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeFormScreen.kt:290-300`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeInput.kt:34`
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt:54-60` (`RecipeIngredientDao.observeAllIngredients`, preexistente)
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:792-800` (`familyIngredients` → `shoppingCatalog`)
 - **Escenario concreto:**
-  1. Al crear una receta o editar una larga con varios ingredientes y pasos, la usuaria llega al botón «Guardar» (al final del `LazyColumn`) con el campo «Título *» vacío y fuera de pantalla arriba.
-  2. Al pulsar «Guardar», la línea 300 solo marca `titleError = true` y hace `return@Button` sin rellenar `error`. El mensaje nuevo `"Escribe un título para la receta."` de `RecipeInput.kt:34` nunca se alcanza desde el formulario.
-  3. Junto al botón no aparece explicación alguna (o, si había un error previo de porciones o cantidad, ese mensaje obsoleto permanece visible mientras el bloqueo real es el título). La usuaria percibe que el botón no responde.
-- **Propuesta mínima:** En `RecipeFormScreen.kt:300`, asignar también `error = "Escribe un título para la receta."` (o delegar el texto a la misma validación) y opcionalmente desplazar el `listState` al campo de título.
+  1. Al desacoplar los ingredientes de su receta y no liquidar en Room las filas `syncVersion = 0L` cuando la receta se marca borrada (residuo ya conocido como R33 en Sprint 2.3), un ingrediente añadido sin red a una receta que luego borra otra persona (o se borra aquí) nunca recibe borrado desde el servidor y permanece en `recipe_ingredients` con `deleted = 0`.
+  2. `findPending` y `observePending` filtran `r.deleted = 0` (por lo que no bloquea ni despierta la sincronización), y el aislamiento entre familias se mantiene (`r.familyId = :familyId`). Sin embargo, `observeAllIngredients` no exige `AND r.deleted = 0`, así que ese ingrediente (y los de cualquier receta borrada online antes del siguiente pull) sigue alimentando `ShoppingSuggestions.catalog`.
+- **Propuesta mínima:** Añadir `AND r.deleted = 0` a `RecipeIngredientDao.observeAllIngredients` (y liquidar el contenido local al confirmar/descargar el borrado de una receta al abordar R33 en el Sprint 2.3).
 
 ---
 
-### H31 · Media · Preexistente + comportamiento nuevo sin red · Puede ir a una tarea posterior
-**Quien no administra la familia (`MEMBER`) puede abrir y rellenar todo el formulario; con red ve dos avisos contradictorios y sin red nunca llega a saber que su receta no se compartió**
+## Valoración del resto de puntos del ámbito (ronda 2)
 
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeScreens.kt:244,296,467-474` (preexistente: no consulta `viewModel.isAdmin`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:148-150,199,834-846,972-989` (nuevo)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:91-95` (preexistente)
-- **Escenario concreto:**
-  1. **Con red:** un miembro `MEMBER` (que sí ve «Nueva receta» y «Editar», a diferencia de las listas de la compra) rellena toda la receta y pulsa guardar. El formulario se cierra y aparece la snackbar `"Receta creada"` / `"Receta actualizada"`; segundos después `syncSoon` recibe 403 y emite `FORBIDDEN_RECIPE` (`"Solo quien administra la familia puede cambiar las recetas. Lo que has guardado se queda solo en este móvil."`), contradiciendo el primer aviso.
-  2. **Sin red:** ve `"Receta creada"` / `"Receta actualizada"` y `syncSoon` calla el fallo de red. Cuando vuelve la conexión, `SyncWorker` recibe 403 y termina con `Result.success()` en silencio: la persona nunca se entera de que su receta no llegó a la familia, y si era una edición, la perderá en silencio en cuanto un administrador modifique esa receta.
-- **Propuesta mínima:** En una tarea M posterior (manteniendo `FORBIDDEN_RECIPE` en `syncSoon` como respaldo por si el rol cambia en el servidor), ocultar en `RecipeScreens.kt` las acciones de crear, editar y eliminar cuando `!isAdmin` (como ya hace la compra). Si se aplaza, reflejar explícitamente este residuo en `HANDOFF.md`.
-
----
-
-### H32 · Media · Introducido por este cambio · Recomendado en esta ronda
-**`docs/roadmap.md` y `HANDOFF.md` no reflejan el requisito previo de servidor para el aviso de novedades ni el estado exacto del formulario y sus residuos**
-
-- **Ubicación:**
-  - `docs/roadmap.md:18-23,29-42`
-  - `HANDOFF.md:15-16,22-26`
-- **Escenario concreto:**
-  1. `docs/roadmap.md` no recoge en ningún sprint ni en las notas el arreglo de servidor (`SyncService.push` -> `FamilyActivityService`) necesario antes de publicar la siguiente versión de Android; como `HANDOFF.md` se sobrescribe en el siguiente sprint, existe riesgo operativo alto de publicar la 1.6.0 dejando a la familia sin avisos de novedades de recetas desde Android.
-  2. `docs/roadmap.md:22` (Sprint 3.2) sigue listando «no cerrar el formulario antes de guardar» en singular, sin aclarar que el formulario de recetas ya quedó resuelto en el 2.1 y que solo quedarían despensa/notas (`RecetasViewModel.kt:997-1039`).
-  3. `HANDOFF.md:16,22-24` afirma «Solo sube lo que cambió» (inexacto mientras persistan H28 y H29), describe el residuo de concurrencia como limitado al «mismo campo o misma fila» (inexacto mientras persista H28) y omite el residuo de `MEMBER` que sí declara el encargo.
-- **Propuesta mínima:** Registrar en `docs/roadmap.md` la tarea H de servidor (`SyncService.push` -> actividad familiar) como requisito previo a publicar la próxima versión de Android, precisar en Sprint 3.2 qué formularios siguen pendientes y alinear `HANDOFF.md` con el código tras resolver H28 y H29.
-
----
-
-### H33 · Baja · Mixto (2 nuevos, 1 preexistente) · Puede ir a una tarea posterior
-**Pequeñas fricciones de claridad en mensajes y formato de cantidades del formulario**
-
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeFormScreen.kt:308-311` + `RecetasViewModel.kt:95,104` (nuevo): escribir una cantidad negativa (p. ej. `-2`) hace que `parseQuantity` devuelva `null` y muestra `"La cantidad debe ser un número, por ejemplo 1,5"` en vez de `"La cantidad de un ingrediente debe ser mayor que cero. Si no la sabes, déjala vacía."` (`RecipeInput.kt:43`), que sí sale con `0`.
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeInput.kt:45-46` (nuevo): si la unidad supera 40 caracteres, el aviso menciona `"ni su nota de 255"`, aunque el formulario de Android no tiene campo editable para la nota del ingrediente.
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeFormScreen.kt:86` (preexistente, tocada en el diff): `it.quantity?.toString()` precarga enteros y decimales como `4.0` o `1.5` con punto y ceros sobrantes, en contraste con `RecipeScreens.kt:552` y con la aceptación de coma al escribir.
-- **Propuesta mínima:** Separar en `RecipeFormScreen.kt` el parseo numérico de la comprobación `> 0` para que `-2` muestre el mensaje de `RecipeInput.problem()`; dividir en `RecipeInput.kt` el aviso de unidad (> 40) del de nota (> 255); y formatear la cantidad inicial sin `.0` sobrante.
-
----
-
-### H34 · Baja · Preexistente con superficie ampliada · Puede ir a una tarea posterior (Sprint 2.2)
-**Borrar una receta recién creada cuya subida perdió la respuesta la hace reaparecer al volver a sincronizar**
-
-- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:236-260,611-629` (`deleteRow` y `RecipeRepository.delete`).
-- **Escenario concreto:** El comportamiento de `deleteRow` existía antes (y está documentado en `CONTINUAR.md:7372`), pero antes solo afectaba a altas sin red. Al pasar **todas** las altas de recetas a `syncVersion = 0L`, si una subida se acepta en el servidor pero se pierde la respuesta y la persona borra la receta antes del siguiente pull, `deleteRow` ejecuta `forget()` (borrado duro solo en Room) sin encolar un tombstone, y la receta reaparece en el siguiente pull — a diferencia de lo ya resuelto en `ShoppingListRepository.deleteList` y en ingredientes/pasos dentro de `editedContent`.
-- **Propuesta mínima:** Alinear `RecipeRepository.delete` con `ShoppingListRepository.deleteList` (marcar `deleted = true` conservando `syncVersion = 0L` y limpiar en `forgetDeletesUnknownToServer` si el servidor no la conocía) en el Sprint 2.2 junto a R6.
-
----
-
-## Valoración del resto de puntos del ámbito
-
-1. **Qué ve la familia (con red, sin red, sin permiso):**
-   - **Con red (administrador):** guardado inmediato en Room, cierre del formulario solo cuando se ha guardado, snackbar «Receta creada»/«Receta actualizada» y subida inmediata vía `syncSoon`, sin duplicación ante cortes ni doble toque (`saving` bloquea toques en el mismo frame).
-   - **Sin red (administrador):** misma experiencia fluida; la receta completa (incluidos ingredientes, pasos y notas existentes) queda visible al instante y `PendingSyncDao` programa `SyncWorker` para subir al volver la red. (Con el matiz de H29 si se elimina un ingrediente/paso antes de su primera subida, y H28 si otra persona edita la cabecera en paralelo.)
-   - **Sin permiso (`MEMBER`):** mejora respecto al comportamiento anterior (antes un 403 en `create`/`update` caía en silencio al fallback offline sin avisar nunca), pero persiste el doble aviso contradictorio con red y el silencio tras 403 en segundo plano sin red (H31).
-2. **Mensajes del formulario:** en general son claros, directos y en español sin jerga técnica, y aparecen justo encima del botón de guardar (donde la persona está mirando). Excepciones: título vacío sin mensaje visible junto al botón (H30) y los tres matices menores de H33.
-3. **Edición concurrente por dos personas:**
-   - **Con el formulario abierto:** `editedContent` y `edited()` conservan bien campos de cabecera, cambios, altas y borrados ajenos no tocados, y recrean como nueva una fila editada sobre algo que otro borró. Como detalle esperado y documentado, lo añadido entretanto queda al final y el orden visible del formulario prevalece sobre un reordenado ajeno simultáneo; es razonable y no pierde datos.
-   - **Sin red (ambas personas editan offline):** el desacople funciona cuando quien cambia la cabecera sincroniza antes que quien cambia ingredientes/pasos, pero falla de forma asimétrica en el orden contrario (H28).
-4. **Privacidad entre familias y dispositivos compartidos:** correcta en el alcance del cambio. `create` exige `sessionStore.familyId`; `update` exige `recipe.familyId == familyId` y `findByIdForFamily`; `editedContent` opera únicamente sobre `live` de esa receta y nunca puede escribir sobre filas de otra familia; `findPending` en DAO filtra por `r.familyId`; `logout()` invalida `cacheGeneration`, vacía Room y cancela el worker pendiente; `SyncService.push` mantiene `requireEditor` y aislamiento por `familyId`. (R25 sigue acotado al Sprint 6.2.)
-5. **Decisión pendiente sobre el aviso de novedades (`SyncService.push`):**
-   - **Es aceptable dejarlo para una tarea H de servidor aparte** para no mezclar un despliegue automático a producción en Hetzner dentro de un sprint solo Android, **siempre y cuando** se fije como compuerta obligatoria antes de publicar la siguiente versión de Android y quede registrado en `docs/roadmap.md` (H32).
-   - **Riesgo:** sin riesgo de seguridad ni pérdida de datos; si se olvida antes de publicar el APK, es una regresión visible de UX: el 100 % de altas y ediciones de recetas desde Android dejará de encender el aviso de novedades en los demás miembros (antes sí lo hacía con red vía `RecipeService`). Al implementarlo en servidor conviene además no emitir avisos en reintentos idempotentes o filas descartadas (p. ej. `isResentCreateOfDeleted`) y valorar registrar también stock y notas subidos por sync.
-6. **Proporcionalidad de la solución:** bien proporcionada en conjunto (mismo patrón Room-first de la compra, retirada de 4 llamadas REST y 6 DTO sin uso, `RecipeInput.kt` claro y 15 pruebas realistas contra Room en memoria). La única fricción de diseño es mantener el acoplamiento heredado de ingredientes/pasos a `r.syncVersion <= 0`, que genera H28 y la lógica extra de `editedRecipeIds`; retirarlo (propuesta de H28) simplifica el diseño y lo alinea con la compra.
-7. **Fidelidad documental:** `CONTINUAR.md:7458-7465` coincide con el estado del código; `docs/roadmap.md` y `HANDOFF.md` presentan los desfases detallados en H32.
+1. **Comprobación de las correcciones de ronda 2 (R28, R29, R30, R34 y `serverWinsWithoutBase`):**
+   - **R28 (`RecipeOwner`):** bien resuelto. `RecipeFormScreen.kt:85` captura `(familyId, userId, cacheGeneration)` al abrir el alta y `RecipeRepository.create` (`Repositories.kt:563-568`) revalida dentro de la transacción de Room (serializada con `clearAllTables()`), evitando que una receta nueva caiga en otra familia o sobreviva a un cambio de sesión/caché. El mensaje es comprensible y no cierra el formulario para no perder el texto escrito.
+   - **R29 (borrados sin contenido):** `Repositories.kt:1001-1012` omite `name`, `quantity`, `unit`, `note`, `instruction` y `timerMinutes` cuando `deleted = true`, compatible con las anotaciones de `SyncIngredientPushItem.java`, `SyncStepPushItem.java` y las ramas `deleted` de `SyncService.java:545-551,591-597`. Desbloquea la eliminación de filas heredadas no válidas de la 1.5.0.
+   - **R30 (`editedContent` y orden concurrente):** la nueva implementación (`Repositories.kt:276-310`) es limpia y no sorprende a la familia:
+     - sin mover filas, respeta el orden que haya puesto otra persona en `live`;
+     - cada fila añadida se ancla delante de la siguiente fila viva que tenía detrás en el formulario (preservando también el orden entre varias filas nuevas consecutivas), o al final si no había ninguna detrás;
+     - si no se añadió, quitó ni movió nada (`sameRows`), no renumera ni vuelve a subir filas no tocadas aunque haya huecos en `position`;
+     - si la persona movió filas explícitamente, prevalece su orden y lo añadido entretanto por otra persona queda al final sin perderse;
+     - toda fila nueva (que nace con `position = 0` en `saveContent`) fuerza `rows.size != kept.size` → `sameRows = false`, garantizando siempre `position >= 1` (`@Min(1)` en servidor).
+   - **R34 y `SyncRepositoryRoomTest`:** `FakeRecipeServer` (`RecipeSaveTest.kt:598-627`) valida límites incluso en borrados y aplica borrado en cascada de ingredientes y pasos. La corrección de los fixtures de `SyncRepositoryRoomTest.kt:537,627-628` (de versión `0L` a `1L`/`2L`) es coherente con la migración `V22` ya desplegada en producción, donde el servidor nunca entrega filas en versión 0.
+   - **`serverWinsWithoutBase` (`Repositories.kt:196`):** cambiar `>` a `>=` para filas `UNRESOLVED_SYNC_VERSION` evita subir como modificación propia una copia de la 1.4.1 que ya había sido editada en el servidor antes de copiarse, manteniendo la prioridad local cuando el cambio de aquí es posterior (`UpgradeSyncTest.kt:89-119`).
+2. **Privacidad entre familias y dispositivos compartidos:** sin regresiones ni fugas. `create` exige coincidencia exacta de `RecipeOwner` dentro de la transacción; `update` exige `recipe.familyId == familyId` y `findByIdForFamily`; `findPending` y `PendingSyncDao.observePending` filtran siempre por `familyId` y `r.deleted = 0`; `forgetUnsentDeletes` actúa solo sobre los IDs enviados sin ACK y acotados a `deleted = 1 AND syncVersion = 0`.
+3. **Proporcionalidad de la solución:** muy bien equilibrada. Retirar el acoplamiento de ingredientes y pasos a `r.syncVersion <= 0` y eliminar `editedRecipeIds` ha simplificado `SyncRepository` y lo ha alineado con el patrón de la compra, con cambios acotados y cobertura amplia (315 pruebas, incluidas pruebas de render Compose y verificación por mutación declarada).
+4. **Fidelidad documental (`HANDOFF.md`, `CONTINUAR.md`, `docs/roadmap.md`):** `HANDOFF.md` y el plan vigente de `docs/roadmap.md` reflejan fielmente el código, los residuos y las autorizaciones vigentes; solo quedan los dos flecos Bajas de **H36**.
 
 ---
 
 ## Validación ejecutada y no ejecutada
 
-- **Ejecutado en esta revisión (solo lectura, sin ejecutar comandos ni modificar archivos):**
-  - Lectura íntegra de `diff-tarea.patch`, `log.txt`, `tests.txt`, `scan.txt`, `evidencia.json` y los archivos completos aportados en `fuentes/` (`Repositories.kt`, `RecipeInput.kt`, `RecipeFormScreen.kt`, `RecipeScreens.kt`, `RecetasViewModel.kt`, `RecetasApi.kt`, `ApiDtos.kt`, `Entities.kt`, `Daos.kt`, `SyncWorker.kt`, `SyncService.java`, `RecipeService.java`, DTOs de push del servidor, pruebas de repositorio/ViewModel, `HANDOFF.md`, `CONTINUAR.md` y `roadmap.md`).
-  - Verificación aritmética de `tests.txt`: 299 pruebas unitarias de Android, 0 fallos, 0 errores, 0 omitidas; `evidencia.json` vinculada al commit `2cd58030d51507e20602cf6ccf75929c627f3519` (`exit_code: 0`); `scan.txt` con 0 hallazgos en Semgrep y 0 secretos verificados en TruffleHog (3 falsos positivos en URLs de ejemplo `example.test`).
+- **Ejecutado en esta revisión (solo lectura, sin ejecutar comandos, modificar archivos ni lanzar subagentes):**
+  - Lectura íntegra de `encargo-antigravity.md`, `informe-anterior-antigravity.md`, `diff-ronda.patch`, `diff-tarea.patch` (parte de producción), `log.txt`, `tests.txt`, `scan.txt`, `evidencia.json` y los archivos completos en `fuentes/` (`Daos.kt`, `Entities.kt`, `RecipeInput.kt`, `Repositories.kt`, `RecetasViewModel.kt`, `RecipeFormScreen.kt`, `RecipeScreens.kt`, `RecetasApi.kt`, `ApiDtos.kt`, `SyncWorker.kt`, `SyncService.java`, `RecipeService.java`, `SyncPushRequest.java`, `SyncRecipePushItem.java`, `SyncIngredientPushItem.java`, `SyncStepPushItem.java`, `RecipeSaveTest.kt`, `RecipeFormRenderTest.kt`, `RecetasViewModelTest.kt`, `RecipeRepositoryOfflineTest.kt`, `UpgradeSyncTest.kt`, `ConcurrentEditSyncTest.kt`, `SyncRepositoryRoomTest.kt`, `HANDOFF.md`, `CONTINUAR.md` y `roadmap.md`).
+  - Verificación aritmética de `tests.txt`: 315 pruebas unitarias de Android (32 clases de prueba), 0 omitidas, 0 fallos, 0 errores; `evidencia.json` vinculada a `b47bf537556272f3a74b0d14b9de33924820729d` (`exit_code: 0`, 127 894 ms) con `owned_paths` actualizado; `scan.txt` con 0 hallazgos en Semgrep y 0 secretos verificados en TruffleHog (3 falsos positivos conocidos `example.test`).
 - **No ejecutado:**
-  - En esta revisión en solo lectura no se han compilado módulos, ni ejecutado pruebas, ni levantado el emulador ni el escaneo de seguridad.
-  - Según lo declarado en el encargo y `HANDOFF.md`, tampoco se han probado en el ciclo de implementación: dispositivo real, compilación `release`, reordenado en pantalla ni edición simultánea con dos móviles reales; además, en `RecipeSaveTest` faltan pruebas para los escenarios de H28 (orden simétrico) y H29 (quitar ingrediente/paso no subido sin respuesta perdida).
+  - En esta revisión en solo lectura no se han compilado módulos, ni ejecutado pruebas ni mutaciones, ni levantado el emulador ni el escaneo de seguridad.
+  - Según lo declarado en el encargo y `HANDOFF.md`, tampoco se han probado en el ciclo de implementación: dispositivo real, compilación `release`, cambio de familia real con el formulario abierto, reordenado táctil en pantalla ni dos móviles editando a la vez.
+
+---
+
+**Revisiones pendientes:** ronda 2 de Codex sobre `fix-2026-12-22-recetas-guardado` (ámbito: persistencia, sincronización, límites del servidor y pruebas).
+
+**Cierre:** ronda 2 favorable (`APROBADA_CON_RESERVAS`, cero bloqueantes). Queda despejado este ámbito a la espera del veredicto de Codex y con el Sprint 2.4 como compuerta obligatoria en el servidor antes de publicar la siguiente versión de Android.
