@@ -16,6 +16,8 @@ del paso 6: **mientras no las actualices, nadie se entera de nada.**
 - `desktop/pom.xml` → `<version>`
 - `desktop/build-installer.ps1` → `$AppVersion`
 
+`desktop/dependency-reduced-pom.xml` lo regenera Maven al empaquetar: se versiona con el mismo número.
+
 La aplicación lee su propia versión del manifiesto del JAR (`Implementation-Version`, que Maven
 rellena desde el `pom.xml`). Si los dos números no coinciden, el instalador se llamará de una forma y
 la aplicación se creerá otra cosa.
@@ -124,8 +126,6 @@ caso, y hacerlo perdería la sesión.
 
 - **No es automático.** Generar, subir y actualizar las variables es manual. Automatizarlo en la CI es
   un sprint pendiente.
-- **Android no avisa todavía.** El endpoint ya sirve su versión, pero ninguna pantalla de Android la
-  consulta. Solo avisa Desktop.
 - **Nadie descarga por ti.** El aviso abre el navegador en la página de descarga; instalar lo hace la
   persona. Es deliberado: que la aplicación descargue y ejecute binarios sería una superficie de
   ataque nueva a cambio de ahorrar un clic.
