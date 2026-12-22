@@ -7410,3 +7410,21 @@ DESPUES del `204`, en un comando aparte.
   cualquiera puede añadir.
 - Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
   producción y el permiso del usuario. La fusión la decide el usuario.
+
+## 2026-12-22 - Compra en producción y defectos de uso de la prueba manual
+
+- La PR #42 se fusionó en main (7fdcc5a) y el servidor se desplegó con V21 y V22. Falta publicar la 1.5.0 de Android y de
+  escritorio, y cerrar la PR #37, que la #42 sustituye. Cada paso necesita una orden del usuario.
+- La prueba manual, en emulador y escritorio contra la base de pruebas, no perdió datos y encontró seis defectos. Corregidos en
+  la rama fix/compra-defectos-uso:
+  - Android: el aviso «Deshacer» quedaba bajo el teclado; una cantidad no válida no se explicaba; «atrás» dentro de una lista
+    cerraba la aplicación.
+  - Escritorio: lo comprado no se leía con tema oscuro, porque usaba un color inexistente; y sin conexión salía el error de red
+    en inglés, tanto en la vista como en la ventana de sincronización.
+  - Android, tarea H fix-2026-12-22-subida-al-reconectar: lo guardado sin red esperaba hasta 30 minutos. Ahora sube al volver la
+    red, aunque la aplicación esté cerrada, y tras un 409 lo que no chocaba sube en la misma sincronización.
+- Comprobado en pantalla con esos arreglos: con la aplicación cerrada, un producto añadido sin red subió 8 s después de volver.
+- Residuos: sin permiso para editar (403) o sin sesión (401) no se insiste y queda para el trabajo periódico. Al abrir la
+  aplicación el trabajo se programa solo para la familia activa, igual que la sincronización.
+- Vistos y sin tocar: en Android «atrás» tampoco está tratado en receta ni en chats; en escritorio otras vistas muestran el error
+  técnico, y el listado de listas sale blanco con tema oscuro.
