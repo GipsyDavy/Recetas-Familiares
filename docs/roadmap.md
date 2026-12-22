@@ -20,7 +20,7 @@ publicar necesitan cada vez una orden del usuario.
 | 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. Publicar la **1.6.0** | Escritorio | M |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
-| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18). Publicar la **1.7.0** | Servidor, escritorio, Android | H |
+| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). Publicar la **1.7.0** | Servidor, escritorio, Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
 | 8.1 | Pizarra: tarjeta y listado de recetas | Android, escritorio | M |
 | 8.2 | Pizarra: detalle de receta | Android, escritorio | M |
@@ -36,6 +36,9 @@ Notas:
   compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en
   escritorio. El resto procede de la [auditoría del 2026-12-17](auditoria-2026-12-17/README.md) y de las revisiones, y puede haber cambiado.
 - **H25 y H27** están descritos en el [informe de Codex](operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md).
+- **R18, R23, R25 y R26**, con los avisos leves R27, H13 y H14, están en los informes de
+  [Codex](operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) y
+  [Antigravity](operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md). Si el 6.2 resulta largo al abrirlo, se parte.
 - **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 6.2 y a cualquier otro que toque el
   servidor.
 - **La 1.4.2 de Android** está firmada y en borrador. La 1.5.0 la sustituye, así que no hace falta publicarla. Su `versionCode` fue el
