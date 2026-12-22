@@ -452,10 +452,12 @@ tasks:
     name: "Versión 1.5.0 de Android y escritorio"
     risk: "H"
     subsystem: "build-clientes"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "503eb3560cce5b685667df346071522ce54d539e"
     blockers_open: 0
+    validated_commit: "0ebd640e56b4d1f3883e48a07bb18a13851c7025"
+    evidence_sha256: "357ae7bbcbab88a96de1eeb796f89e06965b921bcd708fb348c0cbc69c6b66cf"
     owned_paths:
       - "android/app/build.gradle.kts"
       - "desktop/pom.xml"
