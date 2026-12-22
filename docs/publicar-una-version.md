@@ -90,18 +90,22 @@ actual. Debe:
 
 ## 6. Decirle al servidor que existe
 
-En el VPS, editar `/etc/recetas-familiares/backend.env`:
+El servidor rechaza a `root` por SSH (`PermitRootLogin no`). Entrar por la consola web de Hetzner, con el usuario del servidor.
+El teclado sale en inglés: `loadkeys es` lo pone en español. Guardar antes una copia, que contiene secretos y no sale del servidor:
 
 ```bash
-ssh root@167.233.213.242
+loadkeys es
+cp -p /etc/recetas-familiares/backend.env /etc/recetas-familiares/backend.env.antes
 nano /etc/recetas-familiares/backend.env
 ```
+
+Deben quedar estas cuatro líneas, con la versión nueva:
 
 ```
 APP_UPDATE_DESKTOP_VERSION=1.5.0
 APP_UPDATE_DESKTOP_URL=https://github.com/GipsyDavy/Recetas-Familiares/releases/download/v1.5.0/RecetasFamiliares-Instalador-v1.5.0.exe
 APP_UPDATE_ANDROID_VERSION=1.5.0
-APP_UPDATE_ANDROID_URL=https://github.com/GipsyDavy/Recetas-Familiares/releases/download/v1.5.0/RecetasFamiliares-v1.5.0.apk
+APP_UPDATE_ANDROID_URL=https://github.com/GipsyDavy/Recetas-Familiares/releases/tag/v1.5.0
 ```
 
 ```bash
