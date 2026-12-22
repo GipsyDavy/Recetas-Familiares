@@ -41,8 +41,17 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
 - **Ronda 1 de Antigravity: sin informe.** Pidió una ruta mal escrita, se le denegó y la sesión se cortó. No cuenta como ronda.
 - **Validada de nuevo** sobre `5193356` el 2026-12-22: servidor 279 pruebas, escritorio 174 (1 omitida) y Android 226, sin
   fallos; `assembleDebug` correcto; escaneo sprint con salida 0. Sin prueba manual.
-- **Siguiente paso:** ronda 2 de Codex y ronda 1 de Antigravity, enviadas con autorización del usuario. Encargos y salidas en
-  `.superpowers/revision-5/` de este worktree (no versionado). Al recibirlas, registrar los informes y contrastar los hallazgos.
+- **Ronda 2 de Codex y ronda 1 de Antigravity: cambios requeridos.** H14, H15, H17 y H18, resueltos; H16, a medias. Contrastado
+  por Claude Code leyendo el código, sin reproducir. Cuatro Altas de Codex: volver a marcar sin red un favorito mientras se sube
+  su borrado se pierde al llegar la respuesta (H19, de esta corrección; Antigravity la da como Media); volver a marcarlo sin red
+  tras quitarlo con red sube una versión caducada y se pierde (H20, de esta corrección); el favorito de una receta creada y
+  borrada sin red queda huérfano y detiene toda la sincronización de ese teléfono (H21, heredado, también en la 1.4.1); guardar
+  ingredientes o pasos por REST deja en Android una versión de receta anterior a la real (H22, heredado, ampliado a las altas
+  porque las versiones empiezan en 1). Dos Medias: un favorito descartado por el servidor puede reutilizarse y dejar un borrado
+  que se reenvía sin fin (H23, de esta corrección; lo dan ambos), y la primera alta simultánea del mismo favorito por REST y por
+  subida puede chocar (H24, heredado). [Codex](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md),
+  [Antigravity](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/antigravity.md).
+- **Siguiente paso:** decide el usuario si se corrigen H19 a H24. A Codex le queda una ronda; a Antigravity, dos.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.
