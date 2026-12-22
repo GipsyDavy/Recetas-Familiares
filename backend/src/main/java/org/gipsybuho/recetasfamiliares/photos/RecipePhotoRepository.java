@@ -59,4 +59,7 @@ public interface RecipePhotoRepository extends JpaRepository<RecipePhotoEntity, 
             @Param("familyId") String familyId,
             @Param("recipeIds") Collection<String> recipeIds
     );
+
+    @Query("SELECT p.recipe.id FROM RecipePhotoEntity p WHERE p.id IN :ids AND p.recipe.family.id = :familyId")
+    List<String> findRecipeIdsByPhotoIds(@Param("familyId") String familyId, @Param("ids") Collection<String> ids);
 }

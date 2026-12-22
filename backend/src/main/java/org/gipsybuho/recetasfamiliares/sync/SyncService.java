@@ -5,10 +5,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -263,6 +266,7 @@ public class SyncService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Family not found"));
         UserEntity pushUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        lockPushedRows(familyId, request);
 
         List<RecipeResponse> recipes = new ArrayList<>();
         for (SyncRecipePushItem item : request.recipes()) {
@@ -329,6 +333,39 @@ public class SyncService {
                 familyNotes,
                 recipePhotos
         );
+    }
+
+    /**
+     * Bloquea lo que va a escribir el push antes de leer nada más: versión y borrado se comprueban sobre
+     * filas que nadie puede cambiar hasta confirmar. Las lecturas posteriores devuelven estas mismas
+     * entidades. Ingredientes, pasos y fotos se escriben siempre con su receta bloqueada, también por REST.
+     * La compra bloquea cada lista al llegar a ella.
+     */
+    private void lockPushedRows(String familyId, SyncPushRequest request) {
+        List<String> photoIds = optionalRecipePhotos(request).stream().map(SyncRecipePhotoPushItem::id).toList();
+        Set<String> recipeIds = new HashSet<>();
+        request.recipes().forEach(item -> recipeIds.add(item.id()));
+        request.ingredients().forEach(item -> recipeIds.add(item.recipeId()));
+        request.steps().forEach(item -> recipeIds.add(item.recipeId()));
+        optionalRecipePhotos(request).stream().map(SyncRecipePhotoPushItem::recipeId).filter(Objects::nonNull).forEach(recipeIds::add);
+        if (!photoIds.isEmpty()) {
+            recipeIds.addAll(photoRepository.findRecipeIdsByPhotoIds(familyId, photoIds));
+        }
+        if (!recipeIds.isEmpty()) {
+            recipeRepository.findLockedByFamily_IdAndIdInOrderById(familyId, recipeIds);
+        }
+        List<String> stockIds = optionalStockItems(request).stream().map(SyncStockItemPushItem::id).toList();
+        if (!stockIds.isEmpty()) {
+            stockItemRepository.findLockedByFamily_IdAndIdInOrderById(familyId, stockIds);
+        }
+        List<String> favoriteIds = optionalFavoriteRecipes(request).stream().map(SyncFavoriteRecipePushItem::id).toList();
+        if (!favoriteIds.isEmpty()) {
+            favoriteRecipeRepository.findLockedByFamily_IdAndIdInOrderById(familyId, favoriteIds);
+        }
+        List<String> noteIds = optionalFamilyNotes(request).stream().map(SyncFamilyNotePushItem::id).toList();
+        if (!noteIds.isEmpty()) {
+            familyNoteRepository.findLockedByFamily_IdAndIdInOrderById(familyId, noteIds);
+        }
     }
 
     private Optional<RecipeEntity> upsertRecipe(FamilyEntity family, UserEntity pushUser, SyncRecipePushItem item) {

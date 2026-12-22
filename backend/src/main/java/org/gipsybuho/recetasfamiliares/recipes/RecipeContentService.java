@@ -54,7 +54,7 @@ public class RecipeContentService {
             RecipeIngredientListRequest request
     ) {
         requireEditor(familyId, userId);
-        RecipeEntity recipe = requireActiveRecipe(familyId, recipeId);
+        RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
         List<RecipeIngredientEntity> existing = ingredientRepository
                 .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
         existing.forEach(RecipeIngredientEntity::softDelete);
@@ -92,7 +92,7 @@ public class RecipeContentService {
             RecipeStepListRequest request
     ) {
         requireEditor(familyId, userId);
-        RecipeEntity recipe = requireActiveRecipe(familyId, recipeId);
+        RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
         List<RecipeStepEntity> existing = stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
         existing.forEach(RecipeStepEntity::softDelete);
 
@@ -112,8 +112,8 @@ public class RecipeContentService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipe not found"));
     }
 
-    private RecipeEntity requireActiveRecipe(String familyId, String recipeId) {
-        return recipeRepository.findByIdAndFamily_IdAndDeletedFalse(recipeId, familyId)
+    private RecipeEntity requireLockedRecipe(String familyId, String id) {
+        return recipeRepository.findLockedByIdAndFamily_IdAndDeletedFalse(id, familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipe not found"));
     }
 

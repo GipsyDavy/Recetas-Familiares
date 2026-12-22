@@ -86,7 +86,7 @@ public class FamilyNoteService {
     @Transactional
     public FamilyNoteResponse updateNote(String familyId, String noteId, String userId, UpdateFamilyNoteRequest request) {
         requireEditor(familyId, userId);
-        FamilyNoteEntity note = requireActiveNote(familyId, noteId);
+        FamilyNoteEntity note = requireLockedNote(familyId, noteId);
         RecipeEntity recipe = resolveActiveRecipe(familyId, request.recipeId());
         note.update(recipe, request.title().trim(), request.body().trim(), request.pinned());
         FamilyNoteResponse response = toResponse(noteRepository.save(note));
@@ -97,7 +97,7 @@ public class FamilyNoteService {
     @Transactional
     public void deleteNote(String familyId, String noteId, String userId) {
         requireEditor(familyId, userId);
-        FamilyNoteEntity note = requireActiveNote(familyId, noteId);
+        FamilyNoteEntity note = requireLockedNote(familyId, noteId);
         note.softDelete();
         noteRepository.save(note);
         familyActivityService.recordActivity(familyId, org.gipsybuho.recetasfamiliares.activity.FamilySection.NOTE, userId);
@@ -117,6 +117,11 @@ public class FamilyNoteService {
         )) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Family write access denied");
         }
+    }
+
+    private FamilyNoteEntity requireLockedNote(String familyId, String id) {
+        return noteRepository.findLockedByIdAndFamily_IdAndDeletedFalse(id, familyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Family note not found"));
     }
 
     private FamilyNoteEntity requireActiveNote(String familyId, String noteId) {

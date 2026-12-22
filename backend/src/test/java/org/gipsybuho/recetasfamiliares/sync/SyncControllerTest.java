@@ -20,6 +20,9 @@ import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -777,6 +780,170 @@ class SyncControllerTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Un reenvío que leyera la fila antes de confirmarse el borrado la daría por viva y la devolvería. */
+    @ParameterizedTest
+    @CsvSource({"stock_items,stockItems", "family_notes,familyNotes", "favorite_recipes,favoriteRecipes", "recipes,recipes"})
+    void resendWaitsForAConcurrentDeleteInsteadOfRestoringTheRow(String table, String section) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-race-resend"), "Familia Carrera Reenvio");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String id = UUID.randomUUID().toString();
+        String create = pushOf(section, rowOf(section, id, recipeId, null));
+        pushSync(user, create).andExpect(status().isOk());
+
+        whileUncommitted(() -> pushSync(user, create)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$." + section + "[0].deleted").value(true)),
+                "UPDATE " + table + " SET deleted = true, sync_version = sync_version + 1 WHERE id = ?", id);
+
+        assertDeletedWithVersion(table, id, 2L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"stock_items,stockItems", "family_notes,familyNotes", "favorite_recipes,favoriteRecipes", "recipes,recipes"})
+    void syncedEditWaitsForAConcurrentEditAndSeesTheConflict(String table, String section) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-race-edit"), "Familia Carrera Edicion");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String id = UUID.randomUUID().toString();
+        pushSync(user, pushOf(section, rowOf(section, id, recipeId, null))).andExpect(status().isOk());
+
+        whileUncommitted(() -> pushSync(user, pushOf(section, rowOf(section, id, recipeId, 1L))).andExpect(status().isConflict()),
+                "UPDATE " + table + " SET sync_version = sync_version + 1 WHERE id = ?", id);
+    }
+
+    /** Ingredientes y pasos se escriben siempre con su receta bloqueada: sin ella se leerían a medio cambiar. */
+    @ParameterizedTest
+    @CsvSource({"recipe_ingredients,ingredients", "recipe_steps,steps"})
+    void syncedRecipeContentWaitsForItsRecipe(String table, String section) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-race-content"), "Familia Carrera Contenido");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String id = UUID.randomUUID().toString();
+        pushSync(user, pushOf(section, rowOf(section, id, recipeId, null))).andExpect(status().isOk());
+
+        whileUncommitted(() -> pushSync(user, pushOf(section, rowOf(section, id, recipeId, 1L))).andExpect(status().isConflict()),
+                "UPDATE recipes SET sync_version = sync_version + 1 WHERE id = ?", recipeId,
+                "UPDATE " + table + " SET sync_version = sync_version + 1 WHERE id = ?", id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stock_items", "family_notes", "favorite_recipes", "recipes", "ingredients", "steps", "photos"})
+    void restWriteWaitsForAConcurrentDeleteInsteadOfRestoringTheRow(String what) throws Exception {
+        RegisteredUser user = register(uniqueEmail("rest-race-delete"), "Familia Carrera Rest");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String id = UUID.randomUUID().toString();
+        String table = java.util.List.of("ingredients", "steps", "photos").contains(what) ? "recipes" : what;
+        switch (table) {
+            case "stock_items" -> pushSync(user, pushOf("stockItems", rowOf("stockItems", id, recipeId, null)));
+            case "family_notes" -> pushSync(user, pushOf("familyNotes", rowOf("familyNotes", id, recipeId, null)));
+            case "favorite_recipes" -> pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", id, recipeId, null)));
+            default -> pushSync(user, pushOf("recipes", rowOf("recipes", id, recipeId, null)));
+        }
+        var request = switch (what) {
+            case "stock_items" -> put("/api/v1/families/{familyId}/stock-items/{id}", user.familyId(), id)
+                    .content("{ \"name\": \"Leche\", \"quantity\": 9 }");
+            case "family_notes" -> put("/api/v1/families/{familyId}/notes/{id}", user.familyId(), id)
+                    .content("{ \"title\": \"Nota\", \"body\": \"Otra\", \"pinned\": false }");
+            case "favorite_recipes" -> delete("/api/v1/families/{familyId}/favorite-recipes/{id}", user.familyId(), id);
+            case "recipes" -> put("/api/v1/families/{familyId}/recipes/{id}", user.familyId(), id)
+                    .content("{ \"title\": \"Otra\" }");
+            case "ingredients" -> put("/api/v1/families/{familyId}/recipes/{id}/ingredients", user.familyId(), id)
+                    .content("{ \"items\": [ { \"name\": \"Harina\" } ] }");
+            case "steps" -> put("/api/v1/families/{familyId}/recipes/{id}/steps", user.familyId(), id)
+                    .content("{ \"items\": [ { \"instruction\": \"Mezclar\" } ] }");
+            default -> post("/api/v1/families/{familyId}/recipes/{id}/photos", user.familyId(), id)
+                    .content("{ \"position\": 1, \"url\": \"https://example.test/foto.jpg\", \"contentType\": \"image/jpeg\" }");
+        };
+
+        whileUncommitted(() -> mockMvc.perform(request
+                                .header("Authorization", "Bearer " + user.accessToken())
+                                .contentType(MediaType.APPLICATION_JSON))
+                        .andExpect(status().isNotFound()),
+                "UPDATE " + table + " SET deleted = true, sync_version = sync_version + 1 WHERE id = ?", id);
+
+        assertDeletedWithVersion(table, id, 2L);
+    }
+
+    /** Dos subidas con las mismas filas en distinto orden se bloquearían entre sí si cada una siguiera el suyo. */
+    @Test
+    void pushLocksItsRowsInIdOrderWhateverOrderTheyComeIn() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-lock-order"), "Familia Orden");
+        java.util.List<String> ids = java.util.stream.Stream.generate(() -> UUID.randomUUID().toString()).limit(2).sorted().toList();
+        String first = rowOf("stockItems", ids.get(0), null, null);
+        String second = rowOf("stockItems", ids.get(1), null, null);
+        pushSync(user, pushOf("stockItems", first + ", " + second)).andExpect(status().isOk());
+
+        CountDownLatch locked = new CountDownLatch(1);
+        CompletableFuture<Boolean> holder = CompletableFuture.supplyAsync(() ->
+                new TransactionTemplate(transactionManager).execute(status -> {
+                    jdbcTemplate.queryForList("SELECT id FROM stock_items WHERE id = ? FOR UPDATE", ids.get(0));
+                    locked.countDown();
+                    boolean waiting = someoneWaitsForThisTransaction();
+                    // Falla si la subida que espera por la primera fila ya tuviera la segunda.
+                    jdbcTemplate.queryForList("SELECT id FROM stock_items WHERE id = ? FOR UPDATE NOWAIT", ids.get(1));
+                    return waiting;
+                }));
+        org.junit.jupiter.api.Assertions.assertTrue(locked.await(10, TimeUnit.SECONDS));
+        pushSync(user, pushOf("stockItems", second + ", " + first)).andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertTrue(holder.get(20, TimeUnit.SECONDS), "la subida no llegó a esperar el bloqueo");
+    }
+
+    /**
+     * Guardar una nota, un favorito o un menú de una receta la retiene por su clave ajena. Si bloquear la
+     * receta chocara con eso, dos operaciones cruzadas se esperarían entre sí y una acabaría en error.
+     */
+    @Test
+    void writingARecipeDoesNotWaitForRowsThatOnlyReferenceIt() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-key-share"), "Familia Clave Ajena");
+        String id = UUID.randomUUID().toString();
+        pushSync(user, pushOf("recipes", rowOf("recipes", id, null, null))).andExpect(status().isOk());
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            // Lo mismo que hace PostgreSQL al insertar una fila que apunta a la receta
+            jdbcTemplate.queryForList("SELECT id FROM recipes WHERE id = ? FOR KEY SHARE", id);
+            CompletableFuture<Void> writes = CompletableFuture.runAsync(() -> {
+                try {
+                    pushSync(user, pushOf("recipes", rowOf("recipes", id, null, 1L))).andExpect(status().isOk());
+                    mockMvc.perform(put("/api/v1/families/{familyId}/recipes/{id}", user.familyId(), id)
+                                    .header("Authorization", "Bearer " + user.accessToken())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{ \"title\": \"Otra\" }"))
+                            .andExpect(status().isOk());
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> writes.get(20, TimeUnit.SECONDS));
+        });
+    }
+
+    private void assertDeletedWithVersion(String table, String id, long syncVersion) {
+        Map<String, Object> row = jdbcTemplate.queryForMap("SELECT deleted, sync_version FROM " + table + " WHERE id = ?", id);
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, row.get("deleted"));
+        org.junit.jupiter.api.Assertions.assertEquals(syncVersion, ((Number) row.get("sync_version")).longValue());
+    }
+
+    private static String pushOf(String section, String rows) {
+        StringBuilder body = new StringBuilder("{ \"" + section + "\": [ " + rows + " ]");
+        for (String required : java.util.List.of("recipes", "ingredients", "steps")) {
+            if (!required.equals(section)) {
+                body.append(", \"").append(required).append("\": []");
+            }
+        }
+        return body.append(" }").toString();
+    }
+
+    private static String rowOf(String section, String id, String recipeId, Long baseSyncVersion) {
+        String fields = switch (section) {
+            case "stockItems" -> "\"name\": \"Leche\", \"quantity\": 1";
+            case "familyNotes" -> "\"title\": \"Nota\", \"body\": \"Texto\", \"pinned\": false";
+            case "favoriteRecipes" -> "\"recipeId\": \"" + recipeId + "\"";
+            case "ingredients" -> "\"recipeId\": \"" + recipeId + "\", \"position\": 1, \"name\": \"Harina\"";
+            case "steps" -> "\"recipeId\": \"" + recipeId + "\", \"position\": 1, \"instruction\": \"Mezclar\"";
+            default -> "\"title\": \"Tarta\"";
+        };
+        return "{ \"id\": \"" + id + "\", \"baseSyncVersion\": " + baseSyncVersion + ", " + fields + ", \"deleted\": false }";
     }
 
     /** El cambio que esperó también se guardó: conservar el nombre de la lista no basta. */
