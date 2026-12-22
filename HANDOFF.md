@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `feat-2026-12-22-lista-compra-main`
+**Tarea activa:** `feat-2026-12-22-lista-compra-concurrencia`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-22
 
@@ -29,10 +29,12 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   fila en esos mismos datos (H13). La compra ya está protegida de H12 y H13.
 - **Ronda 2 de Antigravity:** aprobada con reservas, todas Bajas. Añade una: textos de `SyncRepositoryRoomTest` que aún hablan
   de la versión 0.
-- **Siguiente paso:** decide el usuario. Corregir abre una tarea sucesora con rondas nuevas; aceptar el riesgo cierra esta.
+- **Decisión del usuario (2026-12-22): corregir.** `feat-2026-12-22-lista-compra-main` queda SUSTITUIDA y la sucesora
+  `feat-2026-12-22-lista-compra-concurrencia` corrige H10, H11, H12 y H13. Los cuatro se reprodujeron antes con pruebas.
+- **Siguiente paso:** validar la sucesora y, con autorización del usuario, enviar la ronda 1 a Codex y a Antigravity.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
-  aplica las migraciones V21 y V22. Después se distribuye el APK: antes de instalarlo, cada familiar debe abrir la aplicación con
-  red y esperar a que sincronice.
+  aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
+  con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.
 
 ## Pendiente en tareas aparte
 
