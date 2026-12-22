@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.sync;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,6 +62,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class SyncService {
 
     private static final Instant DEFAULT_SINCE = Instant.EPOCH;
+    /**
+     * Margen del cursor que se devuelve. updatedAt se asigna antes de confirmar la transacción: con la
+     * hora exacta, una fila que se confirme justo después quedaría detrás del cursor y no llegaría nunca.
+     * Debe superar lo que tarde cualquier escritura; las filas repetidas no molestan a los clientes.
+     */
+    private static final Duration CURSOR_OVERLAP = Duration.ofSeconds(30);
     static final int DEFAULT_PULL_LIMIT = 200;
     static final int MAX_PULL_LIMIT = 500;
 
@@ -117,7 +124,7 @@ public class SyncService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Family access denied");
         }
         Instant effectiveSince = since == null ? DEFAULT_SINCE : since;
-        Instant serverTime = Instant.now();
+        Instant serverTime = Instant.now().minus(CURSOR_OVERLAP);
         int effectiveLimit = limit == null ? DEFAULT_PULL_LIMIT : normalizeLimit(limit);
         return pagedPull(familyId, effectiveSince, effectiveLimit, serverTime);
     }

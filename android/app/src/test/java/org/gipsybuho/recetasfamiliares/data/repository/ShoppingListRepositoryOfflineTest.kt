@@ -262,8 +262,12 @@ class ShoppingListRepositoryOfflineTest {
         assertFalse(repository.addItem(LIST_ID, "Pan", null, null, null))
         assertFalse(repository.checkItem(item("i1", 4L), true))
         assertFalse(repository.deleteItem(item("i1", 4L)))
+        assertFalse(repository.restoreItem(item("i1", 4L)))
         coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(2L).copy(deleted = true))
         assertFalse(repository.addItem(LIST_ID, "Pan", null, null, null))
+        assertFalse(repository.restoreItem(item("i1", 4L)))
+        coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(2L))
+        assertFalse(repository.restoreItem(item("i1", 4L).copy(quantity = -1.0)))
 
         coVerify(exactly = 0) { listDao.upsertAll(any()) }
         coVerify(exactly = 0) { listDao.deleteById(any()) }

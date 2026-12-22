@@ -183,6 +183,30 @@ private fun <D, E> mergePulledShopping(
     return PulledShopping(rows, conflict)
 }
 
+/** Versiones base enviadas en un push, por id: las que el servidor comparó para dar el 409. */
+private fun SyncPushRequestDto.baseVersions(): Map<String, Long> = (
+    recipes.map { it.id to it.baseSyncVersion } +
+        ingredients.map { it.id to it.baseSyncVersion } +
+        steps.map { it.id to it.baseSyncVersion } +
+        stockItems.orEmpty().map { it.id to it.baseSyncVersion } +
+        shoppingLists.orEmpty().map { it.id to it.baseSyncVersion } +
+        shoppingListItems.orEmpty().map { it.id to it.baseSyncVersion } +
+        favoriteRecipes.orEmpty().map { it.id to it.baseSyncVersion } +
+        familyNotes.orEmpty().map { it.id to it.baseSyncVersion }
+    ).mapNotNull { (id, base) -> base?.let { id to it } }.toMap()
+
+/** Si la página trae alguna fila subida cuya versión no era la que se envió: la causa de un 409. */
+private fun SyncPullDto.explainsConflict(sent: Map<String, Long>): Boolean = (
+    recipes.orEmpty().map { it.id to it.syncVersion } +
+        ingredients.orEmpty().map { it.id to it.syncVersion } +
+        steps.orEmpty().map { it.id to it.syncVersion } +
+        stockItems.orEmpty().map { it.id to it.syncVersion } +
+        shoppingLists.orEmpty().map { it.id to it.syncVersion } +
+        shoppingListItems.orEmpty().map { it.id to it.syncVersion } +
+        favoriteRecipes.orEmpty().map { it.id to it.syncVersion } +
+        familyNotes.orEmpty().map { it.id to it.syncVersion }
+    ).any { (id, version) -> sent[id]?.let { it != version } == true }
+
 private fun <T> SessionStore.familyScopedListFlow(
     query: (String) -> Flow<List<T>>
 ): Flow<List<T>> = familyIdFlow.flatMapLatest { familyId ->
@@ -589,8 +613,11 @@ class SyncRepository(
     /** Opera SIEMPRE sobre la familia capturada por el llamador: si el usuario
      *  cambia de familia con un sync en vuelo, ni el cursor ni el pull sin
      *  proteccion pueden tocar la familia nueva. */
-    private suspend fun pullOnce(familyId: String, ownerUserId: String, protectPending: Boolean) {
-        var since = sessionStore.lastSyncTimeFor(familyId)
+    private suspend fun pullOnce(
+        familyId: String, ownerUserId: String, protectPending: Boolean,
+        from: String? = sessionStore.lastSyncTimeFor(familyId), onPage: (SyncPullDto) -> Unit = {}
+    ) {
+        var since = from
         var pages = 0
         var skippedPending = false
         while (true) {
@@ -600,6 +627,7 @@ class SyncRepository(
             // usuario este pull no debe repoblar Room ni tocar el cursor.
             if (sessionStore.userId != ownerUserId) return
             if (applyPullPage(familyId, response, protectPending)) skippedPending = true
+            onPage(response)
             val hasNextPage = response.hasMore == true && response.nextSince != null
             if (!hasNextPage) {
                 // lastSyncTime solo avanza al completar el pull: si se interrumpe,
@@ -619,6 +647,22 @@ class SyncRepository(
         }
     }
 
+    /**
+     * Tras un 409: trae sin proteger lo cambiado desde el cursor y gana el servidor en las filas que
+     * otro tocó. Si la fila que chocó no llega, quedó detrás del cursor y cada push repetiría el mismo
+     * 409: se busca desde el principio. Lo pendiente que el servidor no cambió se conserva siempre.
+     */
+    private suspend fun recoverFromConflict(familyId: String, ownerUserId: String, sent: Map<String, Long>) {
+        val cursor = sessionStore.lastSyncTimeFor(familyId)
+        var explained = false
+        pullOnce(familyId, ownerUserId, protectPending = false, from = cursor) {
+            if (it.explainsConflict(sent)) explained = true
+        }
+        if (!explained && cursor != null && sessionStore.userId == ownerUserId) {
+            pullOnce(familyId, ownerUserId, protectPending = false, from = null)
+        }
+    }
+
     /** Devuelve si conservó alguna fila pendiente que el servidor también cambió. */
     private suspend fun applyPullPage(familyId: String, response: SyncPullDto, protectPending: Boolean): Boolean =
         // Los pendientes se leen en la misma transacción que se escribe: una edición de la
@@ -631,6 +675,22 @@ class SyncRepository(
                 if (kept.size != all.size) skipped = true
                 return kept
             }
+            // Tras un 409 solo se conserva lo pendiente cuya versión base sigue siendo la del servidor.
+            fun <T> List<T>?.withoutUnchangedPending(
+                pendingBases: Map<String, Long?>, id: (T) -> String, version: (T) -> Long
+            ): List<T> = orEmpty().filterNot { pendingBases[id(it)] == version(it) }
+            val recipeBases = if (protectPending) emptyMap() else with(database.recipeDao()) {
+                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
+            }
+            val stockBases = if (protectPending) emptyMap() else with(database.stockDao()) {
+                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
+            }
+            val favoriteBases = if (protectPending) emptyMap() else with(database.favoriteRecipeDao()) {
+                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
+            }
+            val noteBases = if (protectPending) emptyMap() else with(database.familyNoteDao()) {
+                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
+            }
             val pendingRecipeIds = if (protectPending) database.recipeDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingIngredientIds = if (protectPending) database.recipeIngredientDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingStepIds = if (protectPending) database.recipeStepDao().findPendingIds(familyId).toSet() else emptySet()
@@ -638,14 +698,14 @@ class SyncRepository(
             val pendingFavoriteIds = if (protectPending) database.favoriteRecipeDao().findPendingIds(familyId).toSet() else emptySet()
             val pendingNoteIds = if (protectPending) database.familyNoteDao().findPendingIds(familyId).toSet() else emptySet()
 
-            database.recipeDao().upsertAll(response.recipes.keep(pendingRecipeIds) { it.id }.map { it.toEntity() })
+            database.recipeDao().upsertAll(response.recipes.withoutUnchangedPending(recipeBases, { it.id }, { it.syncVersion }).keep(pendingRecipeIds) { it.id }.map { it.toEntity() })
             database.recipeIngredientDao().upsertAll(response.ingredients.keep(pendingIngredientIds) { it.id }.map { it.toEntity() })
             database.recipeStepDao().upsertAll(response.steps.keep(pendingStepIds) { it.id }.map { it.toEntity() })
-            database.stockDao().upsertAll(response.stockItems.keep(pendingStockIds) { it.id }.map { it.toEntity() })
+            database.stockDao().upsertAll(response.stockItems.withoutUnchangedPending(stockBases, { it.id }, { it.syncVersion }).keep(pendingStockIds) { it.id }.map { it.toEntity() })
             database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
             if (applyPulledShopping(familyId, response, recovering = !protectPending)) skipped = true
-            database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.keep(pendingFavoriteIds) { it.id }.map { it.toEntity() })
-            database.familyNoteDao().upsertAll(response.familyNotes.keep(pendingNoteIds) { it.id }.map { it.toEntity() })
+            database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.withoutUnchangedPending(favoriteBases, { it.id }, { it.syncVersion }).keep(pendingFavoriteIds) { it.id }.map { it.toEntity() })
+            database.familyNoteDao().upsertAll(response.familyNotes.withoutUnchangedPending(noteBases, { it.id }, { it.syncVersion }).keep(pendingNoteIds) { it.id }.map { it.toEntity() })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
             skipped
         }
@@ -825,10 +885,9 @@ class SyncRepository(
             throw e
         } catch (e: HttpException) {
             if (e.code() == 409) {
-                // Conflicto de lote completo: traer sin proteger lo cambiado desde el cursor. Gana
-                // el servidor en las filas que otro tocó; lo pendiente que nadie más tocó no
-                // llega en el pull y se vuelve a subir en el siguiente push.
-                pullOnce(familyId, ownerUserId, protectPending = false)
+                // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir en
+                // el siguiente push.
+                recoverFromConflict(familyId, ownerUserId, pushRequest.baseVersions())
                 return
             }
             if (e.code() == 400 || e.code() == 403) {

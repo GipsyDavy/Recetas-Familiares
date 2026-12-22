@@ -34,7 +34,10 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.local.StockDao
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FavoriteRecipeDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
 import org.junit.Assert.assertEquals
@@ -421,23 +424,85 @@ class SyncRepositoryTest {
         assertEquals("T-PULL", savedLastSyncTime)
     }
 
-    /**
-     * Un 409 trae lo cambiado desde el cursor: lo pendiente que nadie más tocó sigue en cola. El
-     * cursor no deja atrás filas en conflicto porque un pull protegido que las omite no avanza.
-     */
+    /** Lo normal: la fila que chocó llega desde el cursor y no hace falta descargarlo todo otra vez. */
     @Test
     fun `un 409 trae los cambios desde el cursor sin ir al principio`() = runTest {
         stubNoOtherPending()
         every { sessionStore.lastSyncTimeFor(FAMILY_ID) } returns "T-OLD"
-        coEvery { api.pullSync(FAMILY_ID, "T-OLD", any()) } returns emptyPull(serverTime = "T-PULL")
-        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns
-            listOf(shoppingListEntity("l-del", -3L, deleted = true))
+        val pending = shoppingListEntity("l-del", -3L, deleted = true)
+        coEvery { api.pullSync(FAMILY_ID, "T-OLD", any()) } returns emptyPull(
+            serverTime = "T-PULL", shoppingLists = listOf(shoppingListDto("l-del").copy(syncVersion = 4L))
+        )
+        coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns listOf(pending)
+        coEvery { shoppingListDao.findByIds(listOf("l-del")) } returns listOf(pending)
         coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
 
         repository.pushThenPull()
 
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, "T-OLD", any()) }
         coVerify(exactly = 0) { api.pullSync(FAMILY_ID, null, any()) }
+    }
+
+    /**
+     * Si la fila que chocó quedó detrás del cursor, la descarga desde él no la trae y cada push
+     * volvería a dar 409 para siempre: hay que buscarla desde el principio.
+     */
+    @Test
+    fun `un 409 cuya fila quedo detras del cursor la busca desde el principio`() = runTest {
+        stubNoOtherPending()
+        every { sessionStore.lastSyncTimeFor(FAMILY_ID) } returns "T-OLD"
+        val pending = shoppingItemEntity("i-1", -3L)
+        coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } returns listOf(pending)
+        coEvery { shoppingListItemDao.findByIds(listOf("i-1")) } returns listOf(pending)
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
+        coEvery { api.pullSync(FAMILY_ID, "T-OLD", any()) } returns emptyPull(serverTime = "T-CURSOR")
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(serverTime = "T-FULL")
+            .copy(shoppingListItems = listOf(shoppingItemDto("i-1").copy(name = "Pan integral", syncVersion = 4L)))
+        val upserts = mutableListOf<List<ShoppingListItemEntity>>()
+        coEvery { shoppingListItemDao.upsertAll(capture(upserts)) } just Runs
+
+        repository.pushThenPull()
+
+        val written = upserts.flatten().single()
+        assertEquals("Pan integral", written.name)
+        assertEquals(4L, written.syncVersion)
+        assertEquals("T-FULL", savedLastSyncTime)
+    }
+
+    /** Volver a recibir filas ya vistas no puede costar cambios sin subir que nadie más tocó. */
+    @Test
+    fun `un 409 conserva recetas despensa favoritos y notas pendientes que el servidor no cambio`() = runTest {
+        stubNoOtherPending()
+        coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns listOf(recipeEntity("r-mine", -2L), recipeEntity("r-clash", -2L))
+        coEvery { ingredientDao.findByRecipeIds(any()) } returns emptyList()
+        coEvery { stepDao.findByRecipeIds(any()) } returns emptyList()
+        coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns listOf(stockEntity("s-mine", -2L, deleted = true))
+        coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns listOf(favoriteEntity("f-mine", -2L, deleted = true))
+        coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns listOf(noteEntity("n-mine", -2L))
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(
+            serverTime = "T-PULL",
+            recipes = listOf(recipeDto("r-mine").copy(syncVersion = 2L), recipeDto("r-clash").copy(syncVersion = 3L))
+        ).copy(
+            stockItems = listOf(StockItemDto("s-mine", FAMILY_ID, "Harina", 1.0, "kg", null, null, null, "t", "t", 2L, false)),
+            favoriteRecipes = listOf(FavoriteRecipeDto("f-mine", FAMILY_ID, "r-fav", "Tarta", "t", "t", 2L, false)),
+            familyNotes = listOf(FamilyNoteDto("n-mine", FAMILY_ID, null, null, "Nota", "Vieja", true, "t", "t", 2L, false))
+        )
+        val recipes = mutableListOf<List<RecipeEntity>>()
+        val stock = mutableListOf<List<StockItemEntity>>()
+        val favorites = mutableListOf<List<FavoriteRecipeEntity>>()
+        val notes = mutableListOf<List<FamilyNoteEntity>>()
+        coEvery { recipeDao.upsertAll(capture(recipes)) } just Runs
+        coEvery { stockDao.upsertAll(capture(stock)) } just Runs
+        coEvery { favoriteDao.upsertAll(capture(favorites)) } just Runs
+        coEvery { noteDao.upsertAll(capture(notes)) } just Runs
+
+        repository.pushThenPull()
+
+        assertEquals(listOf("r-clash"), recipes.flatten().map { it.id })
+        assertTrue(stock.flatten().isEmpty())
+        assertTrue(favorites.flatten().isEmpty())
+        assertTrue(notes.flatten().isEmpty())
     }
 
     /** Una lista pendiente que el servidor también cambió es un conflicto: el cursor espera al 409. */

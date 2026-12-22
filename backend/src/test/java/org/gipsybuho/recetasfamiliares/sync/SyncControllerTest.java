@@ -615,33 +615,87 @@ class SyncControllerTest {
         org.junit.jupiter.api.Assertions.assertEquals(2L, ((Number) list.get("sync_version")).longValue());
     }
 
+    /**
+     * El updatedAt se asigna antes de confirmar: una descarga hecha entre medias no ve la fila, y su
+     * cursor no puede quedar por delante de ella o ningún dispositivo la recibiría nunca.
+     */
+    @Test
+    void aChangeCommittedAfterAPullStillArrivesInTheNextOne() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-late-commit"), "Familia Confirmación Tardía");
+        String shoppingListId = UUID.randomUUID().toString();
+        String itemId = UUID.randomUUID().toString();
+        pushSync(user, shoppingCreate(shoppingListId, itemId)).andExpect(status().isOk());
+
+        // La descarga va en otro hilo: en este se uniría a la transacción sin confirmar y vería la fila.
+        String cursor = new TransactionTemplate(transactionManager).execute(status -> {
+            jdbcTemplate.update(
+                    "UPDATE shopping_list_items SET name = 'Pan integral', sync_version = sync_version + 1, updated_at = ? WHERE id = ?",
+                    Timestamp.from(Instant.now()), itemId);
+            return CompletableFuture.supplyAsync(() -> {
+                JsonNode seen = pullSince(user, "1970-01-01T00:00:00Z");
+                org.junit.jupiter.api.Assertions.assertEquals("Pan", seen.at("/shoppingListItems/0/name").asText());
+                return seen.get("serverTime").asText();
+            }).join();
+        });
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "Pan integral", pullSince(user, cursor).at("/shoppingListItems/0/name").asText());
+    }
+
+    private JsonNode pullSince(RegisteredUser user, String since) {
+        try {
+            return objectMapper.readTree(mockMvc.perform(
+                            get("/api/v1/families/{familyId}/sync/pull", user.familyId())
+                                    .param("since", since)
+                                    .header("Authorization", "Bearer " + user.accessToken()))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private interface Request {
         void run() throws Exception;
     }
 
     /**
-     * Otra transacción escribe las filas y no confirma hasta un rato después de lanzar la petición: la
-     * petición lee mientras tanto y, sin bloqueo, guardaría lo leído encima de lo confirmado.
+     * Otra transacción escribe las filas y solo confirma cuando la petición ya está esperando su
+     * bloqueo: sin él, la petición guardaría lo leído encima de lo confirmado. Si nadie llega a
+     * esperar, la prueba falla en vez de pasar por casualidad.
      */
     private void whileUncommitted(Request request, String... sqlAndIds) throws Exception {
         CountDownLatch written = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        CompletableFuture<Void> writer = CompletableFuture.runAsync(() ->
-                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        CompletableFuture<Boolean> writer = CompletableFuture.supplyAsync(() ->
+                new TransactionTemplate(transactionManager).execute(status -> {
                     for (int i = 0; i < sqlAndIds.length; i += 2) {
                         jdbcTemplate.update(sqlAndIds[i], sqlAndIds[i + 1]);
                     }
                     written.countDown();
-                    try {
-                        release.await(10, TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
+                    return someoneWaitsForThisTransaction();
                 }));
         org.junit.jupiter.api.Assertions.assertTrue(written.await(10, TimeUnit.SECONDS));
-        CompletableFuture.delayedExecutor(1500, TimeUnit.MILLISECONDS).execute(release::countDown);
         request.run();
-        writer.get(15, TimeUnit.SECONDS);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                writer.get(20, TimeUnit.SECONDS), "la petición no llegó a esperar el bloqueo");
+    }
+
+    private boolean someoneWaitsForThisTransaction() {
+        Instant deadline = Instant.now().plusSeconds(10);
+        while (Instant.now().isBefore(deadline)) {
+            if (Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                    Boolean.class))) {
+                return true;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     private static String shoppingCreate(String shoppingListId, String itemId) {
