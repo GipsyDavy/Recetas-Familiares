@@ -7350,12 +7350,23 @@ DESPUES del `204`, en un comando aparte.
   receta al día dejan de contar como pendientes, así que también se aplica su borrado, que antes se ignoraba. El cursor de una
   descarga de varias páginas es la hora de la primera, en Android y escritorio. Además, escritorio consulta la caché de
   la despensa en el hilo de JavaFX y las pruebas de renombrado concurrente comprueban también el producto.
+- 2026-12-22, ronda 2 de Codex: corregidos sus dos bloqueantes, la reserva de escritorio y un fallo de los widgets que
+  encontró Claude Code, todos reproducidos antes con pruebas. Recetas, ingredientes, pasos, despensa, favoritos y notas nacen
+  en versión 1 (migración V22, sin tocar updated_at) y reenviar algo sin versión base ya no resucita lo borrado. Al actualizar
+  Android, lo que tenía versión 0 queda sin resolver: antes de subir nada, una descarga completa distingue las copias, que
+  se quedan con lo del servidor, de lo editado o creado sin red, que se conserva y sube. Si los dos lo cambiaron, gana la última
+  escritura, y un borrado del servidor gana siempre. Con la subida prohibida (403), lo que otro cambió se aplica y el
+  avance sigue. La aplicación y los widgets abren la base con las mismas migraciones: antes, un widget refrescado antes que la
+  aplicación nueva fallaba. Escritorio guarda el avance al llegar al tope de 50 páginas.
+- Residuos: hasta que un teléfono instale la versión nueva, la 1.4.1 sigue subiendo sus copias en versión 0 de despensa, notas,
+  favoritos y recetas sin contenido: puede pisar un cambio ajeno, pero ya no resucita lo borrado. Lo que en la 1.4.1 se borró
+  solo en el teléfono, por estar en versión 0, reaparece al actualizar, porque el servidor nunca lo supo.
 - Residuos: una escritura que tarde más de 30 s en confirmarse seguiría quedando atrás hasta que alguien toque la fila. Las
   versiones de Android ya publicadas reciben otra vez lo cambiado en esos 30 s; si coincide con un 409, pueden perder una
   edición sin subir hecha sobre esas filas: conviene repartir el APK nuevo justo después de desplegar. Las versiones
   publicadas de Android y escritorio siguen guardando la hora de la última página. iOS también: su
   arreglo va en tarea aparte, porque una tarea H no admite iOS sin perfil de validación (rama respaldo/compra-con-cursor-ios).
-- Aparte: tras un 409 gana el servidor en lo que otro también cambió, sin avisar, y las altas REST de la despensa con versión 0.
+- Aparte: tras un 409 gana el servidor en lo que otro también cambió, sin avisar.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
 - Pruebas vigentes: las del último commit validado, en docs/operations/validation/feat-2026-12-22-lista-compra-main.json.
