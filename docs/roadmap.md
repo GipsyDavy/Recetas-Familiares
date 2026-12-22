@@ -6,21 +6,23 @@ Orden aprobado por el usuario el 2026-12-22. Prioridad: Android y escritorio. iO
 generarlo. El estado del trabajo en curso está en `HANDOFF.md`; este apartado solo fija el orden y el alcance.
 
 Cada fila se cierra por separado. El nivel (L, M o H) se confirma al abrirla según `AGENTS.md`. Subir, fusionar, desplegar y
-publicar necesitan cada vez una orden del usuario.
+publicar necesitan una orden del usuario. El 2026-12-22 la dio para seguir en su ausencia, hasta que avise de que vuelve, y pidió
+no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él lo indique. La firma sigue siendo suya.
 
 | Sprint | Alcance | Plataforma | Nivel previsto |
 |---|---|---|---|
 | 0 | Cerrar `fix-2026-12-22-subida-y-sesion`, sucesora de `fix-2026-12-22-subida-al-reconectar`: revisión, PR y fusión | Android, escritorio | H |
 | 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | H |
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
-| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6) | Android | H |
-| 2.3 | Avisar cuando un conflicto descarta un cambio propio | Android, escritorio | H |
+| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas) | Android | H |
+| 2.3 | Avisar cuando un conflicto descarta un cambio propio; un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31); y no volver a subir lo que se descartó al borrar la receta (R33) | Android, escritorio | H |
+| 2.4 | Que las recetas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube recetas así | Servidor | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
-| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar el formulario antes de guardar | Android | M |
-| 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. Publicar la **1.6.0** | Escritorio | M |
+| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (el de recetas ya lo hace desde el 2.1) | Android | M |
+| 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. La **1.6.0** queda en espera | Escritorio | M |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
-| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). Publicar la **1.7.0** | Servidor, escritorio, Android | H |
+| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
 | 8.1 | Pizarra: tarjeta y listado de recetas | Android, escritorio | M |
 | 8.2 | Pizarra: detalle de receta | Android, escritorio | M |
@@ -39,7 +41,11 @@ Notas:
 - **R18, R23, R25 y R26**, con los avisos leves R27, H13 y H14, están en los informes de
   [Codex](operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) y
   [Antigravity](operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md). Si el 6.2 resulta largo al abrirlo, se parte.
-- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 6.2 y a cualquier otro que toque el
+- **R31, R33 y H34** están en los informes de
+  [Codex](operations/validation/fix-2026-12-22-recetas-guardado/codex.md) y
+  [Antigravity](operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) de la primera ronda del 2.1. Sin sprint
+  todavía: ocultar el formulario a quien no puede editar (H31) y los textos y el formato de las cantidades (H33).
+- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
 - **La 1.4.2 de Android** está firmada y en borrador. La 1.5.0 la sustituye, así que no hace falta publicarla. Su `versionCode` fue el
   5: la 1.5.0 necesita el 6 o superior.
