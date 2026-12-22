@@ -49,9 +49,9 @@ Opus 5.6, Sonnet 5.6 y Haiku 5.5 es `medium`, así que en H el `high` se fija si
   lectura; nunca heredar Opus por defecto) o se usa la variable `CLAUDE_CODE_SUBAGENT_MODEL`.
 - Sesión: `/clear` entre tareas distintas y `/compact` en las largas. Indicar rutas concretas en vez de pegar
   archivos completos.
-- El lanzador desatendido (`Invoke-ClaudeCode.ps1`) aplica el perfil con `-Risk` y usa el `claude` del terminal, que
-  el 2026-12-22 estaba en la versión 2.1.330. Conserva los 5.5 (L Haiku `medium`, M Sonnet `high`, H Opus `high`), que
-  siguen siendo válidos, hasta que esa instalación se actualice; pasarlo a los 5.6 es otra tarea H.
+- El lanzador desatendido (`Invoke-ClaudeCode.ps1`) aplica el perfil con `-Risk` y usa el `claude` del terminal,
+  actualizado el 2026-12-22 a la versión 2.1.355. No distingue lo mecánico de lo que no lo es, así que conserva sus
+  esfuerzos: L Haiku 5.5 `medium`, M Sonnet 5.6 `high` y H Opus 5.6 `high`.
 
 ### Cambio automático de modelo y esfuerzo
 

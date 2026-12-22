@@ -186,19 +186,18 @@ tasks:
     name: "Modelos de Claude 5.6 en el plan Pro y cambio automático de modelo y esfuerzo de Claude Code"
     risk: "H"
     subsystem: "gobernanza"
-    status: "VALIDADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "f0c7c6e1e62170ec99df690e25afcff908abd2bd"
     blockers_open: 0
-    validated_commit: "d5116e631834494975fb5ad3b7e38a226a54ef10"
-    evidence_sha256: "3f7448ac850c518931ac714b992b704a01c126c19ae828d6b9ff2622feb0d98f"
     owned_paths:
       - "AGENTS.md"
       - "CLAUDE.md"
       - "docs/operations"
+      - "scripts/agents/Invoke-ClaudeCode.ps1"
     reviews:
       - agent: "Codex"
-        scope: "Sección Claude Code de modelos-multiagente.md, AGENTS.md §6 y CLAUDE.md: que el cambio automático no rebaje el mínimo de H ni afecte a los otros agentes; las dos correcciones aplazadas de gov-2026-12-20-modelos (excepción por aceptación y fila de Sol)"
+        scope: "Sección Claude Code de modelos-multiagente.md, AGENTS.md §6 y CLAUDE.md: que el cambio automático no rebaje el mínimo de H ni afecte a los otros agentes; las dos correcciones aplazadas de gov-2026-12-20-modelos (excepción por aceptación y fila de Sol); perfiles del lanzador"
         status: "PENDIENTE"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
