@@ -33,7 +33,7 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
 - **Decisión del usuario (2026-12-22): corregir R17 y los avisos leves.** Hecho en `5a727b2`, con seis pruebas en rojo antes:
   - **R17 (bloqueante):** el número cambiaba también cuando la sesión caduca sola, que no vacía Room. Se descartaba un ACK válido, y lo
     que se había vuelto a editar durante la subida se perdía en el 409 siguiente. El número identifica ahora el contenido de Room: cambia
-    antes de vaciarla, al entrar otra persona y al cambiar de servidor. Con la sesión caducada los ACK se aplican; el cursor no se mueve
+    antes de vaciarla y al entrar otra persona. Con la sesión caducada los ACK se aplican; el cursor no se mueve
     sin sesión. `SessionChangeSyncTest` lo prueba con Room y `SessionStore` reales, salvo el cifrado de las preferencias.
   - **R19 y H11:** tras un 400 solo se repite si la descarga terminó, sigue la misma familia y la petición es distinta.
     **H9:** cancelada la subida, tampoco se descarga si además falló.
@@ -44,15 +44,28 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
 - **Sin probar:** dispositivo real, compilación `release` y agotar los reintentos con el trabajo de producción (R16, por partes).
 - **R18 (Media, anterior a la tarea):** las descargas directas de recetas y despensa pueden escribir en Room tras cerrar sesión. Sprint 6.2.
 - **Ronda 2 sobre `5a727b2`:** [Codex](docs/operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) pide cambios por R20 y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md) aprueba con reservas Bajas.
-  R14, R15, H9, H11 y el caso normal de R17, cerrados. Contrastado leyendo el código, sin reproducir:
+  R14, R15, H9, H11 y el caso normal de R17, cerrados.
   - **R20 (bloqueante, introducido en `5a727b2`):** cambiar de servidor sin sesión sube el número aunque Room se conserva. Si con una
     subida en vuelo se vuelve a editar, caduca la sesión, se cambia de servidor, se vuelve al de antes y se entra, el ACK se descarta
     y la edición se pierde.
   - **H12 (Baja, anterior a la tarea):** entrar en otro servidor con el mismo identificador de persona (una copia) mezcla los datos.
   - **R21 (Baja):** tras un 400 se compara una petición y se vuelve a leer Room antes de enviar. **R22 (Baja):** la prueba del cambio de
     servidor no simula la ida y vuelta. La del cursor no comprueba por separado la escritura sin sesión.
-- **Siguiente paso:** con el acuerdo del usuario, corregir y pedir la ronda 3, **la última**. Propuesta sin probar para R20 y H12: no
-  cambiar el número al elegir servidor; recordar el servidor del último acceso y, al entrar en otro distinto, vaciar Room como con otra persona.
+- **Decisión del usuario (2026-12-22): corregir R20 y los avisos leves.** Hecho en `cacd2fc`, con cinco pruebas en rojo antes:
+  - **R20 y H12:** `SessionStore.cacheServer` recuerda de qué servidor son los datos de Room. Elegir otro en la pantalla de acceso no
+    cambia nada. Entrar en uno distinto vacía Room, aunque la persona coincida.
+  - **R21:** tras un 409 o un 400 se envía el mismo lote que se comparó, sin volver a leer Room.
+  - **R22:** `SessionChangeSyncTest` cambia de servidor con el `ViewModel` y el `ServerUrlStore` reales, y comprueba el cursor sin sesión.
+- **A cambio:** al entrar en otro servidor se pierde lo que no se subió al anterior, como al entrar con otra cuenta. Se compara la
+  dirección: si una versión futura cambia la predeterminada, quien vuelva a entrar con la sesión caducada perdería lo pendiente.
+- **Validado sobre `cacd2fc`:** 284 pruebas de Android y 0 fallos; escaneo sin bloqueantes. Quitar cada protección hace fallar su prueba.
+  En el emulador, contra la base de pruebas y con la respuesta retenida 28 s: (1) R20, entrando antes de la respuesta, conservó la segunda
+  edición; (2) al entrar en otra dirección del mismo servidor no se subió nada allí y los datos bajaron de nuevo; (3) al cerrar la sesión y
+  volver a entrar no se borró nada. R20 no se reprodujo en el emulador con la versión anterior, solo con la prueba automática.
+- **R6, visto en el emulador:** un fallo del intermediario de pruebas estropeó una respuesta ya aceptada y la segunda edición se perdió en
+  el 409. Es el caso previsto para el sprint 2.2 y no lo cambia esta tarea.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity sobre `cacd2fc`, **la última**, ya autorizada por el usuario. Si queda un bloqueante, decide
+  él entre aceptar el riesgo y abrir otra tarea.
 
 ## Pendiente en tareas aparte
 
