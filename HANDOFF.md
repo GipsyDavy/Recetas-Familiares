@@ -24,7 +24,18 @@ Rama local `fix/recetas-guardado`, en el worktree `recetas-lista-compra`, desde 
   edite sin red antes de la primera descarga, con esa receta cambiada también por otra persona, puede quedarse con contenido sin subir.
 - **Decisión del usuario antes de la próxima versión de Android:** la subida por sincronización no enciende en los demás el aviso de
   novedades de recetas, que sí daba el alta directa. Se arregla en el servidor (`SyncService.push`), y fusionarlo despliega en producción.
-- **Siguiente paso:** con autorización del usuario, enviar la ronda 1 a Codex y a Antigravity.
+- **Ronda 1 sobre `2cd5803`:** [Codex](docs/operations/validation/fix-2026-12-22-recetas-guardado/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) piden cambios. Contrastado
+  leyendo el código, sin reproducirlo todavía. Cinco impiden aprobar:
+  - **R28:** si la familia activa cambia con el formulario de alta abierto, la receta se guarda en la otra. Anterior a la tarea.
+  - **R29:** el borrado de un ingrediente o paso no válido creado con la 1.5.0 viaja con sus datos, y el 400 bloquea toda la subida.
+  - **R30:** guardar solo el título devuelve al orden antiguo los pasos que otra persona reordenó entretanto.
+  - **H28:** guardar solo ingredientes o pasos sube también la cabecera. Si llega antes, el título que cambió otra persona choca y se
+    pierde sin aviso. Antigravity lo da por introducido aquí, pero antes también se subía siempre, por REST y sin red.
+  - **H29 (es R32):** lo añadido y quitado antes de subir se queda como borrado pendiente para siempre.
+  - Convienen en esta ronda: H30 (sin título no hay aviso junto al botón), H32 (la hoja de ruta no recoge el arreglo del aviso de novedades)
+    y la parte de R34 que hace falta para probar R29.
+  - Para después: R31 y R33 (2.3), H34 (2.2), H31 (quien no administra ve el formulario) y H33 (textos y formato de cantidades).
+- **Siguiente paso:** con permiso del usuario, corregir lo anterior, validar y enviar la ronda 2.
 - **Reservado al usuario:** enviar a revisión, subir la rama, fusionar y publicar.
 
 ## Pendiente en tareas aparte
