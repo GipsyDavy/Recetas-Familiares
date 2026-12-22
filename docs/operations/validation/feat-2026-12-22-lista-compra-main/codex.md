@@ -1,400 +1,479 @@
-Commit: a6c446ff35644cbc6e0e9ae1675bb375d5c2e80e
-Evidencia-SHA256: fd378d28c88c5049255d1401d54deaa498e2dfba0882f0a59832039b64f8e7ed
+Commit: 0127e94016598bf6f1e6abe2326d29cce65ba57e
+Evidencia-SHA256: c5ff84ee043f9805a523e2ccce0821c832d4358bfa9c14c9529c3bbd461d5532
 Veredicto: CAMBIOS_REQUERIDOS
 
-> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H | Ronda: 1]**
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
 **Tarea:** `feat-2026-12-22-lista-compra-main`  
-**Ámbito:** corrección, persistencia, sincronización y compatibilidad entre clientes.  
-**Modalidad:** revisión independiente en solo lectura.
+**Ronda:** 2  
+**Ámbito:** corrección, persistencia y sincronización.  
+**Rango:** `e9bb55a48c6318f0291d2f5cda558bf6fab38279..0127e94016598bf6f1e6abe2326d29cce65ba57e`
 
 ## 1. Resumen ejecutivo
 
-La corrección resuelve el caso ordinario del conflicto de compra que motivó el bloqueo anterior. También mejora sustancialmente las pruebas de concurrencia y completa las pruebas negativas de restauración.
+Las cinco correcciones solicitadas resuelven las secuencias concretas identificadas en la ronda 1.
 
-Sin embargo, la recuperación generalizada del 409 y el margen temporal presentan problemas adicionales que impiden aprobar la integración.
+Sin embargo, la revisión ampliada de la versión cero identifica dos problemas de integridad y progreso que impiden emitir un veredicto favorable. Ambos proceden de una ambigüedad preexistente entre las copias sincronizadas y las modificaciones locales. La nueva recuperación de conflictos y la retención del cursor siguen expuestas a ella.
 
-| Severidad | Hallazgo | Bloqueante |
+| Severidad | Hallazgo | Estado |
 |---|---|---|
-| Alta | Pérdida de pendientes con versión cero durante la recuperación de un 409 | Sí |
-| Alta | Retención indefinida del cursor por ingredientes y pasos con versión cero | Sí |
-| Alta | Posible pérdida de cambios durante descargas paginadas prolongadas | Sí |
-| Media | Regresión de compatibilidad con Android publicado | No, condicionada al despliegue |
-| Media | Acceso a la caché JavaFX desde un hilo de trabajo | No |
-| Baja | Comprobaciones incompletas en las pruebas concurrentes de renombrado | No |
+| Alta | H7. Una copia REST limpia con versión cero puede sobrescribir cambios ajenos y restaurar filas borradas | Bloqueante |
+| Alta | H8. Un cliente `MEMBER` puede quedar retenido indefinidamente ante una copia REST de versión cero | Bloqueante |
+| Media | H9. Escritorio sigue sin poder completar una descarga superior a 50 páginas | Reserva preexistente |
+| Media | H4. Compatibilidad con Android publicado | Reserva documentada |
 
-**Resultado de la revisión: tres bloqueantes.** Las secuencias descritas proceden del análisis estático del código. No las he reproducido mediante ejecución de las aplicaciones.
+No atribuyo a esta corrección la introducción original de todos estos comportamientos. Distingo expresamente los problemas heredados de las consecuencias del mecanismo nuevo.
 
-## 2. Estado de los hallazgos anteriores
+## 2. Estado de los hallazgos de la ronda 1
 
-### 2.1. Alta — Cursor adelantado y recuperación imposible del 409
+### H1. Alta — Pérdida de ediciones pendientes con versión cero
 
-**PARCIALMENTE RESUELTO.**
+**RESUELTA para la secuencia comunicada.**
 
-`SyncService.java:121-129` devuelve un cursor retrasado 30 segundos. `Repositories.kt:650-664,886-891` realiza una descarga incremental y, cuando ninguna versión recibida explica el conflicto, solicita una descarga desde el principio.
+Archivos comprobados:
 
-`SyncRepositoryTest.kt:429-506` comprueba tanto la recuperación incremental como la recuperación desde el principio y la conservación de pendientes con versiones base conocidas.
+- `Repositories.kt:681-707`
+- `SyncRepositoryRoomTest.kt:69-86,148-159`
 
-Para la secuencia concreta de la ronda anterior, una actualización de compra confirmada detrás del cursor puede recuperarse aunque la descarga incremental esté vacía.
+La nueva comparación obtiene la versión base local mediante la negación de `syncVersion`. Una versión local cero conserva una base comparable con la versión remota cero.
 
-Quedan abiertos los problemas de conservación de pendientes, progreso del cursor y paginación detallados en los hallazgos nuevos.
+Cuando ambas coinciden, `mergeable` conserva la edición local sin activar `skippedPending`. Esto funciona tanto en la recuperación incremental como en la recuperación desde el principio.
 
-### 2.2. Media — Pruebas de concurrencia dependientes de temporizadores
+Las pruebas nuevas utilizan Room y comprueban el contenido del siguiente envío de despensa y notas.
 
-**RESUELTO en su aspecto principal.**
+La corrección es adecuada para el conflicto independiente que motivó H1. Persiste una limitación distinta, desarrollada en H7.
 
-`SyncControllerTest.java:662-699` sustituye la liberación programada a los 1.500 ms por una comprobación de los bloqueos efectivos mediante `pg_locks` y `pg_blocking_pids`.
+### H2. Alta — Retención indefinida por ingredientes y pasos con versión cero
 
-La espera tiene límite y el resultado se comprueba explícitamente. Desaparece la posibilidad anterior de aprobar simplemente porque la primera transacción confirme antes de que llegue la segunda.
+**RESUELTA para ingredientes y pasos de recetas sincronizadas.**
 
-Mantengo una observación Baja sobre las comprobaciones finales de los renombrados.
+Archivos comprobados:
 
-### 2.3. Baja — Cobertura negativa de `restoreItem`
+- `Daos.kt:58-65,86-93`
+- `Repositories.kt:688-701,781-806`
+- `SyncRepositoryRoomTest.kt:89-118`
 
-**RESUELTO.**
+Las consultas nuevas exigen que la receta también tenga una versión pendiente.
 
-`ShoppingListRepositoryOfflineTest.kt:255-275` incorpora los tres casos solicitados:
+Un ingrediente o paso con versión cero perteneciente a una receta con versión positiva deja de considerarse pendiente. Por tanto, su recepción repetida no retiene el cursor y su borrado remoto puede aplicarse.
 
-- Lista de otra familia.
-- Lista borrada.
-- Cantidad negativa.
+La prueba realiza tres sincronizaciones consecutivas, comprueba los cursores solicitados y verifica que no se realiza ningún envío.
 
-Comprueba además la ausencia de escrituras.
+También existe una prueba específica del borrado remoto de un ingrediente.
 
-`Repositories.kt:1110-1123` mantiene la validación de campos, la comprobación de la lista activa dentro de la transacción y la creación con identificador nuevo.
+La misma garantía todavía falla en otros dominios bajo determinadas condiciones de permisos, como explico en H8.
 
-## 3. Hallazgos nuevos
+### H3. Alta — Pérdida de cambios durante descargas prolongadas
 
-### H1. Alta — Un 409 puede descartar una edición pendiente con versión cero en el Android nuevo
+**RESUELTA en Android y escritorio para el problema temporal identificado.**
 
-**BLOQUEANTE.**
+Archivos comprobados:
 
-**Archivos afectados**
+- `SyncService.java:121-129,181-204`
+- Android `Repositories.kt:620-653`
+- Escritorio `SyncRepository.java:78-104`
+- `SyncRepositoryTest.kt:151-194`
+- `SyncRepositoryPagingTest.java:47-64`
 
-- `Repositories.kt:107-108,132-137,545-564,678-708,1240-1252`.
-- `Daos.kt:104-111,270-277`.
-- `StockItemEntity.java:56-57,68-108`.
-- `StockItemService.java:53-69`.
-- `FamilyNoteEntity.java:51,61-83`.
-- `FamilyNoteService.java:68-76`.
+Ambos clientes conservan el primer `serverTime` de la descarga.
 
-La protección introducida en `withoutUnchangedPending` compara la versión base local con la versión recibida del servidor.
+Android además limita el avance parcial al alcanzar el máximo de páginas mediante el menor de estos dos instantes:
 
-Existe una incompatibilidad en la representación de la versión cero:
+- El último `nextSince` recibido.
+- El `serverTime` de la primera página.
 
-- Una entidad creada mediante REST puede permanecer en el servidor con `syncVersion = 0`.
-- Una edición local sin conexión sobre esa entidad conserva el cero mediante `dirtyVersion(0)`.
-- `pushBaseVersion(0)` devuelve `null`.
-- La recuperación compara `null` con la versión remota `0`. La comparación falla y la fila remota se escribe sobre la pendiente.
+La comparación utiliza `Instant.parse`, evitando depender del orden lexicográfico de las fechas.
 
-**Secuencia de pérdida**
+| Situación | Resultado Android | Evaluación |
+|---|---|---|
+| Descarga completa | Primer `serverTime` | Correcto |
+| Corte con `nextSince` anterior | `nextSince` | Correcto |
+| Corte con `nextSince` posterior | Primer `serverTime` | Correcto |
+| Conflicto pendiente protegido | Conserva el cursor anterior | Correcto si el conflicto puede resolverse |
+| Interrupción antes del corte | Conserva el cursor anterior | Correcto |
 
-1. El servidor crea un producto de despensa con versión cero.
-2. Android recibe el producto y el usuario modifica su cantidad sin conexión.
-3. Otro miembro modifica una lista de la compra sobre la que Android también tiene cambios.
-4. El lote completo recibe un 409.
-5. La recuperación recibe el producto de despensa original, bien por el margen de 30 segundos o bien por la descarga completa.
-6. La cantidad local se sobrescribe aunque nadie hubiera modificado ese producto en el servidor.
+El riesgo residual de confirmaciones superiores al margen temporal permanece.
 
-La transacción del servidor revierte el lote rechazado. Por tanto, la edición descartada tampoco había quedado guardada allí.
+El problema de progreso de escritorio al alcanzar el límite se recoge separadamente en H9.
 
-La misma representación aparece en las notas familiares. La prueba nueva utiliza versiones negativas con base conocida y no cubre el cero.
+iOS queda expresamente fuera de esta revisión.
 
-Esto contradice la afirmación de `CONTINUAR.md` de que la versión nueva evita esa pérdida y la garantía documentada en `2026-12-17-lista-compra-manual-design.md`.
+### H4. Media — Compatibilidad con Android publicado
 
-**Propuesta mínima**
+**RESERVA VIGENTE Y DOCUMENTADA.**
 
-Conservar los pendientes locales de versión cero cuando la fila remota correspondiente continúa en versión cero. Diferenciar expresamente esta situación de una base desconocida y de un alta confirmada cuya respuesta se perdió.
+`CONTINUAR.md:7356-7362` reconoce la exposición de los clientes anteriores.
 
-Añadir pruebas de recuperación incremental y completa que incluyan una edición local de despensa y una nota con versión cero, junto a un conflicto independiente de compra. Comprobar el siguiente envío y el contenido efectivamente conservado.
+El incremento de filas repetidas durante los 30 segundos afecta a versiones publicadas que todavía recuperan los conflictos sin conservar todos los pendientes. También permanece en los clientes publicados el problema del último cursor de una descarga paginada.
 
-La normalización general de las versiones iniciales de otros dominios puede abordarse separadamente, pero la recuperación nueva debe preservar esos datos desde esta entrega.
+La corrección del código nuevo no modifica los binarios ya distribuidos.
 
-### H2. Alta — El cursor puede quedar retenido indefinidamente por filas que nunca se enviarán
+### H5. Media — Consulta de la caché fuera del hilo JavaFX
 
-**BLOQUEANTE.**
+**RESUELTA.**
 
-**Archivos afectados**
+Archivos comprobados:
 
-- `Repositories.kt:622-646,671-676,694-703,783-807,865-868`.
-- `Daos.kt:58-63,85-90`.
-- `RecipeContentService.java:56-67,94-104,183-209`.
-- `RecipeIngredientEntity.java:51,62-99`.
-- `RecipeStepEntity.java:44,73-82`.
-- `SyncService.java:541-568`.
+- `ShoppingListView.java:138-150`
+- `ShoppingListView.java:193-235`
+- `ShoppingListView.java:577-587`
 
-El método `keep` activa `skippedPending` cuando encuentra cualquier identificador pendiente. El cursor queda retenido si se ha omitido al menos una fila.
+La consulta `stockLoaded()` se realiza antes de iniciar el hilo virtual, tanto al crear una lista como al abrir su detalle.
 
-Las consultas de ingredientes y pasos consideran pendiente toda fila con versión menor o igual a cero. Sin embargo, el envío solo incluye ingredientes y pasos asociados a recetas pendientes de creación o edición.
+La creación utiliza el callback `setOnSucceeded` de JavaFX. La aplicación del resultado de la carga de despensa vuelve al hilo de JavaFX mediante `Platform.runLater`.
 
-El servidor puede crear ingredientes y pasos mediante REST con versión cero y, al mismo tiempo, incrementar la versión de su receta mediante `markContentChanged()`.
+Se mantienen las comprobaciones de generación y de caché vacía antes de sustituir su contenido.
 
-**Secuencia de falta de progreso**
+No he ejecutado la interfaz.
 
-1. Una receta sincronizada tiene versión positiva.
-2. Un ingrediente creado mediante REST tiene versión cero.
-3. Android recibe ambos y los guarda en Room.
-4. El margen temporal hace que vuelva a recibir el ingrediente.
-5. `findPendingIds` lo considera pendiente y `keep` lo omite.
-6. El cursor queda retenido.
-7. La receta tiene versión positiva y no entra en `pendingRecipes`. El ingrediente tampoco se incorpora al envío.
-8. Las sincronizaciones siguientes repiten la misma descarga y vuelven a omitir el ingrediente.
+### H6. Baja — Aserciones incompletas en renombrados concurrentes
 
-Este comportamiento puede prolongarse aunque el servidor deje de recibir escrituras. El margen desaparece como explicación temporal porque el cliente continúa utilizando el mismo cursor antiguo.
+**RESUELTA.**
 
-Si la situación aparece durante una descarga inicial paginada, puede provocar repeticiones desde el principio. Con suficientes páginas también puede impedir superar el límite defensivo de 50 páginas.
+Archivo comprobado:
 
-**Propuesta mínima**
+- `SyncControllerTest.java:569,617,660-668`
 
-Distinguir entre una fila realmente pendiente de envío y una copia sincronizada con versión inicial cero.
+Las dos pruebas invocan `assertItemSaved(itemId)` después de comprobar el estado de la lista.
 
-Para ingredientes y pasos, hacer coherente la protección del cursor con el conjunto que el cliente puede enviar efectivamente. Evitar que una repetición idéntica de una fila sincronizada retenga el cursor.
+La comprobación consulta directamente el producto en la base de datos y exige:
 
-Añadir una prueba con dos o tres sincronizaciones consecutivas, una receta positiva, ingredientes y pasos remotos de versión cero y ausencia de modificaciones locales. Exigir avance del cursor y ausencia de descargas completas repetidas.
+- Nombre `Pan integral`.
+- `checked = true`.
+- `sync_version = 2`.
 
-### H3. Alta — El margen temporal puede agotarse durante la propia paginación
+Esto cubre el defecto de las pruebas originales.
+
+## 3. Hallazgos de la ronda 2
+
+### H7. Alta — Una copia REST limpia con versión cero puede sobrescribir cambios ajenos y restaurar filas borradas
 
 **BLOQUEANTE.**
 
 **Archivos afectados**
 
-- `SyncService.java:121-129,132-204,217-249`.
-- Android, `Repositories.kt:616-647`.
-- Escritorio, `SyncRepository.java:52-95`.
-- iOS, `SyncRepository.kt:20-45`.
+- Android `Daos.kt:106-113,269-273`.
+- Android `Repositories.kt:132-137,681-707,759-764,808-823,1372-1376,1401-1405`.
+- Backend `StockItemService.java:53-69`.
+- Backend `StockItemEntity.java:56-57,100-108,163-192`.
+- Backend `FamilyNoteEntity.java:61-83,134-154`.
+- Backend `SyncService.java:571-605,858-884,987-990`.
 
-El servidor calcula un `serverTime` diferente para cada petición. Los clientes persisten el valor de la última página completada.
+#### Causa
 
-El margen de 30 segundos cubre una escritura todavía pendiente de confirmación en una descarga corta. No cubre necesariamente la duración completa de una descarga paginada.
+Android continúa utilizando la misma representación para dos estados diferentes:
 
-**Secuencia posible**
+1. Una fila creada o modificada localmente que debe subirse.
+2. Una copia limpia del servidor creada mediante REST con versión inicial cero.
 
-1. Una transacción asigna `updatedAt` en el instante T.
-2. La primera página consulta la tabla antes de que confirme esa transacción.
-3. Otras filas ya confirmadas permiten que `nextSince` avance por encima de T.
-4. La transacción inicial confirma pocos segundos después.
-5. Las páginas posteriores consultan desde un cursor posterior a T.
-6. La descarga termina más de 30 segundos después de T.
-7. El cliente guarda el `serverTime` de la última página menos esos 30 segundos, que sigue siendo posterior a T.
+El servidor puede generar esa segunda situación en despensa y notas.
 
-La actualización queda fuera tanto de la descarga actual como de las incrementales posteriores.
+Los mapeadores conservan la versión cero. Las consultas `findPendingCreate` seleccionan todas las filas activas con `syncVersion <= 0`, incluso cuando el usuario nunca las ha modificado.
 
-La escritura puede haber tardado menos de 30 segundos en confirmarse. Por tanto, el residuo documentado sobre transacciones largas no describe completamente el riesgo.
+Posteriormente, `pushBaseVersion(0)` devuelve `null`.
 
-El mecanismo de recuperación del 409 puede rescatar posteriormente determinados conflictos en Android. Los cambios que el usuario únicamente consulta pueden permanecer desactualizados. Escritorio e iOS tampoco disponen de esa recuperación específica.
+En el servidor, `requireNoConflict` únicamente compara las versiones cuando la base recibida es distinta de `null`.
 
-**Propuesta mínima**
+Además, `StockItemEntity.update()` y `FamilyNoteEntity.update()` eliminan la marca de borrado al actualizar una entidad existente.
 
-Mantener una referencia temporal estable para toda la descarga lógica. Una opción compatible con el contrato actual consiste en conservar el primer `serverTime` recibido y utilizarlo como cursor final al completar todas las páginas.
+#### Secuencia de pérdida
 
-Revisar también el avance parcial al alcanzar el máximo de páginas, para que la reanudación no invalide esa garantía.
+1. Un miembro crea mediante REST un producto de despensa con versión cero y cantidad 1.
+2. Android descarga esa fila y la guarda sin modificarla.
+3. Otro miembro cambia la cantidad a 5 o borra el producto. Su versión pasa a 1.
+4. Android ejecuta `pushThenPull()`.
+5. La copia limpia entra en `pendingStock` por conservar la versión cero.
+6. Android envía la cantidad 1, con `baseSyncVersion = null` y `deleted = false`.
+7. El servidor omite la comparación de versiones y actualiza la entidad.
 
-Añadir una prueba con dos páginas, una confirmación entre ambas y una diferencia entre sus tiempos superior al margen. Comprobar que la sincronización posterior recupera la fila.
+El resultado puede ser la pérdida de la cantidad 5 o la restauración de un producto que otro miembro ya había borrado.
 
-### H4. Media — El margen amplía el riesgo de pérdida en Android publicado
+Existe una secuencia equivalente para notas familiares.
 
-**RESERVA DE COMPATIBILIDAD.**
+No hace falta que el usuario de Android haya realizado una edición local.
+
+#### Relación con esta tarea
+
+La representación ambigua y el envío sin base ya existían en el commit inicial del rango. Lo he comprobado comparando `Repositories.kt` y `SyncService.java` con `e9bb55a`.
+
+La corrección de esta ronda protege adecuadamente el cero durante la recuperación de un 409 independiente. Sin embargo, la descarga completa de recuperación también incorpora copias REST de versión cero a Room y las deja expuestas al siguiente envío.
+
+El problema excede la reserva genérica de que existen altas REST de despensa con versión cero. La consecuencia concreta es una escritura involuntaria capaz de deshacer modificaciones familiares.
+
+Las pruebas nuevas verifican que sobreviva una edición auténtica. Falta comprobar que una copia limpia no termine convirtiéndose en una escritura.
+
+#### Propuesta mínima
+
+Diferenciar las copias sincronizadas de versión cero de las modificaciones locales reales en los dominios afectados.
+
+La solución debe conservar estas propiedades:
+
+- Una copia limpia recibida del servidor no entra en el siguiente envío.
+- Una edición local sobre una copia remota de versión cero conserva una base conocida igual a cero.
+- Un alta local genuina mantiene el tratamiento necesario para crearla.
+- Una modificación o un borrado remoto posterior no puede sobrescribirse mediante el reenvío automático de una copia limpia.
+
+Añadir pruebas con Room y servidor para las siguientes secuencias:
+
+1. Descarga de una copia limpia de versión cero y nueva sincronización sin cambios locales.
+2. Modificación remota entre ambas sincronizaciones.
+3. Borrado remoto entre ambas sincronizaciones.
+4. Recuperación completa por un 409 de compra seguida de una sincronización ordinaria.
+
+No recomendaría resolverlo convirtiendo indiscriminadamente todas las versiones cero existentes en copias limpias. Eso podría eliminar pendientes auténticos.
+
+### H8. Alta — El cursor puede quedar retenido indefinidamente para un `MEMBER`
+
+**BLOQUEANTE.**
 
 **Archivos afectados**
 
-- `SyncService.java:127`.
-- Android `v1.4.1`, `Repositories.kt:497-552,644-647`.
-- `CONTINUAR.md`, apartado de residuos del 2026-12-22.
+- Android `Daos.kt:106-113,269-273`.
+- Android `Repositories.kt:632-650,681-707,759-764,859-866,884-898`.
+- Android `SyncWorker.kt:23-32`.
+- Backend `SyncService.java:121-129,259-261,460-467`.
 
-He contrastado la recuperación con el código de la etiqueta `v1.4.1`. Ante un 409 ejecuta una descarga sin protección de pendientes.
+#### Causa
 
-El nuevo servidor devuelve de nuevo filas recientes que el cliente anterior ya había recibido. Una edición local sobre cualquiera de esas filas puede perderse durante la recuperación de un conflicto distinto.
+La recuperación del cursor presupone que una fila pendiente en conflicto podrá provocar un 409 que permita resolverla.
 
-El riesgo está correctamente identificado para los clientes publicados. Es una regresión inducida por el cambio del comportamiento del servidor y no requiere que falle la migración V21.
+Un `MEMBER` tiene permiso de lectura, pero el servidor exige `OWNER` o `ADMIN` para ejecutar el envío.
 
-**Propuesta mínima**
+Las copias limpias de versión cero descritas en H7 provocan que `nothingToPush` sea falso, incluso para ese miembro de solo lectura.
 
-Preparar una transición controlada y documentar explícitamente el intervalo de exposición. Valorar habilitar el margen según la capacidad del cliente o coordinar la actualización antes de mantener el comportamiento nuevo de forma generalizada.
+El servidor responde 403. El cliente realiza entonces una descarga protegida y relanza la excepción.
 
-La recomendación de sincronizar antes de instalar el APK reduce el riesgo, pero no protege todas las ediciones realizadas entre el despliegue del servidor y la actualización de los teléfonos.
+Si la versión remota ya cambió, `mergeable` conserva la copia local y activa `skippedPending`. El cursor tampoco avanza.
 
-### H5. Media — `warmHistory` consulta una colección JavaFX desde un hilo virtual
+#### Secuencia de falta de progreso
 
-**NO BLOQUEANTE.**
+1. Un `MEMBER` descarga un producto de despensa REST con versión cero.
+2. Otro miembro modifica o borra ese producto.
+3. La siguiente sincronización intenta enviar la copia local sin que exista una modificación propia.
+4. El servidor responde 403.
+5. La descarga protegida recibe la versión remota 1.
+6. La base local cero difiere de 1. El cliente conserva la copia anterior y retiene el cursor.
+7. El worker devuelve `Result.retry()`.
+8. La sincronización siguiente repite la misma secuencia.
+
+El cliente carece de una vía ordinaria para alcanzar el 409 que resolvería ese supuesto conflicto.
+
+El efecto puede mantenerse aunque no se produzca ninguna escritura adicional. Si la descarga supera el límite de páginas y la fila aparece antes del corte, tampoco se guarda avance parcial.
+
+Esto puede bloquear la recepción de las páginas posteriores de otros dominios.
+
+#### Relación con esta tarea
+
+La consideración de las copias cero como pendientes es heredada. La nueva lógica de retención del cursor añade una consecuencia de progreso que afecta directamente al mecanismo revisado.
+
+La corrección de H2 elimina esta situación para ingredientes y pasos de recetas sincronizadas. No la elimina para las copias REST limpias de despensa y notas.
+
+La prueba `SyncRepositoryTest.kt:436` comprueba la descarga ante un 403 y la propagación del error, pero no demuestra progreso en sincronizaciones sucesivas con una base Room real y una copia de versión cero.
+
+#### Propuesta mínima
+
+Corregir la clasificación de pendientes de H7 y comprobar que las copias limpias del servidor no obligan a realizar un envío.
+
+Añadir una prueba de integración con Room que reproduzca:
+
+- Usuario `MEMBER`.
+- Copia limpia de versión cero.
+- Modificación y borrado remoto en sincronizaciones sucesivas.
+- Ausencia de envíos innecesarios.
+- Aplicación de la fila remota y avance del cursor.
+- Continuación correcta al alcanzar el límite de páginas.
+
+No recomiendo desactivar globalmente la protección de pendientes ante un 403. Una cuenta que perdió permisos puede conservar modificaciones locales auténticas cuya eliminación requeriría una decisión distinta.
+
+### H9. Media — Escritorio no conserva avance parcial al superar 50 páginas
+
+**RESERVA DE PROGRESO PREEXISTENTE.**
 
 **Archivos afectados**
 
-- `ShoppingListView.java:147,204,215-232`.
-- `SimpleCache.java:17-25,29-52`.
+- Escritorio `SyncRepository.java:17-18,51-68,78-104`.
+- Escritorio `SyncRepositoryPagingTest.java:58-64`.
 
-La nueva carga de historial ejecuta en segundo plano:
+El nuevo método `download()` conserva correctamente el primer `serverTime`, pero únicamente asigna `accumulator.cursor` cuando recibe `hasMore = false`.
 
-```java
-context.getStockRepository().getCache().getItems().isEmpty()
-```
+Si la página 50 devuelve `hasMore = true` con un `nextSince` válido y progresivo, el bucle termina sin guardar ningún avance.
 
-`SimpleCache` utiliza una `ObservableList`. Su contenido puede cambiar desde el hilo JavaFX mientras el hilo virtual consulta la colección.
+`pull()` aplica las filas acumuladas y conserva el cursor anterior.
 
-La escritura posterior sí utiliza `Platform.runLater` y comprueba la generación de la caché. Esa parte está bien encaminada.
+La descarga siguiente comienza en el mismo sitio. Con un conjunto estable que necesite más de 50 páginas, puede repetirse indefinidamente la primera parte.
 
-La lectura inicial introduce una carrera innecesaria y contradice el criterio aplicado anteriormente para separar las operaciones JavaFX de los hilos de trabajo.
+El comportamiento ya existía antes de esta corrección. La extracción de `download()` lo mantiene.
 
-**Propuesta mínima**
+La prueba nueva `unaDescargaIncompletaNoTieneCursor` cubre una respuesta con cursor repetido. No cubre el agotamiento del límite con 50 cursores distintos y válidos.
 
-Consultar el estado de la caché desde el hilo JavaFX antes de iniciar la carga, o eliminar la comprobación inicial y conservar la comprobación final dentro de `Platform.runLater`.
+#### Propuesta mínima
 
-Mantener la validación de generación antes de aplicar la respuesta.
+Distinguir entre dos situaciones:
 
-### H6. Baja — Las pruebas de renombrado no comprueban el producto finalmente actualizado
+- Cursor ausente, inválido o repetido. Conservar el comportamiento defensivo actual.
+- Agotamiento del límite con avance válido. Conservar un punto de reanudación seguro, acotado por el primer `serverTime`, después de aplicar correctamente los datos.
 
-**NO BLOQUEANTE.**
+Añadir una prueba con 51 páginas y una segunda descarga que alcance las filas restantes.
 
-**Archivo afectado**
+Lo clasifico como reserva Media porque requiere un volumen considerable, es anterior al cambio y la corrección temporal de H3 funciona para las descargas que sí terminan.
 
-- `SyncControllerTest.java:553-569,593-616`.
+## 4. Persistencia y mezcla de pendientes
 
-Las dos pruebas de renombrado comprueban la respuesta HTTP, el nombre persistido de la lista y su versión.
+### Compra en Android
 
-Sigue faltando la comprobación del producto que originó la operación concurrente. Una implementación que mantuviera correctamente el nombre pero omitiera la modificación del producto podría satisfacer esas aserciones.
+He revisado las rutas de `mergePulledShopping`, la reconciliación de ACK y las colas de borrado.
 
-**Propuesta mínima**
+| Estado local | Estado remoto | Comportamiento observado |
+|---|---|---|
+| Pendiente con base conocida | Misma versión | Conserva la modificación sin retener el cursor |
+| Pendiente con base conocida | Versión diferente, descarga protegida | Conserva el pendiente y retiene el cursor |
+| Pendiente con base conocida | Versión diferente, recuperación 409 | Aplica el servidor |
+| Alta sin confirmar | Fila remota activa | Conserva la intención local y adopta la base remota |
+| Alta sin confirmar | Fila remota borrada | Aplica el borrado |
+| Copia antigua modificada | Fila remota activa | Reasienta la modificación sobre la versión recibida |
+| Copia antigua modificada | Fila remota borrada | Respeta el borrado |
+| Lista borrada confirmada | Productos pendientes | Liquida los productos dependientes |
 
-Consultar el producto mediante JDBC después de ambas operaciones y comprobar su nombre, marcado y versión esperados.
+Referencias principales:
 
-## 4. Persistencia, transacciones y compatibilidad
+- `Repositories.kt:99-108,132-184`.
+- `Repositories.kt:712-735,901-932`.
+- `Repositories.kt:939-1011`.
+- `Daos.kt:153-165,184-198`.
 
-### Backend y PostgreSQL
+No he identificado una regresión nueva en esta matriz específica de compra.
 
-Se mantiene la valoración favorable de las correcciones anteriores sobre las escrituras concurrentes de compra.
-
-- `ShoppingListRepository.java:24-30` utiliza bloqueo pesimista de escritura con filtro familiar.
-- `SyncService.java:259-303,674-750` procesa las escrituras dentro de una transacción y adquiere el bloqueo de la lista antes de leer el producto.
-- `ShoppingListService.java:141-167,191-211,221-253,278-281` conserva el mismo mecanismo en las escrituras REST.
-- `ShoppingListEntity.java:153-171` separa la modificación temporal de la lista del incremento de versión de sus campos propios.
-- El ACK de las listas se construye después de procesar los productos.
-
-El orden incompatible de adquisición de bloqueos entre lotes sigue pudiendo provocar un interbloqueo. Mantengo la reserva anterior sobre reintentos, sin evidencia nueva de confirmaciones parciales en esa secuencia.
+El tratamiento de las copias antiguas continúa dependiendo de la política documentada de última escritura cuando se desconoce la versión real.
 
 ### Migraciones
 
-**V21:** `V21__shopping_sync_version_starts_at_one.sql:4-5` actualiza las versiones cero de listas y productos y modifica `updated_at` para que vuelvan a aparecer en la sincronización incremental.
+La migración `V21__shopping_sync_version_starts_at_one.sql:4-5` convierte las versiones cero de listas y productos a 1 y actualiza su marca temporal.
 
-**Room v4:** `AppContainer.kt:110-121` transforma las versiones cero heredadas de compra en el marcador de versión desconocida sin reiniciar el cursor familiar.
+`AppContainer.kt:110-123` mantiene la migración Room 3 → 4, que identifica las copias antiguas mediante `LEGACY_SYNC_VERSION`.
 
-Ambas medidas son coherentes para compra. No solucionan la ambigüedad de versión cero de otros dominios que ahora participan en la recuperación ampliada.
+La separación es coherente con la necesidad de preservar las nuevas altas locales sin confirmar.
 
-### Android
+La migración continúa sin poder distinguir ciertos marcados pendientes de una copia limpia procedente de la versión anterior. Se mantiene la reserva documentada y la necesidad de sincronizar antes de actualizar la aplicación.
 
-La aplicación conserva medidas positivas:
+### Recuperación del 409
 
-- Exclusión mediante `syncMutex`.
-- Cursor separado por familia.
-- Comprobación del usuario propietario después de las solicitudes.
-- Aplicación transaccional de las páginas.
-- Reconciliación específica de pendientes y ACK de compra.
-- Recuperación incremental antes de recurrir al inicio de la descarga.
+`Repositories.kt:661-669` conserva la recuperación incremental y recurre a una descarga desde el principio cuando aquella no explica el conflicto.
 
-La recuperación desde el principio se aplica a todos los dominios. Esto aumenta el impacto de cualquier error de clasificación de pendientes y exige resolver H1 y H2.
+La protección de las versiones base conocidas resulta coherente con la política definida.
 
-### Escritorio
+No he encontrado una regresión adicional en el avance parcial de Android cuando las páginas contienen cursores válidos, el conflicto ha sido resuelto y no quedan filas protegidas que impidan el progreso.
 
-La creación de listas mantiene la captura de familia y generación en `ShoppingListRepository.java:105-123`.
+### Transacciones del servidor
 
-La carga nueva de historial y despensa está conectada al alta de listas. `ShoppingListView.java:215-232` comprueba la generación antes de aplicar los datos de despensa.
+Se conserva el procesamiento transaccional del lote y el tratamiento de listas antes de productos.
 
-`StockRepository.java:22-29` limita esta carga a los primeros 100 productos. Las sugerencias pueden ser parciales en despensas mayores.
+Las comprobaciones de pertenencia a la familia y el bloqueo de la lista antes de actualizar el producto permanecen en las rutas revisadas.
 
-La actualización de compra mediante `ShoppingListRepository.java:201-210` combina las filas por identificador. No he identificado una duplicación de productos causada exclusivamente por el margen temporal.
+La modificación de los productos actualiza la marca temporal de su lista sin incrementar la versión destinada a proteger los campos propios de esta.
 
-### iOS
-
-`ios/composeApp/src/commonMain/kotlin/org/gipsybuho/recetasfamiliares/sync/SyncRepository.kt:20-45` conserva la paginación y persiste el `serverTime` final.
-
-El código inspeccionado aplica recetas, ingredientes y despensa mediante sustitución por identificador. No he encontrado una implementación equivalente de la nueva edición manual de compra en ese método.
-
-El contrato de respuesta sigue siendo compatible estructuralmente. Persiste el riesgo temporal descrito en H3 y el límite de 50 páginas sin guardar avance parcial.
-
-No se ha compilado ni ejecutado iOS.
-
-### Aislamiento familiar y convivencia con WebSocket
-
-La comparación con el commit anteriormente revisado confirma que, antes de esta última corrección, las diferencias de código de los módulos examinados corresponden al cambio de sesiones WebSocket y expulsión de miembros incorporado desde `main`.
-
-No he encontrado interferencias directas de esos cambios con las modificaciones de persistencia de compra.
-
-Las consultas ordinarias revisadas conservan los filtros familiares y las comprobaciones de permisos. No he demostrado una transferencia de datos entre familias en los recorridos examinados.
+Las aserciones añadidas en esta ronda proporcionan mejor evidencia de la conservación simultánea del nombre de la lista y del producto.
 
 ## 5. Evaluación de los residuos declarados
 
 | Residuo | Evaluación |
 |---|---|
-| Escrituras que tardan más de 30 segundos en confirmar | Aceptable con reservas únicamente después de resolver H3. El margen sigue siendo una mitigación temporal. |
-| Pérdida de pendientes en Android publicado | Requiere una decisión de despliegue informada. Debe mantenerse documentada y minimizarse la exposición. |
-| Ausencia de prueba automática de «Nueva lista» en escritorio | Aceptable con reservas si se corrige H5 y se realiza validación manual antes de distribuir. |
-| Confirmación tardía de un alta cuyo borrado local se olvidó | Mantengo la reserva Media anterior. Puede reaparecer la lista y ser necesario repetir el borrado. |
-| Marcados pendientes de la aplicación anterior | Mantengo la reserva anterior. La migración no puede reconstruir de forma fiable una intención que comparte representación con una copia limpia. |
-| Interbloqueos de lotes con varias listas | Aceptable con reservas por la atomicidad transaccional y el reintento. |
-| Última escritura en copias antiguas sin versión conocida | Aceptable con reservas bajo la política documentada. |
-| Lote con 400 y borrado con versión antigua | Sigue siendo una limitación conocida. La recuperación nueva del 409 no garantiza resolver ese caso. |
+| Escrituras que tardan más de 30 segundos en confirmarse | Aceptable con reservas. El margen sigue siendo temporal y no constituye una garantía absoluta de entrega. |
+| Android publicado con recuperación antigua del 409 | Aceptable con reservas únicamente con una transición coordinada y exposición mínima. |
+| Android y escritorio publicados con cursor de la última página | Aceptable con reservas durante la actualización de clientes. |
+| Ausencia de prueba automática de la interfaz de escritorio | Aceptable con reservas tras la corrección de H5. Recomiendo comprobación manual antes de distribuir. |
+| Confirmación tardía de un alta cuyo borrado local se olvidó | Mantengo la reserva anterior. |
+| Marcados pendientes de la aplicación anterior | Mantengo la reserva anterior y la sincronización previa a la actualización. |
+| Interbloqueos de lotes con varias listas | Aceptable con reservas por el rollback transaccional y el reintento. |
+| Copias antiguas sin versión conocida | Aceptable bajo la política documentada de última escritura. |
+| Altas REST de despensa y notas con versión cero | Insuficiente como reserva genérica mientras permitan H7 y H8. |
+| iOS | Excluido por decisión expresa del usuario. |
 
-La afirmación de que el Android nuevo conserva siempre los pendientes que nadie más modificó debe corregirse mientras permanezca H1.
+El riesgo de H7 y H8 no queda cubierto por la aceptación anterior del riesgo del cursor adelantado. Tampoco consta una aceptación explícita de estas consecuencias concretas sobre la evidencia actual.
 
 ## 6. Validación ejecutada
 
-- Lectura del encargo, documentación operativa, tabla de modelos, registro y revisión anterior de Codex.
-- Comprobación de la rama local `feat/lista-compra-main`.
-- Comprobación de HEAD `12e26e4b2007f4d46b51e5a7c07d5f90180e2063`.
-- Verificación del commit solicitado y del rango desde `e9bb55a48c6318f0291d2f5cda558bf6fab38279`.
-- Comparación con `78a0f9b`, `dfa6c29`, `a581071`, `6aca131` y la etiqueta `v1.4.1` en los ámbitos relevantes.
-- Revisión del parche prioritario, historial, equivalencia y diferencias efectivas mediante Git.
-- Comprobación de que el commit posterior al revisado únicamente cambia el registro, el relevo y la evidencia.
-- Cálculo SHA-256 del archivo suministrado y del objeto JSON versionado en HEAD. Ambas huellas coinciden con la solicitada.
-- `git diff --check` del rango completo y del tramo de corrección, ambos con salida cero.
-- Consulta de las tres colas con Node `v24.24.0`.
-- Revisión estática de versiones, migraciones, ACK, pendientes, paginación, transacciones, recuperación de conflictos y cachés.
-- Aplicación manual de los criterios pertinentes de `owasp-security` sobre integridad, autorización, aislamiento familiar y tratamiento de errores.
+He realizado las siguientes comprobaciones en solo lectura:
+
+- Consulta de la tabla de modelos y del relevo operativo.
+- Consulta del registro y de las tres colas con Node `v24.24.0`.
+- Lectura del informe propio de Codex de la ronda 1.
+- Revisión del parche prioritario y contraste de ambos parches con los objetos Git.
+- Comprobación del historial de correcciones.
+- Comparación del comportamiento relevante con el commit inicial del rango.
+- Revisión estática de las consultas Room, versiones base, versiones cero, copias antiguas, borrados, ACK, recuperación del 409 y paginación.
+- Revisión estática de los permisos de envío y lectura y del tratamiento del 403.
+- Comprobación de las rutas JavaFX modificadas y de las aserciones de concurrencia.
+- Aplicación manual de los criterios pertinentes de `owasp-security` sobre integridad, autorización y tratamiento de errores.
+
+### Integridad de los artefactos
+
+| Comprobación | Resultado |
+|---|---|
+| Commit de evidencia | Coincide |
+| Commit base | Coincide |
+| SHA-256 del JSON suministrado | Coincide |
+| SHA-256 del JSON versionado | Coincide |
+| Objeto Git del JSON suministrado y versionado | Idéntico |
+| Parche completo frente al diff Git del ámbito | Coincide, 8.493 líneas |
+| Parche de corrección frente al diff desde `a6c446f` | Coincide, 896 líneas |
+| Árbol Android de `a8f23f7` frente al commit revisado | Sin diferencias |
+| `git diff --check` de Android, backend, escritorio y documentación funcional | Salida 0 |
+
+El `HEAD` local durante la revisión es `d9549aa9ff1a04d2e6a07a3adad11b0ac7c43a65`.
+
+La diferencia posterior al commit revisado afecta únicamente al registro, al relevo y al JSON de evidencia.
+
+El `git diff --check` sin limitar rutas devuelve código 2 por dos espacios finales en `docs/operations/validation/feat-2026-12-22-lista-compra-main/codex.md:9-10`, correspondientes al informe anterior de Codex. No afecta al código funcional.
 
 ### Evidencia aportada por el implementador
 
-El JSON acredita los tres perfiles con código de salida cero. `tests.txt` comunica los siguientes resultados:
+Los tres perfiles del JSON tienen código de salida cero.
 
 | Perfil | Resultado comunicado |
 |---|---|
 | Backend | 244 pruebas, 0 fallos, 0 errores |
-| Escritorio | 170 pruebas, 0 fallos, 0 errores, 1 omitida |
-| Android | 193 pruebas, 0 fallos |
-| Android `assembleDebug` | Correcto |
+| Escritorio | 172 pruebas, 0 fallos, 0 errores, 1 omitida |
+| Android | 199 pruebas, 0 fallos |
+| Android `assembleDebug` | Correcto sobre `a8f23f7`, con árbol Android idéntico |
 
-El mismo archivo documenta el fallo previo de la prueba de confirmación tardía y de las dos pruebas Android de recuperación.
+`tests.txt` documenta además seis fallos Android y un fallo de escritorio antes de aplicar las correcciones.
 
-`scan.txt` comunica cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a ejemplos de pruebas y documentación. Ninguna figura como bloqueante.
+`scan.txt` comunica cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a ejemplos de pruebas y documentación.
 
-He comprobado estos resultados en los archivos suministrados. No he repetido su ejecución.
+He comprobado esta evidencia documental. No he repetido las ejecuciones.
 
 ## 7. Validación no ejecutada
 
-- Compilaciones Maven, Gradle y `assembleDebug`.
-- Suites automatizadas de backend, escritorio y Android.
-- PostgreSQL real, captura del SQL de Hibernate y observación directa de bloqueos.
-- Reproducción ejecutada de H1, H2 y H3.
-- Pruebas instrumentadas de Room, emulador Android e interfaz JavaFX.
-- Compilación y pruebas de iOS en macOS.
+- Compilaciones Maven y Gradle.
+- Suites automatizadas de backend, Android y escritorio.
+- `assembleDebug`.
+- Reproducción ejecutada de H7, H8 y H9.
+- PostgreSQL real, captura del SQL y observación directa de bloqueos.
+- Ejecución de Room, Robolectric, emulador Android e interfaz JavaFX.
 - Semgrep, TruffleHog y comprobador automatizado de cumplimiento OWASP. No emito un PASS de seguridad.
-- `--authorship` y `--gate`, porque `scripts/agents/governance/git.mjs:20-32` utiliza un directorio temporal y `merge-tree --write-tree`, incompatibles con la restricción expresa de solo lectura.
-- `git fetch` y `git pull`. La rama consultada no muestra upstream y se ha respetado la modalidad de solo lectura.
+- `--authorship` y `--gate`, porque su implementación puede crear almacenamiento temporal y ejecutar `merge-tree --write-tree`, incompatible con la restricción expresa de solo lectura.
+- `git fetch` y `git pull`, por la misma restricción.
+- Cualquier validación de iOS, expresamente excluido.
 
-El entorno no ha confirmado el identificador exacto del modelo efectivo ni el esfuerzo seleccionado. Conforme al encargo, ambos quedan declarados `DESCONOCIDO`. No puedo acreditar independientemente el cumplimiento del perfil mínimo H.
+Los hallazgos nuevos se fundamentan en el recorrido estático del código. No afirmo haberlos reproducido mediante ejecución.
 
-No he modificado, creado, borrado, preparado ni commiteado archivos. No he lanzado subagentes ni leído informes de otros agentes sobre esta tarea nueva.
+El entorno no confirma el identificador exacto del modelo efectivo ni el esfuerzo seleccionado. Ambos quedan declarados `DESCONOCIDO`. No puedo acreditar independientemente el cumplimiento del perfil mínimo H.
+
+No he modificado archivos, creado commits, lanzado subagentes ni consultado informes de otros agentes sobre esta tarea.
 
 ## 8. Condiciones para una nueva revisión
 
-1. Preservar las ediciones pendientes de versión cero durante la recuperación de conflictos independientes.
-2. Garantizar el avance del cursor ante ingredientes y pasos sincronizados con versión cero.
-3. Garantizar que una descarga paginada prolongada no deje atrás confirmaciones posteriores a una página ya consultada.
-4. Incorporar pruebas de regresión que cubran esas tres secuencias y comprueben el progreso en sincronizaciones sucesivas.
-5. Corregir el acceso a la caché JavaFX y completar las aserciones de concurrencia.
-6. Regenerar evidencia vinculada al nuevo commit y actualizar los residuos documentados.
+1. Diferenciar las copias REST limpias de versión cero de los pendientes locales auténticos.
+2. Impedir que el reenvío automático de una copia limpia sobrescriba cambios familiares o restaure borrados.
+3. Garantizar el avance del cursor de una cuenta `MEMBER` sin modificaciones propias.
+4. Incorporar pruebas de regresión de H7 y H8 con sincronizaciones sucesivas.
+5. Resolver o registrar explícitamente la reserva de progreso de escritorio H9.
+6. Regenerar la evidencia vinculada al commit corregido.
 
-**Revisiones pendientes:** nueva ronda de Codex sobre las correcciones y revisión independiente de Google Antigravity según el registro consultado.
+**Revisiones pendientes según el registro consultado:** Codex, ronda 2, cuyo resultado se entrega en este informe, y Google Antigravity, ronda 2, en su ámbito independiente.
 
-> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H | Ronda: 1]**
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
-**Cierre de la ronda:** no recomiendo integrar en `main`. La corrección mejora el comportamiento anterior, pero permanecen tres riesgos bloqueantes de integridad y progreso de la sincronización. La aceptación del riesgo de la tarea sustituida no cubre estos hallazgos ni la evidencia actual.
+**Cierre de la ronda 2:** las cinco correcciones solicitadas son satisfactorias para sus casos originales. Permanecen dos bloqueantes de integridad y progreso de la sincronización. No recomiendo integrar en `main` con la evidencia actual.
