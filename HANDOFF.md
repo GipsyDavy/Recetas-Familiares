@@ -22,20 +22,13 @@ Rama local `rel/v1.5.0`, en el worktree `recetas-lista-compra`, desde `main` (`5
 - **Escritorio:** el instalador se genera (54 MB). Los archivos empaquetados arrancan con el Java de desarrollo. El `.exe` empaquetado abrió
   su ventana en el segundo intento, después de la ronda 1; en el primero no la mostró, quizá retenido por el antivirus, sin confirmar.
 - **Sin probar:** APK con la firma oficial, móvil real, instalar la 1.5.0 de Windows encima de la 1.4.1 y el aviso de versión nueva.
-- **Ronda 1 sobre `0ebd640`:** [Codex](docs/operations/validation/rel-2026-12-22-v150/codex.md) aprueba con reservas (números de versión correctos, basta para pedir la firma) y
-  [Antigravity](docs/operations/validation/rel-2026-12-22-v150/antigravity.md) pide cambios en las notas. Contrastado leyendo el código:
-  - **H1 (Alta):** las notas prometen «Deshacer» sin decir que solo existe en Android. Cierto.
-  - **H2 (Alta; R3 de Codex):** las notas llaman al APK `RecetasFamiliares-v1.5.0.apk` y la guía de publicación sube `app-release.apk`. Cierto: falta
-    el paso de renombrarlo en la guía.
-  - **H3 (Alta):** el aviso previo a actualizar no basta. Cierto, pero la propuesta de deslizar hacia abajo tampoco sirve: en la 1.4.1 `refresh()`
-    solo descarga, y lo pendiente sube únicamente con el trabajo periódico de 30 minutos. El aviso debe pedir una hora con internet.
-  - **H4 a H6 (Medias) y H7 (Baja):** escritorio también necesita conexión para ver las listas, el cambio descartado se pierde sin aviso, el resto
-    de la familia no puede marcar, y sobra una nota interna. Ciertos.
-  - Anteriores a la tarea y sin tocar: la ayuda dice que «gana el último cambio guardado» y que cualquiera puede añadir (escritorio); el icono de la
-    paleta ya no está donde dice la de Android; la guía usa `./gradlew`; el instalador muestra `1.5.0.0.0`.
-- **Corregido en `abf2c77`** (notas: H1, H3 a H7) y en `0ae43a9` (guía: H2 y el comando de compilación). Solo cambian textos desde `0ebd640`: el ensayo
-  en el emulador se hizo sobre aquel y no se ha repetido.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity, autorizada por el usuario. Después, PR y fusión, y firmar y publicar desde `main`.
+- **Revisiones:** [Codex](docs/operations/validation/rel-2026-12-22-v150/codex.md) y [Antigravity](docs/operations/validation/rel-2026-12-22-v150/antigravity.md) aprueban con reservas en la ronda 2, sobre `abf2c77`. Los tres bloqueantes
+  de la ronda 1 eran de las notas y están cerrados. Desde `0ebd640` solo cambian textos: el ensayo en el emulador se hizo sobre aquel.
+- **Reservas de Codex sobre la guía** (R5 a R7: carpeta, herramientas y ejemplo de escritorio), corregidas después de la ronda 2 en un
+  commit de nivel M. R4 (`1.5.0.0.0` en el instalador) y P1 a P4 de Antigravity (textos de ayuda), para después.
+- **Siguiente paso:** con orden del usuario, subir la rama, abrir la PR y fusionarla. Después, desde `main`: firma del APK por el usuario, instalador
+  definitivo, pruebas pendientes en móvil real y en Windows, y publicar con [la guía](docs/publicar-una-version.md). Quien haya cambiado algo sin
+  conexión con la 1.4.1 debe dejar el móvil una hora con internet antes de actualizar.
 - **Reservado al usuario:** firmar el APK, subir la rama, fusionar, publicar, cambiar las variables del servidor que anuncian la versión y
   cerrar la PR #37.
 

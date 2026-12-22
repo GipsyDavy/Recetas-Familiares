@@ -452,7 +452,7 @@ tasks:
     name: "Versión 1.5.0 de Android y escritorio"
     risk: "H"
     subsystem: "build-clientes"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "503eb3560cce5b685667df346071522ce54d539e"
     blockers_open: 0
