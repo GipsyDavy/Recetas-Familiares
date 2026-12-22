@@ -189,7 +189,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "f0c7c6e1e62170ec99df690e25afcff908abd2bd"
-    blockers_open: 0
+    blockers_open: 1
     validated_commit: "1e7b01c041e9983bffac29b141a1fdc27f1cc5bb"
     evidence_sha256: "1147b31c52154a8e8aa4d85998a6059d03617be9704c3126dd7b2c4cbf677a3c"
     owned_paths:
@@ -200,9 +200,13 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Sección Claude Code de modelos-multiagente.md, AGENTS.md §6 y CLAUDE.md: que el cambio automático no rebaje el mínimo de H ni afecte a los otros agentes; las dos correcciones aplazadas de gov-2026-12-20-modelos (excepción por aceptación y fila de Sol); perfiles del lanzador"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "1e7b01c041e9983bffac29b141a1fdc27f1cc5bb"
       - agent: "Google Antigravity"
         scope: "Coherencia entre AGENTS.md, CLAUDE.md, CONTEXTO_PERMANENTE_AGENTES.md y la tabla; claridad para los tres agentes de qué modelo de Claude se usa y cuándo; proporcionalidad del ahorro de cuota"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        verdict: "APROBADA"
+        reviewed_commit: "1e7b01c041e9983bffac29b141a1fdc27f1cc5bb"
