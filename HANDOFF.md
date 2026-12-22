@@ -55,8 +55,19 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   ingredientes, pasos o fotos ya no sube la versión de la receta. Detalle y consecuencias en `CONTINUAR.md`.
 - **Validada de nuevo** sobre `979a5e8` el 2026-12-22: servidor 288 pruebas, escritorio 174 (1 omitida) y Android 232, sin
   fallos; `assembleDebug` correcto; escaneo sprint con salida 0. Sin prueba manual.
-- **Siguiente paso:** ronda 3 de Codex (la última) y ronda 2 de Antigravity, enviadas con autorización del usuario. Encargos y
-  salidas en `.superpowers/revision-6/` de este worktree (no versionado). Al recibirlas, registrar los informes y contrastar.
+- **Ronda 3 de Codex, la última: cambios requeridos. Ronda 2 de Antigravity: aprobada con reservas,** todas Bajas. H16 y H19 a
+  H24, resueltos en su secuencia original. Contrastado por Claude Code leyendo el código, sin reproducir:
+  - H25 (Alta, heredado): `toggle` lee los favoritos fuera de la transacción de `deleteRow`. Si entre las dos llega la respuesta
+    que cambia el identificador, quitarlo se pierde. Ventana de milisegundos.
+  - H26 (Alta, de esta corrección): borrar sin red una receta borra también los ingredientes, pasos o fotos que otra persona cambió
+    después. Está documentado en `CONTINUAR.md`. Codex lo considera bloqueante; Antigravity, aceptable.
+  - H27 (Media, heredado): al editar con red, Android no retira los ingredientes y pasos sustituidos hasta la siguiente
+    descarga. Editar sin red antes de ella da un 409 propio, del que se recupera conservando la edición de la receta.
+  - Antigravity (Baja): volver a marcar con red un favorito cuyo borrado sin red ya viaja puede perderse, y el servidor simulado de
+    `FavoriteSyncSequencesTest` no lo refleja. Y un comentario obsoleto en `SyncControllerTest` (el contenido ya no sube la versión).
+  - Informes: [Codex](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md),
+    [Antigravity](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/antigravity.md).
+- **Siguiente paso:** decide el usuario: aceptar el riesgo de la ronda 3 de Codex o abrir una sucesora que lo corrija.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.
