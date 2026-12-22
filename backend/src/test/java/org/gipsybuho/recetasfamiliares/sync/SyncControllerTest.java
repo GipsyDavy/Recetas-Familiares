@@ -773,39 +773,35 @@ class SyncControllerTest {
     void pushingAnIdOfAnotherFamilyDoesNotTouchItsRow() throws Exception {
         RegisteredUser owner = register(uniqueEmail("sync-owner"), "Familia Propietaria");
         RegisteredUser intruder = register(uniqueEmail("sync-intruder"), "Familia Ajena");
-        for (String section : java.util.List.of("recipes", "ingredients", "steps", "stockItems", "menuItems", "shoppingLists",
-                "shoppingListItems", "favoriteRecipes", "familyNotes", "recipePhotos")) {
+        String[] ownParents = parentsOf(owner);
+        String[] intruderParents = parentsOf(intruder);
+        Map<String, String> tables = Map.of(
+                "recipes", "recipes", "ingredients", "recipe_ingredients", "steps", "recipe_steps",
+                "stockItems", "stock_items", "menuItems", "menu_items", "shoppingLists", "shopping_lists",
+                "shoppingListItems", "shopping_list_items", "favoriteRecipes", "favorite_recipes",
+                "familyNotes", "family_notes", "recipePhotos", "recipe_photos");
+        for (Map.Entry<String, String> entry : tables.entrySet()) {
+            String section = entry.getKey();
+            int parent = section.equals("shoppingListItems") ? 1 : 0;
             String id = UUID.randomUUID().toString();
-            pushSync(owner, pushOf(section, rowOf(section, id, parentOf(section, owner), null))).andExpect(status().isOk());
-            JsonNode before = rowIn(owner, section, id);
-            org.junit.jupiter.api.Assertions.assertFalse(before.isMissingNode(), section);
+            pushSync(owner, pushOf(section, rowOf(section, id, ownParents[parent], null))).andExpect(status().isOk());
+            // La fila entera, con su familia o su receta: si cambiara de dueño, se vería aquí.
+            String select = "SELECT * FROM " + entry.getValue() + " WHERE id = ?";
+            Map<String, Object> before = jdbcTemplate.queryForMap(select, id);
 
-            int status = pushSync(intruder, pushOf(section, rowOf(section, id, parentOf(section, intruder), null)))
+            int status = pushSync(intruder, pushOf(section, rowOf(section, id, intruderParents[parent], null)))
                     .andReturn().getResponse().getStatus();
 
             org.junit.jupiter.api.Assertions.assertTrue(status >= 400, section + ": " + status);
-            org.junit.jupiter.api.Assertions.assertEquals(before, rowIn(owner, section, id), section);
-            org.junit.jupiter.api.Assertions.assertTrue(rowIn(intruder, section, id).isMissingNode(), section);
+            org.junit.jupiter.api.Assertions.assertEquals(before, jdbcTemplate.queryForMap(select, id), section);
         }
     }
 
-    private JsonNode rowIn(RegisteredUser user, String section, String id) {
-        for (JsonNode row : pullSince(user, "1970-01-01T00:00:00Z").get(section)) {
-            if (id.equals(row.get("id").asText())) {
-                return row;
-            }
-        }
-        return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
-    }
-
-    private String parentOf(String section, RegisteredUser user) throws Exception {
-        if (section.equals("shoppingListItems")) {
-            String listId = UUID.randomUUID().toString();
-            pushSync(user, pushOf("shoppingLists", rowOf("shoppingLists", listId, null, null))).andExpect(status().isOk());
-            return listId;
-        }
-        return java.util.List.of("recipes", "stockItems", "shoppingLists").contains(section)
-                ? null : read(createRecipe(user, "Tarta").andReturn(), "id");
+    /** Una receta y una lista de la compra de esa familia. */
+    private String[] parentsOf(RegisteredUser user) throws Exception {
+        String listId = UUID.randomUUID().toString();
+        pushSync(user, pushOf("shoppingLists", rowOf("shoppingLists", listId, null, null))).andExpect(status().isOk());
+        return new String[] { read(createRecipe(user, "Tarta").andReturn(), "id"), listId };
     }
 
     private JsonNode readTree(MvcResult result) throws Exception {
@@ -1662,15 +1658,14 @@ class SyncControllerTest {
     @Test
     void pullWithoutLimitUsesServerDefaultPageSize() throws Exception {
         RegisteredUser user = register(uniqueEmail("sync-default-limit"), "Familia Default Limit");
-        Instant base = Instant.parse("2026-07-11T10:00:00Z");
-        for (int i = 0; i <= SyncService.DEFAULT_PULL_LIMIT; i++) {
-            MvcResult created = createRecipe(user, "Receta default limit " + i).andReturn();
-            jdbcTemplate.update(
-                    "UPDATE recipes SET updated_at = ? WHERE id = ?",
-                    Timestamp.from(base.plusSeconds(i)),
-                    read(created, "id")
-            );
-        }
+        // De una vez en la base: crearlas por la API son cientos de peticiones que esta prueba no necesita.
+        int inserted = jdbcTemplate.update("""
+                INSERT INTO recipes (id, family_id, title, created_at, updated_at, sync_version, deleted)
+                SELECT gen_random_uuid()::text, ?, 'Receta ' || i, now(),
+                       TIMESTAMP '2026-07-11 10:00:00' + i * INTERVAL '1 second', 1, false
+                FROM generate_series(0, ?) AS i
+                """, user.familyId(), SyncService.DEFAULT_PULL_LIMIT);
+        org.junit.jupiter.api.Assertions.assertEquals(SyncService.DEFAULT_PULL_LIMIT + 1, inserted);
 
         mockMvc.perform(get("/api/v1/families/{familyId}/sync/pull?since=1970-01-01T00:00:00Z", user.familyId())
                         .header("Authorization", "Bearer " + user.accessToken()))

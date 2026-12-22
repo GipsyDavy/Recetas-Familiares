@@ -139,7 +139,7 @@ class SyncServiceTest {
                 eq(userId),
                 any()
         )).thenReturn(true);
-        when(familyRepository.findById(familyId)).thenReturn(Optional.of(family));
+        when(familyRepository.findLockedById(familyId)).thenReturn(Optional.of(family));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
     }
 
