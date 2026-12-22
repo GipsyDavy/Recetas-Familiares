@@ -53,8 +53,10 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   [Antigravity](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/antigravity.md).
 - **Corregidos H19 a H24** por orden del usuario, reproducidos antes con pruebas. H22 se resuelve en el servidor: guardar
   ingredientes, pasos o fotos ya no sube la versión de la receta. Detalle y consecuencias en `CONTINUAR.md`.
-- **Siguiente paso:** validar el commit y, si sale en verde, enviar la ronda 3 de Codex (la última) y la 2 de Antigravity, ya
-  autorizadas por el usuario.
+- **Validada de nuevo** sobre `979a5e8` el 2026-12-22: servidor 288 pruebas, escritorio 174 (1 omitida) y Android 232, sin
+  fallos; `assembleDebug` correcto; escaneo sprint con salida 0. Sin prueba manual.
+- **Siguiente paso:** ronda 3 de Codex (la última) y ronda 2 de Antigravity, enviadas con autorización del usuario. Encargos y
+  salidas en `.superpowers/revision-6/` de este worktree (no versionado). Al recibirlas, registrar los informes y contrastar.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.

@@ -352,9 +352,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 4
-    validated_commit: "5193356de60ad736b48595827b4010eb1a5ac26a"
-    evidence_sha256: "6c799a329fbee865a3643cd44f1c60e2a0680f2bfb1d5e83eb4faa5d8a816dbb"
+    blockers_open: 0
+    validated_commit: "979a5e8141a038696d9e409258635a9ded94c7c2"
+    evidence_sha256: "4bdd9d10ce24b77379ec383d677f27df2d8fa4eb48927a2d4d31b3398fd19992"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/schemas"
@@ -366,15 +366,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la lista de la compra sobre main, con foco en la corrección de H10 a H13 de feat-2026-12-22-lista-compra-main: escrituras desde pantallas con una copia vieja, fecha de los borrados sin red, respuesta de la subida frente a cambios posteriores, bloqueo de filas en el servidor (orden, interbloqueos, contexto de persistencia) y aislamiento entre familias"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "5193356de60ad736b48595827b4010eb1a5ac26a"
+        round: 3
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia cuando dos personas cambian lo mismo, privacidad entre familias, plan de despliegue y reparto del APK, y coherencia entre Android, escritorio, servidor y la especificación"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "5193356de60ad736b48595827b4010eb1a5ac26a"
+        round: 2
