@@ -19,8 +19,12 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   [informe de Codex](docs/operations/validation/feat-2026-12-22-lista-compra-main/codex.md).
 - **iOS queda fuera por decisión del usuario (2026-12-22)** hasta que decida generar esa aplicación. Le falta el mismo arreglo
   del cursor de varias páginas; está en la rama local `respaldo/compra-con-cursor-ios`, sin subir.
-- **Siguiente paso:** con autorización del usuario, enviar la ronda 2 a Codex y a Antigravity. Encargos y entradas en
-  `.superpowers/revision-2/` de este worktree (no versionado).
+- **Tres bloqueantes abiertos:** las copias de despensa y notas creadas por REST llegan con versión 0 y Android las sube como si
+  fueran suyas, pisando cambios ajenos; por lo mismo, a un MEMBER se le puede retener el cursor (los dos, en el informe de Codex);
+  y los widgets de Android abren la base sin `MIGRATION_3_4`, así que fallan si se actualizan antes de abrir la aplicación nueva
+  (encontrado por Claude Code). Reserva Media: escritorio no avanza si una descarga pasa de 50 páginas.
+- **Siguiente paso:** corregirlos, rehacer la evidencia y pedir la ronda 3 de Codex (última) y la 2 de Antigravity, que sigue
+  pendiente: su primer envío acabó sin informe por una lectura denegada.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica la migración V21. Después se distribuye el APK: antes de instalarlo, cada familiar debe abrir la aplicación con
   red y esperar a que sincronice.
