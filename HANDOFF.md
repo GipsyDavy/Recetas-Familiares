@@ -33,8 +33,16 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
 - **Validado:** suite de Android sobre `70a3853`, 263 pruebas y 0 fallos; escaneo sin bloqueantes. En emulador, contra la
   base de pruebas: tras un rechazo, lo guardado después sin red hizo subir todo 7 s después de volver la red, con la aplicación
   en segundo plano. El corte de una subida ya enviada solo está cubierto por la prueba automática: en el emulador no se logró provocar.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity, autorizada por el usuario el 2026-12-22. Es la última: si alguno pide cambios,
-  decide el usuario.
+- **Ronda 3, la última:** Codex pide cambios y Antigravity aprueba con reservas Bajas (H8 a H10). R8 y R9 quedan cerrados.
+  - **Bloqueante R14:** si se cierra la sesión con una subida en vuelo y la misma persona vuelve a entrar antes de que llegue la
+    respuesta, `reconcileAcks` no encuentra la fila, que quitó el vaciado de Room, la toma por borrada y deja pendiente su
+    borrado en el servidor. Contrastado leyendo el código, sin reproducir. Ya podía ocurrir con «Actualizar» y con el trabajo
+    periódico; `NonCancellable` lo extiende a la subida inmediata. Antigravity no lo vio: da por suficiente comparar la persona.
+  - **R15 (Media):** un fallo de red seguido del primer 400 deja lo válido para el trabajo periódico. **R16 (Baja):** ninguna prueba
+    agota de verdad los reintentos.
+- **Decide el usuario (AGENTS.md §4).** Recomendación de Claude Code: corregir en una sucesora H, no aceptar el riesgo. Propuesta sin
+  verificar: un número de sesión en `SessionStore` que cambie al cerrarla, capturado al empezar y comprobado dentro de la
+  transacción que aplica los ACK y las descargas.
 
 ## Pendiente en tareas aparte
 
