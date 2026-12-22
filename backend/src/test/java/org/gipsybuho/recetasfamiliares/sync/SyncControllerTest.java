@@ -566,6 +566,7 @@ class SyncControllerTest {
                 "SELECT name, sync_version FROM shopping_lists WHERE id = ?", shoppingListId);
         org.junit.jupiter.api.Assertions.assertEquals("Renombrada", list.get("name"));
         org.junit.jupiter.api.Assertions.assertEquals(2L, ((Number) list.get("sync_version")).longValue());
+        assertItemSaved(itemId);
     }
 
     @Test
@@ -613,6 +614,7 @@ class SyncControllerTest {
                 "SELECT name, sync_version FROM shopping_lists WHERE id = ?", shoppingListId);
         org.junit.jupiter.api.Assertions.assertEquals("Renombrada", list.get("name"));
         org.junit.jupiter.api.Assertions.assertEquals(2L, ((Number) list.get("sync_version")).longValue());
+        assertItemSaved(itemId);
     }
 
     /**
@@ -653,6 +655,15 @@ class SyncControllerTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** El cambio que esperó también se guardó: conservar el nombre de la lista no basta. */
+    private void assertItemSaved(String itemId) {
+        Map<String, Object> item = jdbcTemplate.queryForMap(
+                "SELECT name, checked, sync_version FROM shopping_list_items WHERE id = ?", itemId);
+        org.junit.jupiter.api.Assertions.assertEquals("Pan integral", item.get("name"));
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, item.get("checked"));
+        org.junit.jupiter.api.Assertions.assertEquals(2L, ((Number) item.get("sync_version")).longValue());
     }
 
     private interface Request {
