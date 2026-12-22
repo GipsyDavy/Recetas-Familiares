@@ -8,6 +8,7 @@ import org.gipsybuho.recetasfamiliares.core.AppSession;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -99,6 +100,10 @@ public class SyncRepository {
                 break;
             }
             cursor = response.nextSince();
+            // En el tope de páginas se guarda el avance: la próxima descarga sigue desde aquí en vez de repetirlas.
+            if (page == MAX_PULL_PAGES - 1) {
+                accumulator.cursor = Instant.parse(cursor).isBefore(Instant.parse(serverTime)) ? cursor : serverTime;
+            }
         }
 
         return accumulator;

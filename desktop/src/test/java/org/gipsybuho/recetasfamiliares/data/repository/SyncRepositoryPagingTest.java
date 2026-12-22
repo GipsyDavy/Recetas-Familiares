@@ -63,6 +63,26 @@ class SyncRepositoryPagingTest {
         assertNull(repository.download("fam-1").cursor());
     }
 
+    /** Con más de 50 páginas se guarda el avance: si no, cada descarga repetiría siempre las mismas. */
+    @Test
+    void alLlegarAlTopeDePaginasLaSiguienteDescargaSigueDesdeElAvance() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            server.enqueue(page("2026-07-05T10:00:00Z", "2026-07-04T10:%02d:00.5Z".formatted(i)));
+        }
+
+        assertEquals("2026-07-04T10:49:00.5Z", repository.download("fam-1").cursor());
+    }
+
+    /** El avance no pasa de la hora de la primera página: dejaría atrás lo confirmado mientras tanto. */
+    @Test
+    void elAvanceAlLlegarAlTopeNoPasaDeLaHoraDeLaPrimeraPagina() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            server.enqueue(page("2026-07-05T10:00:00Z", "2026-07-05T10:%02d:00.5Z".formatted(i)));
+        }
+
+        assertEquals("2026-07-05T10:00:00Z", repository.download("fam-1").cursor());
+    }
+
     private static MockResponse page(String serverTime, String nextSince) {
         String next = nextSince == null ? "null" : "\"" + nextSince + "\"";
         return new MockResponse().setHeader("Content-Type", "application/json").setBody(
