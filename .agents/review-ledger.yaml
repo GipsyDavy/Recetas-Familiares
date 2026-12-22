@@ -436,11 +436,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la subida sin red en Android, con foco en la corrección de R14 y R15 de fix-2026-12-22-subida-al-reconectar: respuestas de una sesión anterior tras cerrar sesión y volver a entrar la misma persona, vaciado de Room, cursor, repetición tras un 400, cancelación y pruebas"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         requested_by: "Claude Code"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "cacd2fc4f0c10c1c557f2ac0b70607511b13fd38"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: dos bloqueantes (R23, si falla el vaciado de Room al entrar con otra cuenta o en otro servidor se descarta un ACK válido; R24, al actualizar con la sesión caducada y otro servidor ya escrito, Room se atribuye al servidor equivocado), una Alta (R25, un guardado sin red que termina después de cambiar de sesión, en parte anterior), una Media (R26, accesos simultáneos) y una Baja (R27, pruebas). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al recuperar la red, cierre de sesión y cambio de cuenta con una subida en vuelo, consumo de batería y de datos, y privacidad entre familias"
         status: "REVISADA"
