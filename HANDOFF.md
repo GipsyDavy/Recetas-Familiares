@@ -43,7 +43,16 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
 - **Observado, dentro de R6 (sprint 2.2):** si la conexión se corta tras enviar, OkHttp repite el `POST` y el segundo recibe un 409.
 - **Sin probar:** dispositivo real, compilación `release` y agotar los reintentos con el trabajo de producción (R16, por partes).
 - **R18 (Media, anterior a la tarea):** las descargas directas de recetas y despensa pueden escribir en Room tras cerrar sesión. Sprint 6.2.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity sobre `5a727b2`, ya autorizada por el usuario. Después, contrastar los hallazgos.
+- **Ronda 2 sobre `5a727b2`:** [Codex](docs/operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) pide cambios por R20 y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md) aprueba con reservas Bajas.
+  R14, R15, H9, H11 y el caso normal de R17, cerrados. Contrastado leyendo el código, sin reproducir:
+  - **R20 (bloqueante, introducido en `5a727b2`):** cambiar de servidor sin sesión sube el número aunque Room se conserva. Si con una
+    subida en vuelo se vuelve a editar, caduca la sesión, se cambia de servidor, se vuelve al de antes y se entra, el ACK se descarta
+    y la edición se pierde.
+  - **H12 (Baja, anterior a la tarea):** entrar en otro servidor con el mismo identificador de persona (una copia) mezcla los datos.
+  - **R21 (Baja):** tras un 400 se compara una petición y se vuelve a leer Room antes de enviar. **R22 (Baja):** la prueba del cambio de
+    servidor no simula la ida y vuelta. La del cursor no comprueba por separado la escritura sin sesión.
+- **Siguiente paso:** con el acuerdo del usuario, corregir y pedir la ronda 3, **la última**. Propuesta sin probar para R20 y H12: no
+  cambiar el número al elegir servidor; recordar el servidor del último acceso y, al entrar en otro distinto, vaciar Room como con otra persona.
 
 ## Pendiente en tareas aparte
 
