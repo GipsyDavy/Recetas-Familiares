@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -307,4 +308,63 @@ interface RecipePhotoDao {
 
     @Upsert
     suspend fun upsertAll(photos: List<RecipePhotoEntity>)
+}
+
+/** Filas que la migración desde la 1.4.1 dejó sin resolver: ver MIGRATION_3_4. */
+@Dao
+interface LegacyCopyDao {
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM recipes WHERE familyId = :familyId AND syncVersion = :version)
+            OR EXISTS(SELECT 1 FROM stock_items WHERE familyId = :familyId AND syncVersion = :version)
+            OR EXISTS(SELECT 1 FROM favorite_recipes WHERE familyId = :familyId AND syncVersion = :version)
+            OR EXISTS(SELECT 1 FROM family_notes WHERE familyId = :familyId AND syncVersion = :version)
+            OR EXISTS(SELECT 1 FROM recipe_ingredients WHERE syncVersion = :version AND recipeId IN (SELECT id FROM recipes WHERE familyId = :familyId))
+            OR EXISTS(SELECT 1 FROM recipe_steps WHERE syncVersion = :version AND recipeId IN (SELECT id FROM recipes WHERE familyId = :familyId))
+    """)
+    suspend fun exist(familyId: String, version: Long): Boolean
+
+    /** El servidor no las tiene: lo borrado se olvida y el resto son altas sin subir (versión 0). */
+    @Transaction
+    suspend fun settleUnknownToServer(familyId: String, version: Long) {
+        forgetRecipes(familyId, version)
+        forgetStock(familyId, version)
+        forgetFavorites(familyId, version)
+        forgetNotes(familyId, version)
+        settleIngredients(familyId, version)
+        settleSteps(familyId, version)
+        settleRecipes(familyId, version)
+        settleStock(familyId, version)
+        settleFavorites(familyId, version)
+        settleNotes(familyId, version)
+    }
+
+    @Query("DELETE FROM recipes WHERE familyId = :familyId AND syncVersion = :version AND deleted = 1")
+    suspend fun forgetRecipes(familyId: String, version: Long)
+
+    @Query("DELETE FROM stock_items WHERE familyId = :familyId AND syncVersion = :version AND deleted = 1")
+    suspend fun forgetStock(familyId: String, version: Long)
+
+    @Query("DELETE FROM favorite_recipes WHERE familyId = :familyId AND syncVersion = :version AND deleted = 1")
+    suspend fun forgetFavorites(familyId: String, version: Long)
+
+    @Query("DELETE FROM family_notes WHERE familyId = :familyId AND syncVersion = :version AND deleted = 1")
+    suspend fun forgetNotes(familyId: String, version: Long)
+
+    @Query("UPDATE recipes SET syncVersion = 0 WHERE familyId = :familyId AND syncVersion = :version")
+    suspend fun settleRecipes(familyId: String, version: Long)
+
+    @Query("UPDATE stock_items SET syncVersion = 0 WHERE familyId = :familyId AND syncVersion = :version")
+    suspend fun settleStock(familyId: String, version: Long)
+
+    @Query("UPDATE favorite_recipes SET syncVersion = 0 WHERE familyId = :familyId AND syncVersion = :version")
+    suspend fun settleFavorites(familyId: String, version: Long)
+
+    @Query("UPDATE family_notes SET syncVersion = 0 WHERE familyId = :familyId AND syncVersion = :version")
+    suspend fun settleNotes(familyId: String, version: Long)
+
+    @Query("UPDATE recipe_ingredients SET syncVersion = 0 WHERE syncVersion = :version AND recipeId IN (SELECT id FROM recipes WHERE familyId = :familyId)")
+    suspend fun settleIngredients(familyId: String, version: Long)
+
+    @Query("UPDATE recipe_steps SET syncVersion = 0 WHERE syncVersion = :version AND recipeId IN (SELECT id FROM recipes WHERE familyId = :familyId)")
+    suspend fun settleSteps(familyId: String, version: Long)
 }

@@ -5,6 +5,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import org.gipsybuho.recetasfamiliares.data.repository.LEGACY_SYNC_VERSION
+import org.gipsybuho.recetasfamiliares.data.repository.UNRESOLVED_SYNC_VERSION
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,13 +31,27 @@ class ShoppingVersionMigrationTest {
         assertEquals(mapOf("i-legacy" to LEGACY_SYNC_VERSION, "i-ok" to 2L), versions(db, "shopping_list_items"))
     }
 
+    /** Allí un 0 puede ser una copia, una edición o un alta sin subir: lo decide la primera sincronización. */
+    @Test
+    fun `en el resto de tablas la version 0 queda sin resolver`() {
+        val db = openDatabase()
+        OTHER_TABLES.forEach { db.execSQL("INSERT INTO $it (id, syncVersion) VALUES ('zero', 0), ('edit', -3), ('ok', 4)") }
+
+        AppContainer.MIGRATION_3_4.migrate(db)
+
+        OTHER_TABLES.forEach {
+            assertEquals(it, mapOf("zero" to UNRESOLVED_SYNC_VERSION, "edit" to -3L, "ok" to 4L), versions(db, it))
+        }
+    }
+
     private fun openDatabase(): SupportSQLiteDatabase {
         val config = SupportSQLiteOpenHelper.Configuration.builder(ApplicationProvider.getApplicationContext())
             .name(null)
             .callback(object : SupportSQLiteOpenHelper.Callback(1) {
                 override fun onCreate(db: SupportSQLiteDatabase) {
-                    db.execSQL("CREATE TABLE shopping_lists (id TEXT PRIMARY KEY NOT NULL, syncVersion INTEGER NOT NULL)")
-                    db.execSQL("CREATE TABLE shopping_list_items (id TEXT PRIMARY KEY NOT NULL, syncVersion INTEGER NOT NULL)")
+                    (OTHER_TABLES + listOf("shopping_lists", "shopping_list_items")).forEach {
+                        db.execSQL("CREATE TABLE $it (id TEXT PRIMARY KEY NOT NULL, syncVersion INTEGER NOT NULL)")
+                    }
                 }
 
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
@@ -49,4 +64,9 @@ class ShoppingVersionMigrationTest {
         db.query("SELECT id, syncVersion FROM $table").use { cursor ->
             buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getLong(1)) }
         }
+
+    private companion object {
+        val OTHER_TABLES =
+            listOf("recipes", "recipe_ingredients", "recipe_steps", "stock_items", "favorite_recipes", "family_notes")
+    }
 }

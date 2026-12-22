@@ -116,28 +116,43 @@ class SyncRepositoryRoomTest {
         assertEquals(T1, cursor)
     }
 
-    /** Lo que sí está sin subir sigue protegido: los ingredientes de una receta creada sin red. */
+    /** El alta llegó y su respuesta se perdió: el servidor ya lo tiene, y eso no retiene el avance. */
     @Test
-    fun `los ingredientes de una receta sin subir no los pisa un pull`() = runTest {
+    fun `lo creado sin red que el servidor ya tiene se da por subido`() = runTest {
         database.recipeDao().upsertAll(listOf(
             RecipeEntity("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T0, 0L, false)))
         database.recipeIngredientDao().upsertAll(listOf(
             RecipeIngredientEntity("i-1", "r-1", 1, "Harina mía", null, null, null, T0, T0, 0L, false)))
-        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns pull(
-            serverTime = T1, ingredients = listOf(ingredientDto(syncVersion = 1L)))
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns recipeWithContent(serverTime = T1)
 
         repository.pullOnce()
 
-        assertEquals("Harina mía", database.recipeIngredientDao().findByRecipeIds(listOf("r-1")).single().name)
-        assertNull("el servidor también la cambió: el cursor espera a que se resuelva", cursor)
+        assertEquals(2L, database.recipeDao().findByIdForFamily("r-1", FAMILY_ID)!!.syncVersion)
+        assertEquals("Harina", database.recipeIngredientDao().findByRecipeIds(listOf("r-1")).single().name)
+        assertEquals(T1, cursor)
+    }
+
+    /** Sin permiso para editar, lo pendiente no subirá nunca: no puede dejar parado el avance. */
+    @Test
+    fun `con la subida prohibida lo que otro cambio se aplica y el avance sigue`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws
+            HttpException(Response.error<Any>(403, "{}".toResponseBody(null)))
+        coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns serverState(serverTime = T1)
+
+        assertEquals(403, (runCatching { repository.pushThenPull() }.exceptionOrNull() as HttpException).code())
+
+        assertEquals("Pan integral", database.shoppingListItemDao().findByIds(listOf("p-1")).single().name)
+        assertEquals("lo que nadie más tocó se conserva", 5.0, database.stockDao().observeStock(FAMILY_ID).first().single().quantity)
+        assertEquals(T1, cursor)
     }
 
     private suspend fun givenOfflineEditsAndAnotherMembersChange() {
         cursor = T0
         database.stockDao().upsertAll(listOf(
-            StockItemEntity("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T0, 0L, false)))
+            StockItemEntity("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T1, -1L, false)))
         database.familyNoteDao().upsertAll(listOf(
-            FamilyNoteEntity("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T0, 0L, false)))
+            FamilyNoteEntity("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T1, -1L, false)))
         database.shoppingListDao().upsertAll(listOf(
             ShoppingListEntity("l-1", FAMILY_ID, "Semana", null, null, null, false, T0, T0, 1L, false)))
         database.shoppingListItemDao().upsertAll(listOf(
@@ -160,8 +175,8 @@ class SyncRepositoryRoomTest {
 
     private fun serverState(serverTime: String) = pull(
         serverTime = serverTime,
-        stockItems = listOf(StockItemDto("s-1", FAMILY_ID, "Leche", 1.0, null, null, null, null, T0, T0, 0L, false)),
-        familyNotes = listOf(FamilyNoteDto("n-1", FAMILY_ID, null, null, "Nota", "Vieja", false, T0, T0, 0L, false)),
+        stockItems = listOf(StockItemDto("s-1", FAMILY_ID, "Leche", 1.0, null, null, null, null, T0, T0, 1L, false)),
+        familyNotes = listOf(FamilyNoteDto("n-1", FAMILY_ID, null, null, "Nota", "Vieja", false, T0, T0, 1L, false)),
         shoppingListItems = listOf(
             ShoppingListItemDto("p-1", "l-1", 1, "Pan integral", null, null, false, null, T0, T1, 2L, false))
     )

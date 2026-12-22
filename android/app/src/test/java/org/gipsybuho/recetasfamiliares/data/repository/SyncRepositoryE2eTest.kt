@@ -460,6 +460,7 @@ class SyncRepositoryE2eTest {
             every { database.favoriteRecipeDao() } returns favoriteDao
             every { database.familyNoteDao() } returns noteDao
             every { database.recipePhotoDao() } returns photoDao
+            every { database.legacyCopyDao() } returns mockk { coEvery { exist(any(), any()) } returns false }
         }
 
         private fun <T> upsert(target: MutableMap<String, T>, values: List<T>, id: (T) -> String) {

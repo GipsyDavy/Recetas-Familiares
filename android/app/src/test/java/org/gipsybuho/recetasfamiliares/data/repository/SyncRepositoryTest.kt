@@ -80,6 +80,7 @@ class SyncRepositoryTest {
         every { database.favoriteRecipeDao() } returns favoriteDao
         every { database.familyNoteDao() } returns noteDao
         every { database.recipePhotoDao() } returns photoDao
+        every { database.legacyCopyDao() } returns mockk { coEvery { exist(any(), any()) } returns false }
 
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
