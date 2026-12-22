@@ -68,13 +68,18 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
     contenido ya no sube la versión de la receta).
   - Informes: [Codex](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md),
     [Antigravity](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/antigravity.md).
-- **Siguiente paso:** decide el usuario: aceptar el riesgo de la ronda 3 de Codex o abrir una sucesora que lo corrija.
+- **Riesgo aceptado por el usuario (2026-12-22): «Acepto el riesgo».** La tarea queda APROBADA. H26 queda como comportamiento
+  normal; H25 y H27 pasan a una tarea aparte.
+- **Siguiente paso:** con orden del usuario, subir `feat/lista-compra-main` y abrir la PR nueva; decidir entonces qué se hace con la
+  PR #37, en borrador y en conflicto. Si cambia el código, la aceptación y las revisiones dejan de valer.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.
 
 ## Pendiente en tareas aparte
 
+- H25 y H27 de la ronda 3 de Codex, en su
+  [informe](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md), y el comentario obsoleto de `SyncControllerTest`.
 - Reservas Bajas de Antigravity a la compra, en su
   [informe](docs/operations/validation/feat-2026-12-18-lista-compra-cierre/antigravity.md).
 - Avisar cuando un 409 descarta un cambio propio porque otro también lo tocó.

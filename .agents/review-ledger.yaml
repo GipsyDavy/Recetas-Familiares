@@ -349,10 +349,10 @@ tasks:
     name: "Lista de la compra manual: cambios simultáneos sin pérdidas"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 2
+    blockers_open: 0
     validated_commit: "979a5e8141a038696d9e409258635a9ded94c7c2"
     evidence_sha256: "4bdd9d10ce24b77379ec383d677f27df2d8fa4eb48927a2d4d31b3398fd19992"
     owned_paths:
@@ -370,6 +370,7 @@ tasks:
         requested_by: "Claude Code"
         round: 3
         escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: dos Alta (quitar un favorito justo cuando la sincronización cambia su identificador puede perderse, carrera heredada; borrar sin red una receta borra también el contenido que otra persona cambió después, introducida al corregir H22) y una Media heredada (Android conserva ingredientes y pasos sustituidos por REST hasta la siguiente descarga). Decide el usuario"
+        risk_accepted: "2026-12-22, orden del usuario en la sesión: «Acepto el riesgo», sobre la opción A propuesta. Acepta el Alta H25 (quitar un favorito justo cuando la sincronización cambia su identificador puede perderse), el Alta H26 (borrar sin red una receta borra también el contenido que otra persona cambió después, que queda como comportamiento normal) y la Media H27 (contenido sustituido por REST que sigue en Android hasta la siguiente descarga). H25 y H27 se corrigen en una tarea aparte"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia cuando dos personas cambian lo mismo, privacidad entre familias, plan de despliegue y reparto del APK, y coherencia entre Android, escritorio, servidor y la especificación"
         status: "REVISADA"
