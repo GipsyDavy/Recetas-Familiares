@@ -338,6 +338,22 @@ interface RecipePhotoDao {
     suspend fun upsertAll(photos: List<RecipePhotoEntity>)
 }
 
+/** Lo que la siguiente sincronización tiene que subir: versión 0 (alta) o negativa (cambio o borrado). */
+@Dao
+interface PendingSyncDao {
+    // Ingredientes y pasos suben con su receta, y los productos de una lista borrada no se suben
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM recipes WHERE familyId = :familyId AND syncVersion <= 0)
+            OR EXISTS(SELECT 1 FROM stock_items WHERE familyId = :familyId AND syncVersion <= 0)
+            OR EXISTS(SELECT 1 FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0)
+            OR EXISTS(SELECT 1 FROM family_notes WHERE familyId = :familyId AND syncVersion <= 0)
+            OR EXISTS(SELECT 1 FROM shopping_lists WHERE familyId = :familyId AND syncVersion <= 0)
+            OR EXISTS(SELECT 1 FROM shopping_list_items WHERE syncVersion <= 0
+                AND shoppingListId IN (SELECT id FROM shopping_lists WHERE familyId = :familyId AND deleted = 0))
+    """)
+    fun observeAny(familyId: String): Flow<Boolean>
+}
+
 /** Filas que la migración desde la 1.4.1 dejó sin resolver: ver MIGRATION_3_4. */
 @Dao
 interface LegacyCopyDao {

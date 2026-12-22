@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -819,6 +820,12 @@ class SyncRepository(
 
     suspend fun pushThenPull() = syncMutex.withLock { pushThenPullLocked() }
 
+    /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
+    suspend fun hasPending(): Boolean {
+        val familyId = sessionStore.familyId ?: return false
+        return database.pendingSyncDao().observeAny(familyId).first()
+    }
+
     /**
      * Para «Actualizar»: tras un corte por el tope de páginas sigue desde el avance guardado. Devuelve
      * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker.
@@ -878,7 +885,8 @@ class SyncRepository(
         )
     }
 
-    private suspend fun pushThenPullLocked() {
+    /** [afterConflict]: segunda y última subida de esta sincronización, con lo que no chocaba en un 409. */
+    private suspend fun pushThenPullLocked(afterConflict: Boolean = false) {
         val familyId = sessionStore.familyId ?: return
         val ownerUserId = sessionStore.userId ?: return
         if (!resolveLegacyCopies(familyId, ownerUserId)) return
@@ -971,7 +979,8 @@ class SyncRepository(
         ).all { it.isEmpty() }
         if (nothingToPush) {
             // Sin cambios propios no hay push: a un MEMBER le daría 403 y nunca llegaría al pull.
-            pullOnce(familyId, ownerUserId, protectPending = true)
+            // Tras un 409 la descarga acaba de hacerse.
+            if (!afterConflict) pullOnce(familyId, ownerUserId, protectPending = true)
             return
         }
 
@@ -992,9 +1001,12 @@ class SyncRepository(
             throw e
         } catch (e: HttpException) {
             if (e.code() == 409) {
-                // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir en
-                // el siguiente push.
+                // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir ya, o
+                // esperaría a la siguiente sincronización. Una sola vez: si vuelve a chocar, espera.
+                if (afterConflict) return
                 recoverFromConflict(familyId, ownerUserId, pushRequest.baseVersions())
+                val sameSession = sessionStore.familyId == familyId && sessionStore.userId == ownerUserId
+                if (sameSession) pushThenPullLocked(afterConflict = true)
                 return
             }
             if (e.code() == 400 || e.code() == 403) {

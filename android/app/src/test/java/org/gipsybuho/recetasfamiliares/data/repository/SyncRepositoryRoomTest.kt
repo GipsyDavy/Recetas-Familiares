@@ -86,6 +86,74 @@ class SyncRepositoryRoomTest {
         assertOfflineEditsSurviveAndAreUploaded()
     }
 
+    /** Quien vuelve a tener red no tiene por qué pulsar «Actualizar» dos veces. */
+    @Test
+    fun `tras un 409 lo que no chocaba se sube en la misma sincronizacion`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        val pushes = mutableListOf<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushes)) } answers {
+            if (pushes.size == 1) throw HttpException(Response.error<Any>(409, "{}".toResponseBody(null)))
+            pull(serverTime = T1)
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns serverState(serverTime = T1)
+
+        repository.pushThenPull()
+
+        assertEquals(2, pushes.size)
+        assertEquals(listOf("s-1"), pushes[1].stockItems.orEmpty().map { it.id })
+        assertEquals(listOf("n-1"), pushes[1].familyNotes.orEmpty().map { it.id })
+        assertNull("lo que ganó el servidor no se vuelve a subir", pushes[1].shoppingListItems)
+    }
+
+    @Test
+    fun `un segundo 409 seguido no entra en bucle`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns serverState(serverTime = T1)
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 2) { api.pushSync(FAMILY_ID, any()) }
+        coVerify(exactly = 1) { api.pullSync(FAMILY_ID, any(), any()) }
+        assertEquals(5.0, database.stockDao().observeStock(FAMILY_ID).first().single().quantity)
+    }
+
+    @Test
+    fun `tras un 409 no se repite la subida con la sesion de otra persona`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            every { sessionStore.userId } returns "user-2"
+            serverState(serverTime = T1)
+        }
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 1) { api.pushSync(any(), any()) }
+    }
+
+    @Test
+    fun `se sabe si queda algo sin subir de la familia`() = runTest {
+        val pending = database.pendingSyncDao()
+        assertEquals(false, pending.observeAny(FAMILY_ID).first())
+
+        database.shoppingListDao().upsertAll(listOf(
+            ShoppingListEntity("l-1", FAMILY_ID, "Semana", null, null, null, false, T0, T0, 1L, false)))
+        assertEquals("lo que ya está en el servidor no cuenta", false, pending.observeAny(FAMILY_ID).first())
+
+        database.shoppingListItemDao().upsertAll(listOf(
+            ShoppingListItemEntity("p-1", "l-1", 1, "Pan", null, null, false, null, T0, T0, 0L, false)))
+        assertEquals(true, pending.observeAny(FAMILY_ID).first())
+        assertEquals("lo de otra familia no cuenta", false, pending.observeAny("fam-2").first())
+
+        // Los productos de una lista borrada no se suben: el servidor los borra con ella
+        database.shoppingListDao().upsertAll(listOf(
+            ShoppingListEntity("l-1", FAMILY_ID, "Semana", null, null, null, false, T0, T0, 2L, true)))
+        assertEquals(false, pending.observeAny(FAMILY_ID).first())
+
+        database.familyNoteDao().upsertAll(listOf(
+            FamilyNoteEntity("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T1, -1L, true)))
+        assertEquals("un borrado sin subir también cuenta", true, pending.observeAny(FAMILY_ID).first())
+    }
+
     /** Volver a recibir una copia sin cambios no es un conflicto: retener el cursor la repetiría siempre. */
     @Test
     fun `ingredientes y pasos que se repiten no retienen el cursor`() = runTest {
