@@ -144,7 +144,8 @@ public class ShoppingListView extends VBox {
             listView.getSelectionModel().select(created);
             statusLabel.setText("");
             // Tras arrancar, las cachés están vacías: sin esto una lista nueva no sugiere nada.
-            Thread.ofVirtual().start(this::warmHistory);
+            boolean stockLoaded = stockLoaded();
+            Thread.ofVirtual().start(() -> warmHistory(stockLoaded));
             showItemsDialog(created, List.of());
         }, ex -> statusLabel.setText(errorText(ex, LIST_NOT_SAVED_OFFLINE)));
     }
@@ -192,6 +193,7 @@ public class ShoppingListView extends VBox {
     private void openDetail(SyncDtos.ShoppingDtos.ShoppingListDto list) {
         statusLabel.setText("Cargando artículos...");
         long started = context.getShoppingListRepository().generation();
+        boolean stockLoaded = stockLoaded();
         Thread.ofVirtual().start(() -> {
             try {
                 List<SyncDtos.ShoppingDtos.ShoppingListItemDto> items =
@@ -201,25 +203,30 @@ public class ShoppingListView extends VBox {
                     statusLabel.setText("");
                     showItemsDialog(list, items);
                 });
-                warmHistory();
+                warmHistory(stockLoaded);
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Error: " + ex.getMessage()));
             }
         });
     }
 
+    /** Solo en el hilo de JavaFX: la caché es una lista observable enlazada a la interfaz. */
+    private boolean stockLoaded() {
+        return !context.getStockRepository().getCache().getItems().isEmpty();
+    }
+
     /**
      * Trae los productos de las listas recientes y, si aún no está cargada, la despensa para las
      * sugerencias. Si falla, siguen saliendo del resto de fuentes: no hay nada que avisar.
      */
-    private void warmHistory() {
+    private void warmHistory(boolean stockLoaded) {
         long started = context.getShoppingListRepository().generation();
         try {
             context.getShoppingListRepository().loadHistory(HISTORY_LISTS);
         } catch (Exception ignored) {
             // Sin historial reciente las sugerencias usan el resto de fuentes
         }
-        if (!context.getStockRepository().getCache().getItems().isEmpty()) return;
+        if (stockLoaded) return;
         try {
             var stock = context.getStockRepository().load();
             Platform.runLater(() -> {
