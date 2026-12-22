@@ -400,11 +400,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Sincronización sin red en Android: repetición de la subida tras un 409 (una sola vez, misma familia y sesión), consulta de pendientes, trabajo único de WorkManager con red (política de cola, reintentos, 400 y 403 permanentes), carreras con «Actualizar» y el trabajo periódico, y pruebas"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         requested_by: "Claude Code"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "70a3853c78b780bf2c47cdd3480cb44737e1a74b"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: un bloqueante (la respuesta de una subida que llega tras cerrar sesión y volver a entrar la misma persona deja pendiente un borrado que nadie pidió; ya existía en otras vías y NonCancellable lo extiende a la subida inmediata), una Media (400 tras un fallo transitorio) y una Baja (pruebas de agotamiento). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué ve la familia al recuperar la red, consumo de batería y de datos, cambio de cuenta o de familia con trabajo programado y privacidad entre familias"
         status: "REVISADA"
