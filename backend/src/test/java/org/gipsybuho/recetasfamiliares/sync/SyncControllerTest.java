@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -50,6 +51,9 @@ class SyncControllerTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void pullsFamilyRecipeChangesWithDeletedContent() throws Exception {
@@ -141,7 +145,7 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.serverTime", notNullValue()))
                 .andExpect(jsonPath("$.recipes[0].id").value(recipeId))
                 .andExpect(jsonPath("$.recipes[0].title").value("Pure familiar"))
-                .andExpect(jsonPath("$.recipes[0].syncVersion").value(1))
+                .andExpect(jsonPath("$.recipes[0].syncVersion").value(3))
                 .andExpect(jsonPath("$.ingredients[0].id").value(ingredientId))
                 .andExpect(jsonPath("$.ingredients[0].recipeId").value(recipeId))
                 .andExpect(jsonPath("$.steps[0].id").value(stepId))
@@ -653,6 +657,161 @@ class SyncControllerTest {
                 .andExpect(jsonPath("$.favoriteRecipes[0].deleted").value(true));
     }
 
+    /** El contenido sube la versión de su receta: una respuesta anterior a él haría chocar el siguiente cambio propio. */
+    @Test
+    void theAckOfARecipeWithContentIsAValidBaseForTheNextChange() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-recipe-ack"), "Familia Respuesta Receta");
+        String recipeId = UUID.randomUUID().toString();
+        JsonNode ack = readTree(pushSync(user, """
+                {
+                  "recipes": [ { "id": "%s", "title": "Tarta", "deleted": false } ],
+                  "ingredients": [ { "id": "%s", "recipeId": "%s", "position": 1, "name": "Harina", "deleted": false } ],
+                  "steps": [ { "id": "%s", "recipeId": "%s", "position": 1, "instruction": "Mezclar", "deleted": false } ],
+                  "recipePhotos": [ { "id": "%s", "recipeId": "%s", "position": 1, "url": "https://example.test/foto.jpg",
+                                      "contentType": "image/jpeg", "deleted": false } ]
+                }
+                """.formatted(recipeId, UUID.randomUUID(), recipeId, UUID.randomUUID(), recipeId, UUID.randomUUID(), recipeId))
+                .andExpect(status().isOk()).andReturn());
+
+        long base = ack.at("/recipes/0/syncVersion").asLong();
+        org.junit.jupiter.api.Assertions.assertEquals(
+                pullSince(user, "1970-01-01T00:00:00Z").at("/recipes/0/syncVersion").asLong(), base);
+        pushSync(user, pushOf("recipes", "{ \"id\": \"%s\", \"baseSyncVersion\": %d, \"deleted\": true }".formatted(recipeId, base)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipes[0].deleted").value(true));
+    }
+
+    /**
+     * Solo hay un favorito por familia y receta, también borrado. Sin red, el móvil no siempre conoce el
+     * que ya existe y crea otro: si fallara, se quedaría sin subir nada más.
+     */
+    @Test
+    void aFavoriteMarkedAgainOfflineRestoresTheExistingOneAndDoesNotBlockTheBatch() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-favorite-again"), "Familia Favorito Repetido");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String first = UUID.randomUUID().toString();
+        String second = UUID.randomUUID().toString();
+        String stockId = UUID.randomUUID().toString();
+        pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", first, recipeId, null))).andExpect(status().isOk());
+        pushSync(user, pushOf("favoriteRecipes", "{ \"id\": \"" + first + "\", \"deleted\": true }")).andExpect(status().isOk());
+
+        pushSync(user, """
+                { "recipes": [], "ingredients": [], "steps": [], "favoriteRecipes": [ %s ], "stockItems": [ %s ] }
+                """.formatted(rowOf("favoriteRecipes", second, recipeId, null), rowOf("stockItems", stockId, null, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockItems[0].id").value(stockId))
+                .andExpect(jsonPath("$.favoriteRecipes.length()").value(2))
+                .andExpect(jsonPath("$.favoriteRecipes[0].id").value(first))
+                .andExpect(jsonPath("$.favoriteRecipes[0].deleted").value(false))
+                .andExpect(jsonPath("$.favoriteRecipes[0].syncVersion").value(3))
+                .andExpect(jsonPath("$.favoriteRecipes[1].id").value(second))
+                .andExpect(jsonPath("$.favoriteRecipes[1].deleted").value(true));
+        assertOnlyFavorite(user, first, false, 3L);
+    }
+
+    @Test
+    void aFavoriteAnotherPhoneAlreadyMarkedIsLeftAsItIs() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-favorite-twice"), "Familia Favorito Doble");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String first = UUID.randomUUID().toString();
+        String second = UUID.randomUUID().toString();
+        pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", first, recipeId, null))).andExpect(status().isOk());
+
+        pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", second, recipeId, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.favoriteRecipes[0].id").value(first))
+                .andExpect(jsonPath("$.favoriteRecipes[1].id").value(second))
+                .andExpect(jsonPath("$.favoriteRecipes[1].deleted").value(true));
+        assertOnlyFavorite(user, first, false, 1L);
+    }
+
+    /** La app publicada manda primero las altas: quitar y volver a marcar sin red llega en ese orden. */
+    @Test
+    void unmarkingAndMarkingAgainInTheSamePushLeavesItMarked() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-favorite-both"), "Familia Favorito Ida y Vuelta");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String first = UUID.randomUUID().toString();
+        pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", first, recipeId, null))).andExpect(status().isOk());
+
+        pushSync(user, pushOf("favoriteRecipes", rowOf("favoriteRecipes", UUID.randomUUID().toString(), recipeId, null)
+                        + ", { \"id\": \"" + first + "\", \"baseSyncVersion\": 1, \"deleted\": true }"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.favoriteRecipes.length()").value(2))
+                .andExpect(jsonPath("$.favoriteRecipes[?(@.id == '" + first + "')].deleted").value(false));
+        assertOnlyFavorite(user, first, false, 3L);
+    }
+
+    /** Otro borró la receta mientras aquí se marcaba sin red: el favorito se descarta, el resto sube. */
+    @Test
+    void aFavoriteOfADeletedRecipeIsDiscardedWithoutBlockingTheBatch() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-favorite-gone"), "Familia Favorito Sin Receta");
+        String recipeId = UUID.randomUUID().toString();
+        String favoriteId = UUID.randomUUID().toString();
+        String stockId = UUID.randomUUID().toString();
+        pushSync(user, pushOf("recipes", rowOf("recipes", recipeId, null, null))).andExpect(status().isOk());
+        pushSync(user, pushOf("recipes", "{ \"id\": \"" + recipeId + "\", \"deleted\": true }")).andExpect(status().isOk());
+
+        pushSync(user, """
+                { "recipes": [], "ingredients": [], "steps": [], "favoriteRecipes": [ %s ], "stockItems": [ %s ] }
+                """.formatted(rowOf("favoriteRecipes", favoriteId, recipeId, null), rowOf("stockItems", stockId, null, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockItems[0].id").value(stockId))
+                .andExpect(jsonPath("$.favoriteRecipes[0].id").value(favoriteId))
+                .andExpect(jsonPath("$.favoriteRecipes[0].deleted").value(true));
+    }
+
+    private void assertOnlyFavorite(RegisteredUser user, String id, boolean deleted, long syncVersion) {
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT id, deleted, sync_version FROM favorite_recipes WHERE family_id = ?", user.familyId());
+        org.junit.jupiter.api.Assertions.assertEquals(id, row.get("id"));
+        org.junit.jupiter.api.Assertions.assertEquals(deleted, row.get("deleted"));
+        org.junit.jupiter.api.Assertions.assertEquals(syncVersion, ((Number) row.get("sync_version")).longValue());
+    }
+
+    /** Quien conserva el identificador de algo de otra familia no puede escribirlo ni llevárselo a la suya. */
+    @Test
+    void pushingAnIdOfAnotherFamilyDoesNotTouchItsRow() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("sync-owner"), "Familia Propietaria");
+        RegisteredUser intruder = register(uniqueEmail("sync-intruder"), "Familia Ajena");
+        for (String section : java.util.List.of("recipes", "ingredients", "steps", "stockItems", "menuItems", "shoppingLists",
+                "shoppingListItems", "favoriteRecipes", "familyNotes", "recipePhotos")) {
+            String id = UUID.randomUUID().toString();
+            pushSync(owner, pushOf(section, rowOf(section, id, parentOf(section, owner), null))).andExpect(status().isOk());
+            JsonNode before = rowIn(owner, section, id);
+            org.junit.jupiter.api.Assertions.assertFalse(before.isMissingNode(), section);
+
+            int status = pushSync(intruder, pushOf(section, rowOf(section, id, parentOf(section, intruder), null)))
+                    .andReturn().getResponse().getStatus();
+
+            org.junit.jupiter.api.Assertions.assertTrue(status >= 400, section + ": " + status);
+            org.junit.jupiter.api.Assertions.assertEquals(before, rowIn(owner, section, id), section);
+            org.junit.jupiter.api.Assertions.assertTrue(rowIn(intruder, section, id).isMissingNode(), section);
+        }
+    }
+
+    private JsonNode rowIn(RegisteredUser user, String section, String id) {
+        for (JsonNode row : pullSince(user, "1970-01-01T00:00:00Z").get(section)) {
+            if (id.equals(row.get("id").asText())) {
+                return row;
+            }
+        }
+        return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+    }
+
+    private String parentOf(String section, RegisteredUser user) throws Exception {
+        if (section.equals("shoppingListItems")) {
+            String listId = UUID.randomUUID().toString();
+            pushSync(user, pushOf("shoppingLists", rowOf("shoppingLists", listId, null, null))).andExpect(status().isOk());
+            return listId;
+        }
+        return java.util.List.of("recipes", "stockItems", "shoppingLists").contains(section)
+                ? null : read(createRecipe(user, "Tarta").andReturn(), "id");
+    }
+
+    private JsonNode readTree(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
     private static final java.util.List<String> SECTIONS_WITH_PENDING_ROWS = java.util.List.of(
             "recipes", "ingredients", "steps", "stockItems", "favoriteRecipes", "familyNotes");
 
@@ -890,6 +1049,64 @@ class SyncControllerTest {
     }
 
     /**
+     * El móvil reenvía un alta cuya respuesta no llegó mientras la primera sigue guardándose: la fila aún
+     * no se ve, así que no hay fila que bloquear. El reenvío tiene que esperar igualmente.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"recipes", "stockItems", "favoriteRecipes", "familyNotes", "shoppingLists"})
+    void aResendWaitsForTheFirstPushStillCreatingTheRow(String section) throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-race-create"), "Familia Alta Doble");
+        String recipeId = read(createRecipe(user, "Tarta").andReturn(), "id");
+        String create = pushOf(section, rowOf(section, UUID.randomUUID().toString(), recipeId, null));
+
+        CountDownLatch written = new CountDownLatch(1);
+        CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(() ->
+                new TransactionTemplate(transactionManager).execute(status -> {
+                    pushInThisTransaction(user, create);
+                    written.countDown();
+                    return someoneWaitsForThisTransaction();
+                }));
+        org.junit.jupiter.api.Assertions.assertTrue(written.await(10, TimeUnit.SECONDS));
+
+        pushSync(user, create)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$." + section + "[0].deleted").value(false));
+        org.junit.jupiter.api.Assertions.assertTrue(first.get(20, TimeUnit.SECONDS), "el reenvío no llegó a esperar");
+    }
+
+    @Test
+    void twoPushesWithTheSameListsInOppositeOrderDoNotDeadlock() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-lists-order"), "Familia Listas Cruzadas");
+        String one = rowOf("shoppingLists", UUID.randomUUID().toString(), null, null);
+        String two = rowOf("shoppingLists", UUID.randomUUID().toString(), null, null);
+        pushSync(user, pushOf("shoppingLists", one + ", " + two)).andExpect(status().isOk());
+
+        CountDownLatch written = new CountDownLatch(1);
+        CompletableFuture<Boolean> holder = CompletableFuture.supplyAsync(() ->
+                new TransactionTemplate(transactionManager).execute(status -> {
+                    pushInThisTransaction(user, pushOf("shoppingLists", one));
+                    written.countDown();
+                    boolean waiting = someoneWaitsForThisTransaction();
+                    pushInThisTransaction(user, pushOf("shoppingLists", two));
+                    return waiting;
+                }));
+        org.junit.jupiter.api.Assertions.assertTrue(written.await(10, TimeUnit.SECONDS));
+
+        pushSync(user, pushOf("shoppingLists", two + ", " + one)).andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertTrue(holder.get(20, TimeUnit.SECONDS), "la segunda subida no llegó a esperar");
+    }
+
+    /** Se une a la transacción abierta en este hilo, así que nada queda confirmado hasta que ella termine. */
+    private void pushInThisTransaction(RegisteredUser user, String body) {
+        try {
+            pushSync(user, body).andExpect(status().isOk());
+            entityManager.flush();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
      * Guardar una nota, un favorito o un menú de una receta la retiene por su clave ajena. Si bloquear la
      * receta chocara con eso, dos operaciones cruzadas se esperarían entre sí y una acabaría en error.
      */
@@ -941,6 +1158,11 @@ class SyncControllerTest {
             case "favoriteRecipes" -> "\"recipeId\": \"" + recipeId + "\"";
             case "ingredients" -> "\"recipeId\": \"" + recipeId + "\", \"position\": 1, \"name\": \"Harina\"";
             case "steps" -> "\"recipeId\": \"" + recipeId + "\", \"position\": 1, \"instruction\": \"Mezclar\"";
+            case "shoppingLists" -> "\"name\": \"Semana\", \"completed\": false";
+            case "shoppingListItems" -> "\"shoppingListId\": \"" + recipeId + "\", \"position\": 1, \"name\": \"Pan\", \"checked\": false";
+            case "menuItems" -> "\"recipeId\": \"" + recipeId + "\", \"plannedDate\": \"2026-12-24\", \"mealType\": \"DINNER\"";
+            case "recipePhotos" -> "\"recipeId\": \"" + recipeId
+                    + "\", \"position\": 1, \"url\": \"https://example.test/foto.jpg\", \"contentType\": \"image/jpeg\"";
             default -> "\"title\": \"Tarta\"";
         };
         return "{ \"id\": \"" + id + "\", \"baseSyncVersion\": " + baseSyncVersion + ", " + fields + ", \"deleted\": false }";
