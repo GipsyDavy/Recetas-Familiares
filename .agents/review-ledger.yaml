@@ -448,3 +448,26 @@ tasks:
         round: 3
         verdict: "APROBADA_CON_RESERVAS"
         reviewed_commit: "cacd2fc4f0c10c1c557f2ac0b70607511b13fd38"
+  - id: "rel-2026-12-22-v150"
+    name: "Versión 1.5.0 de Android y escritorio"
+    risk: "H"
+    subsystem: "build-clientes"
+    status: "PLANIFICADA"
+    implementer: "Claude Code"
+    base_commit: "503eb3560cce5b685667df346071522ce54d539e"
+    blockers_open: 0
+    owned_paths:
+      - "android/app/build.gradle.kts"
+      - "desktop/pom.xml"
+      - "desktop/dependency-reduced-pom.xml"
+      - "desktop/build-installer.ps1"
+      - "docs/versiones/v1.5.0.md"
+    reviews:
+      - agent: "Codex"
+        scope: "Que el cambio se limite a los números de versión (versionCode 6 y versionName 1.5.0 en Android; 1.5.0 en pom.xml, dependency-reduced-pom.xml y build-installer.ps1), sin tocar dependencias, firma, R8 ni configuración de build, y que las comprobaciones de la compilación release sean suficientes"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
+      - agent: "Google Antigravity"
+        scope: "Que las notas de la versión describan con exactitud lo que cambia desde la 1.4.1 en Android y en escritorio, se entiendan sin conocimientos técnicos, avisen de lo necesario antes de actualizar y no prometan nada más"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
