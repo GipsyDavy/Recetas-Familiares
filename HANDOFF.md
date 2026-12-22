@@ -14,11 +14,11 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
 - **Por qué hay una tarea nueva:** el riesgo que aceptó el usuario el 2026-12-18 y los veredictos estaban ligados al commit
   y a la evidencia de la rama original. Al cambiar los dos, `feat-2026-12-18-lista-compra-cierre` queda SUSTITUIDA y esta
   sucesora abre rondas nuevas. Estado y veredictos, en el [registro](.agents/review-ledger.yaml).
-- **El Alta de la ronda 3 de Codex está corregida** por orden del usuario, tras reproducirla con pruebas: el cursor del pull va
-  30 s por detrás y Android busca desde el principio la fila que dio el 409 si no le llega. También las pruebas de
-  concurrencia, las negativas de `restoreItem` y las sugerencias de «Nueva lista» en escritorio. Residuos, en
-  [CONTINUAR.md](CONTINUAR.md).
-- **Siguiente paso:** ronda 1 de Codex y de Antigravity sobre el commit validado, con autorización del usuario para enviarlas.
+- **Tres bloqueantes abiertos, sin corregir**, contrastados con el código por Claude Code: ediciones pendientes con versión 0
+  que un 409 pisa; cursor de Android retenido por ingredientes y pasos que llegan con versión 0; y cursor final de un pull
+  de varias páginas, que debe ser el `serverTime` de la primera (Android, escritorio e iOS). Detalle en el
+  [informe de Codex](docs/operations/validation/feat-2026-12-22-lista-compra-main/codex.md).
+- **Siguiente paso:** reproducirlos con pruebas, corregirlos con autorización del usuario, rehacer la evidencia y pedir la ronda 2.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica la migración V21. Después se distribuye el APK: antes de instalarlo, cada familiar debe abrir la aplicación con
   red y esperar a que sincronice.
