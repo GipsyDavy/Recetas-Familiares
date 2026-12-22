@@ -39,8 +39,10 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   detenía toda la sincronización del teléfono) también afecta a la 1.4.1 publicada: el arreglo del servidor la desbloquea
   sin actualizar la aplicación.
 - **Ronda 1 de Antigravity: sin informe.** Pidió una ruta mal escrita, se le denegó y la sesión se cortó. No cuenta como ronda.
-- **Siguiente paso:** validar el commit de la corrección y, con el permiso ya dado por el usuario, enviar la ronda 2 a Codex
-  y la ronda 1 a Antigravity.
+- **Validada de nuevo** sobre `5193356` el 2026-12-22: servidor 279 pruebas, escritorio 174 (1 omitida) y Android 226, sin
+  fallos; `assembleDebug` correcto; escaneo sprint con salida 0. Sin prueba manual.
+- **Siguiente paso:** ronda 2 de Codex y ronda 1 de Antigravity, enviadas con autorización del usuario. Encargos y salidas en
+  `.superpowers/revision-5/` de este worktree (no versionado). Al recibirlas, registrar los informes y contrastar los hallazgos.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.
