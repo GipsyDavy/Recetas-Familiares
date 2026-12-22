@@ -36,7 +36,15 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   pruebas y con la respuesta retenida 28 s: la versión anterior borró el producto del servidor al volver a entrar; la corregida lo
   conservó, y no envió ningún borrado.
 - **Sin probar:** dispositivo real, compilación `release` y corte de una subida en el emulador (solo prueba automática).
-- **Siguiente paso:** con autorización del usuario, ronda 1 de Codex y Antigravity sobre `077f07a`.
+- **Ronda 1:** [Codex](docs/operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) pide cambios y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md) aprueba con reservas Bajas. R14, R15 y H10 cerrados.
+  - **Bloqueante R17:** es el límite de arriba, pero basta con haber vuelto a editar la fila mientras la subida estaba en vuelo. La sesión
+    caduca, la misma persona entra, llega el ACK y se descarta aunque Room sigue intacta: tras el 409 se pierde esa edición. Regresión de
+    `077f07a`. Contrastado leyendo el código, sin reproducir. Antigravity lo aceptó sin contemplar esa edición previa.
+  - **R19 y H11 (Bajas):** tras un 400 puede repetirse una petición equivalente, también si la descarga falló o cambió la familia.
+    **H9:** falta mirar la cancelación en las salidas de error. **R16 (Baja):** agotamiento de reintentos, solo por partes.
+  - **R18 (Media, anterior a la tarea):** las descargas directas de recetas y despensa pueden escribir en Room tras cerrar sesión. Aparte.
+- **Siguiente paso:** con el acuerdo del usuario, corregir R17, R19, H9 y H11 y pedir la ronda 2. Propuesta sin verificar para R17: que el
+  número identifique el contenido de Room y cambie al vaciarla, no al terminar la sesión; revisar entonces el cursor, que `clear()` borra.
 
 ## Pendiente en tareas aparte
 
