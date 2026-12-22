@@ -332,11 +332,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la lista de la compra rehecha sobre main: equivalencia con lo revisado en feat-2026-12-18-lista-compra-cierre, convivencia con el corte del WebSocket, persistencia y sincronización sin red, concurrencia en el servidor, migraciones V21 y Room v4 y aislamiento entre familias"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         requested_by: "Claude Code"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "6e16e8000b930c2a3d60dc0d689493ade859add4"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: tres Alta (marca de migración reintroducida desde la pantalla; ACK que pisa una edición posterior; escrituras simultáneas en el servidor sin bloqueo; las dos últimas, anteriores a la tarea) y una Media. Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias, privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "REVISADA"
