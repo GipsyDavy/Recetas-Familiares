@@ -474,5 +474,7 @@ tasks:
         reviewed_commit: "0ebd640e56b4d1f3883e48a07bb18a13851c7025"
       - agent: "Google Antigravity"
         scope: "Que las notas de la versión describan con exactitud lo que cambia desde la 1.4.1 en Android y en escritorio, se entiendan sin conocimientos técnicos, avisen de lo necesario antes de actualizar y no prometan nada más"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "0ebd640e56b4d1f3883e48a07bb18a13851c7025"
