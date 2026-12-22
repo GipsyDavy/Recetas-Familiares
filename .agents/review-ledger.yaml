@@ -315,10 +315,12 @@ tasks:
     name: "Lista de la compra manual integrada sobre main"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 0
+    blockers_open: 1
+    validated_commit: "7791f0105f7e469a9a3e9e6975e0d130a339e9f6"
+    evidence_sha256: "14413d532dee9596269dc9c8babab5d022ee0c25964eb5105586ded3323c7cb8"
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/schemas"
