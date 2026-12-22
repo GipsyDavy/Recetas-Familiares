@@ -51,7 +51,10 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
   que se reenvía sin fin (H23, de esta corrección; lo dan ambos), y la primera alta simultánea del mismo favorito por REST y por
   subida puede chocar (H24, heredado). [Codex](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/codex.md),
   [Antigravity](docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia/antigravity.md).
-- **Siguiente paso:** decide el usuario si se corrigen H19 a H24. A Codex le queda una ronda; a Antigravity, dos.
+- **Corregidos H19 a H24** por orden del usuario, reproducidos antes con pruebas. H22 se resuelve en el servidor: guardar
+  ingredientes, pasos o fotos ya no sube la versión de la receta. Detalle y consecuencias en `CONTINUAR.md`.
+- **Siguiente paso:** validar el commit y, si sale en verde, enviar la ronda 3 de Codex (la última) y la 2 de Antigravity, ya
+  autorizadas por el usuario.
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica las migraciones V21 y V22. El APK se reparte justo después. Solo quien haya marcado productos de la compra sin red
   con la versión anterior debe abrirla con red y esperar a que sincronice antes de instalar; el resto instala directamente.

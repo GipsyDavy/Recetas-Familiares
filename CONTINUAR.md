@@ -7372,12 +7372,21 @@ DESPUES del `204`, en un comando aparte.
   envío y dos subidas con listas cruzadas no se interbloquean. Android: una respuesta vieja ya no rebaja la versión base de
   un cambio posterior, y volver a marcar sin red reutiliza el favorito quitado. Lo de los favoritos afecta también a la 1.4.1
   publicada, y el arreglo del servidor basta para desbloquearla.
+- 2026-12-22, ronda 2 de Codex y ronda 1 de Antigravity: corregidos H19 a H24, reproducidos antes con pruebas. Android ya no
+  reutiliza el favorito quitado: marcar sin red crea siempre uno nuevo, que el servidor une al que tenga, así que no parte de
+  una versión caducada ni lo pisa la respuesta de su borrado; y borrar una receta que nunca subió olvida su favorito.
+  Servidor: el favorito de una receta que la familia no tiene se descarta en vez de detener la subida, lo que también
+  desbloquea la 1.4.1; marcar por primera vez bloquea la receta; y guardar ingredientes, pasos o fotos ya no sube la versión
+  de la receta, solo su fecha. Una prueba recorre 1536 órdenes distintos de marcar, quitar y sincronizar un favorito, con
+  red, sin red, perdiendo la respuesta y durante la subida.
+- Consecuencia de lo anterior: borrar sin red una receta cuyos ingredientes, pasos o fotos cambió otra persona la borra, como
+  con red. Antes daba conflicto y reaparecía. Editarla sin red ya no choca con ese cambio de contenido y se conservan los dos.
 - Residuos: si se pierde la respuesta de un favorito marcado sin red y otra persona lo quita antes del reenvío, vuelve a
   quedar marcado. Editar sin red una nota ligada a una receta que otro borró sigue dando 400 y detiene la subida; Android no
   crea notas ligadas a recetas. Subir el identificador de una fila de otra familia falla con 500 y no la toca: lo impide
   la base de datos, no una comprobación expresa, y queda protegido con una prueba.
-- Residuos: los menús no se bloquean (ningún cliente los edita sin red). Algo creado sin red, cuya subida llegó pero perdió la
-  respuesta, y borrado después en el teléfono puede reaparecer. Un listado pedido por REST antes de una subida y recibido
+- Residuos: los menús no se bloquean (ningún cliente los edita sin red). Algo creado en el teléfono, cuya petición llegó pero
+  perdió la respuesta, y borrado antes de volver a sincronizar puede reaparecer. Un listado pedido por REST antes de una subida y recibido
   después puede mostrar el dato anterior hasta la siguiente sincronización. Mientras se sube una foto, otras escrituras de
   esa receta esperan.
 - Residuos: hasta que un teléfono instale la versión nueva, la 1.4.1 sigue subiendo sus copias en versión 0 de despensa, notas,

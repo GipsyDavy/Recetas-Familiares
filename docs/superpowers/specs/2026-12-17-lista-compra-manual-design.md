@@ -194,10 +194,14 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
 - **Una subida por familia cada vez:** cada subida bloquea primero la fila de su familia. Un reenvío espera a que termine el
   primer envío, aunque este aún esté creando la fila, y dos subidas con varias listas no se esperan entre sí. Las escrituras
   REST no esperan por la familia.
-- **La respuesta de una receta lleva su versión final,** contados sus ingredientes, pasos y fotos. En Android, una respuesta
-  más vieja que la versión base de la fila no la cambia, aunque la fila vuelva a estar pendiente.
+- **La versión de una receta cambia solo con sus propios datos.** Ingredientes, pasos y fotos tienen la suya; guardarlos
+  actualiza la fecha de la receta, para que las descargas la traigan, pero no su versión. Así, guardar una receta con su
+  contenido no deja en el teléfono una versión caducada. En Android, una respuesta más vieja que la versión base de la fila
+  no la cambia, aunque la fila vuelva a estar pendiente.
 - **Un favorito por familia y receta:** si llega un alta con otro identificador, el servidor recupera el que ya existe y
-  devuelve el nuevo como borrado. Un favorito de una receta borrada se descarta igual. Ninguno de los dos detiene la subida.
-  Volver a marcar sin red reutiliza el favorito quitado y su versión base.
+  devuelve el nuevo como borrado. Un favorito de una receta borrada, o que la familia no tiene, se descarta igual. Ninguno
+  detiene la subida. Marcar por primera vez bloquea la receta, así que dos personas a la vez dejan un solo favorito. En
+  Android, marcar sin red crea siempre un favorito nuevo y quitarlo alcanza a todas sus copias; borrar una receta que nunca
+  subió olvida también su favorito.
 - **Qué retiene el cursor:** solo un pendiente cuya versión en el servidor ya no es su versión base. Los ingredientes y pasos
   solo cuentan como pendientes si lo está su receta.
