@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -36,6 +37,7 @@ import org.gipsybuho.recetasfamiliares.core.AppUpdate
 import org.gipsybuho.recetasfamiliares.core.SoundEffect
 import org.gipsybuho.recetasfamiliares.core.SoundLevel
 import org.gipsybuho.recetasfamiliares.core.SoundPlayer
+import org.gipsybuho.recetasfamiliares.data.local.PendingRow
 import org.gipsybuho.recetasfamiliares.data.remote.ChatSocket
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatMessageDto
 import org.gipsybuho.recetasfamiliares.data.repository.CHAT_MAX_BODY_LENGTH
@@ -208,7 +210,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 // Un wipe de logout aun en vuelo debe terminar antes de cargar
                 // la sesion nueva: si no, podria borrar datos recien sincronizados.
                 wipeJob?.join()
-                container.authRepository.login(email, password)
+                container.authRepository.login(email, password, container.serverUrlStore.baseUrl)
                 // El repositorio acaba de persistir el usuario en la sesion. Estos
                 // tres flujos toman su valor en el constructor y no son reactivos
                 // (a diferencia de familyIdFlow), asi que hay que releerlos: si no,
@@ -244,6 +246,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
      *  siguiente login (fail-closed). */
     private fun wipeLocalCaches() {
         container.sessionStore.pendingWipe = true
+        container.sessionStore.invalidateCache()
         wipeJob = viewModelScope.launch(Dispatchers.IO) {
             runCatching { container.database.clearAllTables() }
                 .onSuccess { container.sessionStore.pendingWipe = false }
@@ -358,6 +361,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             _avatarUrl.value = null
             _families.value = emptyList()
             clearFamilyScopedState()
+        } else if (before != normalized && container.sessionStore.cacheServer == null) {
+            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
+            container.sessionStore.cacheServer = before
         }
         return true
     }
@@ -378,6 +384,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             _avatarUrl.value = null
             _families.value = emptyList()
             clearFamilyScopedState()
+        } else if (before != after && container.sessionStore.cacheServer == null) {
+            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
+            container.sessionStore.cacheServer = before
         }
     }
 
@@ -690,7 +699,34 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private var pendingSyncJob: Job? = null
+
+    /**
+     * Programa una subida por cada edición sin subir de la familia activa, también si quedó algo anterior
+     * que no pudo subir. Que la sincronización retire filas no programa nada. Sin familia activa (sesión
+     * cerrada u otro servidor) cancela la que hubiera.
+     */
+    private fun uploadPendingWhenOnline(workManager: WorkManager) {
+        // La pantalla se vuelve a crear al girar el móvil: no es una edición nueva
+        if (pendingSyncJob?.isActive == true) return
+        pendingSyncJob = viewModelScope.launch {
+            var known = emptySet<PendingRow>()
+            container.sessionStore.familyIdFlow
+                .flatMapLatest { familyId ->
+                    if (familyId.isNullOrBlank()) flowOf(null to emptySet())
+                    else container.database.pendingSyncDao().observePending(familyId).map { familyId to it.toSet() }
+                }
+                .distinctUntilChanged()
+                .collect { (familyId, pending) ->
+                    if (familyId == null) SyncWorker.cancelPending(workManager)
+                    else if (!known.containsAll(pending)) SyncWorker.enqueuePending(workManager)
+                    known = pending
+                }
+        }
+    }
+
     fun scheduleSync(workManager: WorkManager) {
+        uploadPendingWhenOnline(workManager)
         val syncRequest = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES)
             .setConstraints(
                 Constraints.Builder()

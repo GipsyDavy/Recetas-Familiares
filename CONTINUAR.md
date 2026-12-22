@@ -7410,3 +7410,34 @@ DESPUES del `204`, en un comando aparte.
   cualquiera puede añadir.
 - Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
   producción y el permiso del usuario. La fusión la decide el usuario.
+
+## 2026-12-22 - Compra en producción y defectos de uso de la prueba manual
+
+- La PR #42 se fusionó en main (7fdcc5a) y el servidor se desplegó con V21 y V22. Falta publicar la 1.5.0 de Android y de
+  escritorio, y cerrar la PR #37, que la #42 sustituye. Cada paso necesita una orden del usuario.
+- La prueba manual, en emulador y escritorio contra la base de pruebas, no perdió datos y encontró seis defectos. Corregidos en
+  la rama fix/compra-defectos-uso:
+  - Android: el aviso «Deshacer» quedaba bajo el teclado; una cantidad no válida no se explicaba; «atrás» dentro de una lista
+    cerraba la aplicación.
+  - Escritorio: lo comprado no se leía con tema oscuro, porque usaba un color inexistente; y sin conexión salía el error de red
+    en inglés, tanto en la vista como en la ventana de sincronización.
+  - Android, tarea H fix-2026-12-22-subida-al-reconectar: lo guardado sin red esperaba hasta 30 minutos. Ahora sube al volver la
+    red, aunque la aplicación esté cerrada, y tras un 409 lo que no chocaba sube en la misma sincronización.
+- Comprobado en pantalla con esos arreglos: con la aplicación cerrada, un producto añadido sin red subió 8 s después de volver.
+- Tras la revisión de esa tarea H: cada edición sin subir programa su propia subida, que espera 10 s desde que se guarda y a que haya
+  red, aunque quede algo anterior que no pudo subir. Hay como mucho una subida en marcha y otra detrás; al cerrar sesión o cambiar de
+  servidor se cancela la que está programada. Los reintentos paran a los 5 (unos 15 minutos). El trabajo periódico hace un intento cada 30 minutos y solo
+  repite antes una descarga a medias.
+- Una subida ya enviada no se corta hasta guardar la respuesta: antes, sustituirla podía hacer perder lo que se editara después.
+- Android, tarea H fix-2026-12-22-subida-y-sesion, sucesora de la anterior: cerrar sesión con una subida en vuelo y volver a entrar
+  enseguida con la misma cuenta podía borrar del servidor lo que se acababa de subir. Reproducido en el emulador y corregido: lo que
+  responde a lo que había antes de vaciar los datos del teléfono se descarta. Tras un 400, lo que sigue siendo válido sube en la misma
+  sincronización. Si la sesión caduca sola no se vacía nada, y lo editado durante la subida se conserva al volver a entrar, también si
+  entretanto se elige otro servidor sin llegar a entrar. Entrar en otro servidor vacía los datos del teléfono, incluido lo no subido.
+- Residuos: si el servidor rechaza el lote (401, 403 y otros 4xx, salvo 408 y 429, que se reintentan; el 400, a la segunda) no se insiste, y queda para el trabajo
+  periódico o la siguiente edición. Si la red o el proceso caen después de que el servidor acepte y antes de que llegue la
+  respuesta, y se vuelve a editar lo mismo, gana el servidor y ese último cambio se pierde (sprint 2.2). Solo se sube lo de la
+  familia activa: si se cambia de familia antes de recuperar la red, lo de la otra espera a que se vuelva a ella. Si Android cierra
+  el proceso justo al guardar, antes de programar la subida, sube con el trabajo periódico o al abrir la aplicación.
+- Vistos y sin tocar: en Android «atrás» tampoco está tratado en receta ni en chats; en escritorio otras vistas muestran el error
+  técnico, y el listado de listas sale blanco con tema oscuro.

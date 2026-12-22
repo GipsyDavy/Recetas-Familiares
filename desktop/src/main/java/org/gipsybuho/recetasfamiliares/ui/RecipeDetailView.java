@@ -561,7 +561,7 @@ public class RecipeDetailView extends VBox {
     private void updateFavButton(String recipeId) {
         boolean isFav = context.getFavoriteRepository().findByRecipeId(recipeId).isPresent();
         favBtn.setText(isFav ? "♥  Favorito" : "♡  Favorito");
-        favBtn.setStyle(isFav ? "-fx-text-fill: -color-error;" : "");
+        favBtn.setStyle(isFav ? "-fx-text-fill: recetas-error;" : "");
     }
 
     private void toggleFavorite() {

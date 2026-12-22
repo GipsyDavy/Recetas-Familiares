@@ -73,9 +73,10 @@ class SyncRepositoryE2eTest {
         lastSyncTimes.clear()
         every { sessionStore.familyId } answers { familyId }
         every { sessionStore.userId } returns "user-e2e"
+        every { sessionStore.cacheGeneration } returns 0
         every { sessionStore.familyIdFlow } returns familyIdFlow
         every { sessionStore.lastSyncTimeFor(any()) } answers { lastSyncTimes[firstArg()] }
-        every { sessionStore.setLastSyncTime(any(), any()) } answers {
+        every { sessionStore.setLastSyncTime(any(), any(), any()) } answers {
             lastSyncTimes[firstArg<String>()] = secondArg()
         }
 
@@ -284,7 +285,7 @@ class SyncRepositoryE2eTest {
         familyId = null
         store.stockItems["stock-pending"] = stockEntity("stock-pending", syncVersion = -2L)
 
-        val result = SyncWorkerRunner.run {
+        val result = SyncWorkerRunner.run(0) {
             repository.pushThenPull()
         }
 

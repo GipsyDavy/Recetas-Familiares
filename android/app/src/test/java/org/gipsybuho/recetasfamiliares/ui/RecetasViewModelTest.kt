@@ -4,6 +4,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -87,6 +89,23 @@ class RecetasViewModelTest {
 
         return RecetasViewModel(container)
     }
+
+    // --- Respuestas que llegan tarde ---
+
+    @Test
+    fun `cerrar la sesion invalida las respuestas pendientes antes de vaciar Room`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = buildViewModel()
+
+            viewModel.logout()
+
+            verify(timeout = 5_000) { database.clearAllTables() }
+            verifyOrder {
+                authRepository.logout()
+                sessionStore.invalidateCache()
+                database.clearAllTables()
+            }
+        }
 
     // --- Aislamiento entre familias ---
 
@@ -447,7 +466,8 @@ class RecetasViewModelTest {
             assertNull(viewModel.email.value)
 
             // AuthRepository.login persiste el usuario en la sesion (Repositories.kt).
-            coEvery { authRepository.login(any(), any()) } answers {
+            every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
+            coEvery { authRepository.login(any(), any(), "https://casa.example.test/") } answers {
                 every { sessionStore.displayName } returns "Emma"
                 every { sessionStore.email } returns "emma@example.test"
                 Unit

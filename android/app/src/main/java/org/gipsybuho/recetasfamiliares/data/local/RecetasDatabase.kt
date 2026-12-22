@@ -31,4 +31,5 @@ abstract class RecetasDatabase : RoomDatabase() {
     abstract fun familyNoteDao(): FamilyNoteDao
     abstract fun recipePhotoDao(): RecipePhotoDao
     abstract fun legacyCopyDao(): LegacyCopyDao
+    abstract fun pendingSyncDao(): PendingSyncDao
 }

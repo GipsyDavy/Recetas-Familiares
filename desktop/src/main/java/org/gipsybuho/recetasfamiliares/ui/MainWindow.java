@@ -700,7 +700,7 @@ public class MainWindow {
                 });
             } catch (Exception ex) {
                 Platform.runLater(() ->
-                        showAlert("Error de sincronización", ex.getMessage()));
+                        showAlert("Error de sincronización", ShoppingListView.loadErrorText(ex)));
             }
         });
     }

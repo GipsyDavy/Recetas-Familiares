@@ -28,6 +28,7 @@ class AuthRepositoryUserChangeTest {
     private val repository = AuthRepository(api, sessionStore) { wipes++ }
 
     private fun stubLogin(userId: String) {
+        every { sessionStore.cacheServer } returns SERVER
         coEvery { api.login(any()) } returns AuthResponseDto(
             accessToken = "access",
             refreshToken = "refresh",
@@ -42,7 +43,7 @@ class AuthRepositoryUserChangeTest {
         every { sessionStore.lastKnownUserId } returns "user-anterior"
         stubLogin("user-nuevo")
 
-        repository.login("u@example.com", "password")
+        repository.login("u@example.com", "password", SERVER)
 
         assertEquals(1, wipes)
     }
@@ -52,7 +53,7 @@ class AuthRepositoryUserChangeTest {
         every { sessionStore.lastKnownUserId } returns "user-igual"
         stubLogin("user-igual")
 
-        repository.login("u@example.com", "password")
+        repository.login("u@example.com", "password", SERVER)
 
         assertEquals(0, wipes)
     }
@@ -62,7 +63,7 @@ class AuthRepositoryUserChangeTest {
         every { sessionStore.lastKnownUserId } returns null
         stubLogin("user-nuevo")
 
-        repository.login("u@example.com", "password")
+        repository.login("u@example.com", "password", SERVER)
 
         assertEquals(0, wipes)
     }
@@ -71,13 +72,14 @@ class AuthRepositoryUserChangeTest {
     fun `el wipe corre antes de escribir la sesion nueva`() = runTest {
         val events = mutableListOf<String>()
         every { sessionStore.lastKnownUserId } returns "user-anterior"
+        every { sessionStore.invalidateCache() } answers { events += "invalidate" }
         every { sessionStore.accessToken = any() } answers { events += "session" }
         stubLogin("user-nuevo")
         val repo = AuthRepository(api, sessionStore) { events += "wipe" }
 
-        repo.login("u@example.com", "password")
+        repo.login("u@example.com", "password", SERVER)
 
-        assertEquals(listOf("wipe", "session"), events)
+        assertEquals(listOf("invalidate", "wipe", "session"), events)
     }
 
     @Test
@@ -86,7 +88,7 @@ class AuthRepositoryUserChangeTest {
         stubLogin("user-nuevo")
         val repo = AuthRepository(api, sessionStore) { error("wipe fallido") }
 
-        val result = runCatching { repo.login("u@example.com", "password") }
+        val result = runCatching { repo.login("u@example.com", "password", SERVER) }
 
         assertTrue(result.isFailure)
         verify(exactly = 0) { sessionStore.accessToken = any() }
@@ -98,9 +100,13 @@ class AuthRepositoryUserChangeTest {
         every { sessionStore.pendingWipe } returns true
         stubLogin("user-igual")
 
-        repository.login("u@example.com", "password")
+        repository.login("u@example.com", "password", SERVER)
 
         assertEquals(1, wipes)
         verify { sessionStore.pendingWipe = false }
+    }
+
+    private companion object {
+        const val SERVER = "https://casa.example.test/"
     }
 }

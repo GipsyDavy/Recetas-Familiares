@@ -128,7 +128,7 @@ public class ShoppingListView extends VBox {
                     statusLabel.setText(lists.size() + " listas");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error al cargar: " + ex.getMessage()));
+                Platform.runLater(() -> statusLabel.setText(loadErrorText(ex)));
             }
         });
     }
@@ -205,7 +205,7 @@ public class ShoppingListView extends VBox {
                 });
                 warmHistory(stockLoaded);
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error: " + ex.getMessage()));
+                Platform.runLater(() -> statusLabel.setText(loadErrorText(ex)));
             }
         });
     }
@@ -343,7 +343,7 @@ public class ShoppingListView extends VBox {
             cb.setAccessibleText("Comprado: " + item.name());
 
             Label name = new Label(item.name());
-            if (item.checked()) name.setStyle("-fx-text-fill: -color-outline; -fx-strikethrough: true;");
+            if (item.checked()) name.getStyleClass().add("shopping-item-checked");
             VBox text = new VBox(2, name);
             String detail = itemDetail(item);
             if (!detail.isEmpty()) {
@@ -599,6 +599,13 @@ public class ShoppingListView extends VBox {
         return NOT_SAVED;
     }
 
+    /** Al cargar no se ha escrito nada: el texto no puede hablar de guardar. */
+    static String loadErrorText(Throwable ex) {
+        return ex instanceof ApiException api && api.getHttpStatus() == 0
+                ? "No hay conexión. Comprueba la red y prueba de nuevo."
+                : "No se han podido cargar los datos. Prueba de nuevo.";
+    }
+
     private static void fadeOut(Node node, Runnable then) {
         if (MotionPreferences.isReducedMotion()) {
             then.run();
@@ -655,7 +662,7 @@ public class ShoppingListView extends VBox {
                         context.getShoppingListRepository().loadItems(selected.id());
                 Platform.runLater(() -> { if (!stale(started)) saveListToFile(selected, items); });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error al exportar: " + ex.getMessage()));
+                Platform.runLater(() -> statusLabel.setText(loadErrorText(ex)));
             }
         });
     }
