@@ -81,8 +81,12 @@ class SessionStore(context: Context) {
         preferences.getString(lastSyncKey(familyId), null)
 
     /** El cursor se escribe bajo la familia del pull: un sync en vuelo de la
-     *  familia anterior no puede corromper el cursor de la nueva. */
-    fun setLastSyncTime(familyId: String, value: String?) {
+     *  familia anterior no puede corromper el cursor de la nueva. Tampoco el
+     *  de una sesion anterior ([generation]): Room se vacio al cerrarla y lo
+     *  ya descargado no volveria a bajar. */
+    @Synchronized
+    fun setLastSyncTime(familyId: String, value: String?, generation: Int) {
+        if (generation != this.generation) return
         preferences.edit { putString(lastSyncKey(familyId), value) }
     }
 
@@ -109,6 +113,12 @@ class SessionStore(context: Context) {
         get() = preferences.getBoolean("pending_wipe", false)
         set(value) = preferences.edit { putBoolean("pending_wipe", value) }
 
+    /** Cambia al cerrar la sesión: volver a entrar con la misma cuenta es otra sesión. */
+    @Volatile
+    var generation: Int = 0
+        private set
+
+    @Synchronized
     fun clear() {
         val lastUser = lastKnownUserId
         val wipePending = pendingWipe
@@ -117,6 +127,8 @@ class SessionStore(context: Context) {
             if (lastUser != null) putString("last_user_id", lastUser)
             if (wipePending) putBoolean("pending_wipe", true)
         }
+        // Despues de borrar la persona: quien lea antes obtiene la sesion vieja, nunca la nueva con la persona anterior
+        generation++
         _familyId.value = null
         _familyRole.value = null
     }

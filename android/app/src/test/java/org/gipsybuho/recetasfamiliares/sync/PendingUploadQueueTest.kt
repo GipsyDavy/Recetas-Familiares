@@ -216,13 +216,18 @@ class PendingUploadQueueTest {
         awaitQueue { it.isEmpty() }
     }
 
-    /** La subida acabó dejando pendientes esas filas. */
+    /**
+     * La subida acabó dejando pendientes esas filas. No espera los cinco reintentos: ejecuta solo el último,
+     * que devuelve success sin haber subido nada. Cuántos hay se comprueba en [SyncWorkerTest].
+     */
     private fun givenExhaustedUploadOf(vararg rows: PendingRow): PendingRow {
         viewModel.scheduleSync(workManager)
         pendingA.value = rows.toList()
-        val upload = awaitQueue { it.size == 1 }.single()
-        workManager.cancelWorkById(upload.id).result.get()
+        awaitQueue { it.size == 1 }
+        PreviousUpload.behaviour = { ListenableWorker.Result.success() }
+        val last = enqueuePrevious()
         awaitQueue { it.isEmpty() }
+        assertEquals(State.SUCCEEDED, info(last).state)
         return rows.first()
     }
 

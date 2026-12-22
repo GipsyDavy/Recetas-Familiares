@@ -121,9 +121,10 @@ class SyncRepositoryTest {
         savedLastSyncTime = null
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.userId } returns USER_ID
+        every { sessionStore.generation } returns 0
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
         every { sessionStore.lastSyncTimeFor(FAMILY_ID) } returns null
-        every { sessionStore.setLastSyncTime(FAMILY_ID, any()) } answers { savedLastSyncTime = secondArg() }
+        every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { savedLastSyncTime = secondArg() }
 
         repository = SyncRepository(api, database, sessionStore, transactor)
     }
@@ -412,6 +413,7 @@ class SyncRepositoryTest {
         val thrown = runCatching { repository.pushThenPull() }.exceptionOrNull()
 
         assertTrue("el error se relanza para que el worker reintente", thrown is HttpException)
+        coVerify(exactly = 1) { api.pushSync(any(), any()) } // el mismo lote volvería a rechazarse
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
         assertTrue("el pull protegido no pisa lo pendiente", upserts.flatten().none { it.id == "i-edit" })
     }

@@ -88,7 +88,7 @@ internal object SyncWorkerRunner {
             throw e
         } catch (e: HttpException) {
             when (e.code()) {
-                // El primer 400 puede ser por productos de una lista que otro borró: el siguiente lote ya no los lleva
+                // La sincronización ya repite una vez sin lo que sobraba. Otro intento cubre que no pudiera descargarlo
                 400 -> if (attempt == 0) Result.retry() else Result.success()
                 408, 429 -> retryOrLeave(attempt)
                 in 400..499 -> Result.success()

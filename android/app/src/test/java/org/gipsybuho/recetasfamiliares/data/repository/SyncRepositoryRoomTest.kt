@@ -9,8 +9,10 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.gipsybuho.recetasfamiliares.core.SessionStore
@@ -27,6 +29,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
@@ -54,6 +57,7 @@ class SyncRepositoryRoomTest {
     private lateinit var database: RecetasDatabase
     private lateinit var repository: SyncRepository
     private var cursor: String? = null
+    private var generation = 0
 
     @Before
     fun setUp() {
@@ -62,8 +66,9 @@ class SyncRepositoryRoomTest {
         ).build()
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.userId } returns "user-1"
+        every { sessionStore.generation } answers { generation }
         every { sessionStore.lastSyncTimeFor(FAMILY_ID) } answers { cursor }
-        every { sessionStore.setLastSyncTime(FAMILY_ID, any()) } answers { cursor = secondArg() }
+        every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { if (thirdArg<Int>() == generation) cursor = secondArg() }
         repository = SyncRepository(api, database, sessionStore, RoomTransactor(database))
     }
 
@@ -206,10 +211,120 @@ class SyncRepositoryRoomTest {
 
         val stored = database.stockDao().observeStock(FAMILY_ID).first().single()
         assertEquals("la respuesta se guarda aunque se corte", 2L, stored.syncVersion)
+        coVerify(exactly = 0) { api.pullSync(any(), any(), any()) }
         database.stockDao().upsertAll(listOf(stored.copy(quantity = 7.0, updatedAt = T2, syncVersion = -stored.syncVersion)))
         repository.pushThenPull()
         assertEquals(listOf(1L to 5.0, 2L to 7.0), pushes.map { push -> push.stockItems.orEmpty().single().let { it.baseSyncVersion to it.quantity } })
         assertEquals(7.0, database.stockDao().observeStock(FAMILY_ID).first().single().quantity)
+    }
+
+    /** Cerrar sesión vacía Room: la fila que falta no la borró nadie. */
+    @Test
+    fun `una respuesta que llega tras cerrar sesion y volver a entrar no borra nada`() = runTest {
+        cursor = T0
+        database.stockDao().upsertAll(listOf(
+            StockItemEntity("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T1, -1L, false)))
+        val sent = CompletableDeferred<Unit>()
+        val accepted = CompletableDeferred<Unit>()
+        val pushes = mutableListOf<SyncPushRequestDto>()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(serverTime = T2)
+        coEvery { api.pushSync(FAMILY_ID, capture(pushes)) } coAnswers {
+            sent.complete(Unit)
+            accepted.await()
+            uploaded(pushes.last(), serverTime = T2, version = pushes.size + 1L)
+        }
+
+        val upload = launch { repository.pushThenPull() }
+        sent.await()
+        logOutAndBackIn()
+        accepted.complete(Unit)
+        upload.join()
+
+        assertEquals("no queda ningún borrado por subir", false, repository.hasPending())
+        repository.pushThenPull()
+        assertEquals("solo se subió la edición", 1, pushes.size)
+    }
+
+    /** Con el cursor avanzado sobre una Room recién vaciada, lo anterior no volvería a bajar. */
+    @Test
+    fun `una descarga de la sesion anterior no mueve el cursor de la nueva`() = runTest {
+        cursor = T0
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } coAnswers {
+            asked.complete(Unit)
+            answer.await()
+            serverState(serverTime = T1)
+        }
+
+        val download = launch { repository.pullOnce() }
+        asked.await()
+        logOutAndBackIn()
+        answer.complete(Unit)
+        download.join()
+
+        assertEquals(null, cursor)
+        assertEquals(emptyList<StockItemEntity>(), database.stockDao().observeStock(FAMILY_ID).first())
+    }
+
+    @Test
+    fun `un lote preparado en la sesion anterior no se envia en la nueva`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns serverState(serverTime = T1)
+        val room = RoomTransactor(database)
+        val sync = SyncRepository(api, database, sessionStore, object : Transactor {
+            override suspend fun <R> run(block: suspend () -> R): R = room.run(block).also { generation++ }
+        })
+
+        sync.pushThenPull()
+
+        coVerify(exactly = 0) { api.pushSync(any(), any()) }
+    }
+
+    @Test
+    fun `tras un 409 no se repite la subida en otra sesion de la misma persona`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            generation++
+            serverState(serverTime = T1)
+        }
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 1) { api.pushSync(any(), any()) }
+    }
+
+    /** Otro borró la lista: el lote entero se rechaza por sus productos, pero lo demás es válido. */
+    @Test
+    fun `tras un 400 se sube en la misma sincronizacion lo que sigue siendo valido`() = runTest {
+        cursor = T0
+        database.shoppingListDao().upsertAll(listOf(
+            ShoppingListEntity("l-1", FAMILY_ID, "Semana", null, null, null, false, T0, T0, 1L, false)))
+        database.shoppingListItemDao().upsertAll(listOf(
+            ShoppingListItemEntity("p-1", "l-1", 1, "Pan", null, null, false, null, T0, T0, 0L, false)))
+        database.stockDao().upsertAll(listOf(
+            StockItemEntity("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T1, -1L, false)))
+        val pushes = mutableListOf<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushes)) } answers {
+            if (pushes.last().shoppingListItems != null) throw http(400)
+            uploaded(pushes.last(), serverTime = T2, version = 2L)
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(serverTime = T1).copy(
+            shoppingLists = listOf(
+                ShoppingListDto("l-1", FAMILY_ID, "Semana", null, null, null, false, T0, T1, 2L, true)))
+
+        repository.pushThenPull()
+
+        assertEquals(listOf(true, false), pushes.map { it.shoppingListItems != null })
+        assertEquals("s-1", pushes.last().stockItems.orEmpty().single().id)
+        assertEquals(false, repository.hasPending())
+    }
+
+    /** Lo que hace la aplicación al salir (vacía sesión y Room) y al volver a entrar con la misma cuenta. */
+    private fun logOutAndBackIn() {
+        generation++
+        cursor = null
+        runBlocking(Dispatchers.IO) { database.clearAllTables() }
     }
 
     @Test

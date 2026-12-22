@@ -50,7 +50,7 @@ class SyncWorkerRunnerTest {
 
         assertEquals(Result.retry(), after(IOException("sin red")))
         assertEquals(Result.retry(), after(http(503)))
-        // Tras un 400 el siguiente lote ya no lleva los productos de una lista que otro borró
+        // La sincronización ya repite sola tras un 400, pero pudo cortarse al descargar qué sobraba
         assertEquals(Result.retry(), after(http(400)))
         // success y no failure: el fallo arrastraría a la subida que espera detrás, quizá de otra familia
         assertEquals(Result.success(), after(http(403)))
