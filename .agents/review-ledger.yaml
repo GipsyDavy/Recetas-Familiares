@@ -484,7 +484,7 @@ tasks:
     name: "Android guarda la receta entera sin duplicarla ni perder ingredientes o pasos"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "669ed1e806d0d625c78757e7c8a3eb1d0a481bc8"
     blockers_open: 0

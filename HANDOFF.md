@@ -32,7 +32,9 @@ Rama local `fix/recetas-guardado`, en el worktree `recetas-lista-compra`, desde 
   bloquea la subida de todo (candidata al 2.2). H31 y H33, sin sprint.
 - **Antes de la próxima versión de Android:** sprint 2.4, en el servidor. La subida por sincronización no enciende en los demás el aviso de
   novedades de recetas, que sí daba el alta directa.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, PR y fusión.
+- **Revisiones:** Codex y Antigravity aprueban con reservas en la ronda 2, sobre `b47bf53`, sin bloqueantes. Quedan R35 y H37 (restos de una receta
+  borrada en las sugerencias de la compra) y R36 (una prueba) en el 2.2, y H35 (texto al editar tras cambiar de familia) sin sprint.
+- **Siguiente paso:** PR y fusión, con la autorización de abajo. No despliega nada: solo cambia Android. Después, el sprint 2.4.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
 
