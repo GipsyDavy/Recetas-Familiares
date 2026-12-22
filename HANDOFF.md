@@ -12,10 +12,9 @@ Rama `fix/ws-expulsion-miembro`, en el worktree `recetas-ws-expulsion`. Empezar 
 - **Punto de corte:** la rama se rehízo el 2026-12-22 sobre `main` (`e8a044f`), con los mismos commits y el código idéntico.
   La anterior está en `backup/ws-expulsion-pre-main` (`69c9083`, solo local). Evidencia renovada sobre `b2643a1`. Estado y
   veredictos, en el [registro](.agents/review-ledger.yaml).
-- **Siguiente acción:** ronda 3 de Google Antigravity (`gemini-4-neon` high), con autorización del usuario para enviarla. Es la
-  última que admite el registro. Entradas y encargo en `.superpowers/revision-3/` (local).
-- **Después:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción**, porque
-  cambia `backend/` (`.github/workflows/backend-ci-cd.yml`): la orden debe cubrir las dos cosas.
+- **Siguiente acción:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción**,
+  porque cambia `backend/` (`.github/workflows/backend-ci-cd.yml`): la orden debe cubrir las dos cosas. La tarea queda
+  congelada y no admite más commits.
 - **No mezclar:** `feat/lista-compra-manual` (PR #37) también edita el registro y este archivo. Se rebasa después de esta.
 
 ## Pendiente en tareas aparte
