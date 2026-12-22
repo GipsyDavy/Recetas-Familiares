@@ -156,7 +156,7 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
 
 - **Android escribe primero en el teléfono.** Toda escritura va a Room con un UUID generado en el cliente y sube por
   `sync/push`; ya no usa las altas ni ediciones REST. Un corte tras guardar en el servidor no duplica nada.
-- **El servidor sí cambia** (despliegue reservado al usuario, antes de distribuir el APK): las altas empiezan en la
+- **El servidor sí cambia** (debe estar desplegado antes de distribuir el APK; fusionar en `main` lo despliega): las altas empiezan en la
   versión 1 y la migración V21 pasa a 1 las filas con versión 0; el ACK de una lista se construye tras sus productos;
   un cambio de productos ya no sube la versión de su lista, solo `updatedAt`; un push sin versión base sobre una
   fila borrada no la restaura y responde con el borrado.
@@ -173,4 +173,5 @@ Sustituyen lo que diga arriba sobre el servidor y las escrituras de Android:
 - **Escritorio:** «Nueva lista» crea la lista en la familia activa al pulsar; si se cambia de familia antes de enviar,
   no se envía.
 - **«Deshacer»** devuelve el producto con su marca y su posición, con id nuevo.
-- El 409 que descarta pendientes de recetas, despensa y notas queda para una tarea H aparte.
+- El 409 que descarta pendientes de recetas, despensa y notas queda para una tarea H aparte. Incluye también la compra
+  cuando un cambio se confirma después de que otro cliente avance su cursor (Alta de la ronda 3 de Codex).

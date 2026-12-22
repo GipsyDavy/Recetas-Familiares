@@ -7312,8 +7312,8 @@ DESPUES del `204`, en un comando aparte.
   solo un conflicto real retiene el cursor o cede al servidor tras un 409; el borrado remoto de una lista liquida sus
   productos; el lote de la compra se lee en una transacción; el pull cortado guarda el avance y avisa al worker.
   Servidor: altas desde la versión 1 (migración V21), ACK de la lista tras sus productos y los productos ya no suben
-  la versión de su lista. Escritorio: marcar aplica la respuesta del PUT. Desplegar el servidor en Hetzner antes de
-  distribuir el APK; lo hace el usuario.
+  la versión de su lista. Escritorio: marcar aplica la respuesta del PUT. El servidor debe estar desplegado antes de
+  distribuir el APK. Fusionar en main lo despliega y aplica V21.
 - Ronda 1 de Codex de la sucesora (CAMBIOS_REQUERIDOS, tres Alta) y sus correcciones: un push sin versión base sobre
   una fila borrada no la resucita y responde con el borrado, que gana en Android; las copias antiguas ya no reciben
   una versión inventada; la migración no olvida los cursores; borrar algo sin confirmar deja un borrado pendiente
@@ -7331,10 +7331,17 @@ DESPUES del `204`, en un comando aparte.
   móvil diera la petición por perdida y el borrado llega antes de que se confirme, el móvil olvida el borrado y la
   lista vuelve a aparecer; se puede borrar otra vez y no se pierde ni se filtra nada. Dos lotes que bloqueen varias
   listas en distinto orden pueden chocar: PostgreSQL cancela uno y el cliente lo reintenta en la siguiente sincronización.
-- Aparte: el 409 de recetas, despensa y notas (tarea H propia) y las altas REST de la despensa con versión 0.
+- Ronda 3 de Codex de la sucesora (CAMBIOS_REQUERIDOS, un Alta): un cambio confirmado en el servidor después de que otro
+  cliente avance su cursor queda fuera del pull incremental; si ese cliente tenía una edición sobre la misma fila, recibe
+  un 409 que no puede resolver y sus lotes siguientes se bloquean. También una Media (tres pruebas de concurrencia liberan
+  la transacción por tiempo) y una Baja (faltan pruebas negativas de restoreItem). El 2026-12-18 el usuario aceptó el riesgo
+  y lo llevó a la tarea H del 409.
+- 2026-12-22: rama rehecha sobre main (6aca131) con el mismo código. El riesgo aceptado y los veredictos estaban ligados a
+  los commits anteriores, así que feat-2026-12-22-lista-compra-main sucede a la tarea anterior con rondas nuevas.
+- Aparte: el 409 de recetas, despensa, notas y compra (tarea H propia) y las altas REST de la despensa con versión 0.
 - Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
   se guardó; se avisa del fallo, pero se pierde lo escrito.
-- Pruebas (sesión actual): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
+- Pruebas (2026-12-17; al cerrar la ronda 3, el 2026-12-18, Android llegó a 191 tests, 0 fallos): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
   que ya estaba omitido. Escaneo Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
   /security-review del diff de las dos apps: sin vulnerabilidades de confianza alta (consultas Room parametrizadas y
   por familia, ids UUID v4 exigidos por el servidor, sin logs nuevos).
