@@ -14,7 +14,7 @@ Rama local `rel/v1.5.0`, en el worktree `recetas-lista-compra`, desde `main` (`5
 - **Alcance:** 1.5.0 en Android (`versionCode` 6; la 1.4.2 no se llegó a publicar) y en escritorio, y las
   [notas para la familia](docs/versiones/v1.5.0.md). Sin cambios de código ni de servidor. Es H y no M, como preveía la hoja de ruta, porque
   toca archivos de build.
-- **Validado sobre `0ebd640`:** 284 pruebas de Android y 177 de escritorio (1 omitida), 0 fallos; escaneo sin bloqueantes.
+- **Validado sobre `abf2c77`:** 284 pruebas de Android y 177 de escritorio (1 omitida), 0 fallos; escaneo sin bloqueantes.
 - **Compilación `release` probada en el emulador** (API 33), contra la base de pruebas y firmada con la clave de depuración, no con la oficial. Sobre una
   copia de la 1.4.2 refirmada igual: la actualización conservó la sesión; un producto marcado sin red en la 1.4.2 y otro añadido sin red en
   la 1.5.0 subieron con la aplicación cerrada, y se respetó el cambio de otra persona. Recetas, despensa, notas, menú, chat y
@@ -33,7 +33,9 @@ Rama local `rel/v1.5.0`, en el worktree `recetas-lista-compra`, desde `main` (`5
     de la familia no puede marcar, y sobra una nota interna. Ciertos.
   - Anteriores a la tarea y sin tocar: la ayuda dice que «gana el último cambio guardado» y que cualquiera puede añadir (escritorio); el icono de la
     paleta ya no está donde dice la de Android; la guía usa `./gradlew`; el instalador muestra `1.5.0.0.0`.
-- **Siguiente paso:** con permiso del usuario, corregir las notas y la guía, y enviar la ronda 2. Después, PR y fusión, y firmar y publicar desde `main`.
+- **Corregido en `abf2c77`** (notas: H1, H3 a H7) y en `0ae43a9` (guía: H2 y el comando de compilación). Solo cambian textos desde `0ebd640`: el ensayo
+  en el emulador se hizo sobre aquel y no se ha repetido.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity, autorizada por el usuario. Después, PR y fusión, y firmar y publicar desde `main`.
 - **Reservado al usuario:** firmar el APK, subir la rama, fusionar, publicar, cambiar las variables del servidor que anuncian la versión y
   cerrar la PR #37.
 
