@@ -1,134 +1,101 @@
-Commit: 696ec8b16811cca97b5bcf30601087973e52dc8e
-Evidencia-SHA256: b6cb55ee15ed567771f2224dc2b6088753e5388dc07e48ef40dd89fd3fe97f63
+Commit: 9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465
+Evidencia-SHA256: ee92b6232a2d1c220d928a72e2eb69574699ea4a464a829bb6b103f64b49ba5c
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Google Antigravity | Modelo: Gemini Neon | Esfuerzo: xhigh | Nivel: H]**
 
 [Modelo recomendado: gemini-4-neon xhigh · Efectivo: Gemini Neon, esfuerzo xhigh]
 
-Revisión de diseño y riesgo (ronda 1, solo lectura) de `fix-2026-12-22-subida-al-reconectar` sobre el rango `48f58b835bfa4cf42fc5cb926086891c622b3bbe..696ec8b16811cca97b5bcf30601087973e52dc8e` (rutas Android de la tarea).
+Revisión de diseño y riesgo (ronda 2, solo lectura) de `fix-2026-12-22-subida-al-reconectar` sobre el rango de la tarea `48f58b835bfa4cf42fc5cb926086891c622b3bbe..9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465` (tramo nuevo desde la ronda 1: `696ec8b16811cca97b5bcf30601087973e52dc8e..9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465`, rutas Android).
 
 ---
 
-## Hallazgos
+## Estado de los hallazgos de la ronda 1 (H1–H5)
 
-### H1 — Alta: Favorito creado sin red que el servidor unifica bajo otro ID o descarta mete a `sync-pending` en un bucle infinito de `pushSync` + `pullSync`
+| ID | Severidad (r1) | Estado | Prueba en el código |
+|---|---|---|---|
+| **H1** | Alta | **CERRADO** | Descartado al comprobar `backend/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncService.java:870-931` (ausente en el paquete de ronda 1): `discardedFavorite` (`SyncService.java:925-931`) devuelve ACK con el `item.id()` enviado, `syncVersion = 1L` y `deleted = true` tanto al unificar con otro favorito existente (`SyncService.java:914-920`) como si la receta no existe o está borrada (`SyncService.java:900-909`). En Android, `reconcileAcks` (`android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:203, 1079-1096`) aplica `ack.deleted` con `syncVersion = 1L`, por lo que `PendingSyncDao.observeAny` (`android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt:348`) deja de verlo pendiente. `FavoriteSyncSequencesTest.kt:148-151, 244-251` verifica 0 pendientes en 1536 secuencias y `MAX_RETRIES = 5` (`SyncWorker.kt:74, 85`) aporta además tope de seguridad. |
+| **H2** | Media | **CERRADO** | `RecetasViewModel.kt:700-702` no reinicia `pendingSyncJob` si ya está activo (protege rotaciones). `SyncWorker.enqueuePending` (`SyncWorker.kt:46-55`) consulta `"sync-pending"`, no hace nada si hay una subida `RUNNING` y otra `BLOCKED`, usa `APPEND_OR_REPLACE` solo con `RUNNING` y `REPLACE` sobre una `ENQUEUED`. Cubierto contra WorkManager real en `PendingUploadQueueTest.kt:89-142`. |
+| **H3** | Media | **PARCIAL** | En `SyncWorkerRunner.runPending` (`SyncWorker.kt:74, 88-90, 106`) el bucle infinito está cortado (`MAX_RETRIES = 5`, y `401`/`403` devuelven `Result.success()` en el primer intento; `SyncWorkerRunnerTest.kt:38-60`), y `Repositories.kt:1026-1034` ya no oculta un `400`/`403` tras un corte de red en `pullOnce` (`SyncRepositoryRoomTest.kt:149-156`). Sin embargo, `runPending` sigue agotando los 6 intentos ante un `400` permanente o `4xx` no recuperables (`404`, `413`, `422`), y al dejarlo en manos del trabajo periódico (`SyncWorkerRunner.run`, `SyncWorker.kt:95-104`), este tampoco filtra `401`/`403`/`4xx` y reintenta 6 veces por ciclo periódico (ver **H6**). |
+| **H4** | Media | **CERRADO** | `RecetasViewModel.kt:703-714` observa `(familyId, pending)` y al pasar `familyId` a `null` (cierre de sesión, borrado de cuenta, revocación de sesión o cambio/reseteo de servidor en `RecetasViewModel.kt:228-239, 321-336, 343-387`) llama a `SyncWorker.cancelPending(workManager)` (`SyncWorker.kt:57-59`). Además, `REPLACE` en `enqueuePending` (`SyncWorker.kt:52`) impide heredar esperas de trabajos `ENQUEUED` previos. Probado en `PendingUploadQueueTest.kt:89-98, 158-167` y en emulador (`HANDOFF.md:37-38`). |
+| **H5** | Baja | **CERRADO** | `CONTINUAR.md:7431-7432` declara explícitamente que solo se sube lo de la familia activa y que, si se cambia de familia antes de recuperar la red, lo de la otra espera a volver a ella. Además, cambiar de una familia con pendientes a otra que también tiene pendientes ahora programa su subida (`RecetasViewModel.kt:706-712`, `PendingUploadQueueTest.kt:144-156`). *(Sobre la nueva frase de «8 minutos como mucho» añadida en ronda 2, ver **H7**).* |
+
+---
+
+## Hallazgos nuevos
+
+### H6 — Media: `SyncWorkerRunner.run` (trabajo periódico `"family-sync"`) dispara ráfagas de 6 intentos en cada ciclo periódico con el servidor caído durante horas y ante `403`/`400` persistentes
 
 - **Ubicación:**
-  - Introducido/activado por este cambio: `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:48-53` y `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt:348`.
-  - Causa raíz preexistente (amplificada aquí): `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:1072-1086` (en relación con `Repositories.kt:1337-1347`).
+  - Introducido en ronda 2 (`9a4be4f`): `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:28-30, 70-74, 95-106` (y `android/app/src/test/java/org/gipsybuho/recetasfamiliares/sync/SyncWorkerRunnerTest.kt:62-67`).
+  - En relación con `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:1019-1036` (preexistente) y `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:88-90`.
 - **Qué introduce este cambio frente a lo anterior:**
-  - *Anterior:* al marcar un favorito sin red, `FavoriteRepository.toggle` (`Repositories.kt:1337-1347`) crea siempre una fila local nueva con UUID propio y `syncVersion = 0L`. Si el servidor ya tenía otro favorito para esa receta (activo o desmarcado antes), responde en el ACK con el ID del servidor (`Repositories.kt:1075-1076`, `CONTINUAR.md:7384,7389`); si la receta fue borrada por otro miembro, el servidor descarta el favorito sin devolver ACK (`CONTINUAR.md:7384,7391`). En `Repositories.kt:1072-1086`, `upsertAll` guarda el ID del servidor pero **nunca elimina de Room la fila local con `syncVersion = 0L`** (a diferencia de `forgetDeletesUnknownToServer` en `Repositories.kt:1066-1071` para listas y productos). Antes esto solo provocaba reenvíos en el trabajo periódico de 30 minutos. *(Nota: esto es distinto de H25 —que trata de desmarcar un favorito justo durante la subida—; aquí basta con marcar favorito sin red sin concurrencia en el envío).*
-  - *Introducido por este cambio:* `PendingSyncDao.observeAny` (`Daos.kt:348`) detecta esa fila huérfana (`syncVersion = 0L <= 0`) como pendiente y `SyncWorkerRunner.runPending` (`SyncWorker.kt:53`) devuelve `Result.retry()` sin tope siempre que `hasPending()` siga en `true` tras un `pushThenPull()` exitoso.
+  - *Anterior (`main` y ronda 1):* `SyncWorkerRunner.run` devolvía `Result.retry()` sin tope; con el servidor caído durante horas el backoff de WorkManager escalaba hasta 5 horas (~10 intentos en 8 h), con el defecto opuesto de poder tardar hasta 5 horas en recuperarse cuando el servidor volvía.
+  - *Introducido por `9a4be4f`:* al reutilizar `retryOrLeave(attempt)` con `MAX_RETRIES = 5` en `SyncWorkerRunner.run`, devolver `Result.success()` en el intento 5 reinicia `runAttemptCount = 0` y reprograma el siguiente periodo de 30 min. Además, a diferencia de `runPending` (`SyncWorker.kt:89`), `run` captura cualquier `Exception` sin tratar `401`/`403` ni otros `4xx`.
 - **Escenario concreto:**
-  1. Una receta que antes estuvo marcada y desmarcada como favorita (el servidor conserva su fila borrada con ID `f-srv`) se vuelve a marcar como favorita sin red en Android → Room guarda `f-local` (`syncVersion = 0L`). *(Alternativa: se marca sin red una receta que otro miembro borró en el servidor).*
-  2. Al volver la red, `sync-pending` ejecuta `pushThenPull()`: `pushSync` responde 200 con `f-srv` (o sin ACK si la receta se borró) y `pullOnce()` termina bien. `f-local` permanece en `favorite_recipes` con `syncVersion = 0L`.
-  3. `SyncWorker.kt:53` comprueba `hasPending()` → `true` → devuelve `Result.retry()`.
-  4. WorkManager entra en reintentos perpetuos (30 s, 1 min, 2 min, ..., cada 5 h para siempre, y de nuevo en cada arranque), ejecutando `pushSync` + `pullSync` en bucle sin que la condición pueda desaparecer (en el caso de receta borrada ni siquiera existe pantalla para quitar el favorito). Además, mientras `f-local` siga reenviándose, si otro miembro desmarca esa receta, el reenvío perpetuo la vuelve a marcar.
+  1. *Servidor caído durante 8 horas:* en cada periodo de `"family-sync"`, el worker ejecuta **6 intentos** (t=0, +30 s, +1 min, +2 min, +4 min, +8 min = ~15,5 min), devuelve `Result.success()` y en el siguiente ciclo (~30–45 min después según el anclaje del periodo en WorkManager) vuelve a lanzar otra ráfaga de 6 intentos. Con el teléfono despierto o cargando (fuera de Doze profundo), pasa a realizar **entre ~63 y ~96 intentos en 8 horas** (hasta ~190–288 al día), en lugar de 1 intento cada 30 min (16 en 8 h) con la misma recuperación máxima de 30 minutos.
+  2. *Cuenta `MEMBER` con cambios locales pendientes (`403`, p. ej. degradada de `ADMIN` mientras estaba sin red, o tras un error capturado en Room en `Repositories.kt:507, 622, 1347, 1378`) o fila con `400` permanente (p. ej. nota sobre receta borrada, `CONTINUAR.md:7398`), incluso con el servidor sano:* `runPending` deja de insistir ante `403` («queda para el trabajo periódico», `SyncWorker.kt:77`), pero `SyncWorkerRunner.run` no filtra `403` ni `400`, de modo que `"family-sync"` ejecuta **6 pares `pushSync` + `pullOnce` en cada ciclo de 30–45 min** (126–192 peticiones HTTP en 8 h, cientos al día) de forma indefinida.
 - **Propuesta mínima:**
-  1. En `SyncRepository.pushThenPullLocked` (`Repositories.kt:1072-1086`), dentro de la misma transacción de los ACK, borrar de `favorite_recipes` las filas enviadas de `pendingFavorites` con `syncVersion == 0L` cuyo `id` no esté en los ACK recibidos (verificando que no cambiaron en Room mientras subían), de forma análoga a `forgetDeletesUnknownToServer`.
-  2. Como red de seguridad en `SyncWorkerRunner.runPending` (`SyncWorker.kt:48-53`), acotar los reintentos consecutivos cuando `pushThenPull()` termina sin error pero `hasPending()` sigue en `true` (p. ej. pasar `runAttemptCount` y devolver `Result.failure()` tras 2–3 intentos fallidos por esa causa, dejándolo al trabajo periódico).
+  1. En `SyncWorkerRunner.run` (`SyncWorker.kt:95-104`):
+     - devolver `Result.success()` directamente ante `HttpException` con `401`, `403` y el resto de `4xx` no recuperables (salvo `408`/`429`, y `400` como mucho en `attempt == 0` para permitir limpiar productos de una lista borrada);
+     - para el resto de errores transitorios (`IOException`, `5xx`), como el trabajo ya se repite cada 30 min, devolver `Result.success()` sin ráfaga (o como máximo 1 reintento a los 30 s) y reservar `MAX_RETRIES = 5` solo para `IncompletePullException` (donde cada reintento avanza 50 páginas).
+  2. Aprovechar en `SyncWorkerRunner.runPending` (`SyncWorker.kt:88-90`) la misma distinción para `4xx` no recuperables (en `400`, reintentar solo en `attempt == 0`; en otros `4xx` distintos de `408`/`429`, devolver `Result.success()` sin consumir 5 reintentos) y cubrir ambos comportamientos en `SyncWorkerRunnerTest.kt`.
 
 ---
 
-### H2 — Media: `ExistingWorkPolicy.APPEND_OR_REPLACE` encadena trabajos `SyncWorker` sin límite en el uso normal con red de la compra y al rotar/reabrir sin red
+### H7 — Baja: `CONTINUAR.md` y `HANDOFF.md` expresan el límite de «8 minutos como mucho» sin matizar qué ocurre una vez agotados los 5 reintentos o tras `401`/`403`
 
 - **Ubicación:**
-  - Introducido por este cambio: `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:696-719` y `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:32-42`.
-  - En interacción con `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:125-128` y `RecetasViewModel.kt:805-830` (preexistentes).
-- **Qué introduce este cambio frente a lo anterior:** completamente nuevo en esta tarea.
+  - Introducido en ronda 2 (`10abcad` / `0b89fae`): `CONTINUAR.md:7427-7428` y `HANDOFF.md:39`.
+  - Comportamiento real: `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:709-712` y `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:85, 89, 106`.
+- **Qué introduce este cambio frente a lo anterior:** documentación añadida en esta ronda para describir el límite de la cola nueva.
 - **Escenario concreto:**
-  1. *Uso cotidiano con red en la lista de la compra:* `ShoppingListRepository` escribe primero en Room (`syncVersion <= 0`) y `syncShoppingSoon()` (`RecetasViewModel.kt:819-830`) sube el cambio en ~200 ms (`syncVersion > 0`). Cada producto añadido, editado o marcado con el checkbox genera un pulso `false → true → false` en `PendingSyncDao.observeAny(familyId)`. Como `SyncWorker.pendingRequest()` (`SyncWorker.kt:38-42`) fija `PENDING_DELAY_SECONDS = 10L`, el trabajo `"sync-pending"` anterior sigue en estado `ENQUEUED` cuando llega el siguiente pulso 2–5 s después. `ExistingWorkPolicy.APPEND_OR_REPLACE` **encadena** un nuevo trabajo detrás del existente siempre que esté `ENQUEUED`, `RUNNING` o `BLOCKED`. Marcar 20 productos en el supermercado con red genera una cadena de hasta ~20 `SyncWorker` en serie que van despertando WorkManager y Room cada ~10 s durante más de 3 minutos aunque ya no haya nada que subir (el propio test `RecetasViewModelTest.kt:122-126` reproduce el reencolado en cada pulso `false → true`).
-  2. *Sin red o con el servidor caído:* `RecetasApp.kt:125-128` llama a `viewModel.scheduleSync(workManager)` en cada recreación de la Activity (rotación de pantalla, cambio de modo oscuro/claro) o reinicio de proceso. `RecetasViewModel.kt:699-700` cancela `pendingSyncJob` y lanza un flujo nuevo cuyo `distinctUntilChanged()` parte vacío: si hay pendientes, emite `true` otra vez y añade otro nodo `BLOCKED` a la cadena de `"sync-pending"`. Lo mismo ocurre cada vez que se alterna de familia A (con pendientes) a B (sin pendientes) y de vuelta a A.
+  1. Queda algo pendiente en Room tras agotarse los 5 reintentos de `"sync-pending"` (~15,5 min con el servidor caído o un `400` permanente) o tras un `401`/`403`; `"sync-pending"` termina en `Result.success()` y deja de haber reintentos programados.
+  2. Mientras el proceso siga vivo y ese pendiente anterior siga en Room, `PendingSyncDao.observeAny(familyId)` permanece en `true`. Si la persona guarda una edición nueva sin red, `distinctUntilChanged()` (`RecetasViewModel.kt:709`) no vuelve a emitir y `"sync-pending"` no se reprograma.
+  3. Al volver la red con la aplicación cerrada, esa nueva edición **no sube en 8 minutos**, sino con el trabajo periódico (hasta **30 minutos**) o al reabrir/actualizar la aplicación. *(Sin pérdida de datos).*
 - **Propuesta mínima:**
-  1. En `uploadPendingWhenOnline` (`RecetasViewModel.kt:699`), no cancelar ni reiniciar `pendingSyncJob` si ya está activo (`if (pendingSyncJob?.isActive == true) return`).
-  2. Antes de llamar a `enqueueUniqueWork("sync-pending", ExistingWorkPolicy.APPEND_OR_REPLACE, ...)` (`RecetasViewModel.kt:711`), comprobar si la cola `"sync-pending"` ya tiene algún trabajo en estado `ENQUEUED` o `BLOCKED`: si ya existe uno en espera (aún no ha leído Room, y la escritura ya está confirmada en SQLite antes de que `observeAny` emita `true`), no hace falta encolar otro. Así se conserva el cierre de la carrera cuando hay un trabajo `RUNNING`, se respeta el backoff si el servidor está caído y la cadena queda acotada a como máximo 1 trabajo en espera.
+  - Matizar `CONTINUAR.md:7427-7428` y `HANDOFF.md:39` indicando que el máximo de 8 minutos aplica mientras la tanda de 5 reintentos (~15 min) sigue en curso; una vez agotada (o cortada por `401`/`403`), mientras siga habiendo pendientes en Room con el proceso vivo, lo nuevo espera al trabajo periódico de 30 minutos o a reabrir/actualizar la app. (Y al corregir **H6**, la frase del «ritmo de 30 minutos» en `CONTINUAR.md:7430` pasará a ser exacta).
 
 ---
 
-### H3 — Media: Errores `400` permanentes y otros `4xx` no recuperables reintentan indefinidamente en `SyncWorkerRunner.runPending`
+## Evaluación del ámbito de diseño y riesgo
 
-- **Ubicación:**
-  - Introducido por este cambio: `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:56-57` (y `SyncWorker.kt:38-42` por backoff implícito).
-  - En interacción con `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:507, 621, 1011-1018, 1368` (preexistentes).
-- **Qué introduce este cambio frente a lo anterior:**
-  - *Anterior:* `Repositories.kt:507, 621, 1368` capturan cualquier `Exception` (también un `HttpException(400)`) al guardar recetas, stock o notas y lo encolan en Room con `syncVersion = 0L` sin validación previa de límites, y editar sin red una nota ligada a una receta borrada por otro sigue dando `400` (`CONTINUAR.md:7398`).
-  - *Introducido por este cambio:* `SyncWorkerRunner.runPending` (`SyncWorker.kt:56-57`) devuelve `Result.retry()` para todo `HttpException` distinto de `401` y `403`, sin límite de intentos.
-- **Escenario concreto:**
-  1. Queda en Room una fila que el servidor rechaza siempre con `400` (p. ej. nota editada sin red sobre receta borrada, o receta/stock/nota que incumple un límite del servidor) o el servidor responde `404`/`413`/`422`.
-  2. En el intento 0 de un `400`, `Repositories.kt:1016` ya ejecuta `pullOnce` (lo que resuelve en 1 reintento el caso recuperable de productos de una lista borrada). Si el `400` es permanente, el intento 1 vuelve a fallar con `400`, vuelve a ejecutar `pullOnce` y devuelve `Result.retry()` **sin tope**: WorkManager repite `pushSync` + `pullSync` en backoff exponencial hasta cada 5 horas indefinidamente (consumiendo datos y batería sin posibilidad de éxito).
-- **Propuesta mínima:**
-  - Pasar `runAttemptCount` a `SyncWorkerRunner.runPending`:
-    - ante `400`: devolver `Result.retry()` solo en el primer intento (`runAttemptCount == 0`) y `Result.failure()` a partir del siguiente;
-    - ante el resto de `4xx` (`in 400..499`) salvo `408` y `429`: devolver `Result.failure()` directamente;
-    - mantener `Result.retry()` para `408`, `429`, `5xx` y errores de red (`IOException`).
-  - Declarar explícitamente `.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, ...)` en `SyncWorker.pendingRequest()` (`SyncWorker.kt:38-42`) para que la política de espera quede explícita y verificable en test.
-
----
-
-### H4 — Media: Cerrar sesión o cambiar la URL del servidor no cancela `"sync-pending"` y puede dejar a la siguiente cuenta bloqueada tras el backoff de la anterior
-
-- **Ubicación:**
-  - Introducido por este cambio / integración faltante: `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:125-134` y `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:228-239, 343-387, 696-716`.
-- **Qué introduce este cambio frente a lo anterior:** `"sync-pending"` y `pendingSyncJob` son nuevos en esta tarea; el ciclo de cierre de sesión y cambio de servidor no los cancela.
-- **Escenario concreto:**
-  1. Con la cuenta A iniciada, el servidor permanece caído varias horas (o devuelve un error reintentable), dejando `"sync-pending"` en estado `ENQUEUED` con un backoff acumulado de 2–5 horas.
-  2. La cuenta A cierra sesión (`logout()`, `RecetasViewModel.kt:228`) o cambia la URL del servidor (`saveServerBaseUrl()` / `resetServerBaseUrl()`, `RecetasViewModel.kt:343-387`). `RecetasApp.kt:132-133` solo llama a `stopChatBadge()`; `"sync-pending"` sigue en WorkManager y `pendingSyncJob` sigue vivo.
-  3. Inicia sesión la cuenta B (en el mismo dispositivo compartido o contra otro servidor) y guarda cambios sin red. `uploadPendingWhenOnline` encola el trabajo de la cuenta B con `APPEND_OR_REPLACE`, que queda **`BLOCKED` detrás de la espera de horas del trabajo de la cuenta A**. Al recuperar la red con la app cerrada, los cambios de B no suben a los 10 s sino cuando venza el backoff heredado (o llegue el periódico de 30 min).
-  4. *(Privacidad verificada: no hay fuga de datos entre cuentas porque `logout()` limpia `SessionStore` y ejecuta `wipeLocalCaches()` con `pendingWipe` fail-closed en el siguiente login, y sin sesión `hasPending()` devuelve `false` sin llamar a la API).*
-- **Propuesta mínima:**
-  - Cancelar `pendingSyncJob` en `logout()`, `saveServerBaseUrl()` y `resetServerBaseUrl()` (p. ej. al limpiar la sesión) y cancelar `"sync-pending"` en la rama `else` de `LaunchedEffect(isLoggedIn)` en `RecetasApp.kt:132-133` (`WorkManager.getInstance(context).cancelUniqueWork("sync-pending")`).
-
----
-
-### H5 — Baja: Cambio de familia antes de recuperar la red y precisión de `CONTINUAR.md` / `HANDOFF.md`
-
-- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:824-827`, `android/app/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncWorker.kt:27, 38-42`, `CONTINUAR.md:7424-7425` y `HANDOFF.md:19-24`.
-- **Qué introduce este cambio frente a lo anterior:** `SyncRepository` ya sincronizaba únicamente `sessionStore.familyId` (preexistente). El trabajo nuevo `"sync-pending"` tampoco guarda `familyId` en `inputData` y actúa sobre la familia activa en el momento de ejecutarse.
-- **Escenario concreto:**
-  1. Una persona perteneciente a dos familias (A y B) añade productos sin red en A → se encola `"sync-pending"`.
-  2. Antes de recuperar la red cambia a B (`switchActiveFamily` funciona offline usando `_families.value` en memoria).
-  3. Al volver la red, `"sync-pending"` evalúa `hasPending()` sobre B (`false`) y termina en `Result.success()`. Los cambios de A permanecen en Room sin subir hasta que la persona vuelva a activar la familia A (entonces `switchActiveFamily` lanza `refresh()` y `observeAny(A)` reencola `"sync-pending"`).
-  4. `CONTINUAR.md:7424-7425` indica: *«Al abrir la aplicación el trabajo se programa solo para la familia activa, igual que la sincronización»*. La redacción resulta algo estrecha porque el mismo límite aplica al cambiar de familia con la app abierta antes de reconectar (y `HANDOFF.md` no menciona esta limitación).
-- **Propuesta mínima:**
-  - Si se acepta mantener la sincronización acotada a la familia activa (decisión proporcionada y coherente con `SyncRepository`), matizar `CONTINUAR.md:7424-7425` para reflejar que también ocurre si se cambia de familia antes de volver la red, y dejarlo recogido si se actualiza `HANDOFF.md`.
-
----
-
-## Evaluación completa del ámbito de diseño y riesgo
-
-1. **Qué ve la familia al recuperar la red y cuando dos personas cambian lo mismo:**
-   - En el flujo feliz (sin cambios simultáneos), lo guardado sin red en compra, recetas, despensa, favoritos y notas se sube automáticamente al volver la red, incluso con la aplicación cerrada (~10 s de espera inicial desde el guardado).
-   - Cuando dos personas cambian lo mismo (409): `SyncRepository.pushThenPullLocked` (`Repositories.kt:1003-1010`) resuelve el conflicto con `recoverFromConflict` (gana el servidor en lo que chocó, silenciosamente —aviso aplazado en tarea aparte según `HANDOFF.md:31`—) y repite la subida **una sola vez** si siguen la misma familia y la misma persona, evitando que los cambios que no chocaban esperen 30 minutos. Si ocurre un segundo 409 seguido, corta sin entrar en bucle ni repetir la descarga (`Repositories.kt:983, 1006`), y en `"sync-pending"` `runPending` devuelve `Result.retry()` para resolverlo después. Diseño correcto en el núcleo del 409.
-2. **Consumo de batería y de datos:**
-   - Con el servidor caído durante horas (5xx o error de red), el backoff exponencial por defecto de WorkManager (30 s hasta tope de 5 h) limita las peticiones a ~10 en 8 horas, lo cual es razonable.
-   - Sin embargo, presentan riesgo real de desperdicio de batería/datos los hallazgos **H1** (bucle infinito de `pushSync`+`pullSync` por favoritos huérfanos), **H2** (encadenado ilimitado de `SyncWorker` por `APPEND_OR_REPLACE` en uso normal de compra y rotaciones) y **H3** (reintentos infinitos en `400` permanente y `4xx` no recuperables).
-3. **Cambio de cuenta o de familia con trabajo programado:**
-   - Cambio de sesión/familia durante un 409: bien protegido por `val sameSession = sessionStore.familyId == familyId && sessionStore.userId == ownerUserId` (`Repositories.kt:1008`) y por el guard `sessionStore.userId != ownerUserId` en `pullOnce` y antes de aplicar ACK (`Repositories.kt:732, 1020`).
-   - Pendiente: cancelar `"sync-pending"` al cerrar sesión o cambiar de servidor (**H4**) y documentar el matiz de cambio de familia antes de reconectar (**H5**).
-4. **Privacidad entre familias:**
-   - Sin fugas detectadas. Todas las subconsultas de `PendingSyncDao.observeAny(familyId)` (`Daos.kt:345-353`) filtran por `familyId` (y `shopping_list_items` filtra por `shoppingListId IN (SELECT id FROM shopping_lists WHERE familyId = :familyId AND deleted = 0)`), `readPendingBatch` filtra por `familyId`, y el reintento tras 409 comprueba `sameSession` antes de volver a subir.
-5. **Quien no tiene permiso de edición (`MEMBER`):**
-   - La UI de compra oculta la escritura a `MEMBER` (`RecetasApp.kt:750`). Si una cuenta pasa a `MEMBER` con cambios locales previos o recibe un `403` en `pushSync`, `Repositories.kt:1011-1017` descarga igualmente los cambios ajenos (avanzando el cursor) y `SyncWorkerRunner.runPending` devuelve `Result.failure()` (`SyncWorker.kt:57`) para no gastar batería reintentando en bucle.
-   - Comportamiento residual aceptable pero digno de tener presente (coherente con `CONTINUAR.md:7424`): los cambios rechazados con `403` que nadie más tocó siguen en Room con `syncVersion <= 0`, por lo que al reabrir la app `uploadPendingWhenOnline` vuelve a encolar un único intento de `"sync-pending"` (porque `APPEND_OR_REPLACE` sustituye `FAILED`), y el trabajo periódico `"family-sync"` (preexistente) sigue aplicando `Result.retry()`. Tampoco se avisa en pantalla cuando el `403` llega en segundo plano o en `refresh()`.
-6. **Proporcionalidad de la solución:**
-   - La arquitectura elegida (reutilizar `SyncWorker` con `ONLY_PENDING`, una consulta `EXISTS` en `PendingSyncDao` sin cambio de esquema de Room, y un único reintento tras 409 en `pushThenPullLocked`) es **proporcionada y limpia** para el tamaño de la app.
-   - Alternativa considerada: encolar `"sync-pending"` directamente en los puntos de escritura offline de cada repositorio eliminaría los pulsos online de la compra y la ventana de muerte del proceso justo tras guardar, pero obligaría a inyectar un planificador en cinco repositorios y seguiría necesitando `hasPending()` en el worker y la gestión de filas heredadas. Corregir **H1–H4** sobre el diseño actual mantiene la sencillez sin añadir complejidad innecesaria.
-7. **Coherencia de `CONTINUAR.md` y `HANDOFF.md` con el código:**
-   - En general describen fielmente el diseño, las pruebas ejecutadas, el alcance sin cambios de servidor ni esquema y que la tarea sigue pendiente de revisión. Única imprecisión menor: el matiz de cambio de familia antes de reconectar en `CONTINUAR.md:7424-7425` (**H5**).
+1. **Comprobación de la ventana TOCTOU en `SyncWorker.enqueuePending` (`SyncWorker.kt:46-55`):**
+   - **Equiparación verificada y aceptable:** si `REPLACE` cancela una subida recién pasada a `RUNNING` justo entre `first()` y `enqueueUniqueWork`:
+     - antes de llegar al servidor: `CancellationException` se propaga (`Repositories.kt:1008`, `SyncWorker.kt:86-87`), libera `syncMutex` y el trabajo nuevo sube todo a los 10 s;
+     - tras confirmar en el servidor pero antes de aplicar los ACK: es equivalente a una respuesta perdida. Las altas (`syncVersion == 0L`, `baseSyncVersion == null`) se reenvían con el mismo UUID sin duplicarse y sin resucitar borrados (`SyncService.java:1089`); las ediciones/borrados (`syncVersion < 0L`) reciben `409` y convergen por `recoverFromConflict` al estado ya confirmado en el servidor. Además, en ediciones seguidas sobre una familia que ya tenía pendientes, `distinctUntilChanged()` ni siquiera vuelve a llamar a `enqueuePending`: la ventana solo puede ocurrir tras una transición `false → true`, un cambio de familia con pendientes o una reapertura tras muerte del proceso coincidiendo en el instante exacto de arranque del worker.
+     - En la dirección inversa (`RUNNING` que acaba antes de `APPEND_OR_REPLACE`, o presencia de `BLOCKED`): `APPEND_OR_REPLACE` tras `SUCCEEDED` arranca una cadena limpia, y si existe una tarea `BLOCKED`, como la escritura en Room ya se confirmó antes de emitirse `observeAny`, esa tarea `BLOCKED` leerá el cambio al empezar.
+2. **Qué ve la familia al recuperar la red:**
+   - Lo guardado sin red (compra, recetas, despensa, favoritos y notas) sube automáticamente ~10–13 s después de volver la red, incluso con la app cerrada.
+   - Tras un `409`, lo que chocó adopta el estado del servidor (aviso pendiente en tarea aparte) y lo que no chocaba se sube en el segundo intento de la misma sincronización, sin pulsar «Actualizar» dos veces (`Repositories.kt:1011-1018`, `SyncRepositoryRoomTest.kt:94-116`).
+3. **Batería y datos con el servidor caído durante horas:**
+   - `"sync-pending"` (`runPending`) queda bien acotado a 6 intentos en ~15,5 min y después se detiene.
+   - `"family-sync"` (`run`) introduce la regresión descrita en **H6** (ráfagas de 6 intentos cada ciclo de 30–45 min en caídas largas o ante `403`/`400`).
+4. **Qué pasa al agotar los 5 reintentos:**
+   - `runPending` devuelve `Result.success()` (`SyncWorker.kt:85, 106`), lo cual es acertado: evita tumbar una tarea `BLOCKED` que espere detrás (p. ej. de otra familia), conserva intactas las filas pendientes en Room y deja la subida al trabajo periódico o a la siguiente actualización manual. Solo falta reflejar en la documentación el matiz de nuevas ediciones con el proceso vivo tras terminar la tanda (**H7**).
+5. **Cambio de cuenta o de familia con trabajo programado:**
+   - Logout, borrado de cuenta, revocación de sesión y cambio/reseteo de servidor ponen `familyIdFlow` a `null` y cancelan `"sync-pending"` (`RecetasViewModel.kt:711`, `PendingUploadQueueTest.kt:158-167`).
+   - Cambiar de una familia con pendientes a otra con pendientes programa la subida de la segunda (`RecetasViewModel.kt:706-712`, `PendingUploadQueueTest.kt:144-156`), y devolver `Result.success()` al terminar/cortar por `403` garantiza que una subida en espera detrás no se aborte.
+   - En `SyncRepository.pushThenPull` (`Repositories.kt:821-825, 896, 1004, 1016-1017, 1040`), `familyId` y `ownerUserId` se capturan una vez para los dos intentos del `409`, evitando mezclar familias o enviar un lote bajo la sesión de otra persona (`SyncRepositoryRoomTest.kt:119-146`).
+6. **Privacidad entre familias:**
+   - Sin fugas detectadas. Las seis subconsultas de `PendingSyncDao.observeAny` filtran por `familyId` (`Daos.kt:345-353`), `readPendingBatch` filtra por `familyId`, los dos intentos tras `409` usan el `familyId` capturado y el guard `sessionStore.userId != ownerUserId` antes de `api.pushSync` (`Repositories.kt:1004`), antes de aplicar ACKs (`1040`) y en `pullOnce` (`735`) protege el cambio de usuario en vuelo.
+7. **Proporcionalidad de la solución:**
+   - Solución muy proporcionada para la app familiar: sin cambios en servidor ni esquema Room, sin acoplar `WorkManager` a los cinco repositorios y con pruebas sólidas sobre Room y WorkManager reales. Corregir **H6** y **H7** son ajustes mínimos sobre este mismo diseño.
+8. **Coherencia de `CONTINUAR.md` y `HANDOFF.md`:**
+   - Fieles al código en diseño, pruebas, límites de familia activa y muerte del proceso, y descarte de H1; solo desajustados en el ritmo real del periódico ante fallos (**H6**) y el alcance exacto de los 8 minutos (**H7**).
 
 ---
 
 ## Validación ejecutada y no ejecutada
 
-- **Ejecutada por esta revisión (Google Antigravity, solo lectura):**
-  - Revisión estática completa de `diff-tarea.patch`, `log.txt`, `tests.txt`, `scan.txt`, `evidencia.json` y los 16 archivos fuente completos facilitados en `.superpowers/revision-7/fuentes/` (`Repositories.kt`, `Daos.kt`, `Entities.kt`, `RecetasDatabase.kt`, `SyncWorker.kt`, `RecetasViewModel.kt`, `RecetasApp.kt`, `AppContainer.kt`, `SessionStore.kt`, `SyncRepositoryRoomTest.kt`, `SyncRepositoryTest.kt`, `SyncRepositoryE2eTest.kt`, `SyncWorkerRunnerTest.kt`, `RecetasViewModelTest.kt`, `CONTINUAR.md`, `HANDOFF.md`).
+- **Ejecutada en esta revisión (Google Antigravity, solo lectura):**
+  - Inspección completa de `diff-ronda.patch`, `diff-tarea.patch`, `log.txt`, `tests.txt`, `scan.txt`, `evidencia.json`, `informe-anterior-antigravity.md` y los 19 archivos completos en `.superpowers/revision-8/fuentes/` (`AppContainer.kt`, `CONTINUAR.md`, `Daos.kt`, `Entities.kt`, `FavoriteSyncSequencesTest.kt`, `HANDOFF.md`, `PendingUploadQueueTest.kt`, `RecetasApp.kt`, `RecetasDatabase.kt`, `RecetasViewModel.kt`, `RecetasViewModelTest.kt`, `Repositories.kt`, `SessionStore.kt`, `SyncRepositoryE2eTest.kt`, `SyncRepositoryRoomTest.kt`, `SyncRepositoryTest.kt`, `SyncService.java`, `SyncWorker.kt`, `SyncWorkerRunnerTest.kt`).
   - No se ejecutaron comandos, compilaciones ni pruebas en esta sesión (restricción de solo lectura del encargo).
-- **Evidencia aportada por el implementador (`evidencia.json`, `tests.txt`, `scan.txt`):**
-  - `gradle testDebugUnitTest --rerun-tasks` sobre `696ec8b16811cca97b5bcf30601087973e52dc8e`: salida `0` (`107706 ms`).
-  - `assembleDebug`: salida `0`; pruebas manuales en emulador de subida con app cerrada (8 s) y conflicto 409 (3 s).
-  - Escaneo de seguridad (`scan.txt`): Semgrep 0 hallazgos; TruffleHog 3 hallazgos no verificados, todos falsos positivos conocidos (`https://user:********@example.test`), salida `0`.
+- **Evidencia aportada por el implementador (`evidencia.json`, `tests.txt`, `scan.txt`, `HANDOFF.md`):**
+  - `gradle testDebugUnitTest --rerun-tasks` sobre `9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465`: salida `0` (`103970 ms`), 255 pruebas, 0 omitidas, 0 fallos (incluye 7 pruebas en `PendingUploadQueueTest`, 15 en `SyncRepositoryRoomTest`, 7 en `SyncWorkerRunnerTest` y 3 en `FavoriteSyncSequencesTest`).
+  - Escaneo de seguridad (`scan.txt`): Semgrep 0 hallazgos; TruffleHog 3 falsos positivos conocidos (`https://user:********@example.test`), salida `0`.
+  - Prueba manual en emulador (`HANDOFF.md:36-38`): con 87 s de espera vieja, un cambio añadido sin red subió con la app cerrada 13 s tras volver la red, y cerrar sesión canceló la subida programada.
 - **No ejecutado / lagunas de cobertura:**
-  - Declaradas en `tests.txt`: varios días sin red, restricciones de batería de fabricantes, muerte del proceso justo tras guardar, cuenta `MEMBER` en emulador y compilación `release` con R8; `se sabe si queda algo sin subir de la familia` no se comprobó en rojo antes de implementar.
-  - Faltan pruebas automatizadas para los casos de los hallazgos: favorito offline unificado bajo otro ID o descartado por receta borrada (**H1**), múltiples escrituras consecutivas en compra / rotaciones sin encadenar trabajos (**H2**), límite de reintentos ante `400` permanente y `4xx` (**H3**), y cancelación de `"sync-pending"` al cerrar sesión o cambiar de servidor (**H4**).
-  - Backend e iOS no inspeccionados ni ejecutados (fuera de ámbito de esta tarea Android).
+  - Faltan pruebas en `SyncWorkerRunnerTest.kt` para `run` ante `401`/`403` y `400` permanente (y ausencia de ráfagas periódicas en caídas prolongadas), así como para `4xx` no recuperables distintos de `401`/`403` en `runPending`.
+  - No probado en dispositivo real: servidor caído durante horas, restricciones de batería de fabricantes, muerte del proceso justo al guardar, cuenta `MEMBER` con pendientes en emulador ni compilación `release` con R8.
+  - Fuera de ámbito: iOS (por decisión del usuario), riesgos ya aceptados H25 y H27, y los commits fuera de las rutas de esta tarea (`0de2d62` en escritorio y documentación de nivel M).
