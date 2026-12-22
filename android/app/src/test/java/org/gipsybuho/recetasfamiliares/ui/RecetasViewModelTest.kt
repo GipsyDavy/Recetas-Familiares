@@ -107,21 +107,6 @@ class RecetasViewModelTest {
             }
         }
 
-    /** Con la sesion caducada no se vacia Room, pero lo que responda el servidor anterior no es de este. */
-    @Test
-    fun `cambiar de servidor sin sesion invalida las respuestas pendientes`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            val viewModel = buildViewModel(loggedIn = false)
-            every { container.serverUrlStore.baseUrl } returns "https://antes.example.test/"
-
-            viewModel.saveServerBaseUrl("https://despues.example.test/") {}
-            verify(exactly = 1) { sessionStore.invalidateCache() }
-
-            viewModel.saveServerBaseUrl("https://antes.example.test/") {}
-            verify(exactly = 1) { sessionStore.invalidateCache() }
-            verify(exactly = 0) { database.clearAllTables() }
-        }
-
     // --- Aislamiento entre familias ---
 
     @Test
@@ -481,7 +466,8 @@ class RecetasViewModelTest {
             assertNull(viewModel.email.value)
 
             // AuthRepository.login persiste el usuario en la sesion (Repositories.kt).
-            coEvery { authRepository.login(any(), any()) } answers {
+            every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
+            coEvery { authRepository.login(any(), any(), "https://casa.example.test/") } answers {
                 every { sessionStore.displayName } returns "Emma"
                 every { sessionStore.email } returns "emma@example.test"
                 Unit

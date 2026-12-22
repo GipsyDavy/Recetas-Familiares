@@ -210,7 +210,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 // Un wipe de logout aun en vuelo debe terminar antes de cargar
                 // la sesion nueva: si no, podria borrar datos recien sincronizados.
                 wipeJob?.join()
-                container.authRepository.login(email, password)
+                container.authRepository.login(email, password, container.serverUrlStore.baseUrl)
                 // El repositorio acaba de persistir el usuario en la sesion. Estos
                 // tres flujos toman su valor en el constructor y no son reactivos
                 // (a diferencia de familyIdFlow), asi que hay que releerlos: si no,
@@ -361,9 +361,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             _avatarUrl.value = null
             _families.value = emptyList()
             clearFamilyScopedState()
-        } else if (before != normalized) {
-            // Con la sesion caducada Room no se vacia, pero lo que responda el servidor anterior ya no vale
-            container.sessionStore.invalidateCache()
+        } else if (before != normalized && container.sessionStore.cacheServer == null) {
+            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
+            container.sessionStore.cacheServer = before
         }
         return true
     }
@@ -384,9 +384,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             _avatarUrl.value = null
             _families.value = emptyList()
             clearFamilyScopedState()
-        } else if (before != after) {
-            // Con la sesion caducada Room no se vacia, pero lo que responda el servidor anterior ya no vale
-            container.sessionStore.invalidateCache()
+        } else if (before != after && container.sessionStore.cacheServer == null) {
+            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
+            container.sessionStore.cacheServer = before
         }
     }
 

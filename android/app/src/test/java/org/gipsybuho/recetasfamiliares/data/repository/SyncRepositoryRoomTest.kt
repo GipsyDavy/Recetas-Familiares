@@ -357,6 +357,47 @@ class SyncRepositoryRoomTest {
         assertRejectedAfterASinglePush()
     }
 
+    /** La pantalla puede deshacer el cambio, o cambiar de familia, justo después de leer lo pendiente. */
+    @Test
+    fun `tras un 400 se envia lo mismo que se comparo`() = runTest {
+        val milk = givenARejectedStockEdit()
+        val sent = mutableListOf<Double?>()
+        coEvery { api.pushSync(FAMILY_ID, any()) } answers {
+            sent += secondArg<SyncPushRequestDto>().stockItems.orEmpty().single().quantity
+            throw http(400)
+        }
+
+        runCatching { syncWithChangeAfterComparing(milk) { database.stockDao().upsertAll(listOf(milk)) } }
+
+        assertEquals(listOf(5.0, 7.0), sent)
+    }
+
+    @Test
+    fun `tras un 400 no se repite si se cambia de familia al leer lo pendiente`() = runTest {
+        val milk = givenARejectedStockEdit()
+
+        runCatching { syncWithChangeAfterComparing(milk) { every { sessionStore.familyId } returns "fam-2" } }
+
+        coVerify(exactly = 1) { api.pushSync(any(), any()) }
+    }
+
+    /** Sincroniza con [milk] editada durante la descarga y [change] justo tras la primera lectura de lo pendiente. */
+    private suspend fun syncWithChangeAfterComparing(milk: StockItemEntity, change: suspend () -> Unit) {
+        var readsSincePull = -1
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } coAnswers {
+            database.stockDao().upsertAll(listOf(milk.copy(quantity = 7.0, updatedAt = T2)))
+            readsSincePull = 0
+            pull(serverTime = T1)
+        }
+        val room = RoomTransactor(database)
+        SyncRepository(api, database, sessionStore, object : Transactor {
+            override suspend fun <R> run(block: suspend () -> R): R = room.run(block).also {
+                // 1: aplicar la descarga; 2: leer lo pendiente
+                if (readsSincePull >= 0 && ++readsSincePull == 2) change()
+            }
+        }).pushThenPull()
+    }
+
     @Test
     fun `si se cancela durante una subida que falla no se pide la descarga`() = runTest {
         for (error in listOf(http(409), http(400), IOException("sin red"))) {

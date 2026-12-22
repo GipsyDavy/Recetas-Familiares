@@ -307,14 +307,19 @@ class AuthRepository(
     val isLoggedIn: Boolean
         get() = !sessionStore.accessToken.isNullOrBlank() && !sessionStore.familyId.isNullOrBlank()
 
-    suspend fun login(email: String, password: String) {
+    /** [server]: el que atiende este acceso. Si Room es de otro, se vacía aunque la persona coincida. */
+    suspend fun login(email: String, password: String, server: String) {
         val response = api.login(LoginRequestDto(email.trim(), password))
         val previousUser = sessionStore.lastKnownUserId
-        if (sessionStore.pendingWipe || (previousUser != null && previousUser != response.user.id)) {
+        val previousServer = sessionStore.cacheServer
+        if (sessionStore.pendingWipe || (previousUser != null && previousUser != response.user.id) ||
+            (previousServer != null && previousServer != server)
+        ) {
             sessionStore.invalidateCache()
             clearLocalData()
             sessionStore.pendingWipe = false
         }
+        sessionStore.cacheServer  = server
         sessionStore.accessToken  = response.accessToken
         sessionStore.refreshToken = response.refreshToken
         sessionStore.userId       = response.user.id
@@ -1015,16 +1020,16 @@ class SyncRepository(
 
     /**
      * Como [pullOnce], opera siempre sobre la familia y la persona capturadas por el llamador.
-     * [secondTry]: segunda y última subida de esta sincronización, con lo que sigue siendo válido tras un 409 o un 400.
+     * [retry]: segunda y última subida de esta sincronización, con lo que sigue siendo válido tras un 409 o un 400.
      */
-    private suspend fun pushThenPullLocked(familyId: String, session: SyncSession, secondTry: Boolean = false) {
-        if (!resolveLegacyCopies(familyId, session)) return
+    private suspend fun pushThenPullLocked(familyId: String, session: SyncSession, retry: PendingBatch? = null) {
+        if (retry == null && !resolveLegacyCopies(familyId, session)) return
 
-        val batch = readPendingBatch(familyId)
+        val batch = retry ?: readPendingBatch(familyId)
         if (batch.isEmpty()) {
             // Sin cambios propios no hay push: a un MEMBER le daría 403 y nunca llegaría al pull.
             // En la segunda subida la descarga acaba de hacerse.
-            if (!secondTry) pullOnce(familyId, session, protectPending = true)
+            if (retry == null) pullOnce(familyId, session, protectPending = true)
             return
         }
 
@@ -1050,9 +1055,10 @@ class SyncRepository(
             if (e.code() == 409) {
                 // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir ya, o
                 // esperaría a la siguiente sincronización. Una sola vez: si vuelve a chocar, espera.
-                if (secondTry) return
+                if (retry != null) return
                 recoverFromConflict(familyId, session, pushRequest.baseVersions())
-                if (sessionStore.familyId == familyId && isCurrent(session)) pushThenPullLocked(familyId, session, secondTry = true)
+                val remaining = readPendingBatch(familyId)
+                if (sessionStore.familyId == familyId && isCurrent(session)) pushThenPullLocked(familyId, session, remaining)
                 return
             }
             if (e.code() == 400 || e.code() == 403) {
@@ -1073,11 +1079,12 @@ class SyncRepository(
                 }
                 // Si la descarga quitó del lote lo que sobraba, lo demás se sube ya. La misma petición
                 // volvería a rechazarse.
-                if (e.code() == 400 && !secondTry && updated && sessionStore.familyId == familyId && isCurrent(session) &&
-                    pushRequestFor(readPendingBatch(familyId)) != pushRequest
-                ) {
-                    pushThenPullLocked(familyId, session, secondTry = true)
-                    return
+                if (e.code() == 400 && retry == null && updated) {
+                    val remaining = readPendingBatch(familyId)
+                    if (pushRequestFor(remaining) != pushRequest && sessionStore.familyId == familyId && isCurrent(session)) {
+                        pushThenPullLocked(familyId, session, remaining)
+                        return
+                    }
                 }
             }
             throw e

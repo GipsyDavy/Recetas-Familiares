@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.gipsybuho.recetasfamiliares.core.AppContainer
+import org.gipsybuho.recetasfamiliares.core.ServerUrlStore
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
@@ -29,16 +31,19 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthUserDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
+import org.gipsybuho.recetasfamiliares.ui.RecetasViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 
 /**
- * Qué pasa con una subida en vuelo cuando la sesión termina. Room y [SessionStore] son los de verdad; solo
- * se sustituye el cifrado de las preferencias, que necesita el almacén de claves de Android.
+ * Qué pasa con una subida en vuelo cuando la sesión termina. Room, [SessionStore] y [ServerUrlStore] son los de
+ * verdad; solo se sustituye el cifrado de las preferencias, que necesita el almacén de claves de Android.
  */
 @RunWith(RobolectricTestRunner::class)
 class SessionChangeSyncTest {
@@ -49,6 +54,7 @@ class SessionChangeSyncTest {
     private val answer = CompletableDeferred<Unit>()
     private lateinit var database: RecetasDatabase
     private lateinit var sessionStore: SessionStore
+    private lateinit var serverUrlStore: ServerUrlStore
     private lateinit var auth: AuthRepository
     private lateinit var sync: SyncRepository
 
@@ -62,6 +68,7 @@ class SessionChangeSyncTest {
         every { EncryptedSharedPreferences.create(any<Context>(), any(), any<MasterKey>(), any(), any()) } returns
             context.getSharedPreferences("sesion-de-prueba", Context.MODE_PRIVATE)
         sessionStore = SessionStore(context)
+        serverUrlStore = ServerUrlStore(context).apply { baseUrl = HOME }
         database = Room.inMemoryDatabaseBuilder(context, RecetasDatabase::class.java).build()
         auth = AuthRepository(api, sessionStore) { wipe() }
         sync = SyncRepository(api, database, sessionStore, RoomTransactor(database))
@@ -126,6 +133,70 @@ class SessionChangeSyncTest {
         assertEquals(emptyList<StockItemEntity>(), stock())
     }
 
+    /** Una dirección mal escrita en la pantalla de acceso: los datos siguen siendo del servidor de siempre. */
+    @Test
+    fun `si caduca la sesion y se elige otro servidor sin entrar no se pierde lo editado durante la subida`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+
+        sessionStore.clear()
+        chooseServer(OTHER)
+        sessionStore.clear() // otra petición que recibe su 401 más tarde
+        coEvery { api.login(any()) } throws IOException("no responde")
+        assertTrue(runCatching { logInHere() }.isFailure)
+        chooseServer(HOME)
+        logIn("user-1")
+        answer.complete(Unit)
+        upload.join()
+        sync.pushThenPull()
+
+        assertTheLaterEditWasUploaded()
+    }
+
+    @Test
+    fun `si la respuesta llega con otro servidor elegido tampoco se pierde`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+
+        sessionStore.clear()
+        chooseServer(OTHER)
+        answer.complete(Unit)
+        upload.join()
+        chooseServer(HOME)
+        logIn("user-1")
+        sync.pushThenPull()
+
+        assertTheLaterEditWasUploaded()
+    }
+
+    /** Una copia del servidor tiene las mismas cuentas: la persona coincide, los datos no. */
+    @Test
+    fun `al entrar en otro servidor no quedan datos ni respuestas del anterior`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+
+        sessionStore.clear()
+        chooseServer(OTHER)
+        logIn("user-1")
+        answer.complete(Unit)
+        upload.join()
+        sync.pushThenPull()
+
+        assertEquals(emptyList<StockItemEntity>(), stock())
+        assertEquals("solo la subida al servidor anterior", 1, pushes.size)
+    }
+
+    /** La versión anterior no guardaba de qué servidor eran los datos. */
+    @Test
+    fun `al entrar en otro servidor tampoco quedan datos de una sesion anterior a la actualizacion`() = runTest {
+        logIn("user-1")
+        sessionStore.cacheServer = null
+        database.stockDao().upsertAll(listOf(milk(quantity = 5.0, updatedAt = T1)))
+
+        sessionStore.clear()
+        chooseServer(OTHER)
+        logIn("user-1")
+
+        assertEquals(emptyList<StockItemEntity>(), stock())
+    }
+
     /** Dispositivo compartido: lo de la persona anterior no vuelve a Room. */
     @Test
     fun `si la sesion caduca y entra otra persona no recibe la respuesta de la anterior`() = runTest {
@@ -148,6 +219,7 @@ class SessionChangeSyncTest {
 
         sessionStore.clear()
         sessionStore.setLastSyncTime(FAMILY_ID, T1, before)
+        assertEquals("sin sesión no se escribe", null, sessionStore.lastSyncTimeFor(FAMILY_ID))
         logOut()
         logIn("user-1")
         sessionStore.setLastSyncTime(FAMILY_ID, T1, before)
@@ -178,7 +250,19 @@ class SessionChangeSyncTest {
             user = AuthUserDto(id = userId, email = "u@example.com", displayName = "U"),
             family = AuthFamilyDto(id = FAMILY_ID, name = "Familia")
         )
-        auth.login("u@example.com", "x")
+        logInHere()
+    }
+
+    private suspend fun logInHere() = auth.login("u@example.com", "x", serverUrlStore.baseUrl)
+
+    /** Lo que hace la pantalla de acceso, sin sesión, al pulsar «Entrar» o «¿Has olvidado tu contraseña?». */
+    private fun chooseServer(url: String) {
+        val container = mockk<AppContainer>(relaxed = true)
+        every { container.sessionStore } returns sessionStore
+        every { container.serverUrlStore } returns serverUrlStore
+        every { container.authRepository } returns auth
+        every { container.database } returns database
+        assertTrue(RecetasViewModel(container).saveServerBaseUrl(url) { error(it) })
     }
 
     /** Lo mismo que hace la pantalla al cerrar la sesión; que lo haga lo comprueba RecetasViewModelTest. */
@@ -203,6 +287,8 @@ class SessionChangeSyncTest {
 
     private companion object {
         const val FAMILY_ID = "fam-1"
+        const val HOME = "https://casa.example.test/"
+        const val OTHER = "https://otro.example.test/"
         const val T0 = "2026-12-22T10:00:00Z"
         const val T1 = "2026-12-22T10:01:00Z"
         const val T2 = "2026-12-22T10:02:00Z"

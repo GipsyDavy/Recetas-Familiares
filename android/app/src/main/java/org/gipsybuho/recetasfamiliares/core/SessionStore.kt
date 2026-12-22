@@ -113,6 +113,11 @@ class SessionStore(context: Context) {
         get() = preferences.getBoolean("pending_wipe", false)
         set(value) = preferences.edit { putBoolean("pending_wipe", value) }
 
+    /** Servidor del que son los datos de Room. Elegir otro no los cambia; entrar en el, si. Sobrevive a clear(). */
+    var cacheServer: String?
+        get() = preferences.getString("cache_server", null)
+        set(value) = preferences.edit { putString("cache_server", value) }
+
     /**
      * Identifica el contenido de Room. Cambia cuando se va a vaciar, no al terminar la sesion: si caduca
      * sola, Room sigue intacta y las respuestas que falten por llegar todavia valen.
@@ -131,10 +136,12 @@ class SessionStore(context: Context) {
     fun clear() {
         val lastUser = lastKnownUserId
         val wipePending = pendingWipe
+        val server = cacheServer
         preferences.edit {
             clear()
             if (lastUser != null) putString("last_user_id", lastUser)
             if (wipePending) putBoolean("pending_wipe", true)
+            if (server != null) putString("cache_server", server)
         }
         _familyId.value = null
         _familyRole.value = null
