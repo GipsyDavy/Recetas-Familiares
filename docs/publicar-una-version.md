@@ -31,8 +31,11 @@ la aplicación se creerá otra cosa.
 
 ## 2. Generar el instalador de Desktop
 
+Desde la raíz del repositorio, con PowerShell 7 y Maven (`mvn`) en el `PATH`. En este equipo `mvn` no está: hay un Maven 3.9.11 en
+`%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.9.11\<hash>\bin`. Cambia la ruta del JDK 21 por la que tengas instalada:
+
 ```powershell
-pwsh -File desktop/build-installer.ps1 -JdkPath "C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot"
+pwsh -File desktop/build-installer.ps1 -JdkPath "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
 ```
 
 Sale en `desktop/output/RecetasFamiliares-Instalador-v<version>.exe`. El `-JdkPath` es obligatorio:
@@ -60,7 +63,11 @@ Copy-Item app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/re
 regenera en cada build y solo sirve para el APK con el que salió: sin él, una traza de error de esa
 versión es ilegible.
 
+Vuelve a la raíz del repositorio con `cd ..`: el paso siguiente usa rutas desde allí.
+
 ## 4. Crear la release
+
+En Git Bash, desde la raíz del repositorio y cambiando `<version>` por el número:
 
 ```bash
 gh release create v<version> \
@@ -91,8 +98,8 @@ nano /etc/recetas-familiares/backend.env
 ```
 
 ```
-APP_UPDATE_DESKTOP_VERSION=1.3
-APP_UPDATE_DESKTOP_URL=https://github.com/GipsyDavy/Recetas-Familiares/releases/download/v1.3/RecetasFamiliares-Instalador-v1.3.exe
+APP_UPDATE_DESKTOP_VERSION=1.5.0
+APP_UPDATE_DESKTOP_URL=https://github.com/GipsyDavy/Recetas-Familiares/releases/download/v1.5.0/RecetasFamiliares-Instalador-v1.5.0.exe
 APP_UPDATE_ANDROID_VERSION=1.5.0
 APP_UPDATE_ANDROID_URL=https://github.com/GipsyDavy/Recetas-Familiares/releases/download/v1.5.0/RecetasFamiliares-v1.5.0.apk
 ```
