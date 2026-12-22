@@ -1,5 +1,5 @@
-Commit: 077f07a9d1609df03563719b2d54ab97632e2056
-Evidencia-SHA256: 2d9c61044ac2792464582b96702b9866491cad27de84e86eb932998ce50afde3
+Commit: 5a727b27881e5c22b5f75e3daf4b962fefbf967c
+Evidencia-SHA256: e05e7f787915fe0bcfb6ba4693f36ac1b7f2cfe4b1e066bd7baedb3f753e4bb3
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
@@ -7,522 +7,423 @@ Veredicto: CAMBIOS_REQUERIDOS
 [Modelo recomendado: gpt-6.3-astra high]
 
 **Tarea:** `fix-2026-12-22-subida-y-sesion`  
-**Ronda:** 1 de 3.  
-**Ámbito:** Android, corrección y sincronización.  
-**Modalidad:** revisión exclusivamente de lectura.
+**Ronda:** 2 de 3.  
+**Ámbito:** corrección y sincronización Android.  
+**Modalidad:** revisión estática independiente, exclusivamente en lectura.
+
+El host identifica la familia GPT-6, pero no permite confirmar el identificador exacto del modelo ni el esfuerzo efectivo.
 
 ## 1. Resumen ejecutivo
 
-**R14 queda corregido.** La generación de sesión y las comprobaciones dentro de las transacciones de Room impiden que una respuesta anterior convierta el vaciado de cachés del cierre de sesión en borrados remotos.
+La corrección principal de R17 funciona para la caducidad automática ordinaria, tanto si el ACK llega antes de volver a identificarse como si llega después.
 
-R15 también queda corregido para el escenario concreto identificado en la revisión anterior. R16 mejora, aunque la prueba sigue simulando parte del agotamiento de los reintentos.
+R14 y R15 siguen corregidos en los escenarios que motivaron ambos hallazgos.
 
-Encuentro **un bloqueante, R17**, relacionado con el límite declarado sobre la caducidad automática de la sesión. La nueva comprobación de generación descarta un ACK efectivamente recibido incluso cuando Room conserva los datos y la misma persona ha vuelto a identificarse. Eso puede provocar la pérdida silenciosa de una edición posterior.
+**Permanece un bloqueante.** El cambio de servidor sin sesión incrementa `cacheGeneration` aunque conserve Room. Si la persona vuelve al servidor original antes de recibir el ACK, puede perder una edición posterior mediante el mismo mecanismo de R17.
 
-Considero que requiere corrección porque el cambio introduce ese comportamiento en una secuencia que la implementación anterior podía resolver correctamente. El riesgo comparte mecanismo con R6, pero su origen y su solución inmediata son diferentes.
+También persiste una carrera de severidad baja en R19. Se compara la petición reconstruida después del 400, pero la segunda subida vuelve a consultar Room. La petición comparada y la enviada pueden diferir.
 
-No he encontrado otro bloqueante nuevo en la recuperación de errores, la cola de WorkManager o el tratamiento del cursor.
+La evidencia aportada coincide con el commit solicitado y registra 279 pruebas sin fallos.
 
 ## 2. Estado de los hallazgos anteriores
 
-Las referencias relativas de producción parten de `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`. Las pruebas parten del directorio equivalente de `src/test/java/`.
+Las referencias de producción son relativas a `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`. Las pruebas pertenecen a la ruta equivalente de `src/test/java/`.
 
-| ID | Severidad anterior | Estado | Prueba en el código |
-|---|---|---|---|
-| R1 | Alta | PARCIAL | `data/repository/Repositories.kt:701-713,842-845,1024-1034,1042-1045,1064-1066,1091-1093`. Se capturan generación, persona y familia. Las respuestas comprueban la sesión dentro de Room. Persiste la separación temporal entre esa comprobación y el uso de credenciales por los interceptores. |
-| R6 | Media | ABIERTO | `ui/RecetasViewModel.kt:702-718`, `sync/SyncWorker.kt:47-55`, `data/repository/Repositories.kt:1027-1034,176-187`. La escritura local y el encolado siguen siendo independientes. La pérdida efectiva de una respuesta aceptada continúa pendiente del sprint 2.2. |
-| R7 | Baja | PARCIAL | `SyncRepositoryRoomTest.kt:192-327`, `PendingUploadQueueTest.kt:160-231`, `SyncWorkerTest.kt:26-56`. Aumenta la cobertura de sesión, cancelación y recuperación. Falta la caducidad sin vaciado, la ejecución real del contrato de `SessionStore` y el agotamiento integrado. |
-| R10 | Alta | ABIERTO | `data/remote/AuthInterceptor.kt:15-24`, `data/remote/TokenRefreshAuthenticator.kt:43-51`, `data/repository/Repositories.kt:1024-1033`. Las credenciales se obtienen durante la ejecución HTTP. Riesgo anterior, previsto en `docs/roadmap.md:23`, sprint 6.2. |
-| R14 | Bloqueante | CERRADO | `core/SessionStore.kt:87-91,116-134`, `data/repository/Repositories.kt:703-708,783-785,1091-1093`, `SyncRepositoryRoomTest.kt:223-295`. La sesión anterior queda invalidada incluso tras volver a entrar la misma persona. El vaciado ya no genera borrados por reconciliación tardía. |
-| R15 | Media | CERRADO | `data/repository/Repositories.kt:1047-1069`, `SyncRepositoryRoomTest.kt:299-321`, `SyncRepositoryTest.kt:401-419`. Si la recuperación del 400 retira el elemento inválido, se realiza una segunda subida sin depender del contador anterior de WorkManager. |
-| R16 | Baja | PARCIAL | `PendingUploadQueueTest.kt:219-231,245-249,297-304`, `SyncWorkerTest.kt:35-56`. Se ejecuta un trabajo que termina en `SUCCEEDED` conservando pendientes. Sigue siendo un trabajador simulado que sustituye al original. |
+| ID | Estado | Prueba en el código |
+|---|---|---|
+| R1 | PARCIAL | `data/repository/Repositories.kt:702-713,788-790,1033-1042,1104-1106`. Se comprueban persona y generación, incluida la aplicación transaccional de respuestas. Persisten R10 y la variante de R17 descrita abajo. |
+| R6 | ABIERTO | `ui/RecetasViewModel.kt:710-725`, `sync/SyncWorker.kt:47-55`, `Repositories.kt:176-187,1040-1043`. La escritura y el encolado siguen separados. La pérdida efectiva de una respuesta aceptada permanece pendiente del sprint 2.2. |
+| R7 | PARCIAL | `SessionChangeSyncTest.kt:55-172`, `SyncRepositoryRoomTest.kt:192-395`, `PendingUploadQueueTest.kt:162-231`, `SyncWorkerTest.kt:26-56`. Mejora sustancial de cobertura. Faltan la variante de servidor, el agotamiento integrado y algunos cruces entre operaciones. |
+| R10 | ABIERTO | `data/remote/AuthInterceptor.kt:15-24`, `TokenRefreshAuthenticator.kt:43-51`, `Repositories.kt:1033-1042`. La selección efectiva de credenciales sigue separada temporalmente de la comprobación del lote. Anterior a esta tarea. |
+| R14 | CERRADO | `core/SessionStore.kt:116-141`, `ui/RecetasViewModel.kt:227-253`, `Repositories.kt:1104-1106`, `SessionChangeSyncTest.kt:115-127`. El cierre explícito invalida las respuestas anteriores antes del vaciado. |
+| R15 | CERRADO | `Repositories.kt:1064-1083`, `SyncRepositoryRoomTest.kt:299-323`. La descarga que elimina el elemento inválido permite subir el resto inmediatamente, independientemente del contador previo de WorkManager. |
+| R16 | PARCIAL | `PendingUploadQueueTest.kt:223-231,245-249,297-304`, `SyncWorkerTest.kt:35-56`. Se verifica el límite del trabajador y, separadamente, la cola después de un éxito simulado. |
+| R17 | **PARCIAL** | `SessionStore.kt:116-141`, `Repositories.kt:711-713,1104-1106`, `SessionChangeSyncTest.kt:88-113`. Corregida la caducidad ordinaria. Queda la invalidación sin vaciado del hallazgo R20. |
+| R18 | ABIERTO | `Repositories.kt:475-494,604-610`. Las descargas directas de recetas y despensa siguen escribiendo sin comprobar la generación dentro de la transacción. Preexistente y aplazado al sprint 6.2. |
+| R19 | PARCIAL | `Repositories.kt:922-1014,1020-1034,1076-1079`, `SyncRepositoryRoomTest.kt:325-358`. Corregido el falso cambio por `updatedAt`. Persiste una segunda lectura independiente antes del envío. |
 
-R8, R9, R11, R12 y R13 conservan las mejoras reconocidas en la revisión anterior, con la salvedad de R17 respecto a la conservación de ACK cuando cambia la generación.
+## 3. Hallazgos nuevos y residuales
 
-### Aclaración sobre R6
+### R20 — Bloqueante — Cambiar de servidor sin sesión puede reproducir la pérdida de R17
 
-El informe anterior utilizaba R6 para dos límites relacionados.
-
-- Muerte del proceso después de guardar en Room y antes de persistir el trabajo.
-- Pérdida de la respuesta de una subida aceptada por el servidor.
-
-Ambos permanecen abiertos. Mantengo su clasificación como trabajo posterior.
-
-R17 se distingue del segundo porque el cliente **sí recibe la respuesta y dispone de la versión confirmada**, pero decide descartarla.
-
-## 3. Hallazgos nuevos
-
-### R17 — Bloqueante — La caducidad automática puede provocar la pérdida de una edición aunque llegue el ACK
+**Origen:** variante residual de R17 en la implementación de esta ronda.
 
 **Archivos afectados**
 
-- `core/SessionStore.kt:116-134`
-- `data/remote/TokenRefreshAuthenticator.kt:35-37,52-54,60-81`
-- `data/repository/Repositories.kt:176-187,210-228,310-330`
-- `data/repository/Repositories.kt:701-708,766-775,1027-1034,1091-1093`
-- `data/repository/Repositories.kt:1318-1343`
-- `ui/RecetasViewModel.kt:133-135,207-223,824-835`
-
-**Origen:** regresión introducida en este tramo sobre un mecanismo de resolución de conflictos anterior.
+- `ui/RecetasViewModel.kt:343-368,371-390`
+- `core/SessionStore.kt:116-141`
+- `data/repository/Repositories.kt:310-320,711-713,771-779,1104-1106`
+- `ui/RecetasViewModelTest.kt:110-123`
 
 #### Escenario concreto
 
-Utilizo un producto existente de una lista de la compra, con versión confirmada `1`, para evitar depender de H25, H27 o de una creación sin versión base.
+Una persona tiene pendiente una modificación de despensa en el servidor A.
 
-| Paso | Operación | Estado local | Estado del servidor |
+| Paso | Operación | Room | Generación |
 |---|---|---|---|
-| 1 | La persona cambia la cantidad a 5 sin red. | Cantidad 5, versión `-1` | Versión `1` |
-| 2 | Se envía la modificación al recuperar la red. | Cantidad 5, versión `-1` | Acepta cantidad 5, versión `2` |
-| 3 | La respuesta queda retenida. La persona vuelve a modificar la cantidad a 7. | Cantidad 7, versión `-1` | Cantidad 5, versión `2` |
-| 4 | Otra petición provoca la invalidación automática de la sesión. | Room conserva cantidad 7, versión `-1` | Cantidad 5, versión `2` |
-| 5 | La misma persona vuelve a identificarse antes de recibir el ACK. | Cantidad 7, versión `-1` | Cantidad 5, versión `2` |
-| 6 | Llega el ACK de la primera subida. La generación ha cambiado y se descarta. | Cantidad 7, versión `-1` | Cantidad 5, versión `2` |
-| 7 | La siguiente sincronización envía cantidad 7 con base `1`. | Pendiente | Responde 409 |
-| 8 | La recuperación del conflicto aplica la versión remota. | Cantidad 5, versión `2` | Cantidad 5, versión `2` |
+| 1 | Se guarda cantidad 5 sobre versión 1. | 5, versión `-1` | G |
+| 2 | El servidor acepta la subida y retiene la respuesta. | 5, versión `-1` | G |
+| 3 | La persona modifica la cantidad a 7 durante la subida. | 7, versión `-1` | G |
+| 4 | Caduca automáticamente la sesión. | 7, versión `-1` | G |
+| 5 | Desde la pantalla de acceso cambia el servidor a B. | 7, versión `-1` | G+1 |
+| 6 | Vuelve al servidor A sin haber iniciado sesión en B. | 7, versión `-1` | G+2 |
+| 7 | Inicia sesión con la misma cuenta en A. | 7, versión `-1` | G+2 |
+| 8 | Llega el ACK original, correspondiente a la versión 2. | Se descarta | G+2 |
+| 9 | La siguiente subida envía cantidad 7 con base 1. | Conflicto 409 | G+2 |
+| 10 | La recuperación aplica la versión remota. | **5, versión `2`** | G+2 |
 
-**Resultado:** desaparece la modificación a 7, aunque ningún otro miembro haya cambiado el producto y la aplicación haya recibido la confirmación necesaria para conservarla.
+Se pierde la cantidad 7 aunque el servidor haya entregado correctamente el ACK original.
 
-La segunda edición puede realizarse mientras la primera petición sigue en vuelo. No hace falta que la persona consiga editar en el intervalo entre el nuevo inicio de sesión y la siguiente sincronización.
+La secuencia puede producirse, por ejemplo, al corregir una URL introducida equivocadamente en la pantalla de acceso.
 
-Esta secuencia se deduce del código. No la he reproducido dinámicamente.
+#### A. La aplicación permite cambiar el servidor durante la caducidad
 
-#### A. La caducidad y el cierre explícito invalidan la misma generación
+`RecetasViewModel.kt:125-138` devuelve la interfaz al estado sin sesión cuando el autenticador limpia las preferencias.
 
-`core/SessionStore.kt:121-134`
+`RecetasApp.kt:225-258` permite guardar la URL desde la pantalla de acceso, incluyendo el flujo de recuperación de contraseña.
+
+No hace falta completar un acceso al servidor intermedio.
+
+#### B. Se invalida la generación conservando Room
+
+`RecetasViewModel.kt:364-367`:
 
 ```kotlin
-@Synchronized
-fun clear() {
-    val lastUser = lastKnownUserId
-    val wipePending = pendingWipe
-    preferences.edit {
-        clear()
-        if (lastUser != null) putString("last_user_id", lastUser)
-        if (wipePending) putBoolean("pending_wipe", true)
-    }
-    generation++
-    _familyId.value = null
-    _familyRole.value = null
+} else if (before != normalized) {
+    container.sessionStore.invalidateCache()
 }
 ```
 
-`TokenRefreshAuthenticator` llama a `clear()` en varias rutas de error.
+La misma decisión aparece en `RecetasViewModel.kt:387-390`.
 
-El cierre explícito de `RecetasViewModel.logout()` llama además a `wipeLocalCaches()`. La invalidación automática carece de ese segundo paso.
+`SessionStore.kt:125-128` incrementa incondicionalmente el contador.
 
-Por tanto, cambiar de generación puede representar dos estados diferentes de Room.
+El comentario de `SessionStore.kt:116-119` define la generación como identidad del contenido de Room. Estas dos llamadas rompen esa correspondencia.
 
-- Se ha invalidado o vaciado la caché que contenía las filas enviadas.
-- La caché permanece intacta y conserva modificaciones posteriores.
+#### C. Volver a entrar conserva las filas anteriores
 
-#### B. Volver a entrar con la misma cuenta conserva Room tras la caducidad
+`Repositories.kt:312-317` solo fuerza el vaciado cuando existe `pendingWipe` o cambia la persona conocida.
 
-`data/repository/Repositories.kt:310-316`
+En la secuencia descrita no ocurre ninguna de las dos circunstancias.
 
-```kotlin
-val previousUser = sessionStore.lastKnownUserId
-if (sessionStore.pendingWipe ||
-    (previousUser != null && previousUser != response.user.id)) {
-    clearLocalData()
-    sessionStore.pendingWipe = false
-}
-```
+Se conserva, por tanto, la edición con base antigua.
 
-Con la misma persona y sin `pendingWipe`, la base conserva la modificación posterior a la subida.
+#### D. La respuesta válida se descarta definitivamente
 
-#### C. El ACK recibido se descarta antes de reconciliarlo
-
-`data/repository/Repositories.kt:1091-1093`
+`Repositories.kt:712-713`:
 
 ```kotlin
-transactor.run {
-    if (!isCurrent(session)) return@run
+private fun acceptsAcks(session: SyncSession): Boolean =
+    sessionStore.cacheGeneration == session.cacheGeneration &&
+        sessionStore.userId.let {
+            it == null || it == session.userId
+        }
 ```
 
-La comparación de generación falla aunque coincidan la persona y la familia y Room siga conteniendo la fila.
+En el paso 8 coincide la persona y Room conserva la edición. Sin embargo, la generación ha cambiado.
 
-El reconciliador de `Repositories.kt:210-228` ya sabe conservar una edición posterior sobre la versión confirmada.
+`Repositories.kt:1106` abandona la reconciliación.
+
+#### E. El 409 elimina la edición posterior
+
+`Repositories.kt:771-779` recupera el conflicto con `protectPending = false`.
+
+En `Repositories.kt:178-187`, cuando la base local difiere de la versión remota, se selecciona la fila remota durante la recuperación:
 
 ```kotlin
-else -> withVersion(now, dirtyVersion(ack.syncVersion))
+base == remote.syncVersion -> null
+recovering -> remote
 ```
 
-En este ejemplo habría conservado cantidad 7 con versión `-2`. La nueva comprobación impide llegar a esa operación.
+Es el mismo mecanismo de pérdida documentado en R17.
 
-#### D. La recuperación del 409 descarta la edición
+#### Diferencia respecto a R6
 
-`data/repository/Repositories.kt:176-187`
+En R6 la respuesta aceptada no llega al cliente.
 
-```kotlin
-when {
-    base == null && (remote.deleted || serverWins(local, remote)) -> remote
-    base == null -> withVersion(local, dirtyVersion(remote.syncVersion))
-    base == remote.syncVersion -> null
-    recovering -> remote
-    else -> {
-        conflict = true
-        null
-    }
-}
-```
+En R20 la respuesta llega y el cliente decide descartarla, aunque se encuentre nuevamente ante la misma cuenta, el mismo servidor y el mismo contenido local.
 
-La base local continúa siendo `1` y la versión remota es `2`. Durante la recuperación gana el servidor.
-
-La segunda subida tras el 409 tampoco recupera la modificación, porque ya ha desaparecido de los pendientes.
-
-#### E. Diferencia respecto al commit anterior
-
-En `70a3853c78b780bf2c47cdd3480cb44737e1a74b`, `Repositories.kt:1010-1018`, el control del ACK era:
-
-```kotlin
-if (sessionStore.userId == ownerUserId) {
-    applyAcks(familyId, batch, response)
-}
-```
-
-En la secuencia descrita, la persona ya se había identificado de nuevo y Room seguía intacta. La implementación anterior podía conservar la modificación mediante `reconcileAcks`.
-
-Si la respuesta llegaba durante el intervalo sin usuario identificado, el problema ya podía producirse. Lo que añade este tramo es el descarte cuando la misma persona ha vuelto a entrar antes de recibirla.
-
-#### Valoración
-
-**No considero aceptable aplazar íntegramente este caso como R6.**
-
-La diferencia técnica relevante es que aquí existe un ACK disponible y el cliente conserva la información necesaria para reconocer la edición concurrente.
-
-La protección de R14 debe mantenerse. Volver a comprobar únicamente `userId` reabriría el borrado involuntario.
+La corrección pertenece al alcance de esta tarea.
 
 #### Propuesta mínima
 
-Distinguir la invalidación de autenticación de la invalidación de la caché local.
+Separar explícitamente la identidad del contenido de Room de la selección temporal del servidor.
 
-1. Mantener la generación de sesión para controlar envíos, descargas, reintentos y cursor.
-2. Identificar por separado si la caché correspondiente al lote enviado sigue siendo válida.
-3. Invalidar esa identidad antes de cualquier vaciado, cambio de cuenta o cambio de servidor que invalide la caché.
-4. Si cambia la generación de autenticación, permitir únicamente una reconciliación controlada de ACK cuando se haya restablecido la misma identidad y se pueda demostrar que la caché original continúa vigente.
-5. En esa recuperación, una fila ausente nunca debe convertirse en un borrado remoto por la mera llegada de un ACK antiguo.
+- Vincular el contenido conservado a su servidor de origen.
+- Mantener la generación mientras se conserve efectivamente ese contenido.
+- Permitir reconciliar el ACK correspondiente a ese contenido cuando se vuelva al origen válido.
+- Impedir que el contenido conservado se utilice en otro servidor hasta resolver la transición de propietario y origen.
+- Incrementar la generación cuando realmente se sustituya o invalide el contenido local.
 
-La comprobación debe permanecer dentro de la transacción de Room. La solución también debe contemplar el cambio de servidor, porque la coincidencia de identificadores por sí sola resulta insuficiente.
+Una alternativa de menor complejidad sería impedir el cambio efectivo de servidor mientras exista una subida pendiente de reconciliación, siempre que se gestione también su finalización por error.
 
-No considero necesario resolver en esta tarea toda la recuperación ante pérdida de respuestas por muerte del proceso o interrupción de red.
+Eliminar simplemente las dos llamadas a `invalidateCache()` dejaría incompleta la protección frente al cambio de servidor.
 
 #### Prueba de regresión requerida
 
-Añadir a `SyncRepositoryRoomTest` una secuencia determinista con Room real.
-
-- Enviar una modificación versionada.
-- Retener su ACK.
-- Realizar una segunda edición sobre la misma fila.
-- Simular caducidad incrementando la generación sin ejecutar `clearAllTables()`.
-- Restablecer la misma persona y familia antes de liberar la respuesta.
-- Liberar el ACK con versión `2`.
-- Ejecutar la siguiente sincronización.
-
-Comprobar:
+Extender `SessionChangeSyncTest` con la secuencia de respuesta retenida, edición concurrente, caducidad, cambio A → B → A y nueva entrada de la misma persona.
 
 | Comprobación | Resultado esperado |
 |---|---|
-| Primera petición | Base `1`, cantidad 5 |
-| Fila local después del ACK | Base pendiente `-2`, cantidad 7 |
-| Segunda petición | Base `2`, cantidad 7 |
-| Estado confirmado final | Versión `3`, cantidad 7 |
+| Primera petición | Base 1, cantidad 5 |
+| Contenido conservado al volver a A | Cantidad 7 |
+| Fila después del ACK | Base pendiente `-2`, cantidad 7 |
+| Segunda petición | Base 2, cantidad 7 |
+| Estado confirmado | Versión 3, cantidad 7 |
 | Borrados involuntarios | Ninguno |
 | Pendientes finales | Ninguno |
 
-Conservar además la regresión existente de R14 con vaciado real de Room.
+Añadir también un caso en el que se complete realmente el acceso a otro servidor, verificando el tratamiento del contenido anterior.
+
+**Decisión: impide aprobar.**
 
 ---
 
-### R18 — Media — Las descargas directas de recetas y stock pueden escribir respuestas anteriores después del vaciado
+### R21 — Baja — La petición comparada tras el 400 puede diferir de la enviada
 
-**Archivos afectados**
+**Origen:** carrera residual de R19. La doble lectura ya existía en la ronda anterior.
 
-- `data/repository/Repositories.kt:474-492`
-- `data/repository/Repositories.kt:603-609`
-- `ui/RecetasViewModel.kt:227-252,655-680`
+**Archivo:** `data/repository/Repositories.kt:1020-1034,1076-1079`.
 
-**Origen:** anterior al rango revisado. No lo atribuyo a la incorporación de `generation`.
+La corrección compara correctamente el DTO de envío:
+
+```kotlin
+pushRequestFor(readPendingBatch(familyId)) != pushRequest
+```
+
+Después invoca:
+
+```kotlin
+pushThenPullLocked(familyId, session, secondTry = true)
+```
+
+Esta segunda llamada vuelve a ejecutar:
+
+```kotlin
+val batch = readPendingBatch(familyId)
+```
+
+El mutex serializa las sincronizaciones, pero las ediciones locales pueden ejecutarse entre ambas transacciones.
 
 #### Escenario concreto
 
-1. Una actualización manual solicita la página de recetas.
-2. La respuesta tarda en llegar.
-3. La persona cierra sesión y finaliza el vaciado de Room.
-4. Llega la respuesta anterior.
-5. `saveUnlessPending()` guarda las recetas cuando ya ha terminado el vaciado.
+1. El servidor rechaza la petición P mediante un 400.
+2. Durante la recuperación se modifica una fila y se obtiene una petición Q.
+3. La comparación confirma que Q es distinta de P.
+4. Antes de la segunda lectura, otra edición devuelve la fila a su contenido inicial.
+5. La segunda subida reconstruye P y vuelve a transmitirla.
 
-En `RecipeRepository.refresh()` se comprueba la familia para actualizar `_totalPages`, pero el almacenamiento posterior se ejecuta independientemente de esa condición.
+También puede cambiar la familia activa durante la segunda lectura, después de la comprobación de `1076`.
 
-```kotlin
-val page = api.recipes(familyId, page = 0, size = 30)
-if (sessionStore.familyId == familyId) {
-    _totalPages = page.totalPages.coerceAtLeast(1)
-}
-saveUnlessPending(familyId, page.items)
-```
-
-`StockRepository.refresh()` también escribe dentro de una transacción que protege los pendientes, pero carece de comprobación de generación.
-
-Las escrituras directas de otras operaciones, entre ellas notas y fotos, presentan igualmente rutas de respuesta que no pasan por `SyncRepository.applyAcks()`.
-
-#### Impacto
-
-Una respuesta antigua puede volver a poblar la caché después de un cierre de sesión o introducir contenido desactualizado tras una nueva identificación.
-
-No he demostrado que una familia diferente llegue a visualizar esas filas mediante las consultas actuales, ni que esta secuencia genere por sí sola un borrado remoto.
+El límite de `secondTry` evita una recursión ilimitada. No he encontrado evidencia de que esta circunstancia produzca por sí sola una pérdida de datos.
 
 #### Propuesta mínima
 
-Aplicar la captura de sesión antes de las peticiones directas y comprobar su vigencia dentro de la transacción que almacena la respuesta.
+Preparar una sola vez el lote candidato y su DTO tras la recuperación.
 
-Añadir una prueba de descarga retenida, cierre de sesión, vaciado y liberación de la respuesta para recetas y stock.
+Utilizar esa misma pareja para comparar, enviar y reconciliar, manteniendo las comprobaciones de sesión y familia inmediatamente anteriores al envío.
 
-**Decisión:** tarea H posterior. No bloquea independientemente esta sucesora, porque las rutas afectadas son anteriores y la corrección específica de R14 corresponde al flujo de sincronización.
+Como alternativa, trasladar la comparación con la petición rechazada al punto donde se construye la petición definitiva de la segunda subida.
 
-Sí impide afirmar de manera general que ninguna respuesta antigua de la aplicación pueda modificar Room.
+**Decisión:** aplazable. No bloquea por sí mismo.
 
 ---
 
-### R19 — Baja — La comparación del lote tras un 400 no garantiza que la petición HTTP sea diferente
+### R22 — Baja — La prueba de cambio de servidor no representa una ida y vuelta real
 
-**Archivos afectados**
+**Origen:** prueba nueva de esta ronda.
 
-- `data/repository/Repositories.kt:882-910`
-- `data/repository/Repositories.kt:917-1022`
-- `data/repository/Repositories.kt:1062-1066`
-- `data/local/Daos.kt:19-24,269-273`
+**Archivo:** `ui/RecetasViewModelTest.kt:110-123`.
 
-**Origen:** introducido en este tramo.
-
-La decisión de repetir utiliza la igualdad estructural de `PendingBatch`.
+La prueba configura una lectura constante:
 
 ```kotlin
-if (e.code() == 400 && !secondTry &&
-    isCurrent(session) && readPendingBatch(familyId) != batch) {
-    pushThenPullLocked(familyId, session, secondTry = true)
-    return
-}
+every { container.serverUrlStore.baseUrl } returns
+    "https://antes.example.test/"
 ```
 
-`PendingBatch` contiene entidades completas y listas ordenadas según los resultados de las consultas. La petición HTTP contiene una selección de sus propiedades.
+Después guarda otra URL y vuelve a guardar la inicial.
 
-Por ejemplo, `updatedAt` participa en la igualdad de las entidades y no se envía en los elementos de stock o productos del lote.
+La segunda llamada sigue leyendo la URL inicial proporcionada por el mock. En consecuencia, la aserción de una sola invalidación verifica el caso de guardar un valor coincidente con el original simulado.
 
-#### Escenario concreto
+No demuestra el comportamiento de un almacén que haya persistido efectivamente ambos cambios.
 
-Durante la recuperación de un 400, una persona vuelve a guardar el mismo producto con los mismos valores. Cambia `updatedAt`, pero pueden permanecer idénticos los datos y la versión base enviados.
-
-El lote local resulta distinto y se habilita otra subida de contenido equivalente.
-
-Existe además una segunda lectura de Room dentro de `pushThenPullLocked()`, posterior a la utilizada para decidir si repetir.
-
-#### Impacto
-
-Puede producirse una petición adicional innecesaria.
-
-No he encontrado un bucle recursivo ilimitado ni evidencia de que esta circunstancia produzca por sí misma altas duplicadas en el servidor.
+Tampoco comprueba las consecuencias sobre los ACK, las versiones pendientes o la conservación de ediciones.
 
 #### Propuesta mínima
 
-Si el requisito es impedir la repetición de una petición equivalente, comparar los elementos relevantes de la petición que realmente se enviará, evitando depender de metadatos locales y del orden incidental de las consultas.
+Utilizar un `ServerUrlStore` real con preferencias de prueba o un mock con estado mutable que refleje las escrituras.
 
-Como alternativa de menor alcance, limitar la repetición a la retirada o modificación efectiva de elementos enviados y documentar esa condición.
+Separar los escenarios de:
 
-**Decisión:** mejora posterior. No bloquea.
+- Guardar dos veces la misma URL.
+- Cambiar de A a B sin sesión.
+- Cambiar de A a B y regresar a A.
+- Recibir una respuesta retenida durante esas transiciones.
+
+**Decisión:** defecto de cobertura. La prueba de regresión asociada a R20 debe acompañar su corrección.
 
 ## 4. Comprobaciones específicas
 
-### 4.1. R14 y orden de lectura de la generación
+### 4.1. R17 — Caducidad automática ordinaria
 
-`Repositories.kt:703-708`
+La nueva separación entre `clear()` e `invalidateCache()` corrige el escenario original.
 
-```kotlin
-private fun currentSession(): SyncSession? {
-    val generation = sessionStore.generation
-    return sessionStore.userId?.let { SyncSession(it, generation) }
-}
-```
+`TokenRefreshAuthenticator.kt:36,53,68,73,80` limpia la sesión sin vaciar Room.
 
-La lectura de generación antes de la persona es adecuada para evitar que una operación iniciada con una identidad anterior capture directamente la generación posterior al cierre junto con la persona antigua por invertir el orden.
+`SessionStore.kt:130-141` conserva la última persona conocida y el estado de vaciado pendiente, sin incrementar la generación.
 
-`SessionStore.clear()` elimina primero las preferencias y después incrementa el contador `@Volatile`.
+`Repositories.kt:711-713` permite reconciliar la respuesta cuando la generación coincide y la persona sigue siendo la misma o todavía no existe sesión.
 
-La captura no constituye una lectura atómica de ambos campos. Puede observar una combinación transitoria si el cierre ocurre entre las lecturas. Sin embargo, las comprobaciones posteriores permiten descartar esa captura cuando la generación ya ha cambiado.
+La reconciliación de `Repositories.kt:210-229` conserva una edición posterior aplicándole la nueva versión base.
 
-He considerado especialmente la segunda comprobación, realizada dentro de Room.
-
-| Orden de ejecución | Resultado |
+| Momento de llegada del ACK | Evaluación |
 |---|---|
-| El ACK termina antes del cierre | El vaciado posterior elimina el estado anterior. |
-| El ACK entra en la transacción antes del vaciado | El vaciado debe esperar a que finalice la escritura transaccional. |
-| El vaciado termina antes de aplicar el ACK | La generación anterior queda invalidada. |
-| Vuelve a entrar la misma persona antes del ACK | Coincide la persona, pero difiere la generación. |
-| Cambia la persona durante la preparación del lote | La comprobación previa al envío descarta la operación. |
+| Antes de caducar | Correcto. |
+| Después de caducar, sin nueva sesión | Correcto. |
+| Después de volver a entrar la misma persona | Correcto. |
+| Después de entrar otra persona y vaciar Room | Se descarta correctamente. |
+| Después del cierre explícito y nueva entrada | Se descarta correctamente. |
+| Después de cambiar de servidor sin sustituir Room y regresar | R20. |
 
-No he encontrado una secuencia dentro del flujo normal de cierre explícito y reentrada que reproduzca el borrado de R14 con el código actual.
+Las dos primeras pruebas de `SessionChangeSyncTest.kt:88-113` comprueban las secuencias principales de caducidad.
 
-La evidencia comunicada del emulador, con 28 segundos de retención, respalda esta conclusión.
+La aserción de `SessionChangeSyncTest.kt:169-172` verifica expresamente las bases 1 y 2, la cantidad final 7, la versión 3 y la ausencia de pendientes.
 
-### 4.2. Cursor y descargas
+Es evidencia adecuada para el defecto original.
 
-`SessionStore.kt:87-91` y `SessionStore.kt:121-134` utilizan el mismo monitor para escribir el cursor y limpiar la sesión.
+### 4.2. R14 — Cierre explícito y vaciado de Room
 
-Existen dos órdenes relevantes.
+He localizado las dos vías de vaciado de producción relevantes:
 
-- Si se escribe primero el cursor, el cierre posterior lo elimina.
-- Si se limpia primero la sesión, la generación antigua deja de ser válida para escribir el cursor.
+| Entrada | Invalidación | Vaciado |
+|---|---|---|
+| Cierre explícito, eliminación de cuenta y cambio de servidor con sesión | `RecetasViewModel.kt:248-249` | `RecetasViewModel.kt:250-253` |
+| Cambio de persona o `pendingWipe` durante el acceso | `Repositories.kt:312-314` | `Repositories.kt:315`, `AppContainer.kt:75-79` |
 
-En `Repositories.kt:745-754` se proporciona la generación tanto al terminar la descarga como al alcanzar el límite de páginas.
+En el flujo ordinario, ambas invalidan antes del vaciado.
 
-La comprobación de `applyPullPage()` ocurre dentro de la transacción, antes de leer pendientes o escribir filas.
+Además, `RecetasViewModel.kt:210-213` espera la finalización del vaciado anterior antes de efectuar un nuevo acceso desde esa instancia del ViewModel.
 
-**Resultado:** considero corregida la carrera del cursor de R14 en estas rutas.
+La comprobación de `acceptsAcks()` se encuentra dentro de la transacción de Room, en `Repositories.kt:1104-1106`.
 
-Queda una reserva de cobertura. `SyncRepositoryRoomTest.kt:67-71` reproduce el contrato mediante MockK:
+Esto mantiene la protección frente al borrado involuntario que motivó R14.
 
-```kotlin
-every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers {
-    if (thirdArg<Int>() == generation) cursor = secondArg()
-}
-```
+La prueba de `SessionChangeSyncTest.kt:115-127` verifica que no se genera una segunda petición de borrado y que Room queda vacía.
 
-La prueba verifica el comportamiento del repositorio bajo ese contrato. No ejecuta la sincronización real de `SessionStore`, las preferencias cifradas ni la interacción entre sus métodos.
+**R14 permanece cerrado para el escenario revisado.**
 
-### 4.3. Descarga de recuperación de copias antiguas
+### 4.3. Aplicación de ACK sin sesión
 
-En `Repositories.kt:874-879`, `resolveLegacyCopies()` ejecuta:
+En los flujos ordinarios examinados, aceptar la respuesta durante la caducidad automática conserva la edición y su base correcta.
 
-```kotlin
-if (!pullOnce(familyId, session, protectPending = true,
-        from = null, maxPages = MAX_FULL_PULL_PAGES)) return false
-dao.settleUnknownToServer(familyId, UNRESOLVED_SYNC_VERSION)
-```
+Las condiciones que sustentan esta conclusión son:
 
-Existe una separación entre la última comprobación de la descarga y `settleUnknownToServer()`.
+- La generación continúa coincidiendo.
+- El vaciado explícito la invalida antes de ejecutarse.
+- El acceso de otra persona fuerza el vaciado antes de publicar la nueva sesión.
+- La reconciliación se realiza dentro de una transacción.
 
-El DAO ejecuta la resolución mediante `@Transaction` en `Daos.kt:373-386`, aunque no comprueba la generación.
+No he encontrado otro bloqueante específico causado directamente por permitir `userId == null` en los escenarios ordinarios de esta ronda.
 
-No he encontrado una secuencia suficientemente sustentada que, tras el vaciado normal, vuelva a crear las filas de migración que esta operación necesita para modificar datos nuevos. Por eso no lo elevo a hallazgo de pérdida de datos.
+Esta conclusión está limitada a dichos flujos. No equivale a certificar todos los cruces posibles entre operaciones de autenticación concurrentes.
 
-Como endurecimiento posterior, conviene evitar que la resolución continúe cuando ya haya cambiado la sesión.
+### 4.4. Descargas y cursor
 
-### 4.4. Segunda subida tras un 400
+`SessionStore.kt:87-91` protege la escritura del cursor mediante sincronización y comprueba la generación y la existencia de una persona identificada.
 
-La corrección principal de R15 es válida.
+`SessionStore.kt:125-141` utiliza el mismo monitor para invalidar y limpiar.
 
-En el escenario anterior:
+`Repositories.kt:788-790` comprueba la sesión dentro de la transacción que aplica cada página.
 
-1. El intento 0 falla por una excepción de red.
-2. El intento 1 recibe un 400.
-3. La descarga recupera una lista que otro miembro ha borrado.
-4. Se retiran sus productos del lote.
-5. El repositorio vuelve a enviar inmediatamente lo que permanece válido.
+El cursor continúa almacenándose por familia.
 
-La nueva decisión se toma dentro de `SyncRepository`, antes de que `SyncWorkerRunner` interprete el contador global.
+Hay una precisión importante respecto a la descripción del cambio. En `Repositories.kt:736-741`, `api.pullSync()` se ejecuta antes de comprobar la vigencia de la sesión dentro de `applyPullPage()`.
 
-La prueba `SyncRepositoryRoomTest.kt:299-321` comprueba dos peticiones, la retirada del producto rechazado, la conservación del stock y la ausencia de pendientes.
+Por tanto, el código impide aplicar una página obsoleta en los escenarios cubiertos, pero no garantiza que nunca se llegue a solicitar esa página.
 
-`SyncRepositoryTest.kt:401-419` comprueba que un lote idéntico en la simulación genera una sola petición dentro de esa sincronización.
+Lo mantengo dentro de las reservas de R1 y R10. No constituye un bloqueante nuevo independiente.
 
-No se ejecuta la secuencia integrada `IOException → 400 → lote corregido` con el trabajador real. La considero una reserva de cobertura, porque la independencia respecto a `attempt` puede comprobarse directamente en el código.
+### 4.5. R15 y R19 — Recuperación del 400
 
-#### Límites de repetición
-
-| Secuencia | Comportamiento observado en el código |
+| Secuencia | Comportamiento |
 |---|---|
-| 400 y lote sin cambios | Se relanza el 400. |
-| 400 y lote corregido | Segunda subida en la misma sincronización. |
+| 400 y descarga que retira el elemento inválido | Segunda subida con los elementos válidos. |
+| 400 y cambio exclusivo de `updatedAt` | No se repite internamente. |
+| 400 y descarga fallida | Se conserva el rechazo original. |
+| 400 y cambio de familia durante la descarga | No se repite internamente. |
 | 400 y ningún pendiente restante | La segunda llamada termina sin enviar. |
-| 400 seguido de otro 400 | Recuperación de descarga y propagación del rechazo, sin tercera subida interna. |
-| 400 seguido de 409 | Termina la segunda subida sin recursión adicional. |
-| 409 seguido de 400 | Se realiza la recuperación del 400, sin tercera subida interna. |
-| 409 seguido de 409 | Termina la segunda subida. |
+| 400 seguido de otro 400 | Sin tercera subida interna. |
+| 409 seguido de otro 409 | Sin tercera subida interna. |
 | 403 | Descarga de recuperación y propagación del rechazo. |
+| Cambio concurrente entre comparación y segunda lectura | R21. |
 
-`secondTry` limita las subidas internas de esta operación a dos. WorkManager o una actualización posterior pueden iniciar otra operación independiente.
+La extracción de `pushRequestFor()` soluciona la diferencia basada exclusivamente en metadatos locales.
 
-No he encontrado una recursión ilimitada por la combinación de 400 y 409.
+El DTO de envío es una `data class`, según `data/remote/dto/ApiDtos.kt:384`.
 
-Si el primer 400 llega después de un error transitorio y también falla su descarga de recuperación, el contador de WorkManager puede seguir dejando los pendientes para el periódico. El cambio corrige el caso en que la descarga consigue retirar el elemento inválido.
+La comparación mantiene la sensibilidad al orden de las listas. Varias consultas DAO carecen de orden explícito, por ejemplo `Daos.kt:119-123`. Es una reserva adicional si se pretende garantizar equivalencia semántica independientemente del orden.
 
-### 4.5. Cancelación y conservación del ACK
+### 4.6. Cancelación
 
-`Repositories.kt:1027-1036,1072-1077` conserva la protección mediante `NonCancellable` y añade `ensureActive()` antes de la descarga final.
+`Repositories.kt:1036-1048,1086-1087` mantiene el tramo de envío y aplicación del ACK bajo `NonCancellable`.
 
-`SyncRepositoryRoomTest.kt:192-218` comprueba:
+La comprobación `ensureActive()` se ejecuta tras el éxito y antes de procesar los errores ordinarios.
 
-- Cancelación después de comenzar el envío.
-- Persistencia de la versión confirmada `2`.
-- Ausencia de descarga adicional tras la cancelación.
-- Segunda modificación enviada con base `2`.
-- Conservación de la cantidad posterior.
+`SyncRepositoryRoomTest.kt:360-383` verifica la cancelación durante una subida que termina mediante:
 
-Esta prueba respalda la cancelación cooperativa con respuesta disponible y sesión estable.
+- HTTP 409.
+- HTTP 400.
+- `IOException`.
 
-No representa una pérdida real de conectividad durante la petición ni la muerte del proceso. Tampoco cubre la invalidación automática de R17.
+Comprueba que se propaga `CancellationException` y que no se solicita ninguna descarga de recuperación.
 
-### 4.6. Cola de WorkManager y R16
+La prueba es pertinente y cubre la omisión anterior.
 
-La modificación de `PendingUploadQueueTest.kt:219-231` mejora el escenario anterior.
+La protección frente a la cancelación de la corrutina sigue sin resolver una respuesta efectivamente perdida, que corresponde a R6.
 
-```kotlin
-PreviousUpload.behaviour = { ListenableWorker.Result.success() }
-val last = enqueuePrevious()
-awaitQueue { it.isEmpty() }
-assertEquals(State.SUCCEEDED, info(last).state)
-```
+### 4.7. Cola, reintentos y duplicados
 
-El trabajo ejecutado termina efectivamente con éxito y deja pendientes en el flujo simulado.
+`SyncWorker.kt:47-55` mantiene la política de sustitución del trabajo pendiente y continuación detrás del trabajo en ejecución.
 
-Sin embargo, `enqueuePrevious()` utiliza `ExistingWorkPolicy.REPLACE` y crea una instancia de `PreviousUpload`. El trabajo inicial de producción es sustituido.
+`SyncWorker.kt:81-99` limita los reintentos de la subida inmediata y diferencia los rechazos HTTP de los fallos transitorios.
 
-La prueba demuestra que:
+`Repositories.kt:695-696` mantiene un mutex compartido por las sincronizaciones de la instancia.
 
-- Después de un trabajo terminado con éxito quedan cambios pendientes.
-- Añadir otra fila programa una nueva subida.
-- Reeditar una fila anterior también programa otra subida.
-- Retirar filas sin introducir ediciones nuevas no programa otra subida.
-- Una edición durante un trabajo en ejecución puede dejar otro detrás.
+`RecetasViewModel.kt:710-725` compara los pendientes mediante conjuntos de `PendingRow`.
 
-La prueba no demuestra que:
+No he encontrado una recursión ilimitada en las recuperaciones examinadas.
 
-- El mismo `SyncWorker` complete todos los intentos.
-- WorkManager aplique sucesivamente las esperas reales hasta el límite.
-- La transición integrada desde el quinto reintento hasta `SUCCEEDED` conserve exactamente el comportamiento simulado.
+El límite de cinco reintentos está comprobado directamente en `SyncWorkerTest.kt:35-42`. El comportamiento posterior de la cola se comprueba mediante un trabajador sustituto en `PendingUploadQueueTest`.
 
-`SyncWorkerTest.kt:35-56` comprueba por separado los valores `4` y `5` de `runAttemptCount` del trabajador de producción.
+Por ese motivo, R16 continúa parcial.
 
-**Resultado:** cobertura suficiente para mantener R16 como reserva no bloqueante.
+## 5. Evaluación de las pruebas nuevas
 
-### 4.7. Cambio de familia y credenciales
+| Prueba | Qué demuestra | Límite |
+|---|---|---|
+| `SessionChangeSyncTest:90-100` | Caducidad y nueva entrada antes del ACK, conservando la edición posterior. | API simulada. |
+| `SessionChangeSyncTest:103-113` | ACK recibido sin sesión y posterior nueva entrada. | No ejecuta el autenticador HTTP real. |
+| `SessionChangeSyncTest:116-127` | El cierre y vaciado evitan el borrado involuntario posterior. | Reproduce manualmente la secuencia del ViewModel. |
+| `SessionChangeSyncTest:131-141` | La respuesta anterior no repuebla Room tras cambiar de persona. | No cubre accesos simultáneos. |
+| `SessionChangeSyncTest:145-158` | Rechazo de un cursor antiguo tras el cambio de generación. | La primera escritura sin sesión no se comprueba inmediatamente. |
+| `SyncRepositoryRoomTest:327-335` | Un cambio exclusivo de fecha local no provoca una repetición interna. | No cubre cambios entre ambas lecturas. |
+| `SyncRepositoryRoomTest:338-346` | Sin recuperación completada no hay una segunda subida interna. | Correcta para ese escenario. |
+| `SyncRepositoryRoomTest:349-358` | Un cambio de familia durante el pull evita el reintento interno. | No cubre el cambio posterior a la comparación. |
+| `SyncRepositoryRoomTest:361-383` | Cancelación durante errores de subida. | Correcta para los errores probados. |
+| `RecetasViewModelTest:96-108` | Orden de cierre, invalidación y vaciado. | Verificación sobre mocks. |
+| `RecetasViewModelTest:112-123` | Invocación de la invalidación al guardar otra URL. | R22. |
+| `AuthRepositoryUserChangeTest:71-82` | Orden invalidación → vaciado → nueva sesión. | Verificación sobre mocks. |
 
-La segunda subida tras un 409 comprueba explícitamente la familia activa en `Repositories.kt:1043-1044`.
+### Precisión sobre el test del cursor
 
-La recuperación del 400 comprueba la sesión y conserva el `familyId` original, aunque no realiza esa misma comparación adicional con la familia activa.
+En `SessionChangeSyncTest.kt:149-153` se intenta escribir el cursor sin sesión y después se ejecuta `logOut()` antes de comprobar el resultado.
 
-No he encontrado una sustitución del identificador de familia por el de la nueva pantalla dentro de la segunda subida.
+Ese cierre vuelve a limpiar las preferencias. Por tanto, la prueba podría continuar pasando si desapareciera exclusivamente la comprobación `userId == null` de `setLastSyncTime()`.
 
-Persiste R10. El comportamiento de `AuthInterceptor` y `TokenRefreshAuthenticator` permite que la selección efectiva de credenciales ocurra después de construir la operación.
+La mejora mínima sería añadir una aserción inmediatamente después de la línea 150.
 
-Mantengo el tratamiento previsto en el sprint 6.2. No lo utilizo como bloqueante independiente en esta ronda.
-
-## 5. Qué impide aprobar y qué puede aplazarse
-
-| Asunto | Decisión |
-|---|---|
-| R14. Borrado involuntario después de vaciar Room | Corregido. |
-| R15. Recuperación del 400 tras un error transitorio cuando cambia el lote | Corregido. |
-| **R17. Descarte de ACK recibido tras caducidad automática con caché conservada y edición concurrente** | **Impide aprobar.** |
-| R18. Respuestas antiguas en repositorios directos | Tarea H posterior, preexistente. |
-| R19. Repetición de una petición equivalente por diferencias locales | Mejora posterior. |
-| R16. Agotamiento integrado de WorkManager | Reserva de cobertura. |
-| Prueba real de `SessionStore` con preferencias cifradas | Reserva de cobertura. |
-| R6. Muerte del proceso o pérdida efectiva de respuesta | Trabajo posterior, sprint 2.2 para la respuesta perdida. |
-| R10. Selección de credenciales durante la petición | Sprint 6.2. |
-| H25 y H27 | Exclusiones expresamente aceptadas. |
-| iOS | Fuera de ámbito. |
-
-La corrección de R17 debe preservar R14, la cancelación protegida, la conservación de ediciones concurrentes y la separación de cuentas y servidores.
+Es una reserva de cobertura, sin defecto funcional demostrado en la implementación actual.
 
 ## 6. Validación
 
@@ -531,78 +432,79 @@ La corrección de R17 debe preservar R14, la cancelación protegida, la conserva
 | Comprobación | Resultado |
 |---|---|
 | Lectura del commit solicitado | Correcta. |
-| Comparación de `diff-tarea.patch` con el rango Android completo | Coincide tras normalizar saltos de línea y extremos. |
-| Comparación de `diff-ronda.patch` con el rango Android desde `70a3853` | Coincide tras la misma normalización. |
-| Rango Android completo | 15 archivos, 1.025 inserciones y 54 eliminaciones. |
-| Rango Android de esta ronda | 11 archivos, 211 inserciones y 47 eliminaciones. |
+| Comparación de `diff-tarea.patch` con Git | Coincide tras normalizar saltos de línea y extremos. |
+| Comparación de `diff-ronda.patch` con Git | Coincide con la misma normalización. |
+| Rango Android completo | 18 archivos, 1.385 inserciones y 68 eliminaciones. |
+| Rango Android de esta ronda | 12 archivos, 399 inserciones y 53 eliminaciones. |
 | `git diff --check` de ambos rangos Android | Código de salida 0 en ambos. |
-| Diferencias Android entre el commit revisado y `HEAD` | Ninguna. |
+| Comparación Android entre el commit solicitado y `HEAD` | Sin diferencias. |
 | SHA-256 de `evidencia.json` | Coincide con la huella solicitada. |
-| SHA-256 de la evidencia obtenida directamente de Git | Coincide con la huella solicitada. |
 | Identidad del objeto Git de la evidencia y la copia aportada | Coincide. |
 | Base, commit validado y huella del registro | Coinciden. |
-| Consulta de las tres colas con Node 24.24.0 | Ejecutada. |
-| Recuento de los resultados incluidos en `tests.txt` | 268 pruebas, 0 omitidas, 0 fallos, 0 errores. |
-| Revisión estática de generación, transacciones, cursor, recuperación, pendientes y cancelación | Ejecutada. |
+| Consulta de las tres colas | Ejecutada con Node 24.24.0. |
+| Recuento independiente de `tests.txt` | 279 pruebas, 0 omitidas, 0 fallos y 0 errores. |
+| Revisión estática de sincronización, generación, vaciado, cursor, recuperación y cancelación | Ejecutada. |
 | Contraste con el informe anterior de Codex | Ejecutado. |
 
-El `HEAD` consultado es `0f87df94a94cf27f11861338c7f91a71a12374bb`. Su contenido Android coincide con el commit revisado.
+El `HEAD` disponible durante la revisión era `77c3a7ae0d7688835cb1c2d4995dc51255b87bf9`. La comparación confirma que sus fuentes Android coinciden con las del commit sometido a revisión.
 
-La comparación de los dos parches y el recuento de pruebas se realizaron con Node después de que el entorno denegara la ejecución de Python.
+No se ejecutaron `fetch` ni `pull` por la restricción expresa de solo lectura.
 
 ### 6.2. Evidencia aportada por el implementador
-
-He consultado `log.txt`, `tests.txt`, `scan.txt` y `evidencia.json`.
 
 | Comprobación | Resultado aportado |
 |---|---|
 | `gradle testDebugUnitTest --rerun-tasks` | Salida 0. |
-| Duración | 109.860 ms. |
-| Pruebas totales | 268. |
-| `SyncRepositoryRoomTest` | 21 pruebas. |
+| Duración registrada | 116.671 ms. |
+| Resultado del build de pruebas | `BUILD SUCCESSFUL`. |
+| Pruebas totales | 279. |
+| `SessionChangeSyncTest` | 5 pruebas. |
+| `SyncRepositoryRoomTest` | 25 pruebas. |
 | `PendingUploadQueueTest` | 11 pruebas. |
 | `SyncWorkerRunnerTest` | 7 pruebas. |
 | `SyncWorkerTest` | 3 pruebas. |
+| `RecetasViewModelTest` | 28 pruebas. |
 | Semgrep | 0 hallazgos. |
-| TruffleHog | 3 coincidencias sin verificar, ninguna bloqueante según el informe. |
+| TruffleHog | 3 coincidencias sin verificar, 0 bloqueantes según el informe. |
 
-La comprobación comunicada en emulador, reteniendo 28 segundos la respuesta, acredita según el implementador que el producto se borraba con la versión anterior y se conserva con el cambio actual.
-
-Es evidencia relevante para R14. No reproduce R17, porque el cierre explícito sí vacía Room.
+Las comprobaciones en emulador con respuesta retenida y los seis fallos previos a la corrección constan como evidencia comunicada en el encargo. No los he reproducido independientemente.
 
 ### 6.3. No ejecutada directamente
 
-- Compilación Android, `assembleDebug` y release.
-- Suite Gradle, Room y Robolectric.
+- Suite Gradle.
+- Compilación limpia `assembleDebug`.
+- Compilación release.
 - Emulador y dispositivo físico.
-- Reproducción dinámica independiente de R14.
-- Reproducción dinámica de R17.
-- Corte real de una subida aceptada.
-- Caducidad automática durante una subida con edición concurrente.
-- Prueba integrada `IOException → 400 → lote corregido`.
-- Agotamiento temporal completo de los cinco reintentos.
-- Prueba instrumental de `EncryptedSharedPreferences`.
+- Reproducción dinámica de R20 y R21.
 - Semgrep y TruffleHog.
-- `--authorship`, cuyo recorrido del historial puede crear almacenamiento temporal incompatible con la restricción de solo lectura.
-- `--gate`, fuera del cierre de integración solicitado.
-- `owasp-compliance-checker`, no disponible en esta sesión.
+- Comprobación completa de cumplimiento OWASP.
+- Validación integrada del agotamiento de WorkManager.
+- iOS, excluido expresamente.
 
-No declaro una certificación OWASP.
+No atribuyo un resultado favorable independiente a ninguna de estas comprobaciones.
 
-No he ejecutado `git fetch` ni `git pull` para respetar la restricción de solo lectura y conservar las referencias locales.
+## 7. Decisión de la segunda ronda
 
-No he modificado archivos, creado commits, lanzado subagentes ni consultado informes de otros revisores de estas dos tareas.
+| Asunto | Decisión |
+|---|---|
+| R14 — Borrado involuntario tras cierre explícito | Corregido. |
+| R15 — Recuperación del 400 con lote válido restante | Corregido. |
+| R17 — Caducidad automática ordinaria | Corregida en los escenarios originales. |
+| **R20 — Pérdida de edición al cambiar de servidor sin sustituir Room y regresar** | **Impide aprobar.** |
+| R19/R21 — Diferencia entre petición comparada y enviada | Aplazable. |
+| R22 — Simulación incompleta del cambio de servidor | Incorporar a la regresión de R20. |
+| Comprobación inmediata del cursor sin sesión | Mejora de cobertura. |
+| R16 — Agotamiento integrado | Reserva aplazable. |
+| R6 — Respuesta efectivamente perdida | Sprint 2.2. |
+| R10 y R18 | Sprint 6.2. |
+| H25 y H27 | Exclusiones expresamente aceptadas. |
 
-## 7. Decisión de la primera ronda
+**Bloqueantes identificados en esta revisión: 1.**
 
-**Un bloqueante abierto, R17.**
+**Siguiente acción recomendada:** corregir R20 y añadir su prueba de regresión antes de solicitar la tercera ronda. Conviene aprovechar esa corrección para eliminar la doble lectura de R21, aunque no constituye una condición independiente de aprobación.
 
-La corrección de R14 está bien dirigida y la evidencia aportada respalda el escenario que motivó la sucesora. La recuperación del 400 también mejora de manera verificable.
+Queda pendiente la revisión independiente de Google Antigravity según la cola consultada. No he leído sus informes.
 
-Queda pendiente distinguir entre una sesión invalidada cuya caché se ha vaciado y una sesión caducada cuya caché conserva ediciones posteriores a una subida confirmada.
-
-Recomiendo corregir exclusivamente esa diferencia, añadir la regresión determinista y conservar las pruebas actuales antes de solicitar la ronda 2.
-
-**Revisiones pendientes según el registro consultado:** Codex y Google Antigravity, ronda 1. Este informe no modifica el registro.
+No he modificado archivos, creado commits ni lanzado subagentes.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
