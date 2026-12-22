@@ -7460,6 +7460,7 @@ DESPUES del `204`, en un comando aparte.
   versión está publicada en GitHub, con las descargas comprobadas, y el servidor la anuncia en Android y en escritorio.
 - La PR #37 se cerró sin fusionar, porque la #42 la sustituye, y el borrador de la 1.4.2 se borró.
 - Sprint 2.1 (rama local fix/recetas-guardado, tarea fix-2026-12-22-recetas-guardado): en Android, una receta se guarda entera en el teléfono
-  y la sube la sincronización. Ya no se duplica ni pierde ingredientes o pasos. Validado; falta la revisión de Codex y de Antigravity.
-- Por decidir antes de la próxima versión de Android: lo que sube la sincronización no enciende en los demás el aviso de novedades de recetas.
-  Se arregla en el servidor.
+  y la sube la sincronización. Ya no se duplica ni pierde ingredientes o pasos. Codex y
+  Antigravity lo aprueban con reservas en la ronda 2.
+- Antes de la próxima versión de Android va el sprint 2.4: lo que sube la sincronización no enciende en los demás el aviso de novedades de
+  recetas. Se arregla en el servidor.

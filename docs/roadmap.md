@@ -14,8 +14,8 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 0 | Cerrar `fix-2026-12-22-subida-y-sesion`, sucesora de `fix-2026-12-22-subida-al-reconectar`: revisión, PR y fusión | Android, escritorio | H |
 | 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | H |
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
-| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas) | Android | H |
-| 2.3 | Avisar cuando un conflicto descarta un cambio propio; un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31); y no volver a subir lo que se descartó al borrar la receta (R33) | Android, escritorio | H |
+| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas); y retirar del teléfono lo que quedó de una receta borrada, que hoy sigue saliendo en las sugerencias de la compra (R35, H37) | Android | H |
+| 2.3 | Avisar cuando un conflicto descarta un cambio propio; un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31); y no volver a subir lo que se descartó al borrar la receta (R33); y que un cambio propio no encienda el aviso de novedades de quien lo hace | Servidor, Android, escritorio | H |
 | 2.4 | Que las recetas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube recetas así | Servidor | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
 | 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (el de recetas ya lo hace desde el 2.1) | Android | M |
@@ -41,14 +41,13 @@ Notas:
 - **R18, R23, R25 y R26**, con los avisos leves R27, H13 y H14, están en los informes de
   [Codex](operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) y
   [Antigravity](operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md). Si el 6.2 resulta largo al abrirlo, se parte.
-- **R31, R33 y H34** están en los informes de
+- **R31, R33, R35, R36, H34, H35 y H37** están en los informes de
   [Codex](operations/validation/fix-2026-12-22-recetas-guardado/codex.md) y
-  [Antigravity](operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) de la primera ronda del 2.1. Sin sprint
-  todavía: ocultar el formulario a quien no puede editar (H31) y los textos y el formato de las cantidades (H33).
-- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.4, al 6.2 y a cualquier otro que toque el
+  [Antigravity](operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) del 2.1; H31, H33 y H34,
+  en los de su primera ronda. R36 (probar un choque real con contenido pendiente) va con el 2.2. Sin sprint todavía: ocultar el
+  formulario a quien no puede editar (H31), los textos y el formato de las cantidades (H33) y el aviso al editar tras cambiar de familia (H35).
+- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3, al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
-- **La 1.4.2 de Android** está firmada y en borrador. La 1.5.0 la sustituye, así que no hace falta publicarla. Su `versionCode` fue el
-  5: la 1.5.0 necesita el 6 o superior.
 - **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).
 - **Orden alternativo** ofrecido al usuario: pasar los sprints 5 y 6 detrás del 9. El 2 no se mueve, porque evita perder datos.
 
