@@ -480,3 +480,28 @@ tasks:
         round: 2
         verdict: "APROBADA_CON_RESERVAS"
         reviewed_commit: "abf2c770324fb80fc6efa969406f469a72918d1a"
+  - id: "fix-2026-12-22-recetas-guardado"
+    name: "Android guarda la receta entera sin duplicarla ni perder ingredientes o pasos"
+    risk: "H"
+    subsystem: "sincronizacion"
+    status: "PLANIFICADA"
+    implementer: "Claude Code"
+    base_commit: "669ed1e806d0d625c78757e7c8a3eb1d0a481bc8"
+    blockers_open: 0
+    owned_paths:
+      - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/RecetasApi.kt"
+      - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt"
+      - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt"
+      - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt"
+      - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeFormScreen.kt"
+      - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository"
+      - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt"
+    reviews:
+      - agent: "Codex"
+        scope: "Rango completo. Guardado de recetas en Room con identificador propio y subida por la sincronización: duplicados, respuestas perdidas, ingredientes y pasos cambiados, añadidos o quitados sin red, conflictos 409, permisos, límites del servidor y pruebas"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
+      - agent: "Google Antigravity"
+        scope: "Rango completo. Diseño y riesgo: qué ve la familia al crear o editar una receta con red, sin red y sin permiso, mensajes del formulario, qué se conserva cuando dos personas editan a la vez y privacidad entre familias"
+        status: "PENDIENTE"
+        requested_by: "Claude Code"
