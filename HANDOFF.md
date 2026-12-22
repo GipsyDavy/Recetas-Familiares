@@ -13,30 +13,28 @@ Rama local `fix/recetas-guardado`, en el worktree `recetas-lista-compra`, desde 
 - **Fallos corregidos:** al crear, un error posterior al alta creaba otra receta; al editar sin red se perdían los ingredientes y pasos
   cambiados; la nota de un ingrediente se perdía siempre; «1,5» se guardaba sin cantidad, y el formulario se cerraba aunque no se guardara.
 - **Cómo:** como la compra, la receta y su contenido se guardan primero en Room, con identificador propio y en una transacción, y los sube
-  la sincronización. Solo sube lo que cambió, borrados incluidos. Lo que otra persona cambió con el formulario abierto se respeta si aquí no se
-  tocó. Si en la receta gana el servidor, su contenido editado aquí sigue subiendo. Solo Android, sin cambios de servidor.
-- **Validado sobre `2cd5803`:** 299 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Ocho errores
-  introducidos a propósito, uno a uno, hacen fallar las pruebas. La descripción pisada se vio fallar antes de corregirla.
-- **Probado en el emulador** (API 33) contra la base de pruebas: tres datos no válidos avisan y conservan lo escrito; un alta sin red con
-  doble toque sube una sola vez; una edición sin red, con la aplicación cerrada después y la descripción cambiada por otra persona, llega entera.
-- **Residuos:** si dos personas cambian el mismo campo o la misma fila, gana una sin aviso (sprint 2.3). Una respuesta perdida seguida de otra
-  edición es R6 (sprint 2.2). Una fila no válida de otra sección bloquea la subida de todo (anterior; candidata al 2.2). Quien salte de la 1.4.1 y
-  edite sin red antes de la primera descarga, con esa receta cambiada también por otra persona, puede quedarse con contenido sin subir.
-- **Decisión del usuario antes de la próxima versión de Android:** la subida por sincronización no enciende en los demás el aviso de
-  novedades de recetas, que sí daba el alta directa. Se arregla en el servidor (`SyncService.push`), y fusionarlo despliega en producción.
-- **Ronda 1 sobre `2cd5803`:** [Codex](docs/operations/validation/fix-2026-12-22-recetas-guardado/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) piden cambios. Contrastado
-  leyendo el código, sin reproducirlo todavía. Cinco impiden aprobar:
-  - **R28:** si la familia activa cambia con el formulario de alta abierto, la receta se guarda en la otra. Anterior a la tarea.
-  - **R29:** el borrado de un ingrediente o paso no válido creado con la 1.5.0 viaja con sus datos, y el 400 bloquea toda la subida.
-  - **R30:** guardar solo el título devuelve al orden antiguo los pasos que otra persona reordenó entretanto.
-  - **H28:** guardar solo ingredientes o pasos sube también la cabecera. Si llega antes, el título que cambió otra persona choca y se
-    pierde sin aviso. Antigravity lo da por introducido aquí, pero antes también se subía siempre, por REST y sin red.
-  - **H29 (es R32):** lo añadido y quitado antes de subir se queda como borrado pendiente para siempre.
-  - Convienen en esta ronda: H30 (sin título no hay aviso junto al botón), H32 (la hoja de ruta no recoge el arreglo del aviso de novedades)
-    y la parte de R34 que hace falta para probar R29.
-  - Para después: R31 y R33 (2.3), H34 (2.2), H31 (quien no administra ve el formulario) y H33 (textos y formato de cantidades).
-- **Siguiente paso:** con permiso del usuario, corregir lo anterior, validar y enviar la ronda 2.
-- **Reservado al usuario:** enviar a revisión, subir la rama, fusionar y publicar.
+  la sincronización. Solo sube lo que cambió, borrados incluidos, y cada ingrediente o paso por sí mismo, sin su receta. Lo que otra persona
+  cambió con el formulario abierto, también el orden, se respeta si aquí no se tocó. Solo Android, sin cambios de servidor.
+- **Ronda 1 sobre `2cd5803`:** [Codex](docs/operations/validation/fix-2026-12-22-recetas-guardado/codex.md) y
+  [Antigravity](docs/operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) pidieron cambios. Corregido en `b47bf53`:
+  - **R28:** una receta nueva se guarda en la familia en la que se empezó; si cambia la familia o la persona, no se guarda y se explica.
+  - **R29:** los borrados de ingredientes y pasos suben sin contenido, así que uno no válido de la 1.5.0 ya no bloquea la subida.
+  - **R30:** guardar respeta el orden que puso otra persona, salvo que aquí se cambiara, y no sube lo que nadie tocó.
+  - **H28:** cambiar solo ingredientes o pasos no sube la receta, y el título que cambió otra persona sobrevive.
+  - **H29 (es R32):** lo añadido y quitado antes de subir se olvida tras la subida.
+  - **H30, H32 y R34:** aviso junto al botón, hoja de ruta al día y servidor simulado con los límites y borrados del real.
+- **Validado sobre `b47bf53`:** 315 pruebas de Android, 0 fallos; escaneo del sprint sin bloqueantes. Dieciocho errores introducidos
+  a propósito, uno a uno, hacen fallar las pruebas.
+- **Probado en el emulador** (API 33) contra la base de pruebas: sin título, el aviso se ve junto al botón. Se añadió sin red solo un
+  ingrediente mientras otra persona cambiaba el título y el orden de los pasos: el servidor y el móvil lo conservan todo.
+- **Residuos:** si dos personas cambian el mismo campo o la misma fila, gana una sin aviso (sprint 2.3, con R31 y R33). Una respuesta perdida
+  seguida de otra edición es R6 (2.2, con H34). Una fila no válida de otra sección, o una receta activa no válida de la 1.5.0 que no se edite,
+  bloquea la subida de todo (candidata al 2.2). H31 y H33, sin sprint.
+- **Antes de la próxima versión de Android:** sprint 2.4, en el servidor. La subida por sincronización no enciende en los demás el aviso de
+  novedades de recetas, que sí daba el alta directa.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, PR y fusión.
+- **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
+  desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
 
 ## Pendiente en tareas aparte
 
@@ -54,7 +52,7 @@ Rama local `fix/recetas-guardado`, en el worktree `recetas-lista-compra`, desde 
 ## Avisos
 
 - La rama `archivo/gov-antigravity-2026-09-17` es histórica: no ejecutar sus scripts (su lanzador omite permisos).
-- Integrar en `main` requiere la orden del usuario, por PR con merge commit.
+- Integrar en `main` requiere la orden del usuario, por PR con merge commit. Vale la autorización de arriba mientras siga vigente.
 - `mvn` no está en el `PATH` de este PC. Hay un Maven 3.9.11 en
   `%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.9.11\<hash>\bin`. La suite del backend necesita además `DB_TEST_*` y el
   túnel WireGuard activo.
