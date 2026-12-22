@@ -143,6 +143,8 @@ public class ShoppingListView extends VBox {
             listView.getItems().add(0, created);
             listView.getSelectionModel().select(created);
             statusLabel.setText("");
+            // Tras arrancar, las cachés están vacías: sin esto una lista nueva no sugiere nada.
+            Thread.ofVirtual().start(this::warmHistory);
             showItemsDialog(created, List.of());
         }, ex -> statusLabel.setText(errorText(ex, LIST_NOT_SAVED_OFFLINE)));
     }
@@ -207,14 +209,26 @@ public class ShoppingListView extends VBox {
     }
 
     /**
-     * Trae los productos de las listas recientes para las sugerencias. Si falla, las sugerencias
-     * siguen saliendo de la despensa, las recetas y lo ya cargado: no hay nada que avisar.
+     * Trae los productos de las listas recientes y, si aún no está cargada, la despensa para las
+     * sugerencias. Si falla, siguen saliendo del resto de fuentes: no hay nada que avisar.
      */
     private void warmHistory() {
+        long started = context.getShoppingListRepository().generation();
         try {
             context.getShoppingListRepository().loadHistory(HISTORY_LISTS);
         } catch (Exception ignored) {
             // Sin historial reciente las sugerencias usan el resto de fuentes
+        }
+        if (!context.getStockRepository().getCache().getItems().isEmpty()) return;
+        try {
+            var stock = context.getStockRepository().load();
+            Platform.runLater(() -> {
+                var cache = context.getStockRepository().getCache();
+                if (stale(started) || !cache.getItems().isEmpty()) return;
+                cache.replaceAll(stock.stream().filter(i -> !i.deleted()).toList());
+            });
+        } catch (Exception ignored) {
+            // Sin despensa las sugerencias usan el resto de fuentes
         }
     }
 
