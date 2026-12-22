@@ -65,7 +65,7 @@ class SyncRepositoryRoomTest {
     fun tearDown() = database.close()
 
     @Test
-    fun `un 409 ajeno conserva lo editado sin red sobre copias con version 0`() = runTest {
+    fun `un 409 ajeno conserva lo editado sin red`() = runTest {
         givenOfflineEditsAndAnotherMembersChange()
         coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns serverState(serverTime = T1)
 
@@ -75,7 +75,7 @@ class SyncRepositoryRoomTest {
     }
 
     @Test
-    fun `un 409 buscado desde el principio conserva lo editado sin red sobre copias con version 0`() = runTest {
+    fun `un 409 buscado desde el principio conserva lo editado sin red`() = runTest {
         givenOfflineEditsAndAnotherMembersChange()
         coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns pull(serverTime = T1)
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns serverState(serverTime = T1)
@@ -88,7 +88,7 @@ class SyncRepositoryRoomTest {
 
     /** Volver a recibir una copia sin cambios no es un conflicto: retener el cursor la repetiría siempre. */
     @Test
-    fun `ingredientes y pasos con version 0 que se repiten no retienen el cursor`() = runTest {
+    fun `ingredientes y pasos que se repiten no retienen el cursor`() = runTest {
         val asked = mutableListOf<String?>()
         val times = listOf(T0, T1, T2)
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
@@ -104,7 +104,7 @@ class SyncRepositoryRoomTest {
     }
 
     @Test
-    fun `el borrado de un ingrediente que aqui tenia version 0 se aplica`() = runTest {
+    fun `el borrado de un ingrediente se aplica`() = runTest {
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns recipeWithContent(serverTime = T0)
         coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns pull(
             serverTime = T1, ingredients = listOf(ingredientDto(syncVersion = 1L, deleted = true))

@@ -77,13 +77,13 @@ class AppContainer(context: Context) {
         // usuario anterior; los datos maestros viven en el servidor.
         withContext(Dispatchers.IO) { database.clearAllTables() }
     }
-    val recipeRepository = RecipeRepository(api, database, sessionStore)
-    val stockRepository = StockRepository(api, database.stockDao(), sessionStore)
     private val transactor = RoomTransactor(database)
+    val recipeRepository = RecipeRepository(api, database, sessionStore, transactor)
+    val stockRepository = StockRepository(api, database.stockDao(), sessionStore, transactor)
     val syncRepository = SyncRepository(api, database, sessionStore, transactor)
     val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor)
-    val favoriteRepository = FavoriteRepository(api, database, sessionStore)
-    val familyNoteRepository = FamilyNoteRepository(api, database, sessionStore)
+    val favoriteRepository = FavoriteRepository(api, database, sessionStore, transactor)
+    val familyNoteRepository = FamilyNoteRepository(api, database, sessionStore, transactor)
     val recipePhotoRepository = RecipePhotoRepository(api, database, sessionStore)
     val menuItemRepository = MenuItemRepository(api, database, sessionStore)
     val recipeRatingRepository = RecipeRatingRepository(api, sessionStore)

@@ -29,6 +29,10 @@ interface RecipeDao {
     @Query("SELECT * FROM recipes WHERE id = :id AND familyId = :familyId AND deleted = 0 LIMIT 1")
     suspend fun findByIdForFamily(id: String, familyId: String): RecipeEntity?
 
+    /** Estado local actual de lo que se subió: ver reconcileAcks. */
+    @Query("SELECT * FROM recipes WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<RecipeEntity>
+
     @Query("DELETE FROM recipes WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -64,6 +68,10 @@ interface RecipeIngredientDao {
     """)
     suspend fun findPending(familyId: String): List<RecipeIngredientEntity>
 
+    /** Estado local actual de lo que se subió: ver reconcileAcks. */
+    @Query("SELECT * FROM recipe_ingredients WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<RecipeIngredientEntity>
+
     @Query("DELETE FROM recipe_ingredients WHERE recipeId = :recipeId")
     suspend fun deleteByRecipeId(recipeId: String)
 
@@ -92,6 +100,10 @@ interface RecipeStepDao {
     """)
     suspend fun findPending(familyId: String): List<RecipeStepEntity>
 
+    /** Estado local actual de lo que se subió: ver reconcileAcks. */
+    @Query("SELECT * FROM recipe_steps WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<RecipeStepEntity>
+
     @Query("DELETE FROM recipe_steps WHERE recipeId = :recipeId")
     suspend fun deleteByRecipeId(recipeId: String)
 
@@ -112,6 +124,10 @@ interface StockDao {
 
     @Query("SELECT id FROM stock_items WHERE familyId = :familyId AND syncVersion <= 0")
     suspend fun findPendingIds(familyId: String): List<String>
+
+    /** Estado local actual de lo que se subió: ver reconcileAcks. */
+    @Query("SELECT * FROM stock_items WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<StockItemEntity>
 
     @Query("DELETE FROM stock_items WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -255,6 +271,10 @@ interface FavoriteRecipeDao {
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<FavoriteRecipeEntity>
 
+    /** Estado local actual de lo que se subió: ver reconcileAcks. */
+    @Query("SELECT * FROM favorite_recipes WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<FavoriteRecipeEntity>
+
     @Query("DELETE FROM favorite_recipes WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -272,6 +292,10 @@ interface FamilyNoteDao {
 
     @Query("SELECT * FROM family_notes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<FamilyNoteEntity>
+
+    /** Estado local actual de lo que se subió: ver reconcileAcks. */
+    @Query("SELECT * FROM family_notes WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<FamilyNoteEntity>
 
     @Query("DELETE FROM family_notes WHERE id = :id")
     suspend fun deleteById(id: String)

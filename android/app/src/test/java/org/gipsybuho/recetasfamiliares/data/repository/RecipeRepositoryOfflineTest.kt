@@ -61,7 +61,7 @@ class RecipeRepositoryOfflineTest {
         coEvery { ingredientDao.deleteByRecipeId(any()) } just Runs
         coEvery { stepDao.deleteByRecipeId(any()) } just Runs
 
-        repository = RecipeRepository(api, database, sessionStore)
+        repository = RecipeRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
     @Test
@@ -106,6 +106,7 @@ class RecipeRepositoryOfflineTest {
         val saved = slot<List<RecipeEntity>>()
         coEvery { recipeDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns recipe("r1", syncVersion = 7L)
         repository.update(
             recipe = recipe("r1", syncVersion = 7L),
             title = "Nueva",
@@ -126,6 +127,7 @@ class RecipeRepositoryOfflineTest {
 
     @Test
     fun `delete de receta creada offline elimina grafo local sin llamar API`() = runTest {
+        coEvery { recipeDao.findByIdForFamily("r-new", FAMILY_ID) } returns recipe("r-new", syncVersion = 0L)
         repository.delete(recipe("r-new", syncVersion = 0L))
 
         coVerify(exactly = 1) { ingredientDao.deleteByRecipeId("r-new") }
@@ -140,6 +142,7 @@ class RecipeRepositoryOfflineTest {
         val saved = slot<List<RecipeEntity>>()
         coEvery { recipeDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns recipe("r1", syncVersion = 3L)
         repository.delete(recipe("r1", syncVersion = 3L))
 
         assertTrue(saved.captured.single().deleted)

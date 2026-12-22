@@ -98,6 +98,14 @@ class SyncRepositoryTest {
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
 
+        coEvery { recipeDao.findByIds(any()) } returns emptyList()
+        coEvery { ingredientDao.findByIds(any()) } returns emptyList()
+        coEvery { stepDao.findByIds(any()) } returns emptyList()
+        coEvery { stockDao.findByIds(any()) } returns emptyList()
+        coEvery { shoppingListDao.findByIds(any()) } returns emptyList()
+        coEvery { shoppingListItemDao.findByIds(any()) } returns emptyList()
+        coEvery { favoriteDao.findByIds(any()) } returns emptyList()
+        coEvery { noteDao.findByIds(any()) } returns emptyList()
         coEvery { recipeDao.upsertAll(any()) } just Runs
         coEvery { ingredientDao.upsertAll(any()) } just Runs
         coEvery { stepDao.upsertAll(any()) } just Runs
@@ -634,19 +642,31 @@ class SyncRepositoryTest {
         assertEquals(listOf(true, true), seen)
     }
 
-    /** Las cuatro colas de la compra salen de una misma foto de Room: un borrado entre ellas no mezcla estados. */
+    /** Todas las colas salen de una misma foto de Room: un cambio entre ellas no mezcla estados. */
     @Test
-    fun `el lote de la compra se lee en una sola transaccion`() = runTest {
+    fun `el lote que se sube se lee en una sola transaccion`() = runTest {
         stubNoOtherPending()
         val seen = mutableListOf<Boolean>()
+        coEvery { recipeDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; listOf(recipeEntity("r-1", 0L)) }
+        coEvery { recipeDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { ingredientDao.findByRecipeIds(listOf("r-1")) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { stepDao.findByRecipeIds(listOf("r-1")) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { stockDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { stockDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { noteDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { noteDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { favoriteDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { shoppingListItemDao.findPendingUpsert(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { shoppingListItemDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        // Solo interesa la lectura del lote: el rechazo evita los ACK y sus propias transacciones
+        coEvery { api.pushSync(FAMILY_ID, any()) } answers { throw IllegalStateException("fin") }
 
-        repository.pushThenPull()
+        runCatching { repository.pushThenPull() }
 
-        assertEquals(listOf(true, true, true, true), seen)
+        assertEquals(List(14) { true }, seen)
     }
 
     /** El servidor borra en cascada: confirmado el borrado de la lista, sus productos dejan de estar pendientes. */
