@@ -23,28 +23,27 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
 - **Decisión del usuario (2026-12-22): corregir**, junto con los avisos menores. Hecho en `077f07a`, con cada fallo de código
   reproducido antes por una prueba en rojo:
   - **R14:** si se cerraba la sesión con una subida en vuelo y la misma persona volvía a entrar antes de la respuesta, lo que el
-    vaciado de Room había quitado se tomaba por borrado, y la siguiente sincronización lo borraba del servidor. Cada sesión lleva ahora
-    un número (`SessionStore.generation`) que se comprueba dentro de la transacción que aplica respuestas y descargas, antes de
+    vaciado de Room había quitado se tomaba por borrado, y la siguiente sincronización lo borraba del servidor. Un número, hoy
+    `SessionStore.cacheGeneration`, se comprueba dentro de la transacción que aplica respuestas y descargas, antes de
     enviar y al mover el cursor.
   - **R15:** tras un 400, lo que sigue siendo válido se sube en la misma sincronización si la descarga cambió el lote.
   - **H9:** si cancelan el trabajo durante la subida, no se pide después la descarga. **R16 y H10:** pruebas y documentación.
 - **No corregido, en la [hoja de ruta](docs/roadmap.md):** R6 en el sprint 2.2; R10 y H8 (la petición toma la sesión vigente) en el 6.2.
-- **Límite conocido:** el número también cambia si la sesión caduca sola, que no vacía Room. Una respuesta de subida que llegue
-  después se descarta y esa fila sigue pendiente: al resolver el 409 gana el servidor, que ya tiene lo enviado. Solo se perdería
-  lo que se volviera a editar en la misma fila antes de sincronizar, como en R6.
-- **Validado:** suite de Android sobre `077f07a`, 268 pruebas y 0 fallos; escaneo sin bloqueantes. En el emulador, contra la base de
-  pruebas y con la respuesta retenida 28 s: la versión anterior borró el producto del servidor al volver a entrar; la corregida lo
-  conservó, y no envió ningún borrado.
-- **Sin probar:** dispositivo real, compilación `release` y corte de una subida en el emulador (solo prueba automática).
-- **Ronda 1:** [Codex](docs/operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) pide cambios y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md) aprueba con reservas Bajas. R14, R15 y H10 cerrados.
-  - **Bloqueante R17:** es el límite de arriba, pero basta con haber vuelto a editar la fila mientras la subida estaba en vuelo. La sesión
-    caduca, la misma persona entra, llega el ACK y se descarta aunque Room sigue intacta: tras el 409 se pierde esa edición. Regresión de
-    `077f07a`. Contrastado leyendo el código, sin reproducir. Antigravity lo aceptó sin contemplar esa edición previa.
-  - **R19 y H11 (Bajas):** tras un 400 puede repetirse una petición equivalente, también si la descarga falló o cambió la familia.
-    **H9:** falta mirar la cancelación en las salidas de error. **R16 (Baja):** agotamiento de reintentos, solo por partes.
-  - **R18 (Media, anterior a la tarea):** las descargas directas de recetas y despensa pueden escribir en Room tras cerrar sesión. Aparte.
-- **Siguiente paso:** con el acuerdo del usuario, corregir R17, R19, H9 y H11 y pedir la ronda 2. Propuesta sin verificar para R17: que el
-  número identifique el contenido de Room y cambie al vaciarla, no al terminar la sesión; revisar entonces el cursor, que `clear()` borra.
+- **Ronda 1 sobre `077f07a`:** [Codex](docs/operations/validation/fix-2026-12-22-subida-y-sesion/codex.md) pidió cambios por R17 y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-y-sesion/antigravity.md) aprobó con reservas Bajas. R14, R15 y H10 cerrados.
+- **Decisión del usuario (2026-12-22): corregir R17 y los avisos leves.** Hecho en `5a727b2`, con seis pruebas en rojo antes:
+  - **R17 (bloqueante):** el número cambiaba también cuando la sesión caduca sola, que no vacía Room. Se descartaba un ACK válido, y lo
+    que se había vuelto a editar durante la subida se perdía en el 409 siguiente. El número identifica ahora el contenido de Room: cambia
+    antes de vaciarla, al entrar otra persona y al cambiar de servidor. Con la sesión caducada los ACK se aplican; el cursor no se mueve
+    sin sesión. `SessionChangeSyncTest` lo prueba con Room y `SessionStore` reales, salvo el cifrado de las preferencias.
+  - **R19 y H11:** tras un 400 solo se repite si la descarga terminó, sigue la misma familia y la petición es distinta.
+    **H9:** cancelada la subida, tampoco se descarga si además falló.
+- **Validado sobre `5a727b2`:** 279 pruebas de Android y 0 fallos; escaneo sin bloqueantes. En el emulador, contra la base de pruebas y con
+  la respuesta retenida 28 s: al caducar la sesión se conservó la segunda edición, y al cerrarla y volver a entrar no se borró nada.
+  R17 no se reprodujo en el emulador con la versión anterior, solo con la prueba automática.
+- **Observado, dentro de R6 (sprint 2.2):** si la conexión se corta tras enviar, OkHttp repite el `POST` y el segundo recibe un 409.
+- **Sin probar:** dispositivo real, compilación `release` y agotar los reintentos con el trabajo de producción (R16, por partes).
+- **R18 (Media, anterior a la tarea):** las descargas directas de recetas y despensa pueden escribir en Room tras cerrar sesión. Sprint 6.2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity sobre `5a727b2`, ya autorizada por el usuario. Después, contrastar los hallazgos.
 
 ## Pendiente en tareas aparte
 

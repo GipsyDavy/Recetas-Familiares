@@ -420,9 +420,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "48f58b835bfa4cf42fc5cb926086891c622b3bbe"
-    blockers_open: 1
-    validated_commit: "077f07a9d1609df03563719b2d54ab97632e2056"
-    evidence_sha256: "2d9c61044ac2792464582b96702b9866491cad27de84e86eb932998ce50afde3"
+    blockers_open: 0
+    validated_commit: "5a727b27881e5c22b5f75e3daf4b962fefbf967c"
+    evidence_sha256: "e05e7f787915fe0bcfb6ba4693f36ac1b7f2cfe4b1e066bd7baedb3f753e4bb3"
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/SessionStore.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt"
@@ -436,13 +436,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la subida sin red en Android, con foco en la corrección de R14 y R15 de fix-2026-12-22-subida-al-reconectar: respuestas de una sesión anterior tras cerrar sesión y volver a entrar la misma persona, vaciado de Room, cursor, repetición tras un 400, cancelación y pruebas"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "077f07a9d1609df03563719b2d54ab97632e2056"
+        round: 2
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al recuperar la red, cierre de sesión y cambio de cuenta con una subida en vuelo, consumo de batería y de datos, y privacidad entre familias"
-        status: "REVISADA"
+        status: "PENDIENTE"
         requested_by: "Claude Code"
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "077f07a9d1609df03563719b2d54ab97632e2056"
+        round: 2
