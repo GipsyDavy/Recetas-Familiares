@@ -11,7 +11,7 @@ Rama local `rel/v1.5.0`, en el worktree `recetas-lista-compra`, desde `main` (`5
 
 - **Anterior:** `fix-2026-12-22-subida-y-sesion` quedó APROBADA, con el riesgo de R23 a R26 aceptado por el usuario, y está en `main` sin
   desplegar nada. El usuario confirmó que nadie de la familia ha cambiado el servidor en la aplicación: R24 no les afecta.
-- **Alcance:** 1.5.0 en Android (`versionCode` 6; de la 1.4.2, sin publicar, se salta) y en escritorio, y las
+- **Alcance:** 1.5.0 en Android (`versionCode` 6; la 1.4.2 no se llegó a publicar) y en escritorio, y las
   [notas para la familia](docs/versiones/v1.5.0.md). Sin cambios de código ni de servidor. Es H y no M, como preveía la hoja de ruta, porque
   toca archivos de build.
 - **Siguiente paso:** evidencia sobre el commit de la versión, probar la compilación `release` en el emulador y pedir al usuario

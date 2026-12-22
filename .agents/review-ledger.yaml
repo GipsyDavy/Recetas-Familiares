@@ -461,10 +461,11 @@ tasks:
       - "desktop/pom.xml"
       - "desktop/dependency-reduced-pom.xml"
       - "desktop/build-installer.ps1"
+      - "desktop/installer/nsis-welcome.bmp"
       - "docs/versiones/v1.5.0.md"
     reviews:
       - agent: "Codex"
-        scope: "Que el cambio se limite a los números de versión (versionCode 6 y versionName 1.5.0 en Android; 1.5.0 en pom.xml, dependency-reduced-pom.xml y build-installer.ps1), sin tocar dependencias, firma, R8 ni configuración de build, y que las comprobaciones de la compilación release sean suficientes"
+        scope: "Que el cambio se limite a los números de versión (versionCode 6 y versionName 1.5.0 en Android; 1.5.0 en pom.xml, dependency-reduced-pom.xml, build-installer.ps1 y la imagen del asistente, que el script redibuja con la versión), sin tocar dependencias, firma, R8 ni configuración de build, y que las comprobaciones de la compilación release sean suficientes"
         status: "PENDIENTE"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
