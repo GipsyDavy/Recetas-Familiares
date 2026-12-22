@@ -436,8 +436,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la subida sin red en Android, con foco en la corrección de R14 y R15 de fix-2026-12-22-subida-al-reconectar: respuestas de una sesión anterior tras cerrar sesión y volver a entrar la misma persona, vaciado de Room, cursor, repetición tras un 400, cancelación y pruebas"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "077f07a9d1609df03563719b2d54ab97632e2056"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al recuperar la red, cierre de sesión y cambio de cuenta con una subida en vuelo, consumo de batería y de datos, y privacidad entre familias"
         status: "PENDIENTE"
