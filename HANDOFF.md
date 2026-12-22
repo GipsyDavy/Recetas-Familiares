@@ -34,8 +34,18 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
 - **Validado:** suite de Android sobre `9a4be4f`, 255 pruebas y 0 fallos; escaneo sin bloqueantes. En emulador, contra la base de
   pruebas: con 87 s de espera vieja, lo añadido sin red subió con la aplicación cerrada 13 s después de volver la red, y cerrar la
   sesión canceló la subida programada.
-- **Límite conocido:** si ya quedaba algo pendiente, lo nuevo sube con el siguiente reintento de esa tanda, a 8 minutos como mucho.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity, con autorización del usuario. Incluir `SyncService.java` en los dos encargos.
+- **Ronda 2 terminada:** los dos piden cambios sobre `9a4be4f`. Contrastado leyendo el código, sin reproducir. **Nada corregido.**
+  - **Bloqueante R8 (y H7 de Antigravity):** agotados los 5 reintentos con algo pendiente, lo nuevo no programa otra subida.
+  - **Bloqueante R9:** entre mirar la cola y sustituir, `REPLACE` puede cortar una subida ya enviada; si después se vuelve a editar
+    una fila que ya tenía versión, el 409 pierde ese último cambio. Antigravity lo considera aceptable; Claude Code coincide con Codex.
+  - **R11 y H6 (Medias):** el trabajo periódico hace 6 intentos por ciclo y no distingue 401, 403 ni otros rechazos permanentes.
+  - **R12 y R13:** pruebas que comprueban menos de lo que dicen.
+  - **R10 (Alta, anterior a la tarea):** la petición toma el token vigente al salir. Los interceptores están fuera de las rutas de
+    la tarea.
+- **Propuesta:** observar la última edición pendiente y no solo si hay algo pendiente (R8); no cancelar desde que se envía hasta que
+  se guarda la respuesta (R9); el periódico, sin ráfagas y con el rechazo permanente cortado al primer intento (R11 y H6); corregir
+  las pruebas; y R10 en el sprint 6 de la [hoja de ruta](docs/roadmap.md).
+- **Siguiente paso:** corregir con autorización del usuario y pedir la ronda 3, la última.
 
 ## Pendiente en tareas aparte
 

@@ -385,7 +385,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "48f58b835bfa4cf42fc5cb926086891c622b3bbe"
-    blockers_open: 0
+    blockers_open: 2
     validated_commit: "9a4be4f8709d2e05e6e7ed7e64a9868d6f02a465"
     evidence_sha256: "ee92b6232a2d1c220d928a72e2eb69574699ea4a464a829bb6b103f64b49ba5c"
     owned_paths:
