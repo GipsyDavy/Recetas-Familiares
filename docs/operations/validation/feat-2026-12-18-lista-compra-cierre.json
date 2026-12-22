@@ -1,0 +1,39 @@
+{
+  "commit": "78a0f9bc5a0a8fa513bbe7fb659cec9133cfce56",
+  "ran_at": "2026-12-18T05:43:33.460Z",
+  "scope": {
+    "base_commit": "e9bb55a48c6318f0291d2f5cda558bf6fab38279",
+    "owned_paths": [
+      "CONTINUAR.md",
+      "android/app/schemas",
+      "android/app/src",
+      "backend/src",
+      "desktop/src",
+      "docs/superpowers/plans/2026-12-17-lista-compra-manual.md",
+      "docs/superpowers/specs/2026-12-17-lista-compra-manual-design.md"
+    ],
+    "supersedes": [
+      "feat-2026-12-17-lista-compra"
+    ]
+  },
+  "runs": [
+    {
+      "profile": "backend",
+      "command": "mvn -B -f backend/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 813947
+    },
+    {
+      "profile": "desktop",
+      "command": "mvn -B -f desktop/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 35648
+    },
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 182465
+    }
+  ]
+}

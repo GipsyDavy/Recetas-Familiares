@@ -57,9 +57,10 @@ public class FavoriteRecipeService {
         requireEditor(familyId, userId);
         FamilyEntity family = familyRepository.findById(familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Family not found"));
-        RecipeEntity recipe = recipeRepository.findByIdAndFamily_IdAndDeletedFalse(request.recipeId(), familyId)
+        // Bloquear la receta ordena la primera vez que se marca: aún no hay favorito que bloquear.
+        RecipeEntity recipe = recipeRepository.findLockedByIdAndFamily_IdAndDeletedFalse(request.recipeId(), familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Recipe not found for favorite"));
-        FavoriteRecipeEntity favorite = favoriteRecipeRepository.findByFamily_IdAndRecipe_Id(familyId, recipe.getId())
+        FavoriteRecipeEntity favorite = favoriteRecipeRepository.findLockedByFamily_IdAndRecipe_Id(familyId, recipe.getId())
                 .orElseGet(() -> new FavoriteRecipeEntity(family, recipe));
         favorite.restore();
         return toResponse(favoriteRecipeRepository.save(favorite));
@@ -74,7 +75,9 @@ public class FavoriteRecipeService {
     @Transactional
     public void deleteFavorite(String familyId, String favoriteId, String userId) {
         requireEditor(familyId, userId);
-        FavoriteRecipeEntity favorite = requireActiveFavorite(familyId, favoriteId);
+        FavoriteRecipeEntity favorite = favoriteRecipeRepository
+                .findLockedByIdAndFamily_IdAndDeletedFalse(favoriteId, familyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Favorite recipe not found"));
         favorite.softDelete();
         favoriteRecipeRepository.save(favorite);
     }

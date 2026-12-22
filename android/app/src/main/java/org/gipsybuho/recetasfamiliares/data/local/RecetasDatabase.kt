@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         FamilyNoteEntity::class,
         RecipePhotoEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class RecetasDatabase : RoomDatabase() {
@@ -30,4 +30,5 @@ abstract class RecetasDatabase : RoomDatabase() {
     abstract fun favoriteRecipeDao(): FavoriteRecipeDao
     abstract fun familyNoteDao(): FamilyNoteDao
     abstract fun recipePhotoDao(): RecipePhotoDao
+    abstract fun legacyCopyDao(): LegacyCopyDao
 }

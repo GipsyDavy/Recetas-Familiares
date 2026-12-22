@@ -146,7 +146,7 @@ public class ShoppingListService {
             UpdateShoppingListRequest request
     ) {
         requireEditor(familyId, userId);
-        ShoppingListEntity shoppingList = requireActiveShoppingList(familyId, shoppingListId);
+        ShoppingListEntity shoppingList = requireActiveShoppingListForUpdate(familyId, shoppingListId);
         shoppingList.update(
                 request.name().trim(),
                 request.plannedFrom(),
@@ -160,7 +160,7 @@ public class ShoppingListService {
     @Transactional
     public void deleteShoppingList(String familyId, String shoppingListId, String userId) {
         requireEditor(familyId, userId);
-        ShoppingListEntity shoppingList = requireActiveShoppingList(familyId, shoppingListId);
+        ShoppingListEntity shoppingList = requireActiveShoppingListForUpdate(familyId, shoppingListId);
         itemRepository.findByShoppingList_IdAndDeletedFalseOrderByPositionAsc(shoppingListId)
                 .forEach(ShoppingListItemEntity::softDelete);
         shoppingList.softDelete();
@@ -196,7 +196,7 @@ public class ShoppingListService {
             CreateShoppingListItemRequest request
     ) {
         requireEditor(familyId, userId);
-        ShoppingListEntity shoppingList = requireActiveShoppingList(familyId, shoppingListId);
+        ShoppingListEntity shoppingList = requireActiveShoppingListForUpdate(familyId, shoppingListId);
         ShoppingListItemEntity item = new ShoppingListItemEntity(
                 shoppingList,
                 request.position(),
@@ -227,7 +227,7 @@ public class ShoppingListService {
             UpdateShoppingListItemRequest request
     ) {
         requireEditor(familyId, userId);
-        ShoppingListEntity shoppingList = requireActiveShoppingList(familyId, shoppingListId);
+        ShoppingListEntity shoppingList = requireActiveShoppingListForUpdate(familyId, shoppingListId);
         ShoppingListItemEntity item = requireActiveItem(familyId, shoppingListId, itemId);
         item.update(
                 request.position(),
@@ -245,7 +245,7 @@ public class ShoppingListService {
     @Transactional
     public void deleteItem(String familyId, String shoppingListId, String itemId, String userId) {
         requireEditor(familyId, userId);
-        ShoppingListEntity shoppingList = requireActiveShoppingList(familyId, shoppingListId);
+        ShoppingListEntity shoppingList = requireActiveShoppingListForUpdate(familyId, shoppingListId);
         ShoppingListItemEntity item = requireActiveItem(familyId, shoppingListId, itemId);
         item.softDelete();
         shoppingList.markItemsChanged();
@@ -274,6 +274,12 @@ public class ShoppingListService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shopping list not found"));
     }
 
+    /** Para escribir la lista o sus productos: ver {@link ShoppingListRepository#findLockedByIdAndFamily_Id}. */
+    private ShoppingListEntity requireActiveShoppingListForUpdate(String familyId, String shoppingListId) {
+        return shoppingListRepository.findLockedByIdAndFamily_Id(shoppingListId, familyId)
+                .filter(shoppingList -> !shoppingList.isDeleted())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shopping list not found"));
+    }
     private ShoppingListItemEntity requireActiveItem(String familyId, String shoppingListId, String itemId) {
         return itemRepository.findByIdAndShoppingList_IdAndShoppingList_Family_IdAndDeletedFalse(
                         itemId,

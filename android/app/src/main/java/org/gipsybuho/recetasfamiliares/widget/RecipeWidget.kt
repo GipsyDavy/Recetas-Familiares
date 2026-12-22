@@ -9,7 +9,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.View
 import android.widget.RemoteViews
-import androidx.room.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,7 +16,6 @@ import org.gipsybuho.recetasfamiliares.MainActivity
 import org.gipsybuho.recetasfamiliares.R
 import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.SessionStore
-import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import java.net.HttpURLConnection
 import java.net.URL
@@ -36,11 +34,7 @@ class RecipeWidget : AppWidgetProvider() {
     }
 
     private suspend fun updateAll(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val db = Room.databaseBuilder(
-            context.applicationContext,
-            RecetasDatabase::class.java,
-            "recetas-familiares.db"
-        ).addMigrations(AppContainer.MIGRATION_1_2, AppContainer.MIGRATION_2_3).build()
+        val db = AppContainer.openDatabase(context)
         try {
             val familyId = SessionStore(context.applicationContext).familyId
             val recipes = familyId?.let { db.recipeDao().findAll(it) }.orEmpty()

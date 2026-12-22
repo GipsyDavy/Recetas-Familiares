@@ -83,7 +83,7 @@ public class StockItemService {
             UpdateStockItemRequest request
     ) {
         requireEditor(familyId, userId);
-        StockItemEntity stockItem = requireActiveStockItem(familyId, stockItemId);
+        StockItemEntity stockItem = requireLockedStockItem(familyId, stockItemId);
         stockItem.update(
                 request.name().trim(),
                 request.quantity(),
@@ -100,7 +100,7 @@ public class StockItemService {
     @Transactional
     public void deleteStockItem(String familyId, String stockItemId, String userId) {
         requireEditor(familyId, userId);
-        StockItemEntity stockItem = requireActiveStockItem(familyId, stockItemId);
+        StockItemEntity stockItem = requireLockedStockItem(familyId, stockItemId);
         stockItem.softDelete();
         stockItemRepository.save(stockItem);
         familyActivityService.recordActivity(familyId, org.gipsybuho.recetasfamiliares.activity.FamilySection.STOCK, userId);
@@ -120,6 +120,11 @@ public class StockItemService {
         )) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Family write access denied");
         }
+    }
+
+    private StockItemEntity requireLockedStockItem(String familyId, String id) {
+        return stockItemRepository.findLockedByIdAndFamily_IdAndDeletedFalse(id, familyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Stock item not found"));
     }
 
     private StockItemEntity requireActiveStockItem(String familyId, String stockItemId) {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
@@ -42,6 +43,7 @@ class RecipeRepositoryOfflineTest {
     private val recipeDao = mockk<RecipeDao>()
     private val ingredientDao = mockk<RecipeIngredientDao>()
     private val stepDao = mockk<RecipeStepDao>()
+    private val favoriteDao = mockk<FavoriteRecipeDao>()
 
     private lateinit var repository: RecipeRepository
 
@@ -52,6 +54,7 @@ class RecipeRepositoryOfflineTest {
         every { database.recipeDao() } returns recipeDao
         every { database.recipeIngredientDao() } returns ingredientDao
         every { database.recipeStepDao() } returns stepDao
+        every { database.favoriteRecipeDao() } returns favoriteDao
         every { recipeDao.observeRecipes(FAMILY_ID) } returns emptyFlow()
 
         coEvery { recipeDao.upsertAll(any()) } just Runs
@@ -60,8 +63,9 @@ class RecipeRepositoryOfflineTest {
         coEvery { recipeDao.deleteById(any()) } just Runs
         coEvery { ingredientDao.deleteByRecipeId(any()) } just Runs
         coEvery { stepDao.deleteByRecipeId(any()) } just Runs
+        coEvery { favoriteDao.deleteByRecipeId(any()) } just Runs
 
-        repository = RecipeRepository(api, database, sessionStore)
+        repository = RecipeRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
     @Test
@@ -106,6 +110,7 @@ class RecipeRepositoryOfflineTest {
         val saved = slot<List<RecipeEntity>>()
         coEvery { recipeDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns recipe("r1", syncVersion = 7L)
         repository.update(
             recipe = recipe("r1", syncVersion = 7L),
             title = "Nueva",
@@ -126,6 +131,7 @@ class RecipeRepositoryOfflineTest {
 
     @Test
     fun `delete de receta creada offline elimina grafo local sin llamar API`() = runTest {
+        coEvery { recipeDao.findByIdForFamily("r-new", FAMILY_ID) } returns recipe("r-new", syncVersion = 0L)
         repository.delete(recipe("r-new", syncVersion = 0L))
 
         coVerify(exactly = 1) { ingredientDao.deleteByRecipeId("r-new") }
@@ -140,6 +146,7 @@ class RecipeRepositoryOfflineTest {
         val saved = slot<List<RecipeEntity>>()
         coEvery { recipeDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns recipe("r1", syncVersion = 3L)
         repository.delete(recipe("r1", syncVersion = 3L))
 
         assertTrue(saved.captured.single().deleted)

@@ -1,13 +1,18 @@
 package org.gipsybuho.recetasfamiliares.sync;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -61,6 +66,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class SyncService {
 
     private static final Instant DEFAULT_SINCE = Instant.EPOCH;
+    /**
+     * Margen del cursor que se devuelve. updatedAt se asigna antes de confirmar la transacción: con la
+     * hora exacta, una fila que se confirme justo después quedaría detrás del cursor y no llegaría nunca.
+     * Debe superar lo que tarde cualquier escritura; las filas repetidas no molestan a los clientes.
+     */
+    private static final Duration CURSOR_OVERLAP = Duration.ofSeconds(30);
     static final int DEFAULT_PULL_LIMIT = 200;
     static final int MAX_PULL_LIMIT = 500;
 
@@ -117,7 +128,7 @@ public class SyncService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Family access denied");
         }
         Instant effectiveSince = since == null ? DEFAULT_SINCE : since;
-        Instant serverTime = Instant.now();
+        Instant serverTime = Instant.now().minus(CURSOR_OVERLAP);
         int effectiveLimit = limit == null ? DEFAULT_PULL_LIMIT : normalizeLimit(limit);
         return pagedPull(familyId, effectiveSince, effectiveLimit, serverTime);
     }
@@ -252,14 +263,17 @@ public class SyncService {
     @Transactional
     public SyncPullResponse push(String familyId, String userId, SyncPushRequest request) {
         requireEditor(familyId, userId);
-        FamilyEntity family = familyRepository.findById(familyId)
+        // Un push por familia cada vez: un reenvío no puede adelantar al primer envío cuando este aún está
+        // creando la fila (no habría nada que bloquear), ni dos esperarse entre sí por listas cruzadas.
+        FamilyEntity family = familyRepository.findLockedById(familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Family not found"));
         UserEntity pushUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        lockPushedRows(familyId, request);
 
-        List<RecipeResponse> recipes = new ArrayList<>();
+        List<RecipeEntity> pushedRecipes = new ArrayList<>();
         for (SyncRecipePushItem item : request.recipes()) {
-            upsertRecipe(family, pushUser, item).ifPresent(recipe -> recipes.add(toRecipeResponse(recipe)));
+            upsertRecipe(family, pushUser, item).ifPresent(pushedRecipes::add);
         }
 
         List<RecipeIngredientResponse> ingredients = new ArrayList<>();
@@ -282,20 +296,24 @@ public class SyncService {
             upsertMenuItem(family, item).ifPresent(menuItem -> menuItems.add(toMenuItemResponse(menuItem)));
         }
 
-        List<ShoppingListResponse> shoppingLists = new ArrayList<>();
+        List<ShoppingListEntity> pushedShoppingLists = new ArrayList<>();
         for (SyncShoppingListPushItem item : optionalShoppingLists(request)) {
-            upsertShoppingList(family, item).ifPresent(shoppingList -> shoppingLists.add(toShoppingListResponse(shoppingList)));
+            upsertShoppingList(family, item).ifPresent(pushedShoppingLists::add);
         }
 
         List<ShoppingListItemResponse> shoppingListItems = new ArrayList<>();
         for (SyncShoppingListItemPushItem item : optionalShoppingListItems(request)) {
             upsertShoppingListItem(family.getId(), item).ifPresent(listItem -> shoppingListItems.add(toShoppingListItemResponse(listItem)));
         }
+        // Tras los productos: mueven el updatedAt de su lista (no su versión) y el ACK lleva el estado final.
+        List<ShoppingListResponse> shoppingLists = pushedShoppingLists.stream().map(this::toShoppingListResponse).toList();
 
-        List<FavoriteRecipeResponse> favoriteRecipes = new ArrayList<>();
-        for (SyncFavoriteRecipePushItem item : optionalFavoriteRecipes(request)) {
-            upsertFavoriteRecipe(family, item).ifPresent(favorite -> favoriteRecipes.add(toFavoriteRecipeResponse(favorite)));
-        }
+        // Primero los quitados: volver a marcar la misma receta en el mismo lote es lo último que se hizo.
+        Map<String, FavoriteRecipeResponse> favoriteRecipes = new LinkedHashMap<>();
+        optionalFavoriteRecipes(request).stream()
+                .sorted(Comparator.comparing(SyncFavoriteRecipePushItem::deleted).reversed())
+                .flatMap(item -> upsertFavoriteRecipe(family, item).stream())
+                .forEach(favorite -> favoriteRecipes.put(favorite.id(), favorite));
 
         List<FamilyNoteResponse> familyNotes = new ArrayList<>();
         for (SyncFamilyNotePushItem item : optionalFamilyNotes(request)) {
@@ -306,6 +324,8 @@ public class SyncService {
         for (SyncRecipePhotoPushItem item : optionalRecipePhotos(request)) {
             upsertRecipePhoto(family.getId(), item).ifPresent(photo -> recipePhotos.add(toRecipePhotoResponse(photo)));
         }
+        // Tras su contenido, que cambia la fecha y la portada de la receta: el ACK lleva el estado final.
+        List<RecipeResponse> recipes = pushedRecipes.stream().map(this::toRecipeResponse).toList();
 
         return new SyncPullResponse(
                 Instant.now(),
@@ -316,10 +336,45 @@ public class SyncService {
                 menuItems,
                 shoppingLists,
                 shoppingListItems,
-                favoriteRecipes,
+                List.copyOf(favoriteRecipes.values()),
                 familyNotes,
                 recipePhotos
         );
+    }
+
+    /**
+     * Bloquea lo que va a escribir el push antes de leer nada más: versión y borrado se comprueban sobre
+     * filas que nadie puede cambiar hasta confirmar. Las lecturas posteriores devuelven estas mismas
+     * entidades. Ingredientes, pasos, fotos y altas de favoritos se escriben siempre con su receta bloqueada,
+     * también por REST.
+     * La compra bloquea cada lista al llegar a ella: REST nunca retiene más de una y los push van en fila.
+     */
+    private void lockPushedRows(String familyId, SyncPushRequest request) {
+        List<String> photoIds = optionalRecipePhotos(request).stream().map(SyncRecipePhotoPushItem::id).toList();
+        Set<String> recipeIds = new HashSet<>();
+        request.recipes().forEach(item -> recipeIds.add(item.id()));
+        request.ingredients().forEach(item -> recipeIds.add(item.recipeId()));
+        request.steps().forEach(item -> recipeIds.add(item.recipeId()));
+        optionalRecipePhotos(request).stream().map(SyncRecipePhotoPushItem::recipeId).filter(Objects::nonNull).forEach(recipeIds::add);
+        optionalFavoriteRecipes(request).stream().map(SyncFavoriteRecipePushItem::recipeId).filter(Objects::nonNull).forEach(recipeIds::add);
+        if (!photoIds.isEmpty()) {
+            recipeIds.addAll(photoRepository.findRecipeIdsByPhotoIds(familyId, photoIds));
+        }
+        if (!recipeIds.isEmpty()) {
+            recipeRepository.findLockedByFamily_IdAndIdInOrderById(familyId, recipeIds);
+        }
+        List<String> stockIds = optionalStockItems(request).stream().map(SyncStockItemPushItem::id).toList();
+        if (!stockIds.isEmpty()) {
+            stockItemRepository.findLockedByFamily_IdAndIdInOrderById(familyId, stockIds);
+        }
+        List<String> favoriteIds = optionalFavoriteRecipes(request).stream().map(SyncFavoriteRecipePushItem::id).toList();
+        if (!favoriteIds.isEmpty()) {
+            favoriteRecipeRepository.findLockedByFamily_IdAndIdInOrderById(familyId, favoriteIds);
+        }
+        List<String> noteIds = optionalFamilyNotes(request).stream().map(SyncFamilyNotePushItem::id).toList();
+        if (!noteIds.isEmpty()) {
+            familyNoteRepository.findLockedByFamily_IdAndIdInOrderById(familyId, noteIds);
+        }
     }
 
     private Optional<RecipeEntity> upsertRecipe(FamilyEntity family, UserEntity pushUser, SyncRecipePushItem item) {
@@ -327,6 +382,9 @@ public class SyncService {
         existing.ifPresent(recipe -> requireNoConflict(recipe.getSyncVersion(), item.baseSyncVersion(), "Recipe conflict"));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(RecipeEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             RecipeEntity recipe = existing.get();
@@ -367,6 +425,9 @@ public class SyncService {
         ));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(RecipeIngredientEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             RecipeIngredientEntity ingredient = existing.get();
@@ -409,6 +470,9 @@ public class SyncService {
         existing.ifPresent(step -> requireNoConflict(step.getSyncVersion(), item.baseSyncVersion(), "Recipe step conflict"));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(RecipeStepEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             RecipeStepEntity step = existing.get();
@@ -569,6 +633,9 @@ public class SyncService {
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
         }
+        if (isResentCreateOfDeleted(existing.map(StockItemEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
+        }
         if (existing.isPresent() && item.deleted()) {
             StockItemEntity stockItem = existing.get();
             stockItem.softDelete();
@@ -663,7 +730,7 @@ public class SyncService {
     }
 
     private Optional<ShoppingListEntity> upsertShoppingList(FamilyEntity family, SyncShoppingListPushItem item) {
-        Optional<ShoppingListEntity> existing = shoppingListRepository.findByIdAndFamily_Id(item.id(), family.getId());
+        Optional<ShoppingListEntity> existing = shoppingListRepository.findLockedByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(shoppingList -> requireNoConflict(
                 shoppingList.getSyncVersion(),
                 item.baseSyncVersion(),
@@ -671,6 +738,9 @@ public class SyncService {
         ));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(ShoppingListEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             ShoppingListEntity shoppingList = existing.get();
@@ -699,6 +769,11 @@ public class SyncService {
     }
 
     private Optional<ShoppingListItemEntity> upsertShoppingListItem(String familyId, SyncShoppingListItemPushItem item) {
+        // La lista se bloquea antes de leer el producto: así producto y lista se leen ya confirmados.
+        Optional<ShoppingListEntity> lockedList = shoppingListRepository.findLockedByIdAndFamily_Id(
+                item.shoppingListId(),
+                familyId
+        );
         Optional<ShoppingListItemEntity> existing = shoppingListItemRepository.findByIdAndShoppingList_Family_Id(
                 item.id(),
                 familyId
@@ -711,14 +786,20 @@ public class SyncService {
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
         }
+        if (isResentCreateOfDeleted(existing.map(ShoppingListItemEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
+        }
         if (existing.isPresent() && item.deleted()) {
             ShoppingListItemEntity listItem = existing.get();
             requireSameShoppingList(listItem.getShoppingListId(), item.shoppingListId());
             listItem.softDelete();
-            touchShoppingList(familyId, item.shoppingListId(), "Shopping list not found for item");
+            ShoppingListEntity shoppingList = lockedList.orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shopping list not found for item"));
+            shoppingList.markItemsChanged();
+            shoppingListRepository.save(shoppingList);
             return Optional.of(shoppingListItemRepository.save(listItem));
         }
-        ShoppingListEntity shoppingList = shoppingListRepository.findByIdAndFamily_Id(item.shoppingListId(), familyId)
+        ShoppingListEntity shoppingList = lockedList
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shopping list not found for item"));
         if (shoppingList.isDeleted()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot sync active item for deleted shopping list");
@@ -746,13 +827,6 @@ public class SyncService {
         shoppingList.markItemsChanged();
         shoppingListRepository.save(shoppingList);
         return Optional.of(shoppingListItemRepository.save(listItem));
-    }
-
-    private void touchShoppingList(String familyId, String shoppingListId, String message) {
-        ShoppingListEntity shoppingList = shoppingListRepository.findByIdAndFamily_Id(shoppingListId, familyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
-        shoppingList.markItemsChanged();
-        shoppingListRepository.save(shoppingList);
     }
 
     private void softDeleteShoppingListItems(String shoppingListId) {
@@ -799,7 +873,12 @@ public class SyncService {
         );
     }
 
-    private Optional<FavoriteRecipeEntity> upsertFavoriteRecipe(FamilyEntity family, SyncFavoriteRecipePushItem item) {
+    /**
+     * Solo hay un favorito por familia y receta, también borrado. Un alta con otro identificador (se marcó
+     * sin red sin conocer el que ya había) recupera el existente y da por borrado el del cliente: así deja
+     * de estar pendiente y no detiene el resto del lote.
+     */
+    private List<FavoriteRecipeResponse> upsertFavoriteRecipe(FamilyEntity family, SyncFavoriteRecipePushItem item) {
         Optional<FavoriteRecipeEntity> existing = favoriteRecipeRepository.findByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(favorite -> requireNoConflict(
                 favorite.getSyncVersion(),
@@ -807,7 +886,10 @@ public class SyncService {
                 "Favorite recipe conflict"
         ));
         if (existing.isEmpty() && item.deleted()) {
-            return Optional.empty();
+            return List.of();
+        }
+        if (isResentCreateOfDeleted(existing.map(FavoriteRecipeEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing.map(this::toFavoriteRecipeResponse).stream().toList();
         }
         if (existing.isPresent() && item.deleted()) {
             FavoriteRecipeEntity favorite = existing.get();
@@ -815,14 +897,46 @@ public class SyncService {
                 requireSameRecipe(favorite.getRecipeId(), item.recipeId());
             }
             favorite.softDelete();
-            return Optional.of(favoriteRecipeRepository.save(favorite));
+            return List.of(toFavoriteRecipeResponse(favoriteRecipeRepository.save(favorite)));
         }
         requireFavoriteRecipePayload(item);
-        RecipeEntity recipe = recipeRepository.findByIdAndFamily_IdAndDeletedFalse(item.recipeId(), family.getId())
+        // Rechazar el favorito de una receta que ya no está, o que se creó y se borró sin red y nunca llegó,
+        // dejaría al cliente repitiendo el mismo lote para siempre.
+        Optional<RecipeEntity> knownRecipe = recipeRepository.findByIdAndFamily_Id(item.recipeId(), family.getId());
+        if (knownRecipe.isEmpty() && existing.isEmpty()) {
+            return List.of(discardedFavorite(item, family, null));
+        }
+        RecipeEntity recipe = knownRecipe
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Recipe not found for favorite"));
+        if (recipe.isDeleted()) {
+            existing.ifPresent(FavoriteRecipeEntity::softDelete);
+            return List.of(existing.map(favoriteRecipeRepository::save).map(this::toFavoriteRecipeResponse)
+                    .orElseGet(() -> discardedFavorite(item, family, recipe.getTitle())));
+        }
+        Optional<FavoriteRecipeEntity> sameRecipe = existing.isPresent()
+                ? Optional.empty()
+                : favoriteRecipeRepository.findLockedByFamily_IdAndRecipe_Id(family.getId(), recipe.getId());
+        if (sameRecipe.isPresent()) {
+            FavoriteRecipeEntity favorite = sameRecipe.get();
+            if (favorite.isDeleted()) {
+                favorite.restore();
+            }
+            return List.of(
+                    toFavoriteRecipeResponse(favoriteRecipeRepository.save(favorite)),
+                    discardedFavorite(item, family, recipe.getTitle())
+            );
+        }
         FavoriteRecipeEntity favorite = existing.orElseGet(() -> new FavoriteRecipeEntity(item.id(), family, recipe));
         favorite.restore();
-        return Optional.of(favoriteRecipeRepository.save(favorite));
+        return List.of(toFavoriteRecipeResponse(favoriteRecipeRepository.save(favorite)));
+    }
+
+    /** Respuesta para un favorito que no se guarda: el cliente lo quita y deja de enviarlo. */
+    private static FavoriteRecipeResponse discardedFavorite(
+            SyncFavoriteRecipePushItem item, FamilyEntity family, String recipeTitle) {
+        Instant now = Instant.now();
+        return new FavoriteRecipeResponse(
+                item.id(), family.getId(), item.recipeId(), recipeTitle, now, now, 1L, true);
     }
 
     private FavoriteRecipeResponse toFavoriteRecipeResponse(FavoriteRecipeEntity favorite) {
@@ -843,6 +957,9 @@ public class SyncService {
         existing.ifPresent(note -> requireNoConflict(note.getSyncVersion(), item.baseSyncVersion(), "Family note conflict"));
         if (existing.isEmpty() && item.deleted()) {
             return Optional.empty();
+        }
+        if (isResentCreateOfDeleted(existing.map(FamilyNoteEntity::isDeleted), item.baseSyncVersion(), item.deleted())) {
+            return existing;
         }
         if (existing.isPresent() && item.deleted()) {
             FamilyNoteEntity note = existing.get();
@@ -957,6 +1074,15 @@ public class SyncService {
 
     private static void requireRecipePayload(SyncRecipePushItem item) {
         trimRequired(item.title(), "Recipe title is required");
+    }
+
+    /**
+     * Sin versión base, un alta que ya existe es el reenvío de un push cuya respuesta se perdió (o una
+     * copia antigua sin versión fiable). Si la fila está borrada no se restaura: se responde con el
+     * borrado para que el cliente lo aplique. Sobre una fila viva gana la última escritura.
+     */
+    private static boolean isResentCreateOfDeleted(Optional<Boolean> existingDeleted, Long baseSyncVersion, boolean pushedDeleted) {
+        return baseSyncVersion == null && !pushedDeleted && existingDeleted.orElse(false);
     }
 
     private static void requireNoConflict(long serverSyncVersion, Long baseSyncVersion, String message) {

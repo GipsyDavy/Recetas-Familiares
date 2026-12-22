@@ -159,7 +159,7 @@ public class RecipePhotoService {
         )) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Family write access denied");
         }
-        return recipeRepository.findByIdAndFamily_IdAndDeletedFalse(recipeId, familyId)
+        return recipeRepository.findLockedByIdAndFamily_IdAndDeletedFalse(recipeId, familyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipe not found"));
     }
 

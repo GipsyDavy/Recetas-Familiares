@@ -7286,3 +7286,127 @@ DESPUES del `204`, en un comando aparte.
 - Siguiente: `DESIGN.md` de A y el plan por plataforma, con la base preparada para añadir temas. La revisión
   pendiente de Google Antigravity se centra ahora en A.
 - Sigue pendiente del usuario: firmar y publicar la v1.4.2.
+
+## 2026-12-17 - Lista de la compra manual (Android y escritorio)
+
+- Ya se puede crear, renombrar y borrar una lista, y añadir, editar y quitar productos con cantidad, unidad y
+  observaciones opcionales. Al escribir se sugieren productos de listas anteriores, de la despensa y de las recetas;
+  «Habituales» reúne los de listas anteriores. Diseño en docs/superpowers/specs/2026-12-17-lista-compra-manual-design.md,
+  plan en docs/superpowers/plans/2026-12-17-lista-compra-manual.md. El servidor cambia (ver más abajo, 2026-12-18).
+- Android funciona sin cobertura: guarda en Room y SyncWorker sube listas y productos pendientes. Un push rechazado
+  con 400 (productos de una lista que otro miembro borró) ya no bloquea la sincronización.
+- Escritorio necesita conexión: avisa en lenguaje claro y no vacía el campo. Guarda en memoria listas y productos para
+  las sugerencias y vacía esa caché al cambiar de familia.
+- La ayuda de las dos apps ya no promete generar la lista desde el menú ni pasar lo comprado a la despensa.
+- Revisión final (subagente Claude, apoyo): corregido. Borrar una lista sin red ya no deja borrados de productos que
+  daban 409 en bucle. Renombrar gana la última escritura; borrar conserva la versión y, si choca, la lista vuelve.
+  «Actualizar» sube lo pendiente antes de traer cambios. Solo un fallo de red se guarda para después: un 403 o 404 se
+  explica. Android oculta la escritura a quien no administra la familia. La cantidad no pasa de 10.000.000. El
+  escritorio carga el historial de las 10 listas recientes y no pierde lo escrito al editar.
+- Tarea H feat-2026-12-17-lista-compra: Codex hizo tres rondas (CAMBIOS_REQUERIDOS en las tres; informes en
+  docs/operations/validation/feat-2026-12-17-lista-compra/codex.md y su historial). Tras la ronda 3, por orden del
+  usuario, queda SUSTITUIDA por feat-2026-12-18-lista-compra-cierre (corte 1b913f5).
+- 2026-12-18, correcciones (sucesora): Android escribe primero en Room con id propio y sube por sync/push; Room v4
+  marca como copia antigua (LEGACY_SYNC_VERSION) las filas con versión 0, cuyos cambios suben sin versión base, sin
+  tocar el avance de la sincronización; el pull conserva lo pendiente que el servidor no cambió y
+  solo un conflicto real retiene el cursor o cede al servidor tras un 409; el borrado remoto de una lista liquida sus
+  productos; el lote de la compra se lee en una transacción; el pull cortado guarda el avance y avisa al worker.
+  Servidor: altas desde la versión 1 (migración V21), ACK de la lista tras sus productos y los productos ya no suben
+  la versión de su lista. Escritorio: marcar aplica la respuesta del PUT. El servidor debe estar desplegado antes de
+  distribuir el APK. Fusionar en main lo despliega y aplica V21.
+- Ronda 1 de Codex de la sucesora (CAMBIOS_REQUERIDOS, tres Alta) y sus correcciones: un push sin versión base sobre
+  una fila borrada no la resucita y responde con el borrado, que gana en Android; las copias antiguas ya no reciben
+  una versión inventada; la migración no olvida los cursores; borrar algo sin confirmar deja un borrado pendiente
+  que se descarta si el servidor no lo tenía; «Actualizar» encadena hasta tres rondas y avisa si aún falta.
+- Ronda 2 de Codex de la sucesora (CAMBIOS_REQUERIDOS, dos Alta) y sus correcciones: toda escritura de una lista o de
+  sus productos, por REST o por sincronización, bloquea antes la fila de la lista (SELECT ... FOR UPDATE), así que dos
+  escrituras a la vez se ordenan y ninguna pisa a la otra (tres pruebas con PostgreSQL y una transacción retenida
+  fallaban sin el bloqueo); el escritorio crea la lista en la familia donde se pidió y no envía nada si entretanto se
+  cambió de familia; «Deshacer» devuelve el producto marcado y en su posición.
+- Residuo declarado: un producto marcado sin red en la app anterior y no subido antes de actualizar se pierde
+  (las copias con versión 0 no distinguen limpio de pendiente). Instrucción al distribuir el APK, solo
+  para quien haya marcado productos sin red: abrir la app con red y esperar a que sincronice antes de instalar la nueva. Sobre copias antiguas y altas
+  reenviadas gana la última escritura.
+- Residuos aceptados (ronda 2): si el alta original de una lista sigue ejecutándose en el servidor después de que el
+  móvil diera la petición por perdida y el borrado llega antes de que se confirme, el móvil olvida el borrado y la
+  lista vuelve a aparecer; se puede borrar otra vez y no se pierde ni se filtra nada. Dos lotes que bloqueen varias
+  listas en distinto orden pueden chocar: PostgreSQL cancela uno y el cliente lo reintenta en la siguiente sincronización.
+- Ronda 3 de Codex de la sucesora (CAMBIOS_REQUERIDOS, un Alta): un cambio confirmado en el servidor después de que otro
+  cliente avance su cursor queda fuera del pull incremental; si ese cliente tenía una edición sobre la misma fila, recibe
+  un 409 que no puede resolver y sus lotes siguientes se bloquean. También una Media (tres pruebas de concurrencia liberan
+  la transacción por tiempo) y una Baja (faltan pruebas negativas de restoreItem). El 2026-12-18 el usuario aceptó el riesgo
+  y lo llevó a la tarea H del 409.
+- 2026-12-22: rama rehecha sobre main (6aca131) con el mismo código. El riesgo aceptado y los veredictos estaban ligados a
+  los commits anteriores, así que feat-2026-12-22-lista-compra-main sucede a la tarea anterior con rondas nuevas.
+- 2026-12-22: corregida el Alta por orden del usuario, reproducida antes con pruebas. El pull devuelve un cursor 30 s por
+  detrás de la hora real, así que una escritura que se confirme después entra en el siguiente; vale para todos los clientes
+  y para todos los datos. En Android, si la fila que dio el 409 no llega desde el cursor, se busca desde el principio, y lo
+  pendiente que el servidor no cambió se conserva también en recetas, despensa, favoritos y notas. Las pruebas de
+  concurrencia esperan a ver el bloqueo real y restoreItem tiene pruebas negativas. En escritorio, una lista nueva carga
+  el historial y la despensa para las sugerencias; sin prueba automática, no hay arnés de interfaz.
+- 2026-12-22, ronda 1 de Codex: corregidos sus tres bloqueantes, reproducidos antes con pruebas (las de Android, contra una
+  base Room real). Lo creado por REST empieza en versión 0, la misma que marca un alta sin subir: un 409 ya no pisa lo
+  editado sin red sobre esas copias, y recibir otra vez ingredientes o pasos en versión 0 ya no retiene el cursor. Con la
+  receta al día dejan de contar como pendientes, así que también se aplica su borrado, que antes se ignoraba. El cursor de una
+  descarga de varias páginas es la hora de la primera, en Android y escritorio. Además, escritorio consulta la caché de
+  la despensa en el hilo de JavaFX y las pruebas de renombrado concurrente comprueban también el producto.
+- 2026-12-22, ronda 2 de Codex: corregidos sus dos bloqueantes, la reserva de escritorio y un fallo de los widgets que
+  encontró Claude Code, todos reproducidos antes con pruebas. Recetas, ingredientes, pasos, despensa, favoritos y notas nacen
+  en versión 1 (migración V22, sin tocar updated_at) y reenviar algo sin versión base ya no resucita lo borrado. Al actualizar
+  Android, lo que tenía versión 0 queda sin resolver: antes de subir nada, una descarga completa distingue las copias, que
+  se quedan con lo del servidor, de lo editado o creado sin red, que se conserva y sube. Si los dos lo cambiaron, gana la última
+  escritura, y un borrado del servidor gana siempre. Con la subida prohibida (403), lo que otro cambió se aplica y el
+  avance sigue. La aplicación y los widgets abren la base con las mismas migraciones: antes, un widget refrescado antes que la
+  aplicación nueva fallaba. Escritorio guarda el avance al llegar al tope de 50 páginas.
+- 2026-12-22, ronda 3 de Codex: por orden del usuario, feat-2026-12-22-lista-compra-concurrencia sucede a la tarea y corrige
+  sus tres Altas y la Media, reproducidas antes con pruebas. Android: editar o borrar recetas, despensa, favoritos y notas
+  relee la fila en la misma transacción en que la escribe, así que una pantalla abierta desde antes ya no devuelve una
+  versión vieja, no recupera algo borrado ni olvida un borrado; los borrados sin red cambian la fecha; la respuesta de una
+  subida ya no pisa lo cambiado mientras viajaba, igual que en la compra; y todo lo que se sube sale de una misma lectura.
+  Servidor: toda escritura de recetas (con su contenido y fotos), despensa, favoritos y notas, por REST o por sincronización,
+  bloquea antes su fila (SELECT ... FOR NO KEY UPDATE), y la sincronización lo hace siempre en el mismo orden.
+- 2026-12-22, ronda 1 de Codex a la sucesora: corregidas sus cuatro Altas y la Media (H14 a H18), reproducidas antes con
+  pruebas. Servidor: la respuesta de una receta lleva la versión que tiene tras guardar su contenido; un favorito marcado sin
+  red cuando la receta ya tenía otro (quitado o no) recupera el que existe en vez de fallar y detener toda la subida, y uno de
+  una receta ya borrada se descarta; y cada subida bloquea primero la fila de su familia, así que un reenvío espera al primer
+  envío y dos subidas con listas cruzadas no se interbloquean. Android: una respuesta vieja ya no rebaja la versión base de
+  un cambio posterior, y volver a marcar sin red reutiliza el favorito quitado. Lo de los favoritos afecta también a la 1.4.1
+  publicada, y el arreglo del servidor basta para desbloquearla.
+- 2026-12-22, ronda 2 de Codex y ronda 1 de Antigravity: corregidos H19 a H24, reproducidos antes con pruebas. Android ya no
+  reutiliza el favorito quitado: marcar sin red crea siempre uno nuevo, que el servidor une al que tenga, así que no parte de
+  una versión caducada ni lo pisa la respuesta de su borrado; y borrar una receta que nunca subió olvida su favorito.
+  Servidor: el favorito de una receta que la familia no tiene se descarta en vez de detener la subida, lo que también
+  desbloquea la 1.4.1; marcar por primera vez bloquea la receta; y guardar ingredientes, pasos o fotos ya no sube la versión
+  de la receta, solo su fecha. Una prueba recorre 1536 órdenes distintos de marcar, quitar y sincronizar un favorito, con
+  red, sin red, perdiendo la respuesta y durante la subida.
+- Consecuencia de lo anterior: borrar sin red una receta cuyos ingredientes, pasos o fotos cambió otra persona la borra, como
+  con red. Antes daba conflicto y reaparecía. Editarla sin red ya no choca con ese cambio de contenido y se conservan los dos.
+- Residuos: si se pierde la respuesta de un favorito marcado sin red y otra persona lo quita antes del reenvío, vuelve a
+  quedar marcado. Editar sin red una nota ligada a una receta que otro borró sigue dando 400 y detiene la subida; Android no
+  crea notas ligadas a recetas. Subir el identificador de una fila de otra familia falla con 500 y no la toca: lo impide
+  la base de datos, no una comprobación expresa, y queda protegido con una prueba.
+- Residuos: los menús no se bloquean (ningún cliente los edita sin red). Algo creado en el teléfono, cuya petición llegó pero
+  perdió la respuesta, y borrado antes de volver a sincronizar puede reaparecer. Un listado pedido por REST antes de una subida y recibido
+  después puede mostrar el dato anterior hasta la siguiente sincronización. Mientras se sube una foto, otras escrituras de
+  esa receta esperan.
+- Residuos: hasta que un teléfono instale la versión nueva, la 1.4.1 sigue subiendo sus copias en versión 0 de despensa, notas,
+  favoritos y recetas sin contenido: puede pisar un cambio ajeno, pero ya no resucita lo borrado. Lo que en la 1.4.1 se borró
+  solo en el teléfono, por estar en versión 0, reaparece al actualizar, porque el servidor nunca lo supo.
+- Residuos: una escritura que tarde más de 30 s en confirmarse seguiría quedando atrás hasta que alguien toque la fila. Las
+  versiones de Android ya publicadas reciben otra vez lo cambiado en esos 30 s; si coincide con un 409, pueden perder una
+  edición sin subir hecha sobre esas filas: conviene repartir el APK nuevo justo después de desplegar. Las versiones
+  publicadas de Android y escritorio siguen guardando la hora de la última página. iOS también: su
+  arreglo va en tarea aparte, porque una tarea H no admite iOS sin perfil de validación (rama respaldo/compra-con-cursor-ios).
+- Aparte: tras un 409 gana el servidor en lo que otro también cambió, sin avisar.
+- Diferido (Baja de Codex): el diálogo de renombrar, el campo de alta y las sugerencias se cierran antes de saber si
+  se guardó; se avisa del fallo, pero se pierde lo escrito.
+- Pruebas vigentes: las del último commit validado, en docs/operations/validation/feat-2026-12-22-lista-compra-concurrencia.json.
+- Pruebas (2026-12-17; al cerrar la ronda 3, el 2026-12-18, Android llegó a 191 tests, 0 fallos): Android 158 tests, 0 fallos, y assembleDebug OK. Escritorio 164 tests, 0 fallos y 1 omitido,
+  que ya estaba omitido. Escaneo Semgrep + TruffleHog: 0 hallazgos, salida 0. /VibeSec revisó el diff de Android.
+  /security-review del diff de las dos apps: sin vulnerabilidades de confianza alta (consultas Room parametrizadas y
+  por familia, ids UUID v4 exigidos por el servidor, sin logs nuevos).
+- Riesgo residual: un lote con 400 que además lleve un borrado de lista con versión vieja puede bloquear la sync hasta
+  un pull completo. Diferido: el escritorio no oculta la escritura a quien no administra y su ayuda dice que
+  cualquiera puede añadir.
+- Pendiente: prueba manual en el emulador y en la ventana de escritorio. Necesita una cuenta de prueba en el servidor de
+  producción y el permiso del usuario. La fusión la decide el usuario.

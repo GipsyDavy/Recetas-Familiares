@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.data.repository;
 
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.StockDtos;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -62,6 +63,26 @@ class UpdateFromSyncTest {
 
         repo.updateFromSync(null);
         assertEquals(1, repo.getCache().getItems().size());
+    }
+
+    @Test
+    void elHistorialDeCompraSoloTieneProductosVivosDeListasVivas() {
+        ShoppingListRepository repo = new ShoppingListRepository(null, null);
+        var viva = ShoppingListRepositoryHttpTest.list("l1", "Compra", null);
+        var borrada = new SyncDtos.ShoppingDtos.ShoppingListDto("l2", "fam-1", "Vieja", null, null, null,
+                false, "t", "t", 2L, true);
+        var pan = ShoppingListRepositoryHttpTest.item("i1", "l1", "Pan", false);
+        var lecheBorrada = new SyncDtos.ShoppingDtos.ShoppingListItemDto("i2", "l1", 2, "Leche", null, null,
+                false, null, "t", "t", 2L, true);
+        var huevosDeListaBorrada = ShoppingListRepositoryHttpTest.item("i3", "l2", "Huevos", false);
+
+        repo.updateFromSync(List.of(viva, borrada), List.of(pan, lecheBorrada, huevosDeListaBorrada));
+        repo.updateFromSync(null, null);
+
+        assertEquals(List.of("i1"), repo.historyItems().stream()
+                .map(SyncDtos.ShoppingDtos.ShoppingListItemDto::id).toList());
+        repo.clearCache();
+        assertTrue(repo.historyItems().isEmpty());
     }
 
     @Test

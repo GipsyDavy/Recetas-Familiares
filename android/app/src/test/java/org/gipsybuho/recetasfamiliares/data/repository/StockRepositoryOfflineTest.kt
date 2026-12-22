@@ -43,7 +43,7 @@ class StockRepositoryOfflineTest {
         every { stockDao.observeStock(FAMILY_ID) } returns emptyFlow()
         coEvery { stockDao.upsertAll(any()) } just Runs
         coEvery { stockDao.deleteById(any()) } just Runs
-        repository = StockRepository(api, stockDao, sessionStore)
+        repository = StockRepository(api, stockDao, sessionStore, PassThroughTransactor)
     }
 
     @Test
@@ -66,6 +66,7 @@ class StockRepositoryOfflineTest {
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 5L))
         repository.update(stockItem("s1", syncVersion = 5L), "Sal", 2.0, "kg", null, null, null)
 
         assertEquals(-5L, saved.captured.single().syncVersion)
@@ -78,6 +79,7 @@ class StockRepositoryOfflineTest {
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = -5L))
         repository.update(stockItem("s1", syncVersion = -5L), "Sal", 2.0, "kg", null, null, null)
 
         assertEquals(-5L, saved.captured.single().syncVersion)
@@ -85,6 +87,7 @@ class StockRepositoryOfflineTest {
 
     @Test
     fun `delete de item creado offline borra localmente sin llamar a la API`() = runTest {
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 0L))
         repository.delete(stockItem("s1", syncVersion = 0L))
 
         coVerify(exactly = 1) { stockDao.deleteById("s1") }
@@ -97,6 +100,7 @@ class StockRepositoryOfflineTest {
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 4L))
         repository.delete(stockItem("s1", syncVersion = 4L))
 
         val item = saved.captured.single()

@@ -106,7 +106,7 @@ public class RecipeService {
     @Transactional
     public RecipeResponse updateRecipe(String familyId, String recipeId, String userId, UpdateRecipeRequest request) {
         requireEditor(familyId, userId);
-        RecipeEntity recipe = requireActiveRecipe(familyId, recipeId);
+        RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
         recipe.update(
                 request.title().trim(),
                 request.description() == null ? null : request.description().trim(),
@@ -123,7 +123,7 @@ public class RecipeService {
     @Transactional
     public void deleteRecipe(String familyId, String recipeId, String userId) {
         requireEditor(familyId, userId);
-        RecipeEntity recipe = requireActiveRecipe(familyId, recipeId);
+        RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
         ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
                 .forEach(RecipeIngredientEntity::softDelete);
         stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
@@ -224,6 +224,11 @@ public class RecipeService {
         )) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Family write access denied");
         }
+    }
+
+    private RecipeEntity requireLockedRecipe(String familyId, String id) {
+        return recipeRepository.findLockedByIdAndFamily_IdAndDeletedFalse(id, familyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipe not found"));
     }
 
     private RecipeEntity requireActiveRecipe(String familyId, String recipeId) {
