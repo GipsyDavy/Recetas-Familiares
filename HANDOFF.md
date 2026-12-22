@@ -18,8 +18,10 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   de 30 minutos, y tras un 409 lo que no chocaba no se volvía a subir hasta la siguiente sincronización.
 - **Diseño:** tras resolver un 409 se repite la subida una sola vez, si siguen la misma familia y sesión. Si queda algo pendiente
   se programa un trabajo único que Android lanza al haber red. Sin cambios en el servidor ni en el esquema de Room.
-- **Siguiente paso:** ver el estado en el [registro](.agents/review-ledger.yaml). Las revisiones de Codex y Antigravity necesitan
-  la autorización del usuario para enviarse.
+- **Validado:** suite de Android en verde sobre `696ec8b`, escaneo sin bloqueantes y los seis arreglos vistos en pantalla, en
+  emulador y escritorio contra la base de pruebas. Con la aplicación cerrada, lo añadido sin red subió 8 s después de volver.
+- **Siguiente paso:** ronda 1 de Codex y de Antigravity, con autorización del usuario para enviarlas. Después, PR y fusión con sus
+  propias órdenes, y publicar la 1.5.0.
 
 ## Pendiente en tareas aparte
 
