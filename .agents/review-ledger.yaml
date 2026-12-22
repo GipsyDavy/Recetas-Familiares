@@ -332,8 +332,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la lista de la compra rehecha sobre main: equivalencia con lo revisado en feat-2026-12-18-lista-compra-cierre, convivencia con el corte del WebSocket, persistencia y sincronización sin red, concurrencia en el servidor, migraciones V21 y Room v4 y aislamiento entre familias"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Claude Code"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "a6c446ff35644cbc6e0e9ae1675bb375d5c2e80e"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: dominio de las sugerencias, privacidad entre familias, textos y ayuda para la familia, y coherencia entre Android, escritorio y la especificación"
         status: "REVISADA"
