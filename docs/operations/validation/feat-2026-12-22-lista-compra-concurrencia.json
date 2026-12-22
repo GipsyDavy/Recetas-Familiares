@@ -1,6 +1,6 @@
 {
-  "commit": "f1e47467739bda3f86b4b0c1f4b857717f045859",
-  "ran_at": "2026-12-22T11:04:02.571Z",
+  "commit": "5193356de60ad736b48595827b4010eb1a5ac26a",
+  "ran_at": "2026-12-22T12:04:32.698Z",
   "scope": {
     "base_commit": "e9bb55a48c6318f0291d2f5cda558bf6fab38279",
     "owned_paths": [
@@ -23,19 +23,19 @@
       "profile": "backend",
       "command": "mvn -B -f backend/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 692237
+      "duration_ms": 625743
     },
     {
       "profile": "desktop",
       "command": "mvn -B -f desktop/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 6402
+      "duration_ms": 6758
     },
     {
       "profile": "android",
       "command": "gradle testDebugUnitTest --rerun-tasks",
       "exit_code": 0,
-      "duration_ms": 36269
+      "duration_ms": 36801
     }
   ]
 }
