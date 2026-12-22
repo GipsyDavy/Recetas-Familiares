@@ -35,12 +35,16 @@ public class FamilyActivityService {
     @Transactional
     public void recordActivity(String familyId, FamilySection section, String actorUserId) {
         Instant now = Instant.now();
+        // Antes de anotar la suya: si le quedaba algo de otros por ver, lo que sube (quizá en segundo plano) no lo da por visto
+        boolean actorUpToDate = !isUnseen(familyId, section, actorUserId);
         FamilySectionActivityEntity activity = activityRepository
                 .findByFamilyIdAndSection(familyId, section)
                 .orElseGet(() -> new FamilySectionActivityEntity(familyId, section, now));
         activity.touch(now);
         activityRepository.save(activity);
-        markSeenAt(familyId, section, actorUserId, now);
+        if (actorUpToDate) {
+            markSeenAt(familyId, section, actorUserId, now);
+        }
         publishAfterCommit(familyId, section);
     }
 
@@ -81,18 +85,21 @@ public class FamilyActivityService {
     public Map<FamilySection, Boolean> unseenSections(String familyId, String userId) {
         Map<FamilySection, Boolean> result = new EnumMap<>(FamilySection.class);
         for (FamilySection section : FamilySection.values()) {
-            Instant lastActivity = activityRepository.findByFamilyIdAndSection(familyId, section)
-                    .map(FamilySectionActivityEntity::getLastActivityAt)
-                    .orElse(null);
-            if (lastActivity == null) {
-                result.put(section, false);
-                continue;
-            }
-            Instant lastSeen = lastSeenRepository.findByUserIdAndFamilyIdAndSection(userId, familyId, section)
-                    .map(UserSectionLastSeenEntity::getLastSeenAt)
-                    .orElse(Instant.EPOCH);
-            result.put(section, lastActivity.isAfter(lastSeen));
+            result.put(section, isUnseen(familyId, section, userId));
         }
         return result;
+    }
+
+    private boolean isUnseen(String familyId, FamilySection section, String userId) {
+        Instant lastActivity = activityRepository.findByFamilyIdAndSection(familyId, section)
+                .map(FamilySectionActivityEntity::getLastActivityAt)
+                .orElse(null);
+        if (lastActivity == null) {
+            return false;
+        }
+        Instant lastSeen = lastSeenRepository.findByUserIdAndFamilyIdAndSection(userId, familyId, section)
+                .map(UserSectionLastSeenEntity::getLastSeenAt)
+                .orElse(Instant.EPOCH);
+        return lastActivity.isAfter(lastSeen);
     }
 }

@@ -73,6 +73,35 @@ class FamilyActivityServiceTest {
         verify(activityRepository).save(existing);
     }
 
+    /** Lo subido en segundo plano no significa que quien lo sube haya mirado lo que hicieron los demás. */
+    @Test
+    void recordActivityKeepsWhatTheActorHadNotSeen() {
+        UserSectionLastSeenEntity seen =
+                new UserSectionLastSeenEntity(ACTOR_ID, FAMILY_ID, FamilySection.RECIPE, Instant.EPOCH);
+        when(activityRepository.findByFamilyIdAndSection(FAMILY_ID, FamilySection.RECIPE))
+                .thenReturn(Optional.of(new FamilySectionActivityEntity(FAMILY_ID, FamilySection.RECIPE, Instant.EPOCH.plusSeconds(1))));
+        when(lastSeenRepository.findByUserIdAndFamilyIdAndSection(ACTOR_ID, FAMILY_ID, FamilySection.RECIPE))
+                .thenReturn(Optional.of(seen));
+
+        service.recordActivity(FAMILY_ID, FamilySection.RECIPE, ACTOR_ID);
+
+        assertEquals(Instant.EPOCH, seen.getLastSeenAt());
+    }
+
+    @Test
+    void recordActivityMarksTheActorWhoWasUpToDateAsSeen() {
+        UserSectionLastSeenEntity seen =
+                new UserSectionLastSeenEntity(ACTOR_ID, FAMILY_ID, FamilySection.RECIPE, Instant.EPOCH);
+        when(activityRepository.findByFamilyIdAndSection(FAMILY_ID, FamilySection.RECIPE))
+                .thenReturn(Optional.of(new FamilySectionActivityEntity(FAMILY_ID, FamilySection.RECIPE, Instant.EPOCH)));
+        when(lastSeenRepository.findByUserIdAndFamilyIdAndSection(ACTOR_ID, FAMILY_ID, FamilySection.RECIPE))
+                .thenReturn(Optional.of(seen));
+
+        service.recordActivity(FAMILY_ID, FamilySection.RECIPE, ACTOR_ID);
+
+        assertTrue(seen.getLastSeenAt().isAfter(Instant.EPOCH));
+    }
+
     @Test
     void markSeenUpdatesExistingRowInPlace() {
         UserSectionLastSeenEntity existing =

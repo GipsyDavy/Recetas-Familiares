@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import org.gipsybuho.recetasfamiliares.activity.FamilyActivityService;
+import org.gipsybuho.recetasfamiliares.activity.FamilySection;
 import org.gipsybuho.recetasfamiliares.favorites.FavoriteRecipeEntity;
 import org.gipsybuho.recetasfamiliares.favorites.FavoriteRecipeRepository;
 import org.gipsybuho.recetasfamiliares.favorites.FavoriteRecipeResponse;
@@ -91,6 +93,7 @@ public class SyncService {
     private final FamilyNoteRepository familyNoteRepository;
     private final RecipePhotoRepository photoRepository;
     private final UserRepository userRepository;
+    private final FamilyActivityService familyActivityService;
 
     public SyncService(
             FamilyMemberRepository familyMemberRepository,
@@ -105,7 +108,8 @@ public class SyncService {
             FavoriteRecipeRepository favoriteRecipeRepository,
             FamilyNoteRepository familyNoteRepository,
             RecipePhotoRepository photoRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            FamilyActivityService familyActivityService
     ) {
         this.familyMemberRepository = familyMemberRepository;
         this.familyRepository = familyRepository;
@@ -120,6 +124,7 @@ public class SyncService {
         this.familyNoteRepository = familyNoteRepository;
         this.photoRepository = photoRepository;
         this.userRepository = userRepository;
+        this.familyActivityService = familyActivityService;
     }
 
     @Transactional(readOnly = true)
@@ -270,6 +275,7 @@ public class SyncService {
         UserEntity pushUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         lockPushedRows(familyId, request);
+        Instant startedAt = Instant.now();
 
         List<RecipeEntity> pushedRecipes = new ArrayList<>();
         for (SyncRecipePushItem item : request.recipes()) {
@@ -327,6 +333,18 @@ public class SyncService {
         // Tras su contenido, que cambia la fecha y la portada de la receta: el ACK lleva el estado final.
         List<RecipeResponse> recipes = pushedRecipes.stream().map(this::toRecipeResponse).toList();
 
+        if (anyChanged(recipes, RecipeResponse::updatedAt, startedAt)
+                || anyChanged(ingredients, RecipeIngredientResponse::updatedAt, startedAt)
+                || anyChanged(steps, RecipeStepResponse::updatedAt, startedAt)) {
+            familyActivityService.recordActivity(familyId, FamilySection.RECIPE, userId);
+        }
+        if (anyChanged(stockItems, StockItemResponse::updatedAt, startedAt)) {
+            familyActivityService.recordActivity(familyId, FamilySection.STOCK, userId);
+        }
+        if (anyChanged(familyNotes, FamilyNoteResponse::updatedAt, startedAt)) {
+            familyActivityService.recordActivity(familyId, FamilySection.NOTE, userId);
+        }
+
         return new SyncPullResponse(
                 Instant.now(),
                 recipes,
@@ -340,6 +358,11 @@ public class SyncService {
                 familyNotes,
                 recipePhotos
         );
+    }
+
+    /** El ACK incluye también lo que ya estaba así, como un alta reenviada de algo borrado: eso no es una novedad. */
+    private static <R> boolean anyChanged(List<R> acks, Function<R, Instant> updatedAt, Instant startedAt) {
+        return acks.stream().anyMatch(ack -> !updatedAt.apply(ack).isBefore(startedAt));
     }
 
     /**
