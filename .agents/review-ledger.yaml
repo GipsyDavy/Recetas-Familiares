@@ -417,10 +417,10 @@ tasks:
     name: "Android sube lo pendiente al volver la red, sin mezclar sesiones"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "48f58b835bfa4cf42fc5cb926086891c622b3bbe"
-    blockers_open: 2
+    blockers_open: 0
     validated_commit: "cacd2fc4f0c10c1c557f2ac0b70607511b13fd38"
     evidence_sha256: "50f67d237430fca19f6c6338a1e01cc445a08438743466f06408d0826fccad8c"
     owned_paths:
@@ -440,6 +440,7 @@ tasks:
         requested_by: "Claude Code"
         round: 3
         escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: dos bloqueantes (R23, si falla el vaciado de Room al entrar con otra cuenta o en otro servidor se descarta un ACK válido; R24, al actualizar con la sesión caducada y otro servidor ya escrito, Room se atribuye al servidor equivocado), una Alta (R25, un guardado sin red que termina después de cambiar de sesión, en parte anterior), una Media (R26, accesos simultáneos) y una Baja (R27, pruebas). Decide el usuario"
+        risk_accepted: "2026-12-22, orden del usuario en la sesión: «Si», en respuesta a «¿Aceptas el riesgo de R23, R24, R25 y R26 para cerrar esta tarea?». Acepta los bloqueantes R23 (si falla el vaciado de Room al entrar con otra cuenta o en otro servidor puede perderse la última edición) y R24 (al actualizar con la sesión caducada y otro servidor ya escrito pueden perderse o mezclarse los cambios sin subir), la Alta R25 (un guardado sin red que termina después de cambiar de sesión) y la Media R26 (accesos simultáneos). R23, R25 y R26 se tratan en el sprint 6.2; R24 no se corrige, porque solo puede ocurrir al actualizar"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al recuperar la red, cierre de sesión y cambio de cuenta con una subida en vuelo, consumo de batería y de datos, y privacidad entre familias"
         status: "REVISADA"

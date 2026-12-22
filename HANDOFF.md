@@ -74,7 +74,10 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
     tardío es anterior; la subida automática de esta tarea lo agrava. Misma familia que R18.
   - **R26 (Media):** dos accesos a la vez pueden dejar dirección y sesión descoordinadas. **R27 (Baja):** dos pruebas no comprueban la excepción.
   - **H13 y H14 (Bajas):** una descarga de más tras un 409, 400 o 403 de otra sesión, y `cacheServer` sin sincronizar con `clear()`.
-- **Siguiente paso:** decide el usuario, según [AGENTS.md](AGENTS.md): aceptar el riesgo, con su orden literal, o abrir una sucesora H.
+- **Decisión del usuario (2026-12-22): acepta el riesgo de R23, R24, R25 y R26**, solo para esta tarea, que queda APROBADA. R23, R25, R26, R27,
+  H13 y H14 van al sprint 6.2. R24 no se corrige: solo puede ocurrir al actualizar. Si alguien de la familia ha cambiado el servidor en la
+  aplicación, conviene revisarlo antes de publicar la 1.5.0.
+- **Siguiente paso:** con la orden del usuario, subir la rama y abrir la PR. Fusionar y publicar necesitan cada una su orden.
 
 ## Pendiente en tareas aparte
 
