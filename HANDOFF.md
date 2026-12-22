@@ -14,11 +14,13 @@ Rama local `feat/lista-compra-main`, en el worktree `recetas-lista-compra`. Empe
 - **Por qué hay una tarea nueva:** el riesgo que aceptó el usuario el 2026-12-18 y los veredictos estaban ligados al commit
   y a la evidencia de la rama original. Al cambiar los dos, `feat-2026-12-18-lista-compra-cierre` queda SUSTITUIDA y esta
   sucesora abre rondas nuevas. Estado y veredictos, en el [registro](.agents/review-ledger.yaml).
-- **Tres bloqueantes abiertos, sin corregir**, contrastados con el código por Claude Code: ediciones pendientes con versión 0
-  que un 409 pisa; cursor de Android retenido por ingredientes y pasos que llegan con versión 0; y cursor final de un pull
-  de varias páginas, que debe ser el `serverTime` de la primera (Android, escritorio e iOS). Detalle en el
+- **Los tres bloqueantes de la ronda 1 están corregidos** en Android y escritorio, reproducidos antes con pruebas, junto con
+  los dos avisos menores. Detalle en `CONTINUAR.md`; hallazgos en el
   [informe de Codex](docs/operations/validation/feat-2026-12-22-lista-compra-main/codex.md).
-- **Siguiente paso:** reproducirlos con pruebas, corregirlos con autorización del usuario, rehacer la evidencia y pedir la ronda 2.
+- **iOS queda fuera por decisión del usuario (2026-12-22)** hasta que decida generar esa aplicación. Le falta el mismo arreglo
+  del cursor de varias páginas; está en la rama local `respaldo/compra-con-cursor-ios`, sin subir.
+- **Siguiente paso:** con autorización del usuario, enviar la ronda 2 a Codex y a Antigravity. Encargos y entradas en
+  `.superpowers/revision-2/` de este worktree (no versionado).
 - **Para integrar:** PR hacia `main` con merge commit y la orden del usuario. **Fusionar despliega solo en producción** y
   aplica la migración V21. Después se distribuye el APK: antes de instalarlo, cada familiar debe abrir la aplicación con
   red y esperar a que sincronice.
