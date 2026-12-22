@@ -18,34 +18,23 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
   de 30 minutos, y tras un 409 lo que no chocaba no se volvía a subir hasta la siguiente sincronización.
 - **Diseño:** tras resolver un 409 se repite la subida una sola vez, si siguen la misma familia y sesión. Si queda algo pendiente
   se programa un trabajo único que Android lanza al haber red. Sin cambios en el servidor ni en el esquema de Room.
-- **Ronda 1:** [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md) pidieron cambios sobre `696ec8b`.
-- **Corregido** en `9a4be4f`, con cada fallo reproducido antes por una prueba en rojo:
-  - **R1:** la familia y la persona se capturan una vez y valen para los dos intentos; si la persona cambia mientras se prepara el
-    lote, no se envía.
-  - **R2, H2 y H4:** lo nuevo sustituye a la subida que espera y solo se pone detrás de la que está en marcha. Girar la pantalla no la
-    reinicia. Sin familia activa se cancela.
-  - **R3:** pasar de una familia con pendientes a otra también programa su subida.
-  - **R4 y H3:** 5 reintentos como máximo, también en el trabajo periódico, que compartía la espera creciente de hasta 5 horas.
-  - **R5:** un corte al traer cambios ya no oculta el 400 o el 403 original.
-  - **R7:** cola probada con WorkManager real en Robolectric; ACK, valores y cursor comprobados tras un 409.
-  - **R6 y H5:** límites sin pérdida de datos, escritos en `CONTINUAR.md`.
-  - **H1 de Antigravity, descartado:** el servidor sí responde con el identificador enviado (`discardedFavorite` en `SyncService`) y
-    `FavoriteSyncSequencesTest` exige que no quede ningún favorito pendiente. Al encargo le faltaba ese archivo.
-- **Validado:** suite de Android sobre `9a4be4f`, 255 pruebas y 0 fallos; escaneo sin bloqueantes. En emulador, contra la base de
-  pruebas: con 87 s de espera vieja, lo añadido sin red subió con la aplicación cerrada 13 s después de volver la red, y cerrar la
-  sesión canceló la subida programada.
-- **Ronda 2 terminada:** los dos piden cambios sobre `9a4be4f`. Contrastado leyendo el código, sin reproducir. **Nada corregido.**
-  - **Bloqueante R8 (y H7 de Antigravity):** agotados los 5 reintentos con algo pendiente, lo nuevo no programa otra subida.
-  - **Bloqueante R9:** entre mirar la cola y sustituir, `REPLACE` puede cortar una subida ya enviada; si después se vuelve a editar
-    una fila que ya tenía versión, el 409 pierde ese último cambio. Antigravity lo considera aceptable; Claude Code coincide con Codex.
-  - **R11 y H6 (Medias):** el trabajo periódico hace 6 intentos por ciclo y no distingue 401, 403 ni otros rechazos permanentes.
-  - **R12 y R13:** pruebas que comprueban menos de lo que dicen.
-  - **R10 (Alta, anterior a la tarea):** la petición toma el token vigente al salir. Los interceptores están fuera de las rutas de
-    la tarea.
-- **Propuesta:** observar la última edición pendiente y no solo si hay algo pendiente (R8); no cancelar desde que se envía hasta que
-  se guarda la respuesta (R9); el periódico, sin ráfagas y con el rechazo permanente cortado al primer intento (R11 y H6); corregir
-  las pruebas; y R10 en el sprint 6 de la [hoja de ruta](docs/roadmap.md).
-- **Siguiente paso:** corregir con autorización del usuario y pedir la ronda 3, la última.
+- **Rondas 1 y 2:** [Codex](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-22-subida-al-reconectar/antigravity.md) pidieron cambios sobre `696ec8b` y `9a4be4f`. Los de la ronda 1 se
+  corrigieron en `9a4be4f`; H1 de Antigravity se descartó.
+- **Corregido tras la ronda 2** en `70a3853`, con cada fallo reproducido antes por una prueba en rojo:
+  - **R8 y H7:** se observan las filas pendientes con su fecha, no solo si hay alguna: cada edición programa su subida aunque los
+    reintentos anteriores se agotaran. Lo que la sincronización retira o repite no programa nada.
+  - **R9:** desde que se envía el lote hasta guardar la respuesta no se cancela.
+  - **R11 y H6:** el trabajo periódico hace un intento por ciclo y solo reintenta una descarga a medias. Los rechazos permanentes
+    no se repiten; el 400, una vez.
+  - **R12 y R13:** las respuestas simuladas confirman lo que se envió, se comprueban valor y versión finales, y `SyncWorkerTest`
+    ejecuta el `doWork()` real.
+- **No corregido, en la [hoja de ruta](docs/roadmap.md):** R6 (respuesta perdida por la red o por la muerte del proceso y nueva edición de lo mismo)
+  en el sprint 2.2, y R10 (la petición toma la sesión vigente; anterior a la tarea) en el 6.2.
+- **Validado:** suite de Android sobre `70a3853`, 263 pruebas y 0 fallos; escaneo sin bloqueantes. En emulador, contra la
+  base de pruebas: tras un rechazo, lo guardado después sin red hizo subir todo 7 s después de volver la red, con la aplicación
+  en segundo plano. El corte de una subida ya enviada solo está cubierto por la prueba automática: en el emulador no se logró provocar.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity, autorizada por el usuario el 2026-12-22. Es la última: si alguno pide cambios,
+  decide el usuario.
 
 ## Pendiente en tareas aparte
 
