@@ -504,8 +504,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Guardado de recetas en Room con identificador propio y subida por la sincronización: duplicados, respuestas perdidas, ingredientes y pasos cambiados, añadidos o quitados sin red, conflictos 409, permisos, límites del servidor y pruebas"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "b47bf537556272f3a74b0d14b9de33924820729d"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la familia al crear o editar una receta con red, sin red y sin permiso, mensajes del formulario, qué se conserva cuando dos personas editan a la vez y privacidad entre familias"

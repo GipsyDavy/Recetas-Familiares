@@ -1,224 +1,311 @@
-Commit: 2cd58030d51507e20602cf6ccf75929c627f3519
-Evidencia-SHA256: 327da6694ef24b5b247b0a93866e12d938a64e8bd52713fbbb1a9f5918e58fef
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: b47bf537556272f3a74b0d14b9de33924820729d
+Evidencia-SHA256: 4d0562d5090ce0333aa75a00b8c3693427c037b42877e394caa2466b43e2252c
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
 **Tarea:** `fix-2026-12-22-recetas-guardado`  
-**Ronda:** 1 de 3.  
+**Ronda:** 2 de 3.  
 **Ámbito:** corrección y sincronización Android.
 
-La escritura transaccional en Room con identificadores propios corrige el mecanismo original de duplicación. Sin embargo, encuentro tres problemas que impiden aprobar esta ronda y otros cuatro que admiten tratamiento posterior.
+Los tres hallazgos que impedían mi aprobación en la primera ronda quedan resueltos. También queda corregido R32. Encuentro dos reservas nuevas, una funcional y otra de cobertura de pruebas, que pueden tratarse posteriormente.
 
-## Hallazgos que impiden aprobar
+## 1. Resolución de los hallazgos de la primera ronda
 
-### R28 — Bloqueante — Un alta puede guardarse en una familia distinta de aquella en la que se abrió el formulario
-
-**Ubicación:** `RecipeFormScreen.kt:66-82,321`, `Repositories.kt:540-549`, `RecetasViewModel.kt:433-449`.
-
-**Origen:** anterior al cambio. Sigue presente en el nuevo recorrido de guardado.
-
-**Escenario**
-
-1. La aplicación arranca con la familia A almacenada localmente.
-2. La persona abre el formulario de alta mientras sigue pendiente `loadFamilyInfo()`.
-3. La respuesta indica que A ya no está disponible. `refreshFamiliesFromServer()` selecciona la familia B.
-4. El formulario conserva lo escrito. `create()` obtiene la familia activa en el momento de guardar y asigna B a la receta.
-5. Si la persona tiene permisos en B, la sincronización puede publicar allí la receta y su contenido.
-
-`RecipeList` conserva `showCreateForm` mediante `remember` sin vincularlo a la familia (`RecipeScreens.kt:134-138`). La edición sí comprueba `recipe.familyId` en `Repositories.kt:560`. El alta carece de una comprobación equivalente.
-
-Además, la transacción de escritura no comprueba que continúen vigentes la persona y la generación de caché capturadas al iniciar el guardado.
-
-**Propuesta mínima:** capturar familia, usuario y generación de caché al abrir el formulario. Comprobarlos dentro de la transacción antes de escribir. Si han cambiado, rechazar el guardado y explicar el motivo. Invalidar también el formulario al cambiar de contexto.
-
-**Prueba exigida:** abrir un alta en A, cambiar a B antes de guardar y comprobar que ninguna receta ni contenido termina en B. Repetir con cambio de usuario y con una escritura que espere a entrar en la transacción.
-
-No duplico aquí R25. El escenario principal ocurre con una sesión válida y un cambio de familia anterior a pulsar Guardar.
-
-### R29 — Bloqueante — Eliminar contenido inválido heredado de la 1.5.0 puede bloquear permanentemente las subidas
-
-**Ubicación:** `Repositories.kt:297,596,608,965-966,994-1003`. Contrato en `SyncIngredientPushItem.java:27-37`, `SyncStepPushItem.java:24-28` y `SyncController.java:37-43`.
-
-**Origen:** introducido por el envío de borrados de contenido con todos sus campos originales. La posibilidad de almacenar datos inválidos ya existía.
-
-**Escenario**
-
-1. En la 1.5.0 se crea sin red una receta con un ingrediente de cantidad `0`. El formulario anterior admitía ese valor.
-2. Se actualiza la aplicación con la receta todavía pendiente.
-3. La persona elimina ese ingrediente desde el formulario nuevo.
-4. `RecipeInput.problem()` acepta correctamente el contenido restante.
-5. `editedContent()` conserva el ingrediente eliminado con `deleted=true`, versión cero y cantidad `0`.
-6. `pushRequestFor()` envía igualmente `quantity=0`.
-7. La validación del servidor rechaza la petición completa mediante `@DecimalMin("0.001")`, antes de que `SyncService` pueda descartar el borrado de una fila desconocida.
-
-La descarga posterior al 400 no puede corregir una fila que nunca estuvo en el servidor. El ingrediente ha desaparecido del formulario, por lo que tampoco se puede editar allí para corregirlo.
-
-El mismo problema se produce con un paso de minutos negativos o con textos heredados que excedan los límites.
-
-Este caso pertenece a la propia receta que se está corrigiendo. Es distinto del residuo declarado sobre una fila inválida de otra sección.
-
-**Propuesta mínima:** construir los DTO de borrado de ingredientes y pasos con identificador, receta, versión base, posición válida y `deleted=true`. Omitir los campos opcionales de contenido. El contrato actual lo permite.
-
-**Prueba exigida:** sembrar Room con una receta pendiente de la 1.5.0 y contenido inválido, eliminarlo, sincronizar con validación equivalente a la real y comprobar que se guarda el resto del lote y desaparece el bloqueo.
-
-### R30 — Alta — Guardar únicamente el título puede deshacer una reordenación ajena ya descargada
-
-**Ubicación:** `Repositories.kt:279-298,593-595,605-607`.
-
-**Origen:** introducido por la nueva comparación a tres bandas.
-
-**Escenario**
-
-| Momento | Orden de los pasos |
-|---|---|
-| Apertura del formulario | A, B |
-| Otra persona los reordena y llega la descarga | B, A |
-| Edición local | Solo se modifica el título |
-| Resultado del guardado | A, B |
-
-`untouched` compara el contenido neutralizando la posición. Después, `changed(current, current)` vuelve a asignar posiciones siguiendo el orden antiguo de `typed`.
-
-Las filas se marcan como pendientes aunque la persona no haya cambiado su orden. Como se utilizan las versiones actuales de Room, el servidor puede aceptar la sobrescritura sin producir un 409.
-
-También afecta a ingredientes.
-
-**Propuesta mínima:** distinguir explícitamente si la persona ha modificado el orden relativo de las filas originales. Cuando no lo haya hecho, conservar el orden relativo vigente en Room y aplicar únicamente las altas, bajas y modificaciones solicitadas.
-
-**Prueba exigida:** abrir el formulario, descargar una inversión del orden, modificar exclusivamente el título y verificar que se conserva el orden descargado y que no se envían cambios de posición innecesarios.
-
-Este escenario no corresponde al conflicto aceptado de dos personas modificando la misma fila. Solo una ha cambiado el orden.
-
-## Hallazgos que pueden tratarse posteriormente
-
-### R31 — Alta — Dos incorporaciones concurrentes pueden terminar en la misma posición
-
-**Ubicación:** `Repositories.kt:281-295,849-858,1103-1109`, `Daos.kt:45-54,84-93`.
-
-**Origen:** limitación del nuevo recorrido de edición incremental.
-
-Dos dispositivos parten de los pasos A y B. Uno añade C y otro añade D sin haber recibido C. Ambos asignan la posición 3.
-
-Tras el conflicto de receta, la recuperación conserva el paso local y descarga el remoto. El reintento envía D con su posición original. El servidor permite posiciones repetidas y Room ordena únicamente por `position`.
-
-Se conservan los dos pasos, pero su orden relativo queda indeterminado. En instrucciones de cocina, ese orden puede ser significativo.
-
-**Propuesta mínima:** definir una regla determinista para las incorporaciones concurrentes y resolver las posiciones coincidentes antes del reenvío. Añadir una prueba con dos altas independientes y comprobar el orden tras una descarga completa en otro cliente.
-
-Puede incorporarse al tratamiento de concurrencia del sprint 2.3 si se acepta expresamente esta limitación.
-
-### R32 — Media — Los borrados de contenido desconocido por el servidor quedan almacenados como pendientes invisibles
-
-**Ubicación:** `Repositories.kt:1168-1180,1204-1208`, `Daos.kt:64-69,96-101,346-357`. Servidor en `SyncService.java:426-428,471-473`.
-
-**Origen:** introducido al conservar y enviar borrados de versión cero.
-
-Se crea una receta sin red, se añade un ingrediente y se elimina antes de la primera subida. El servidor recibe su borrado, desconoce el identificador y devuelve `Optional.empty()`.
-
-`applyAcks()` únicamente reconcilia las filas presentes en la respuesta. El ingrediente eliminado permanece en Room con versión cero. Cuando se confirma la receta, `findPending()` deja de encontrarlo porque exige que la receta también esté pendiente.
-
-La siguiente edición de esa receta vuelve a incluir el mismo borrado.
-
-No he encontrado un bucle autónomo de sincronización por este motivo. Sí queda un residuo persistente que se reenvía innecesariamente y que puede influir en la decisión de conservar la receta pendiente durante un conflicto.
-
-**Propuesta mínima:** extender a ingredientes y pasos el tratamiento de borrados desconocidos que ya existe para la compra, comprobando que la fila actual sigue correspondiendo al borrado enviado.
-
-**Prueba:** comprobar directamente las filas de Room después del ACK y verificar que una edición posterior del título no reenvía el borrado.
-
-### R33 — Media — Una edición descartada mediante el borrado de la receta puede volver a subirse después de un 409
-
-**Ubicación:** `Repositories.kt:612-629,842-854,959-966`.
-
-**Origen:** interacción nueva entre el contenido pendiente y la recuperación de conflictos. La política de victoria del servidor es anterior.
-
-La persona añade un ingrediente sin red y después elimina la receta completa. Mientras tanto, otra persona cambia el título en el servidor.
-
-El borrado local recibe un 409. `editedRecipeIds` incluye también recetas pendientes de borrado, porque parte de la unión de altas, ediciones y eliminaciones. La versión activa que llega del servidor vuelve a quedar pendiente por tener contenido local pendiente. El siguiente intento puede publicar el ingrediente que se había añadido antes de eliminar la receta.
-
-**Propuesta mínima:** diferenciar una edición pendiente de un borrado pendiente al decidir qué contenido se conserva y se vuelve a subir. Determinar explícitamente qué debe ocurrir con los cambios locales descartados cuando pierde el borrado.
-
-**Prueba:** edición sin red, borrado local, modificación remota del título y recuperación del 409. Comprobar el contenido final, además del estado de la receta.
-
-Puede resolverse junto con la política de conflictos del sprint 2.3.
-
-### R34 — Media — `FakeRecipeServer` no reproduce varias condiciones relevantes del servidor
-
-**Ubicación:** `RecipeSaveTest.kt:374-377,399-437,455-459`.
-
-**Origen:** introducido por las pruebas nuevas.
-
-El simulador reproduce correctamente varios aspectos importantes, entre ellos la comprobación de versiones base, el reenvío de identificadores y la omisión de determinados borrados desconocidos. Sin embargo, presenta diferencias relevantes.
-
-| Comportamiento | Simulador | Servidor |
+| ID | Severidad original | Resultado |
 |---|---|---|
-| Validación de campos y UUID | No la ejecuta | `@Valid` y restricciones de los DTO |
-| Borrado de receta mediante push | No elimina en cascada todo el contenido | `SyncService.java:389-393,532-539` |
-| Borrado ajeno mediante `removeRecipe()` | Elimina ingredientes, conserva pasos | Elimina ambos |
-| Descarga paginada | Siempre `hasMore=false` | Páginas independientes por entidad |
-| Reenvío de contenido ya borrado con receta borrada | Puede devolver 400 anticipadamente | Comprueba antes si es un reenvío de una fila borrada |
+| R28 | Bloqueante | **Resuelto** |
+| R29 | Bloqueante | **Resuelto** |
+| R30 | Alta | **Resuelto** |
+| R31 | Alta | Pendiente aceptado para el sprint 2.3 |
+| R32 | Media | **Resuelto** |
+| R33 | Media | Pendiente aceptado para el sprint 2.3 |
+| R34 | Media | Parcialmente resuelto. Reserva de pruebas |
 
-Por tanto, el simulador no permite detectar R29 ni demuestra el comportamiento de las nuevas ramas de recuperación cuando receta y contenido llegan en páginas diferentes.
+### R28 — Resuelto — Cambio de familia con el alta abierta
 
-**Propuesta mínima:** incorporar la validación relevante de los DTO, reproducir los borrados en cascada y permitir respuestas distribuidas en varias páginas. No hace falta duplicar todo el backend.
+**Ubicación:** `RecipeFormScreen.kt:85,329-330`, `RecipeInput.kt:26-27`, `Repositories.kt:548-568`.
 
-La ampliación general del simulador puede quedar para otra tarea. La prueba de R29 debe acompañar a su corrección.
+El formulario captura mediante `remember` un `RecipeOwner` que contiene familia, usuario y generación de caché.
 
-## Evaluación de los demás escenarios solicitados
+La receta se construye con la familia capturada. Dentro de la transacción se vuelve a obtener el propietario actual y se rechaza la escritura si no coincide.
+
+La comprobación cubre los cambios producidos mientras se espera para entrar en la transacción.
+
+`RecipeSaveTest.kt:127-140` comprueba las tres dimensiones del propietario, tanto antes de guardar como inmediatamente antes de entrar en la transacción. `RecipeFormRenderTest.kt:51-60` comprueba que el formulario entrega al ViewModel el propietario original.
+
+El formulario permanece abierto y explica el rechazo. Considero resuelto el riesgo de guardar el alta en la familia equivocada.
+
+### R29 — Resuelto — Borrados de contenido inválido heredado
+
+**Ubicación:** `Repositories.kt:1001-1012`, `RecipeSaveTest.kt:145-163`.
+
+Los borrados de ingredientes y pasos conservan identificador, receta, versión base, posición y marca de borrado. Los campos opcionales de contenido quedan sin informar.
+
+He contrastado la construcción de ambos DTO con `SyncIngredientPushItem.java:11-40` y `SyncStepPushItem.java:9-31`. El contrato permite omitir esos campos.
+
+La prueba siembra Room con cantidad cero, unidad demasiado larga y minutos negativos. Comprueba el rechazo previo, elimina las filas inválidas y verifica que el resto se sincroniza.
+
+Queda resuelto el escenario concreto de R29. Permanece el riesgo declarado de una fila activa inválida que nadie corrija.
+
+### R30 — Resuelto — Pérdida de una reordenación ajena
+
+**Ubicación:** `Repositories.kt:276-309`, `RecipeSaveTest.kt:339-398`.
+
+`editedContent()` distingue ahora entre una modificación del orden relativo de las filas originales y una modificación de su contenido.
+
+Cuando no hay movimiento propio, utiliza el orden actual de Room. Las incorporaciones se colocan delante de la siguiente fila conocida del formulario o al final.
+
+Si no hay altas, bajas ni movimientos, conserva las posiciones existentes, incluidos los huecos.
+
+Las pruebas cubren cambios exclusivos de título, posiciones discontinuas, inversión remota del orden, incorporaciones intermedias y reordenación propia.
+
+No encuentro la sobrescritura descrita en R30.
+
+### R31 — Pendiente — Posiciones coincidentes en incorporaciones concurrentes
+
+**Ubicación:** `Repositories.kt:295-306`, `Daos.kt:45-54,88-97`.
+
+Dos dispositivos todavía pueden añadir filas diferentes en la misma posición sin haber recibido la incorporación del otro.
+
+La independencia de ingredientes y pasos permite incluso que ambas incorporaciones se acepten sin provocar un conflicto de la receta.
+
+Room continúa ordenando únicamente por posición. La conservación de ambas filas no garantiza un orden determinista.
+
+La hoja de ruta recoge expresamente el problema en el sprint 2.3. Mantengo la reserva y acepto su tratamiento posterior.
+
+### R32 — Resuelto — Borrados desconocidos por el servidor
+
+**Ubicación:** `Repositories.kt:1176-1190`, `Daos.kt:78-80,114-116`, `RecipeSaveTest.kt:165-178`.
+
+Después de aplicar las confirmaciones, se identifican los borrados enviados que no tienen respuesta individual.
+
+`forgetUnsentDeletes()` elimina exclusivamente las filas que continúan borradas y con versión cero.
+
+La prueba comprueba directamente mediante `findByIds()` que desaparecen el ingrediente y el paso, además de comprobar que la cola queda vacía.
+
+Considero resuelto el residuo del borrado individual descrito en la primera ronda.
+
+### R33 — Pendiente — Contenido descartado al borrar una receta
+
+**Ubicación:** `Repositories.kt:861-873,1111-1118`, `Daos.kt:63-69,99-105`.
+
+El mecanismo ha cambiado, pero el resultado problemático sigue siendo posible.
+
+Si se añade contenido sin sincronizar, se borra la receta y posteriormente un 409 devuelve la versión activa del servidor, el contenido local que seguía en Room puede volver a ser elegible para la subida al reactivarse la receta.
+
+Ya no es necesario mantener artificialmente pendiente la receta para que esto ocurra.
+
+El sprint 2.3 recoge expresamente esta decisión sobre conflictos y descartes. Mantengo la reserva sin exigir su resolución en este commit.
+
+### R34 — Parcialmente resuelto — Fidelidad del servidor simulado
+
+**Ubicación:** `RecipeSaveTest.kt:536-538,598-648,671-675`.
+
+Se han corregido las diferencias necesarias para comprobar R29 y el borrado en cascada.
+
+| Comportamiento | Estado |
+|---|---|
+| Límites de nombre, cantidad, unidad y nota | Incorporado |
+| Límites de instrucción y minutos negativos | Incorporado |
+| Validación de contenido en los borrados | Incorporada |
+| Borrado en cascada de ingredientes y pasos | Incorporado |
+| Validación UUID v4 | Pendiente |
+| Descarga paginada | Pendiente |
+| Reenvío de una fila ya borrada con receta borrada | Sigue existiendo una diferencia |
+
+En particular, `RecipeSaveTest.kt:620-621` puede devolver un 400 antes de comprobar si la fila es un reenvío de un alta ya borrada. El servidor real realiza esa comprobación en `SyncService.java:429-430,474-475` antes de rechazar el contenido activo de una receta borrada.
+
+El propio simulador documenta las limitaciones de UUID y paginación. No considero necesario reproducir todo el backend para aprobar esta tarea.
+
+## 2. Hallazgos nuevos
+
+### R35 — Media — El contenido nuevo de una receta borrada puede seguir activo en Room y aparecer en las sugerencias de compra
+
+**Ubicación:**
+
+- `Repositories.kt:860-873,1170-1190`.
+- `Daos.kt:45-69,88-105,361-367`.
+- `RecetasViewModel.kt:789-799`.
+- `RecipeSaveTest.kt:257-269,307-319`.
+
+**Origen:** la consulta que permite leer contenido de recetas borradas es anterior. El nuevo guardado incremental permite generar un caso adicional con contenido local que el servidor nunca llegó a conocer.
+
+**Escenario concreto**
+
+1. Existe una receta sincronizada.
+2. Una persona añade sin red un ingrediente nuevo, por ejemplo, «Azúcar», y un paso nuevo.
+3. Otra persona borra la receta en el servidor.
+4. La subida del contenido nuevo recibe un 400.
+5. La descarga guarda el borrado de la receta. El servidor puede devolver los borrados de las filas que conocía, pero desconoce los identificadores nuevos.
+6. Las consultas de pendientes excluyen correctamente el contenido de la receta borrada.
+7. El ingrediente y el paso nuevos permanecen en Room con `deleted=false` y `syncVersion=0`.
+
+El mismo residuo puede producirse al borrar localmente una receta sincronizada después de haberle añadido contenido sin subir.
+
+La consecuencia es observable. `observeAllIngredients()` comprueba la familia y el borrado del ingrediente, pero omite el estado de borrado de la receta. `RecetasViewModel.kt:789-799` utiliza esa consulta para construir el catálogo de sugerencias de compra. `ShoppingSuggestions.kt:63` admite el ingrediente porque continúa activo.
+
+Por tanto, un ingrediente exclusivo de una receta eliminada puede seguir apareciendo como sugerencia.
+
+Las pruebas actuales comprueban que desaparece la receta visible y que `hasPending()` devuelve `false`. Ambas condiciones pueden cumplirse mientras las filas siguen almacenadas y activas.
+
+No he identificado un bucle autónomo de subida por este motivo. Tampoco una mezcla entre familias.
+
+**Propuesta mínima**
+
+- Añadir `r.deleted = 0` a las consultas de observación de ingredientes y pasos que requieren una receta activa.
+- Al confirmar el borrado definitivo de una receta mediante ACK o descarga, reconciliar su contenido local pendiente. Existe un precedente en `settleItemsOfDeletedList()`, `Repositories.kt:1270-1282`.
+- Ampliar las dos pruebas indicadas para consultar directamente las filas nuevas y el catálogo de ingredientes de la familia.
+
+La limpieza debe distinguir un borrado confirmado de uno todavía pendiente de resolución, evitando decidir implícitamente la política de R33.
+
+Puede tratarse posteriormente, preferiblemente junto con la limpieza del contenido antiguo del sprint 2.2. Es un escenario distinto del reemplazo REST registrado como H27.
+
+### R36 — Media — La prueba del cambio remoto de título ya no ejercita la recuperación de un 409 con contenido independiente
+
+**Ubicación:** `RecipeSaveTest.kt:274-287,291-305,613-621`, `Repositories.kt:592-596,834-843,1111-1118`.
+
+**Origen:** pérdida de cobertura como consecuencia de la corrección de H28 en esta ronda.
+
+La prueba `si otra persona cambia el titulo los ingredientes editados aqui suben igual` modifica localmente ingredientes y pasos, y cambia remotamente el título.
+
+Con la implementación nueva, la receta local no cambia de versión porque sus metadatos permanecen intactos. La petición no incluye esa receta y el servidor simulado compara exclusivamente las versiones de las filas enviadas.
+
+Por ello, el cambio remoto del título no produce un 409 en esta prueba.
+
+La prueba sigue siendo válida para comprobar que una modificación independiente del contenido conserva el título remoto. Sin embargo, ya no acredita la recuperación de un conflicto real con ingredientes y pasos pendientes.
+
+Las pruebas generales de 409 existentes cubren la recuperación, el segundo intento, el cambio de sesión y el avance del cursor, pero no he encontrado una prueba equivalente que combine el nuevo contenido independiente con un conflicto real de metadatos y una descarga repartida entre páginas.
+
+**Propuesta mínima**
+
+Añadir una prueba con esta secuencia:
+
+1. Partir de una receta confirmada.
+2. Cambiar localmente el título, añadir un ingrediente y eliminar un paso.
+3. Cambiar remotamente el título sobre la misma versión base.
+4. Comprobar que la primera petición recibe efectivamente un 409.
+5. Entregar la receta y su contenido en páginas distintas.
+6. Comprobar que el reintento conserva el título ganador, sube el ingrediente y el borrado del paso, y deja la cola vacía.
+7. Verificar los identificadores y las versiones base de ambas peticiones.
+
+Repetir invirtiendo el orden de llegada de las páginas aportaría cobertura adicional.
+
+No he encontrado una pérdida funcional demostrable en ese recorrido mediante análisis estático. La reserva corresponde a la cobertura de regresión.
+
+## 3. Comprobación de las demás correcciones
+
+| Corrección | Resultado |
+|---|---|
+| H28, pérdida del título por cambios exclusivos de contenido | Resuelta en el escenario descrito. `Repositories.kt:592-596` evita marcar la receta cuando sus campos no cambian. |
+| H29, restos de altas y bajas individuales | Resuelta junto con R32. |
+| H30, título obligatorio | Resuelta. El mensaje se muestra junto al botón y se elimina al escribir. `RecipeFormRenderTest.kt:30-49`. |
+| H32, aviso de novedades | Recogido en el sprint 2.4 de `docs/roadmap.md`, antes de la próxima versión Android. El arreglo funcional de servidor sigue pendiente. |
+| Copia heredada con fecha idéntica | `Repositories.kt:196-198` acepta la copia del servidor cuando ambas fechas coinciden y la fila tiene la marca de migración sin resolver. |
+| Edición anterior a la primera descarga | `UpgradeSyncTest.kt:102-118` comprueba que el cambio del ingrediente sobrevive al cambio remoto del título y se envía sin la receta. |
+
+La modificación de `serverWinsWithoutBase()` afecta también a las demás entidades que utilizan esa función de reconciliación. Para una copia heredada con fecha idéntica, la regla es coherente con el objetivo de evitar una subida innecesaria.
+
+## 4. Evaluación de sincronización y regresiones
 
 | Escenario | Resultado de la revisión estática |
 |---|---|
-| Alta con respuesta perdida y reenvío sin modificaciones | El UUID permanece estable. No encuentro el mecanismo anterior de duplicación. |
-| Edición sin red de ingredientes y pasos | Se escribe junto con la receta en una transacción. |
-| Edición durante una subida aceptada | La reconciliación compara la fila enviada con la actual y conserva los cambios posteriores sobre la versión confirmada. |
-| 409 por modificación remota de la receta | La conservación de la receta pendiente permite reenviar contenido propio independiente. Quedan las reservas de R31 y R33. |
-| 400 | El reintento está limitado, pero R29 permite que las sincronizaciones posteriores repitan indefinidamente una petición inválida. |
-| 403 | Se intenta descargar y se comunica el rechazo. El cambio local sigue condicionado a los permisos. |
-| Borrado remoto de la receta antes de guardar | `findByIdForFamily()` excluye recetas borradas. El guardado devuelve un error. |
-| Descarga en varias páginas | No encuentro una pérdida adicional demostrable en el recorrido ordinario con versión base. Falta cobertura específica del nuevo comportamiento. |
-| Cambio de familia | La edición comprueba la familia de la receta. El alta presenta R28. |
-| Actualización desde 1.5.0 | El contenido pendiente válido de versión cero puede seguir subiendo. R29 afecta al contenido inválido eliminado. |
-| Nota del ingrediente y coma decimal | El formulario conserva `from?.note` y utiliza `parseQuantity()`. |
-| Doble pulsación | Existe una guarda explícita además de deshabilitar el botón. |
+| Receta nueva con ingredientes y pasos | Los tres tipos de fila se guardan en la misma transacción y se leen en una misma instantánea para construir el lote. El servidor procesa primero las recetas. |
+| Receta confirmada con contenido nuevo | Puede enviarse exclusivamente el contenido. El contrato de `SyncService` lo permite. |
+| Receta borrada localmente | Sus ingredientes y pasos quedan excluidos del lote. Permanece R35. |
+| Receta borrada remotamente | El 400 puede resolverse mediante descarga y reconstrucción del lote. Permanece R35. |
+| Contenido sin receta local | El `INNER JOIN` de los DAO impide seleccionarlo para la subida. |
+| Receta de otra familia | Las consultas de pendientes filtran por familia y la edición comprueba la familia de la receta. |
+| Receta creada por otro miembro de la familia | El contrato de sincronización autoriza la escritura por rol familiar. No exige que el editor sea el creador original. |
+| Receta desconocida para el servidor | Un alta local pendiente incluye la receta. El servidor rechaza contenido activo cuyo padre desconoce. No he encontrado un recorrido ordinario nuevo que produzca ese estado con una receta correctamente sincronizada. |
+| 409 | Se mantiene la recuperación desde el cursor y, cuando procede, desde el principio. El segundo intento está limitado. Reserva R36. |
+| 400 | Se conserva lo pendiente durante la descarga y solo se repite inmediatamente si cambia la petición. El riesgo de datos activos inválidos heredados sigue declarado. |
+| 403 | Se intenta descargar, se conserva lo que corresponda según la reconciliación y se informa del rechazo. Los cambios sin permiso pueden continuar pendientes. |
+| Edición durante una subida | La reconciliación compara la fila enviada con el estado actual dentro de la transacción. La prueba de `RecipeSaveTest.kt:240-255` cubre quitar una incorporación y añadir otra durante la subida. |
+| Respuesta perdida sin edición posterior | Se mantienen los UUID y existe cobertura de reenvío sin duplicación. |
+| Varias páginas | La lectura de pendientes se realiza por página. La independencia del contenido evita depender de que la receta continúe pendiente entre páginas. Falta la comprobación específica de R36. |
+| Actualización desde 1.4.1 | La resolución de copias heredadas conserva la descarga completa previa a la subida. Existe cobertura de igualdad de fechas y contenido editado. |
+| Actualización desde 1.5.0 | Los pendientes válidos de versión cero continúan siendo elegibles. Los borrados inválidos quedan cubiertos por R29. |
+| Cambio de familia durante el alta | Resuelto mediante `RecipeOwner`. |
+| Cambio de familia durante la sincronización | Se mantiene la familia capturada y se comprueba la familia activa antes del reintento. |
+| Cambio de usuario o vaciado de caché | Se mantienen las comprobaciones de usuario y generación en la aplicación de páginas y confirmaciones. |
+| Orden y posiciones | Resuelto el cambio involuntario de orden de R30. Permanece R31. |
+| Bucle de sincronización | No encuentro recursión ilimitada nueva. Una fila inválida persistente o la falta de permisos todavía pueden provocar rechazos en sincronizaciones posteriores. |
 
-### Riesgos anteriores y decisiones pendientes
+## 5. Riesgos conocidos y alcance de la aprobación
 
-- **H25 y H27:** fuera de esta revisión por decisión expresa.
-- **R6:** permanece el riesgo conocido de una respuesta perdida seguida de otra modificación. No lo contabilizo como hallazgo nuevo.
-- **Conflictos simultáneos sobre los mismos datos:** mantienen la política de victoria del servidor y el aviso pendiente del sprint 2.3.
-- **Actividad familiar:** confirmo la diferencia funcional. `RecipeService.java:96,119` registra actividad y `SyncService.push()` no realiza la operación equivalente. El cambio de Android deja de generar ese aviso mediante el recorrido nuevo. Recomiendo resolverlo antes de publicar, en una tarea H de servidor independiente, pendiente de decisión del usuario.
-- **Usuarios sin permisos de escritura:** el mensaje del 403 mejora la explicación, aunque la sincronización de esos cambios continúa sin estar garantizada.
+Mantengo separados los riesgos registrados previamente de los hallazgos nuevos.
 
-## Validación ejecutada
+- **R6 y H34.** Respuesta aceptada cuya confirmación se pierde y edición posterior. Sprint 2.2.
+- **R31 y R33.** Orden concurrente y resolución del contenido descartado al borrar. Sprint 2.3.
+- **H25 y H27.** Riesgos aceptados expresamente para tareas independientes.
+- **H31.** Disponibilidad del formulario para personas sin permisos suficientes.
+- **H33.** Textos y presentación de cantidades.
+- **Conflictos sobre una misma fila.** Puede prevalecer la copia del servidor sin avisar de la pérdida de un cambio local.
+- **Datos activos inválidos heredados.** Una fila inválida sin corregir todavía puede provocar el rechazo del lote completo.
+- **Actividad familiar.** El aviso de novedades requiere el trabajo de servidor del sprint 2.4 antes de publicar la próxima versión Android.
+
+La aprobación de esta revisión no implica que estos riesgos hayan desaparecido ni autoriza la publicación.
+
+## 6. Validación ejecutada
 
 - Comprobación del commit solicitado y del rango desde `669ed1e806d0d625c78757e7c8a3eb1d0a481bc8`.
-- Comparación de `diff-tarea.patch` con el diff Android obtenido directamente de Git. Coinciden las 1.400 líneas.
-- Revisión de las once rutas Android modificadas y contraste de los recorridos relevantes con los DAO y el contrato existente del servidor.
-- Comprobación de la huella SHA-256 de `evidencia.json`. Coincide con la proporcionada y con el registro.
+- Comparación de `diff-tarea.patch` con el diff Android obtenido directamente de Git. Coinciden las **1.986 líneas**.
+- Comparación de `diff-ronda.patch` con el diff Android desde `2cd5803`. Coinciden las **1.096 líneas**.
+- Comprobación de las 16 rutas Android modificadas en el rango de la tarea y su correspondencia con el ámbito declarado.
 - Comprobación de que el `HEAD` local posterior al commit revisado no contiene diferencias adicionales en Android.
-- `git diff --check` del rango Android sin incidencias.
+- Comprobación de que el rango no modifica el backend.
+- `git diff --check` del rango completo Android y del rango de la segunda ronda, sin incidencias.
+- Cálculo de la huella SHA-256 de `evidencia.json`. Coincide con la proporcionada y con el registro.
+- Comprobación del commit, base, rutas y resultado del perfil Android declarados en la evidencia.
 - Consulta de las tres colas de revisión con Node 24.24.0.
-- Revisión de `tests.txt`. La suma es de **299 pruebas, cero fallos, cero errores y cero omitidas**, según el informe aportado.
-- Revisión de `scan.txt`. Semgrep sin hallazgos y TruffleHog con tres resultados no verificados, sin bloqueantes según el informe aportado.
+- Contraste estático con los DAO, la migración de Room, los DTO del servidor, el procesamiento de recetas y contenido, la paginación y la reconciliación de confirmaciones.
+- Revisión de `tests.txt` y suma independiente de sus 32 grupos de pruebas.
 
-La evidencia ejecutada por el implementador concuerda con el commit y el ámbito declarados. Los escenarios de los hallazgos proceden de análisis estático del código. No los presento como reproducciones ejecutadas.
+**Resultados aportados por el implementador**
 
-## Validación no ejecutada
+| Comprobación | Resultado registrado |
+|---|---:|
+| Pruebas Android | 315 |
+| Fallos | 0 |
+| Errores | 0 |
+| Omitidas | 0 |
+| Perfil Android de `evidencia.json` | Código de salida 0 |
+| Semgrep | 0 hallazgos |
+| TruffleHog | 3 resultados no verificados |
+| Bloqueantes del escaneo | 0 |
+
+Los resultados registrados concuerdan con la evidencia suministrada. Los escenarios R35 y R36 proceden del análisis estático y no los presento como reproducciones ejecutadas.
+
+## 7. Validación no ejecutada
 
 - No he ejecutado Gradle, compilaciones ni pruebas instrumentadas debido a la restricción de solo lectura.
-- No he repetido las pruebas del emulador, las mutaciones deliberadas ni las ejecuciones anteriores al arreglo.
-- No he probado dos dispositivos, dispositivo físico, compilación release ni reordenación interactiva.
+- No he repetido las once comprobaciones previas al arreglo ni las dieciocho mutaciones deliberadas. Los archivos de resultados aportados no permiten reconstruir individualmente esas ejecuciones.
+- No he repetido las comprobaciones del emulador API 33.
+- No he probado un dispositivo real, una compilación release, dos móviles simultáneos, el cambio real de familia con el formulario abierto ni la reordenación interactiva.
 - No he ejecutado nuevamente Semgrep, TruffleHog ni un comprobador independiente de cumplimiento OWASP.
-- `--authorship` no pudo finalizar. El entorno rechazó la creación de su directorio temporal con `EPERM`. No consta como superado.
+- No he ejecutado `--authorship`, `--gate`, `git fetch` ni `git pull` para respetar la restricción de solo lectura.
+- iOS queda fuera del ámbito solicitado.
 - No he modificado archivos, realizado commits, lanzado subagentes ni consultado informes de otros agentes sobre esta tarea.
 
-## Cierre de la ronda
+## 8. Cierre de la ronda
 
-**Impiden aprobar R28, R29 y R30.** Solicito correcciones acotadas y pruebas de regresión para los tres.
+**Bloqueantes abiertos por esta revisión: 0.**
 
-R31–R34 pueden gestionarse posteriormente con las condiciones indicadas. La decisión sobre actividad familiar sigue pendiente del usuario.
+R28, R29 y R30 quedan resueltos. R32 también queda resuelto. R34 mejora suficientemente en los aspectos necesarios para comprobar los bloqueantes originales.
 
-**Revisiones pendientes:** nueva ronda de Codex sobre las correcciones y revisión independiente de Google Antigravity según el registro consultado.
+Pueden tratarse posteriormente:
+
+- **R35, Media.** Reconciliación y exclusión del contenido local de recetas cuyo borrado ya está confirmado.
+- **R36, Media.** Cobertura específica de un 409 real con contenido independiente y descarga paginada.
+- Las reservas anteriores R31, R33 y las limitaciones restantes de R34.
+
+No solicito una tercera ronda de Codex sobre este commit por estos motivos.
+
+**Revisión independiente pendiente según el registro consultado:** Google Antigravity, ronda 2, ámbito de diseño, experiencia familiar y privacidad.
+
+La tarea H permanece pendiente del cierre de gobernanza correspondiente.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
