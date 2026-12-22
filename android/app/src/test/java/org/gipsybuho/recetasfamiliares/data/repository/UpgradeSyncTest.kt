@@ -84,6 +84,40 @@ class UpgradeSyncTest {
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
     }
 
+    /** Que allí ya la hubieran cambiado antes de copiarla no la convierte en un cambio de aquí: la fecha es la misma. */
+    @Test
+    fun `una copia que ya se habia cambiado en el servidor no se sube`() = runTest {
+        val repository = upgraded(recipe("r-1", title = "Tarta", updatedAt = T1), ingredient("i-1", name = "Harina", updatedAt = T1))
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(
+            recipes = listOf(RecipeDto("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T1, 1L, false)),
+            ingredients = listOf(RecipeIngredientDto("i-1", "r-1", 1, "Harina", null, null, null, T0, T1, 1L, false))
+        )
+
+        repeat(2) { repository.pushThenPull() }
+
+        coVerify(exactly = 0) { api.pushSync(any(), any()) }
+        assertEquals(false, repository.hasPending())
+    }
+
+    /** Se edita antes de la primera descarga y otra persona cambió después el título: el ingrediente tiene que subir. */
+    @Test
+    fun `lo editado antes de la primera descarga sube aunque cambie la receta`() = runTest {
+        val repository = upgraded(recipe("r-1", title = "Vieja"), ingredient("i-1", name = "Harina integral", updatedAt = T1))
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(
+            recipes = listOf(RecipeDto("r-1", FAMILY_ID, "Nueva", null, null, null, null, null, T0, T2, 2L, false)),
+            ingredients = listOf(RecipeIngredientDto("i-1", "r-1", 1, "Harina", null, null, null, T0, T0, 1L, false))
+        )
+        val pushed = mutableListOf<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns pull(
+            ingredients = listOf(RecipeIngredientDto("i-1", "r-1", 1, "Harina integral", null, null, null, T0, T2, 2L, false)))
+        coEvery { api.pullSync(FAMILY_ID, T2, any()) } returns pull()
+
+        repeat(2) { repository.pushThenPull() }
+
+        assertEquals(listOf(Triple("Harina integral", 1L, 0)), pushed.map { push -> push.ingredients.single().let { Triple(it.name, it.baseSyncVersion, push.recipes.size) } })
+        assertEquals("Nueva", database!!.recipeDao().findByIdForFamily("r-1", FAMILY_ID)!!.title)
+    }
+
     @Test
     fun `lo editado y lo creado sin red se conserva y sube una vez`() = runTest {
         val repository = upgraded(stock("s-edited", quantity = 9, updatedAt = T1), stock("s-new", quantity = 3))
@@ -192,13 +226,13 @@ class UpgradeSyncTest {
         "INSERT INTO family_notes (id, familyId, title, body, pinned, createdAt, updatedAt, syncVersion, deleted) " +
             "VALUES ('$id', '$FAMILY_ID', 'Nota', '$body', 0, '$T0', '$T0', 0, 0)"
 
-    private fun recipe(id: String, title: String) =
+    private fun recipe(id: String, title: String, updatedAt: String = T0) =
         "INSERT INTO recipes (id, familyId, title, createdAt, updatedAt, syncVersion, deleted) " +
-            "VALUES ('$id', '$FAMILY_ID', '$title', '$T0', '$T0', 0, 0)"
+            "VALUES ('$id', '$FAMILY_ID', '$title', '$T0', '$updatedAt', 0, 0)"
 
-    private fun ingredient(id: String, name: String) =
+    private fun ingredient(id: String, name: String, updatedAt: String = T0) =
         "INSERT INTO recipe_ingredients (id, recipeId, position, name, createdAt, updatedAt, syncVersion, deleted) " +
-            "VALUES ('$id', 'r-1', 1, '$name', '$T0', '$T0', 0, 0)"
+            "VALUES ('$id', 'r-1', 1, '$name', '$T0', '$updatedAt', 0, 0)"
 
     private fun stockDto(id: String, quantity: Double, syncVersion: Long, deleted: Boolean = false) =
         StockItemDto(id, FAMILY_ID, id, quantity, null, null, null, null, T0, if (syncVersion > 1 || deleted) T1 else T0, syncVersion, deleted)

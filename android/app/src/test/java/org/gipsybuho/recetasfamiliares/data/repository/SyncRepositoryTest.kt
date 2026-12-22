@@ -85,6 +85,8 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { ingredientDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { stepDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()

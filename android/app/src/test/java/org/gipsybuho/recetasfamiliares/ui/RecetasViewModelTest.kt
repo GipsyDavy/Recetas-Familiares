@@ -29,6 +29,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeOwner
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeRepository
 import org.gipsybuho.recetasfamiliares.data.repository.StockRepository
 import org.gipsybuho.recetasfamiliares.data.repository.UserRepository
@@ -301,13 +302,14 @@ class RecetasViewModelTest {
         val messages = mutableListOf<String>()
         backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
         val input = RecipeInput("Tarta")
+        val owner = RecipeOwner("fam-1", "user-1", 0)
         var closed = 0
 
-        viewModel.createRecipe(input, onSaved = { closed++ }, onError = { throw AssertionError(it) })
+        viewModel.createRecipe(input, owner, onSaved = { closed++ }, onError = { throw AssertionError(it) })
         advanceUntilIdle()
 
         assertEquals(1, closed)
-        coVerify(exactly = 1) { recipeRepository.create(input) }
+        coVerify(exactly = 1) { recipeRepository.create(input, owner) }
         coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
         assertEquals(listOf("Receta creada"), messages)
     }
@@ -316,13 +318,13 @@ class RecetasViewModelTest {
     fun `si la receta no se guarda el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {
         val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
         every { container.syncRepository } returns syncRepository
-        coEvery { recipeRepository.create(any()) } throws RecipeNotSavedException("Las porciones deben estar entre 1 y 100.")
+        coEvery { recipeRepository.create(any(), any()) } throws RecipeNotSavedException("Las porciones deben estar entre 1 y 100.")
         coEvery { recipeRepository.update(any(), any(), any(), any()) } throws IllegalStateException("database is locked")
         val viewModel = buildViewModel()
         val errors = mutableListOf<String>()
         var closed = 0
 
-        viewModel.createRecipe(RecipeInput("Tarta", servings = 0), { closed++ }) { errors += it }
+        viewModel.createRecipe(RecipeInput("Tarta", servings = 0), null, { closed++ }) { errors += it }
         viewModel.updateRecipe(mockk(), emptyList(), emptyList(), RecipeInput("Tarta"), { closed++ }) { errors += it }
         advanceUntilIdle()
 
@@ -342,7 +344,7 @@ class RecetasViewModelTest {
         val messages = mutableListOf<String>()
         backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
 
-        viewModel.createRecipe(RecipeInput("Tarta"), {}, {})
+        viewModel.createRecipe(RecipeInput("Tarta"), null, {}, {})
         advanceUntilIdle()
 
         assertEquals(setOf("Receta creada", FORBIDDEN_RECIPE), messages.toSet())

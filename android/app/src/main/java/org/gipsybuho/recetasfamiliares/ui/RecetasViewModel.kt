@@ -83,6 +83,7 @@ import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
+import org.gipsybuho.recetasfamiliares.data.repository.RecipeOwner
 import org.gipsybuho.recetasfamiliares.sync.ExpiryNotificationWorker
 import org.gipsybuho.recetasfamiliares.sync.SyncWorker
 import java.util.concurrent.TimeUnit
@@ -958,8 +959,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun createRecipe(input: RecipeInput, onSaved: () -> Unit, onError: (String) -> Unit) =
-        saveRecipe("Receta creada", onSaved, onError) { container.recipeRepository.create(input) }
+    fun newRecipeOwner(): RecipeOwner? = container.recipeRepository.newRecipeOwner()
+
+    /** [owner]: lo que dio [newRecipeOwner] al abrir el formulario. */
+    fun createRecipe(input: RecipeInput, owner: RecipeOwner?, onSaved: () -> Unit, onError: (String) -> Unit) =
+        saveRecipe("Receta creada", onSaved, onError) { container.recipeRepository.create(input, owner) }
 
     fun updateRecipe(
         recipe: RecipeEntity, shownIngredients: List<RecipeIngredientEntity>, shownSteps: List<RecipeStepEntity>, input: RecipeInput,

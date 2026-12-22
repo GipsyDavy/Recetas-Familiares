@@ -41,6 +41,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.repository.IngredientInput
+import org.gipsybuho.recetasfamiliares.data.repository.MISSING_RECIPE_TITLE
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
 import org.gipsybuho.recetasfamiliares.data.repository.StepInput
 import sh.calvin.reorderable.ReorderableItem
@@ -80,6 +81,8 @@ internal fun RecipeForm(
     var titleError  by remember { mutableStateOf(false) }
     var error       by remember { mutableStateOf<String?>(null) }
     var saving      by remember { mutableStateOf(false) }
+    // Al abrirlo: si la familia activa cambia mientras se escribe, la receta no puede acabar en la otra
+    val owner       = remember { viewModel.newRecipeOwner() }
 
     val ingredients: SnapshotStateList<IngredientDraft> = remember(initialIngredients) {
         if (initialIngredients.isNotEmpty())
@@ -125,7 +128,7 @@ internal fun RecipeForm(
         }
         item(key = "field_title") {
             OutlinedTextField(
-                value = title, onValueChange = { title = it; titleError = false },
+                value = title, onValueChange = { title = it; if (titleError) { titleError = false; error = null } },
                 label = { Text("Título *") }, isError = titleError, singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -297,7 +300,12 @@ internal fun RecipeForm(
                 Button(enabled = !saving, onClick = {
                     // Dos toques seguidos llegan antes de que el botón se desactive
                     if (saving) return@Button
-                    if (title.isBlank()) { titleError = true; return@Button }
+                    if (title.isBlank()) {
+                        // El campo suele quedar fuera de pantalla: el motivo se dice también aquí
+                        titleError = true
+                        error = MISSING_RECIPE_TITLE
+                        return@Button
+                    }
                     val filled = ingredients.filter { it.name.isNotBlank() }
                     val filledSteps = steps.filter { it.instruction.isNotBlank() }
                     if ((listOf(servings, prepMinutes, cookMinutes) + filledSteps.map { it.timerMinutes })
@@ -318,7 +326,7 @@ internal fun RecipeForm(
                     saving = true
                     error = null
                     val onError: (String) -> Unit = { error = it; saving = false }
-                    if (initial == null) viewModel.createRecipe(input, onSaved, onError)
+                    if (initial == null) viewModel.createRecipe(input, owner, onSaved, onError)
                     else viewModel.updateRecipe(initial, initialIngredients, initialSteps, input, onSaved, onError)
                 }) { Text(if (initial == null) "Guardar receta" else "Guardar cambios") }
                 OutlinedButton(onClick = onCancel) { Text("Cancelar") }

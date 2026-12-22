@@ -534,7 +534,7 @@ class SyncRepositoryRoomTest {
     fun `el borrado de un ingrediente se aplica`() = runTest {
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns recipeWithContent(serverTime = T0)
         coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns pull(
-            serverTime = T1, ingredients = listOf(ingredientDto(syncVersion = 1L, deleted = true))
+            serverTime = T1, ingredients = listOf(ingredientDto(syncVersion = 2L, deleted = true))
         )
 
         repeat(2) { repository.pushThenPull() }
@@ -624,8 +624,8 @@ class SyncRepositoryRoomTest {
     private fun recipeWithContent(serverTime: String) = pull(
         serverTime = serverTime,
         recipes = listOf(RecipeDto("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T0, 2L, false)),
-        ingredients = listOf(ingredientDto(syncVersion = 0L)),
-        steps = listOf(RecipeStepDto("st-1", "r-1", 1, "Mezclar", null, T0, T0, 0L, false))
+        ingredients = listOf(ingredientDto(syncVersion = 1L)),
+        steps = listOf(RecipeStepDto("st-1", "r-1", 1, "Mezclar", null, T0, T0, 1L, false))
     )
 
     private fun ingredientDto(syncVersion: Long, deleted: Boolean = false) =
