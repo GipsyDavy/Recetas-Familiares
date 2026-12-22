@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-22-subida-al-reconectar`
+**Tarea activa:** `fix-2026-12-22-subida-y-sesion`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-22
 
@@ -40,9 +40,9 @@ Rama local `fix/compra-defectos-uso`, en el worktree `recetas-lista-compra`, des
     periódico; `NonCancellable` lo extiende a la subida inmediata. Antigravity no lo vio: da por suficiente comparar la persona.
   - **R15 (Media):** un fallo de red seguido del primer 400 deja lo válido para el trabajo periódico. **R16 (Baja):** ninguna prueba
     agota de verdad los reintentos.
-- **Decide el usuario (AGENTS.md §4).** Recomendación de Claude Code: corregir en una sucesora H, no aceptar el riesgo. Propuesta sin
-  verificar: un número de sesión en `SessionStore` que cambie al cerrarla, capturado al empezar y comprobado dentro de la
-  transacción que aplica los ACK y las descargas.
+- **Decisión del usuario (2026-12-22): corregir.** `fix-2026-12-22-subida-al-reconectar` queda SUSTITUIDA y la sucesora `fix-2026-12-22-subida-y-sesion` corrige R14, R15,
+  R16 y las reservas H9 y H10. R10 (y H8) siguen en el sprint 6.2, y R6 en el 2.2.
+- **Siguiente paso:** reproducir R14, corregir, validar y, con autorización del usuario, enviar la ronda 1 a Codex y a Antigravity.
 
 ## Pendiente en tareas aparte
 
