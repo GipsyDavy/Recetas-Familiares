@@ -216,10 +216,12 @@ tasks:
     name: "Cortar el WebSocket al expulsar a un miembro de la familia"
     risk: "H"
     subsystem: "chat"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Codex"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
     blockers_open: 0
+    validated_commit: "b2643a1fb8e2ac82e00fde11a4dad3dc25bbb63c"
+    evidence_sha256: "f42daec7b55ee0aa5a775f0c885896c6408666108cc9f5c28104b51e8acf8a1f"
     owned_paths:
       - "backend/src/main/java/org/gipsybuho/recetasfamiliares/chat"
       - "backend/src/main/java/org/gipsybuho/recetasfamiliares/dm"
