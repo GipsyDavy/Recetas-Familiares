@@ -216,10 +216,10 @@ tasks:
     name: "Cortar el WebSocket al expulsar a un miembro de la familia"
     risk: "H"
     subsystem: "chat"
-    status: "VALIDADA"
+    status: "REVISADA"
     implementer: "Codex"
     base_commit: "e9bb55a48c6318f0291d2f5cda558bf6fab38279"
-    blockers_open: 1
+    blockers_open: 0
     validated_commit: "e79512ff495d81ecbaa20cc0e659a623ff239231"
     evidence_sha256: "a88ed779cc95b30a708b061f86c9faaa13cc637877b3e7df8e08fb0eccc2a7e8"
     owned_paths:
@@ -234,9 +234,11 @@ tasks:
     reviews:
       - agent: "Google Antigravity"
         scope: "Rango completo: threat modeling de la expulsión (carreras entre el corte, CONNECT y SUBSCRIBE, transacción revertida, varias sesiones y familias), presencia y proporcionalidad"
-        status: "PENDIENTE"
+        status: "REVISADA"
         requested_by: "Codex"
         round: 2
+        verdict: "APROBADA"
+        reviewed_commit: "e79512ff495d81ecbaa20cc0e659a623ff239231"
       - agent: "Claude Code"
         scope: "Rango completo: aislamiento familiar, integración con los clientes Android, escritorio e iOS, concurrencia y calidad de las pruebas"
         status: "REVISADA"
