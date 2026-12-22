@@ -484,10 +484,12 @@ tasks:
     name: "Android guarda la receta entera sin duplicarla ni perder ingredientes o pasos"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "669ed1e806d0d625c78757e7c8a3eb1d0a481bc8"
     blockers_open: 0
+    validated_commit: "2cd58030d51507e20602cf6ccf75929c627f3519"
+    evidence_sha256: "327da6694ef24b5b247b0a93866e12d938a64e8bd52713fbbb1a9f5918e58fef"
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/RecetasApi.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt"
