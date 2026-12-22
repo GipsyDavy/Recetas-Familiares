@@ -48,32 +48,7 @@ public class SyncRepository {
         if (familyId == null || familyId.isBlank()) {
             return;
         }
-        String cursor = session.getLastSyncTime();
-        SyncAccumulator accumulator = new SyncAccumulator();
-        boolean completed = false;
-        String serverTime = null;
-
-        for (int page = 0; page < MAX_PULL_PAGES; page++) {
-            SyncDtos.SyncPullResponse response = api.get(
-                    buildPullPath(familyId, cursor),
-                    SyncDtos.SyncPullResponse.class);
-            accumulator.add(response);
-            if (response.serverTime() != null) {
-                serverTime = response.serverTime();
-            }
-            if (!response.hasMore()) {
-                completed = true;
-                break;
-            }
-            if (response.nextSince() == null || response.nextSince().isBlank()
-                    || response.nextSince().equals(cursor)) {
-                break;
-            }
-            cursor = response.nextSince();
-        }
-
-        String finalServerTime = serverTime;
-        boolean finalCompleted = completed;
+        SyncAccumulator accumulator = download(familyId);
 
         // Las caches son ObservableList enlazadas a la UI: mutarlas solo en el FX thread.
         // pull() se invoca desde hilos de fondo (MainWindow.triggerSync).
@@ -88,8 +63,8 @@ public class SyncRepository {
             shoppingListRepository.updateFromSync(accumulator.shoppingLists, accumulator.shoppingListItems);
             favoriteRepository.updateFromSync(accumulator.favoriteRecipes);
             noteRepository.updateFromSync(accumulator.familyNotes);
-            if (finalCompleted && finalServerTime != null) {
-                session.setLastSyncTime(finalServerTime);
+            if (accumulator.cursor() != null) {
+                session.setLastSyncTime(accumulator.cursor());
             }
         };
         if (Platform.isFxApplicationThread()) {
@@ -97,6 +72,36 @@ public class SyncRepository {
         } else {
             Platform.runLater(applyCaches);
         }
+    }
+
+    /** Descarga todas las páginas desde el cursor guardado, sin tocar las cachés ni la sesión. */
+    SyncAccumulator download(String familyId) throws ApiException {
+        String cursor = session.getLastSyncTime();
+        SyncAccumulator accumulator = new SyncAccumulator();
+        String serverTime = null;
+
+        for (int page = 0; page < MAX_PULL_PAGES; page++) {
+            SyncDtos.SyncPullResponse response = api.get(
+                    buildPullPath(familyId, cursor),
+                    SyncDtos.SyncPullResponse.class);
+            accumulator.add(response);
+            // La de la primera página: la descarga puede durar más que el margen que el servidor resta a
+            // serverTime, y una posterior dejaría atrás lo confirmado después de leer las primeras.
+            if (serverTime == null) {
+                serverTime = response.serverTime();
+            }
+            if (!response.hasMore()) {
+                accumulator.cursor = serverTime;
+                break;
+            }
+            if (response.nextSince() == null || response.nextSince().isBlank()
+                    || response.nextSince().equals(cursor)) {
+                break;
+            }
+            cursor = response.nextSince();
+        }
+
+        return accumulator;
     }
 
     /** Push local changes. Currently sends empty collections — offline queue not yet implemented. */
@@ -117,7 +122,8 @@ public class SyncRepository {
         return path.toString();
     }
 
-    private static final class SyncAccumulator {
+    static final class SyncAccumulator {
+        private String cursor;
         private final List<org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeDto> recipes = new ArrayList<>();
         private final List<org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeIngredientDto> ingredients = new ArrayList<>();
         private final List<org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeStepDto> steps = new ArrayList<>();
@@ -128,6 +134,11 @@ public class SyncRepository {
         private final List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> favoriteRecipes = new ArrayList<>();
         private final List<SyncDtos.NoteDtos.FamilyNoteDto> familyNotes = new ArrayList<>();
         private final List<SyncDtos.PhotoDtos.RecipePhotoDto> recipePhotos = new ArrayList<>();
+
+        /** Cursor de la próxima descarga, o null si esta quedó incompleta. */
+        String cursor() {
+            return cursor;
+        }
 
         private void add(SyncDtos.SyncPullResponse response) {
             addAll(recipes, response.recipes());

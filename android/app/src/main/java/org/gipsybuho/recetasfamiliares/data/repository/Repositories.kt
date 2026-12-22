@@ -620,6 +620,9 @@ class SyncRepository(
         var since = from
         var pages = 0
         var skippedPending = false
+        // La descarga puede durar más que el margen que el servidor resta a serverTime: la hora de una
+        // página posterior dejaría atrás lo que se confirmó después de leer las primeras.
+        var firstServerTime: String? = null
         while (true) {
             val response = api.pullSync(familyId, since, PULL_PAGE_SIZE)
             // Guard de sesion: cambiar de familia con un sync en vuelo es
@@ -628,22 +631,25 @@ class SyncRepository(
             if (sessionStore.userId != ownerUserId) return
             if (applyPullPage(familyId, response, protectPending)) skippedPending = true
             onPage(response)
-            val hasNextPage = response.hasMore == true && response.nextSince != null
-            if (!hasNextPage) {
+            val serverTime = firstServerTime ?: response.serverTime.also { firstServerTime = it }
+            val nextSince = response.nextSince
+            if (response.hasMore != true || nextSince == null) {
                 // lastSyncTime solo avanza al completar el pull: si se interrumpe,
                 // la proxima sincronizacion repite paginas (upsert idempotente).
                 // Tampoco avanza si se conservaron pendientes en conflicto: el pull tras su 409
                 // debe volver a traerlos desde este cursor.
-                if (!skippedPending) sessionStore.setLastSyncTime(familyId, response.serverTime)
+                if (!skippedPending) sessionStore.setLastSyncTime(familyId, serverTime)
                 return
             }
             if (++pages >= MAX_PULL_PAGES) {
                 // Corte defensivo: se guarda el avance (salvo conflictos que el 409 debe volver a
                 // traer) y se avisa para que el worker reintente y siga desde aquí.
-                if (!skippedPending) sessionStore.setLastSyncTime(familyId, response.nextSince)
+                if (!skippedPending) sessionStore.setLastSyncTime(
+                    familyId, if (Instant.parse(nextSince) < Instant.parse(serverTime)) nextSince else serverTime
+                )
                 throw IncompletePullException()
             }
-            since = response.nextSince
+            since = nextSince
         }
     }
 
@@ -669,43 +675,35 @@ class SyncRepository(
         // pantalla entre medias no puede quedar pisada por la versión del servidor.
         transactor.run {
             var skipped = false
-            fun <T> List<T>?.keep(pendingIds: Set<String>, idSelector: (T) -> String): List<T> {
-                val all = orEmpty()
-                val kept = all.withoutPendingIds(pendingIds, idSelector)
-                if (kept.size != all.size) skipped = true
-                return kept
-            }
-            // Tras un 409 solo se conserva lo pendiente cuya versión base sigue siendo la del servidor.
-            fun <T> List<T>?.withoutUnchangedPending(
-                pendingBases: Map<String, Long?>, id: (T) -> String, version: (T) -> Long
-            ): List<T> = orEmpty().filterNot { pendingBases[id(it)] == version(it) }
-            val recipeBases = if (protectPending) emptyMap() else with(database.recipeDao()) {
-                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
-            }
-            val stockBases = if (protectPending) emptyMap() else with(database.stockDao()) {
-                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
-            }
-            val favoriteBases = if (protectPending) emptyMap() else with(database.favoriteRecipeDao()) {
-                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
-            }
-            val noteBases = if (protectPending) emptyMap() else with(database.familyNoteDao()) {
-                (findPendingCreate(familyId) + findPendingDelete(familyId)).associate { it.id to pushBaseVersion(it.syncVersion) }
-            }
-            val pendingRecipeIds = if (protectPending) database.recipeDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingIngredientIds = if (protectPending) database.recipeIngredientDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingStepIds = if (protectPending) database.recipeStepDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingStockIds = if (protectPending) database.stockDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingFavoriteIds = if (protectPending) database.favoriteRecipeDao().findPendingIds(familyId).toSet() else emptySet()
-            val pendingNoteIds = if (protectPending) database.familyNoteDao().findPendingIds(familyId).toSet() else emptySet()
+            // Lo pendiente se conserva si el servidor sigue en su versión base (0 si nació allí en 0:
+            // recibirlo otra vez no es un cambio). Si cambió hay conflicto: un pull protegido lo
+            // conserva y retiene el cursor; tras un 409 gana el servidor.
+            fun <T> List<T>?.mergeable(pendingBases: Map<String, Long>, id: (T) -> String, version: (T) -> Long): List<T> =
+                orEmpty().filter {
+                    val base = pendingBases[id(it)] ?: return@filter true
+                    if (base == version(it)) return@filter false
+                    if (protectPending) skipped = true
+                    !protectPending
+                }
+            val recipeBases = with(database.recipeDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
+                .associate { it.id to -it.syncVersion }
+            val ingredientBases = database.recipeIngredientDao().findPending(familyId).associate { it.id to -it.syncVersion }
+            val stepBases = database.recipeStepDao().findPending(familyId).associate { it.id to -it.syncVersion }
+            val stockBases = with(database.stockDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
+                .associate { it.id to -it.syncVersion }
+            val favoriteBases = with(database.favoriteRecipeDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
+                .associate { it.id to -it.syncVersion }
+            val noteBases = with(database.familyNoteDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
+                .associate { it.id to -it.syncVersion }
 
-            database.recipeDao().upsertAll(response.recipes.withoutUnchangedPending(recipeBases, { it.id }, { it.syncVersion }).keep(pendingRecipeIds) { it.id }.map { it.toEntity() })
-            database.recipeIngredientDao().upsertAll(response.ingredients.keep(pendingIngredientIds) { it.id }.map { it.toEntity() })
-            database.recipeStepDao().upsertAll(response.steps.keep(pendingStepIds) { it.id }.map { it.toEntity() })
-            database.stockDao().upsertAll(response.stockItems.withoutUnchangedPending(stockBases, { it.id }, { it.syncVersion }).keep(pendingStockIds) { it.id }.map { it.toEntity() })
+            database.recipeDao().upsertAll(response.recipes.mergeable(recipeBases, { it.id }, { it.syncVersion }).map { it.toEntity() })
+            database.recipeIngredientDao().upsertAll(response.ingredients.mergeable(ingredientBases, { it.id }, { it.syncVersion }).map { it.toEntity() })
+            database.recipeStepDao().upsertAll(response.steps.mergeable(stepBases, { it.id }, { it.syncVersion }).map { it.toEntity() })
+            database.stockDao().upsertAll(response.stockItems.mergeable(stockBases, { it.id }, { it.syncVersion }).map { it.toEntity() })
             database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
             if (applyPulledShopping(familyId, response, recovering = !protectPending)) skipped = true
-            database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.withoutUnchangedPending(favoriteBases, { it.id }, { it.syncVersion }).keep(pendingFavoriteIds) { it.id }.map { it.toEntity() })
-            database.familyNoteDao().upsertAll(response.familyNotes.withoutUnchangedPending(noteBases, { it.id }, { it.syncVersion }).keep(pendingNoteIds) { it.id }.map { it.toEntity() })
+            database.favoriteRecipeDao().upsertAll(response.favoriteRecipes.mergeable(favoriteBases, { it.id }, { it.syncVersion }).map { it.toEntity() })
+            database.familyNoteDao().upsertAll(response.familyNotes.mergeable(noteBases, { it.id }, { it.syncVersion }).map { it.toEntity() })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
             skipped
         }

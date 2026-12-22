@@ -81,17 +81,21 @@ class SyncRepositoryTest {
         every { database.familyNoteDao() } returns noteDao
         every { database.recipePhotoDao() } returns photoDao
 
-        coEvery { recipeDao.findPendingIds(FAMILY_ID) } returns emptyList()
-        coEvery { ingredientDao.findPendingIds(FAMILY_ID) } returns emptyList()
-        coEvery { stepDao.findPendingIds(FAMILY_ID) } returns emptyList()
-        coEvery { stockDao.findPendingIds(FAMILY_ID) } returns emptyList()
+        coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListItemDao.findPendingIds(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListDao.findPendingIds(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListItemDao.findPendingDelete(FAMILY_ID) } returns emptyList()
-        coEvery { favoriteDao.findPendingIds(FAMILY_ID) } returns emptyList()
-        coEvery { noteDao.findPendingIds(FAMILY_ID) } returns emptyList()
+        coEvery { favoriteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
+        coEvery { noteDao.findPendingDelete(FAMILY_ID) } returns emptyList()
 
         coEvery { recipeDao.upsertAll(any()) } just Runs
         coEvery { ingredientDao.upsertAll(any()) } just Runs
@@ -125,16 +129,20 @@ class SyncRepositoryTest {
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
     }
 
+    /**
+     * El cursor es la hora de la primera página: la descarga puede durar más que el margen del
+     * servidor, y la hora de la última dejaría atrás lo que se confirmó mientras tanto.
+     */
     @Test
-    fun `pullOnce multipagina encadena nextSince y avanza al completar`() = runTest {
+    fun `pullOnce multipagina encadena nextSince y guarda la hora de la primera pagina`() = runTest {
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns
-            emptyPull(serverTime = "T1", hasMore = true, nextSince = "S1")
+            emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = "S1")
         coEvery { api.pullSync(FAMILY_ID, "S1", any()) } returns
-            emptyPull(serverTime = "T2", hasMore = false)
+            emptyPull(serverTime = "2026-07-05T10:05:00Z", hasMore = false)
 
         repository.pullOnce()
 
-        assertEquals("T2", savedLastSyncTime)
+        assertEquals("2026-07-05T10:00:00Z", savedLastSyncTime)
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
         coVerify(exactly = 1) { api.pullSync(FAMILY_ID, "S1", any()) }
     }
@@ -142,17 +150,29 @@ class SyncRepositoryTest {
     @Test
     fun `pullOnce cortado en el tope de paginas guarda el avance y avisa`() = runTest {
         // Servidor patologico: siempre hasMore=true con nextSince nuevo
-        var call = 0
+        var call = 9
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
             call++
-            emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
+            emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = "2026-07-04T10:00:$call.5Z")
         }
 
         val error = runCatching { repository.pullOnce() }.exceptionOrNull()
 
         assertTrue("el worker debe reintentar y seguir desde el avance", error is IncompletePullException)
-        assertEquals("S50", savedLastSyncTime)
+        assertEquals("2026-07-04T10:00:59.5Z", savedLastSyncTime)
         coVerify(exactly = 50) { api.pullSync(FAMILY_ID, any(), any()) }
+    }
+
+    /** El avance tampoco puede pasar de la hora de la primera página, por la misma razón. */
+    @Test
+    fun `pullOnce cortado en el tope no guarda un avance posterior a la primera pagina`() = runTest {
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+            emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = "2026-07-05T10:00:00.5Z")
+
+        val error = runCatching { repository.pullOnce() }.exceptionOrNull()
+
+        assertTrue(error is IncompletePullException)
+        assertEquals("2026-07-05T10:00:00Z", savedLastSyncTime)
     }
 
     @Test
@@ -190,7 +210,7 @@ class SyncRepositoryTest {
 
     @Test
     fun `pullOnce no pisa filas locales pendientes de sincronizar`() = runTest {
-        coEvery { recipeDao.findPendingIds(FAMILY_ID) } returns listOf("r-dirty")
+        coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns listOf(recipeEntity("r-dirty", -1L))
         coEvery { api.pullSync(FAMILY_ID, null, any()) } returns emptyPull(
             serverTime = "T1",
             recipes = listOf(recipeDto("r-dirty"), recipeDto("r-clean"))
@@ -825,7 +845,7 @@ class SyncRepositoryTest {
         var call = 0
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
             call++
-            if (call <= 50) emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
+            if (call <= 50) emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = "2026-07-04T10:00:00Z")
             else emptyPull(serverTime = "T-FIN")
         }
 
@@ -839,7 +859,7 @@ class SyncRepositoryTest {
         var call = 0
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
             call++
-            emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
+            emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = "2026-07-04T10:00:00Z")
         }
 
         assertFalse(repository.syncUntilComplete())

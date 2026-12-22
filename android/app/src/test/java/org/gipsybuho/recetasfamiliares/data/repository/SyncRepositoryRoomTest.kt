@@ -1,0 +1,199 @@
+package org.gipsybuho.recetasfamiliares.data.repository
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import retrofit2.HttpException
+import retrofit2.Response
+
+/**
+ * Sincronización contra una base Room de verdad: qué cuenta como pendiente lo deciden las consultas
+ * SQL. En el servidor, lo creado por REST empieza en versión 0, la misma que marca un alta sin subir.
+ */
+@RunWith(RobolectricTestRunner::class)
+class SyncRepositoryRoomTest {
+
+    private val api = mockk<RecetasApi>()
+    private val sessionStore = mockk<SessionStore>()
+    private lateinit var database: RecetasDatabase
+    private lateinit var repository: SyncRepository
+    private var cursor: String? = null
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), RecetasDatabase::class.java
+        ).build()
+        every { sessionStore.familyId } returns FAMILY_ID
+        every { sessionStore.userId } returns "user-1"
+        every { sessionStore.lastSyncTimeFor(FAMILY_ID) } answers { cursor }
+        every { sessionStore.setLastSyncTime(FAMILY_ID, any()) } answers { cursor = secondArg() }
+        repository = SyncRepository(api, database, sessionStore, RoomTransactor(database))
+    }
+
+    @After
+    fun tearDown() = database.close()
+
+    @Test
+    fun `un 409 ajeno conserva lo editado sin red sobre copias con version 0`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns serverState(serverTime = T1)
+
+        repository.pushThenPull()
+
+        assertOfflineEditsSurviveAndAreUploaded()
+    }
+
+    @Test
+    fun `un 409 buscado desde el principio conserva lo editado sin red sobre copias con version 0`() = runTest {
+        givenOfflineEditsAndAnotherMembersChange()
+        coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns pull(serverTime = T1)
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns serverState(serverTime = T1)
+
+        repository.pushThenPull()
+
+        coVerify(exactly = 1) { api.pullSync(FAMILY_ID, null, any()) }
+        assertOfflineEditsSurviveAndAreUploaded()
+    }
+
+    /** Volver a recibir una copia sin cambios no es un conflicto: retener el cursor la repetiría siempre. */
+    @Test
+    fun `ingredientes y pasos con version 0 que se repiten no retienen el cursor`() = runTest {
+        val asked = mutableListOf<String?>()
+        val times = listOf(T0, T1, T2)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            asked += secondArg<String?>()
+            recipeWithContent(serverTime = times[asked.size - 1])
+        }
+
+        repeat(3) { repository.pushThenPull() }
+
+        assertEquals(listOf(null, T0, T1), asked)
+        assertEquals(T2, cursor)
+        coVerify(exactly = 0) { api.pushSync(any(), any()) }
+    }
+
+    @Test
+    fun `el borrado de un ingrediente que aqui tenia version 0 se aplica`() = runTest {
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns recipeWithContent(serverTime = T0)
+        coEvery { api.pullSync(FAMILY_ID, T0, any()) } returns pull(
+            serverTime = T1, ingredients = listOf(ingredientDto(syncVersion = 1L, deleted = true))
+        )
+
+        repeat(2) { repository.pushThenPull() }
+
+        assertEquals(emptyList<String>(), database.recipeIngredientDao().observeIngredients("r-1", FAMILY_ID).first().map { it.id })
+        assertEquals(T1, cursor)
+    }
+
+    /** Lo que sí está sin subir sigue protegido: los ingredientes de una receta creada sin red. */
+    @Test
+    fun `los ingredientes de una receta sin subir no los pisa un pull`() = runTest {
+        database.recipeDao().upsertAll(listOf(
+            RecipeEntity("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T0, 0L, false)))
+        database.recipeIngredientDao().upsertAll(listOf(
+            RecipeIngredientEntity("i-1", "r-1", 1, "Harina mía", null, null, null, T0, T0, 0L, false)))
+        coEvery { api.pullSync(FAMILY_ID, null, any()) } returns pull(
+            serverTime = T1, ingredients = listOf(ingredientDto(syncVersion = 1L)))
+
+        repository.pullOnce()
+
+        assertEquals("Harina mía", database.recipeIngredientDao().findByRecipeIds(listOf("r-1")).single().name)
+        assertNull("el servidor también la cambió: el cursor espera a que se resuelva", cursor)
+    }
+
+    private suspend fun givenOfflineEditsAndAnotherMembersChange() {
+        cursor = T0
+        database.stockDao().upsertAll(listOf(
+            StockItemEntity("s-1", FAMILY_ID, "Leche", 5.0, null, null, null, null, T0, T0, 0L, false)))
+        database.familyNoteDao().upsertAll(listOf(
+            FamilyNoteEntity("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T0, 0L, false)))
+        database.shoppingListDao().upsertAll(listOf(
+            ShoppingListEntity("l-1", FAMILY_ID, "Semana", null, null, null, false, T0, T0, 1L, false)))
+        database.shoppingListItemDao().upsertAll(listOf(
+            ShoppingListItemEntity("p-1", "l-1", 1, "Pan mío", null, null, false, null, T0, T0, -1L, false)))
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws
+            HttpException(Response.error<Any>(409, "{}".toResponseBody(null)))
+    }
+
+    private suspend fun assertOfflineEditsSurviveAndAreUploaded() {
+        assertEquals("Pan integral", database.shoppingListItemDao().findByIds(listOf("p-1")).single().name)
+        val uploaded = mutableListOf<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(uploaded)) } returns pull(serverTime = T2)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(serverTime = T2)
+
+        repository.pushThenPull()
+
+        assertEquals(5.0, uploaded.single().stockItems.orEmpty().single().quantity)
+        assertEquals("Mía", uploaded.single().familyNotes.orEmpty().single().body)
+    }
+
+    private fun serverState(serverTime: String) = pull(
+        serverTime = serverTime,
+        stockItems = listOf(StockItemDto("s-1", FAMILY_ID, "Leche", 1.0, null, null, null, null, T0, T0, 0L, false)),
+        familyNotes = listOf(FamilyNoteDto("n-1", FAMILY_ID, null, null, "Nota", "Vieja", false, T0, T0, 0L, false)),
+        shoppingListItems = listOf(
+            ShoppingListItemDto("p-1", "l-1", 1, "Pan integral", null, null, false, null, T0, T1, 2L, false))
+    )
+
+    private fun recipeWithContent(serverTime: String) = pull(
+        serverTime = serverTime,
+        recipes = listOf(RecipeDto("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T0, 2L, false)),
+        ingredients = listOf(ingredientDto(syncVersion = 0L)),
+        steps = listOf(RecipeStepDto("st-1", "r-1", 1, "Mezclar", null, T0, T0, 0L, false))
+    )
+
+    private fun ingredientDto(syncVersion: Long, deleted: Boolean = false) =
+        RecipeIngredientDto("i-1", "r-1", 1, "Harina", null, null, null, T0, T0, syncVersion, deleted)
+
+    private fun pull(
+        serverTime: String,
+        recipes: List<RecipeDto> = emptyList(),
+        ingredients: List<RecipeIngredientDto> = emptyList(),
+        steps: List<RecipeStepDto> = emptyList(),
+        stockItems: List<StockItemDto> = emptyList(),
+        shoppingListItems: List<ShoppingListItemDto> = emptyList(),
+        familyNotes: List<FamilyNoteDto> = emptyList()
+    ) = SyncPullDto(
+        serverTime = serverTime, recipes = recipes, ingredients = ingredients, steps = steps,
+        stockItems = stockItems, menuItems = null, shoppingLists = null, shoppingListItems = shoppingListItems,
+        favoriteRecipes = null, familyNotes = familyNotes, recipePhotos = null, hasMore = false, nextSince = null
+    )
+
+    private companion object {
+        const val FAMILY_ID = "fam-1"
+        const val T0 = "2026-12-22T10:00:00Z"
+        const val T1 = "2026-12-22T10:01:00Z"
+        const val T2 = "2026-12-22T10:02:00Z"
+    }
+}

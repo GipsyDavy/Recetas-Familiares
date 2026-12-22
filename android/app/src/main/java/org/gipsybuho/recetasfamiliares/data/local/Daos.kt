@@ -55,12 +55,13 @@ interface RecipeIngredientDao {
     """)
     fun observeAllIngredients(familyId: String): Flow<List<RecipeIngredientEntity>>
 
+    /** Solo suben con su receta: con la receta al día, versión 0 es una copia tal cual del servidor. */
     @Query("""
-        SELECT ri.id FROM recipe_ingredients ri
+        SELECT ri.* FROM recipe_ingredients ri
         INNER JOIN recipes r ON r.id = ri.recipeId
-        WHERE r.familyId = :familyId AND ri.syncVersion <= 0
+        WHERE r.familyId = :familyId AND r.syncVersion <= 0 AND ri.syncVersion <= 0
     """)
-    suspend fun findPendingIds(familyId: String): List<String>
+    suspend fun findPending(familyId: String): List<RecipeIngredientEntity>
 
     @Query("DELETE FROM recipe_ingredients WHERE recipeId = :recipeId")
     suspend fun deleteByRecipeId(recipeId: String)
@@ -82,12 +83,13 @@ interface RecipeStepDao {
     @Query("SELECT * FROM recipe_steps WHERE recipeId IN (:recipeIds) AND deleted = 0 ORDER BY position ASC")
     suspend fun findByRecipeIds(recipeIds: List<String>): List<RecipeStepEntity>
 
+    /** Solo suben con su receta: con la receta al día, versión 0 es una copia tal cual del servidor. */
     @Query("""
-        SELECT rs.id FROM recipe_steps rs
+        SELECT rs.* FROM recipe_steps rs
         INNER JOIN recipes r ON r.id = rs.recipeId
-        WHERE r.familyId = :familyId AND rs.syncVersion <= 0
+        WHERE r.familyId = :familyId AND r.syncVersion <= 0 AND rs.syncVersion <= 0
     """)
-    suspend fun findPendingIds(familyId: String): List<String>
+    suspend fun findPending(familyId: String): List<RecipeStepEntity>
 
     @Query("DELETE FROM recipe_steps WHERE recipeId = :recipeId")
     suspend fun deleteByRecipeId(recipeId: String)
@@ -252,9 +254,6 @@ interface FavoriteRecipeDao {
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<FavoriteRecipeEntity>
 
-    @Query("SELECT id FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0")
-    suspend fun findPendingIds(familyId: String): List<String>
-
     @Query("DELETE FROM favorite_recipes WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -272,9 +271,6 @@ interface FamilyNoteDao {
 
     @Query("SELECT * FROM family_notes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<FamilyNoteEntity>
-
-    @Query("SELECT id FROM family_notes WHERE familyId = :familyId AND syncVersion <= 0")
-    suspend fun findPendingIds(familyId: String): List<String>
 
     @Query("DELETE FROM family_notes WHERE id = :id")
     suspend fun deleteById(id: String)

@@ -91,7 +91,7 @@ class SyncRepositoryE2eTest {
             call++
             cursors += secondArg<String?>()
             limits += thirdArg<Int?>()
-            emptyPull(serverTime = "T$call", hasMore = true, nextSince = "S$call")
+            emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = cursorOfPage(call))
         }
 
         val error = runCatching { repository.pullOnce() }.exceptionOrNull()
@@ -99,10 +99,12 @@ class SyncRepositoryE2eTest {
         assertEquals(50, call)
         assertEquals(List(50) { 200 }, limits)
         assertEquals(null, cursors.first())
-        assertEquals("S49", cursors.last())
+        assertEquals(cursorOfPage(49), cursors.last())
         assertTrue("el worker reintenta y sigue desde el avance", error is IncompletePullException)
-        assertEquals("S50", lastSyncTime)
+        assertEquals(cursorOfPage(50), lastSyncTime)
     }
+
+    private fun cursorOfPage(page: Int) = "2026-07-04T10:%02d:00Z".format(page)
 
     @Test
     fun `pushThenPull envia colas offline y aplica ACKs sin avanzar cursor hasta pull`() = runTest {
@@ -345,10 +347,10 @@ class SyncRepositoryE2eTest {
                 val ids = firstArg<List<String>>().toSet()
                 ingredients.values.filter { it.recipeId in ids && !it.deleted }
             }
-            coEvery { ingredientDao.findPendingIds(any()) } answers {
+            coEvery { ingredientDao.findPending(any()) } answers {
                 val familyId = firstArg<String>()
-                val recipeIds = recipes.values.filter { it.familyId == familyId }.map { it.id }.toSet()
-                ingredients.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }.map { it.id }
+                val recipeIds = recipes.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }.toSet()
+                ingredients.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
             coEvery { ingredientDao.deleteByRecipeId(any()) } answers {
                 val recipeId = firstArg<String>()
@@ -361,10 +363,10 @@ class SyncRepositoryE2eTest {
                 val ids = firstArg<List<String>>().toSet()
                 steps.values.filter { it.recipeId in ids && !it.deleted }
             }
-            coEvery { stepDao.findPendingIds(any()) } answers {
+            coEvery { stepDao.findPending(any()) } answers {
                 val familyId = firstArg<String>()
-                val recipeIds = recipes.values.filter { it.familyId == familyId }.map { it.id }.toSet()
-                steps.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }.map { it.id }
+                val recipeIds = recipes.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }.toSet()
+                steps.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
             coEvery { stepDao.deleteByRecipeId(any()) } answers {
                 val recipeId = firstArg<String>()
@@ -427,10 +429,6 @@ class SyncRepositoryE2eTest {
                 val familyId = firstArg<String>()
                 favorites.values.filter { it.familyId == familyId && it.syncVersion <= 0 && it.deleted }
             }
-            coEvery { favoriteDao.findPendingIds(any()) } answers {
-                val familyId = firstArg<String>()
-                favorites.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }
-            }
             coEvery { favoriteDao.deleteById(any()) } answers { favorites.remove(firstArg<String>()) }
             coEvery { favoriteDao.upsertAll(any()) } answers { upsert(favorites, firstArg()) { it.id } }
 
@@ -442,10 +440,6 @@ class SyncRepositoryE2eTest {
             coEvery { noteDao.findPendingDelete(any()) } answers {
                 val familyId = firstArg<String>()
                 notes.values.filter { it.familyId == familyId && it.syncVersion <= 0 && it.deleted }
-            }
-            coEvery { noteDao.findPendingIds(any()) } answers {
-                val familyId = firstArg<String>()
-                notes.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }
             }
             coEvery { noteDao.deleteById(any()) } answers { notes.remove(firstArg<String>()) }
             coEvery { noteDao.upsertAll(any()) } answers { upsert(notes, firstArg()) { it.id } }
