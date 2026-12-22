@@ -12,7 +12,8 @@ algo; se retira cuando deja de aplicar. Sin secretos.
 - Se retiran las firmas SSH y las tres custodias. Una H se cierra con evidencia, dos revisiones independientes y la
   autorización del usuario para integrar.
 - **Modelo y esfuerzo:** antes de cada tarea, indicar los adecuados. Si no son los seleccionados, esperar a que el
-  usuario los cambie; si ya lo son, seguir sin pedir confirmación.
+  usuario los cambie; si ya lo son, seguir sin pedir confirmación. Desde el 2026-12-22, Claude Code los cambia él mismo
+  (ver abajo).
 - **Canales:** Codex por el plugin de Claude Code cuando esté disponible. Antigravity lo invoca Claude Code por su CLI
   sin interfaz (orden del usuario del 16-12), en modo `plan` y sin omitir permisos; el bloque para su IDE queda de
   respaldo.
@@ -23,6 +24,12 @@ algo; se retira cuando deja de aplicar. Sin secretos.
   administración y base de datos).
 - Los datos de despliegue de Hetzner están en la carpeta del proyecto (no versionada) y los agentes están autorizados a
   leerlos para revisar la seguridad. Nunca se copian a documentos, encargos ni respuestas.
+
+## Decisiones del 2026-12-22
+
+- **Claude Code cambia su propio modelo y esfuerzo** cuando la tarea lo pide, sin esperar confirmación y avisando al
+  usuario. El criterio es la calidad del proyecto primero y el máximo ahorro de cuota después. Plan: Claude Pro. Reglas y
+  modelos disponibles en [modelos-multiagente.md](modelos-multiagente.md).
 
 ## Permanentes
 

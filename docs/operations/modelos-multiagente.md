@@ -1,7 +1,8 @@
 # Modelo y esfuerzo por agente y encargo
 
-Revisada el 2026-12-20. La norma común está en [AGENTS.md §6](../../AGENTS.md). Aquí está la tabla práctica. Se busca
-la mejor calidad para el encargo con el menor gasto compatible; ante conflicto, prevalece la calidad.
+Revisada el 2026-12-22 (Claude Code) y el 2026-12-20 (Codex y Antigravity). La norma común está en
+[AGENTS.md §6](../../AGENTS.md). Aquí está la tabla práctica. Se busca la mejor calidad para el encargo con el menor
+gasto compatible; ante conflicto, prevalece la calidad.
 
 Esta tabla la leen los tres agentes: Claude Code desde `CLAUDE.md`, Codex desde `AGENTS.md` y Google Antigravity
 desde `GEMINI.md`. Los tres enlazan aquí; no se copia la tabla en otro sitio.
@@ -15,30 +16,73 @@ efectivo, se declara `DESCONOCIDO`.
 
 ## Claude Code
 
-Esfuerzos disponibles (CLI, `--effort`): `low`, `medium`, `high`, `xhigh`, `max`.
+Revisada el 2026-12-22 para el plan **Claude Pro**. Modelos que ofrece el selector de la aplicación en la cuenta del
+usuario ese día:
+
+| Modelo | Identificador | Uso en este proyecto |
+|---|---|---|
+| Opus 5.6 | `claude-opus-5-6` | Titular de H. Es el modelo por defecto del plan |
+| Sonnet 5.6 | `claude-sonnet-5-6` | Titular de M |
+| Haiku 5.5 | `claude-haiku-5-5` | Titular de L |
+| Opus 5.5 y Sonnet 5.5 | `claude-opus-5-5`, `claude-sonnet-5-5` | Suplentes de H y de M si el host no ofrece los 5.6 |
+| Fable 5.2, 5.1 y 5 | `claude-fable-5-2`, `claude-fable-5-1`, `claude-fable-5` | **Excluidos:** en Pro no entran en la cuota del plan y se pagan aparte con créditos de uso. Solo con orden expresa |
+| Opus 5, 4.8, 4.7 y 4.6, Sonnet 5 y Haiku 4.5 | `claude-opus-5`, `claude-opus-4-8`… | No se eligen. Opus 5 y 4.8 pueden aparecer por el cambio automático de seguridad (ver abajo) |
+
+Los 5.6 exigen Claude Code 2.1.354 o posterior. La aplicación de escritorio y el `claude` del terminal se actualizan por
+separado y pueden tener versiones distintas. Esfuerzos: `low`, `medium`, `high`, `xhigh` y `max`. El valor por defecto de
+Opus 5.6, Sonnet 5.6 y Haiku 5.5 es `medium`, así que en H el `high` se fija siempre de forma explícita.
 
 | Encargo | Modelo | Esfuerzo |
 |---|---|---|
-| H: diseño, integración, contratos, gate final, seguridad y revisiones H | `claude-opus-5-5` | `high` (`xhigh` solo con incertidumbre documentada) |
-| M: implementación normal, revisión acotada, regresión delimitada | `claude-sonnet-5-5` | `medium` (`high` en regresiones con casos límite, en contratos internos que siguen siendo M o cuando importa verificar; los contratos de API y DTO compartidos son siempre H) |
+| H: diseño, integración, contratos, gate final, seguridad y revisiones H | `claude-opus-5-6` | `high` (`xhigh` solo con incertidumbre documentada) |
+| M: implementación normal, revisión acotada, regresión delimitada | `claude-sonnet-5-6` | `medium` (`high` en regresiones con casos límite, en contratos internos que siguen siendo M o cuando importa verificar; los contratos de API y DTO compartidos son siempre H) |
 | L: texto, comprobación o trabajo mecánico | `claude-haiku-5-5` | `low` si es mecánico; `medium` si hay que cotejar fuentes |
 
-- Mínimo para H: `claude-opus-5-5` con `high`. `max` no se usa: gasta cuota sin garantía de mejor resultado.
-- Ahorro: Opus consume varias veces más cuota por turno que Sonnet, y Sonnet más que Haiku. Opus se reserva para
-  las tareas H, completas; las M van en Sonnet y las L en Haiku. La cuota se comparte con la aplicación de Claude.
+- Mínimo para H: `claude-opus-5-6` con `high`, o `claude-opus-5-5` con `high` si el host no ofrece el 5.6. Ningún otro
+  modelo de Claude cierra una H. `max` no se usa: gasta cuota sin garantía de mejor resultado.
+- Ahorro: según Anthropic, Opus consume varias veces más cuota por turno que Sonnet, y Sonnet más que Haiku; no
+  publica cifras para Pro. Opus se reserva para las tareas H, completas; las M van en Sonnet y las L en Haiku. La cuota
+  se comparte con la aplicación de Claude.
 - `/model opusplan` (Opus planifica y Sonnet ejecuta) solo para tareas M que necesitan un plan previo. Una H va
   entera, también su implementación, en Opus `high`.
 - Los subagentes heredan el modelo de la sesión. Al lanzar uno, se fija su `model` (Haiku o Sonnet para búsqueda y
   lectura; nunca heredar Opus por defecto) o se usa la variable `CLAUDE_CODE_SUBAGENT_MODEL`.
 - Sesión: `/clear` entre tareas distintas y `/compact` en las largas. Indicar rutas concretas en vez de pegar
   archivos completos.
-- Los valores por defecto de los modelos 5.5 son `medium`. El lanzador desatendido (`Invoke-ClaudeCode.ps1`) no
-  distingue lo mecánico de lo que no lo es, así que conserva sus perfiles previos: L `medium`, M `high`, H `high`.
-- Fuera de la tabla: `claude-fable-5-2`. Según la documentación de modelos de Claude Code puede facturarse con
-  créditos de uso en lugar de la cuota del plan; no se usa sin orden expresa.
-- Sesión interactiva: el usuario elige el modelo en la aplicación y el esfuerzo con `/effort`. Antes de cada tarea,
-  Claude Code compara lo seleccionado con esta tabla: si coincide, sigue; si no, recomienda el cambio en una línea y
-  espera. El lanzador desatendido aplica el perfil con `-Risk`.
+- El lanzador desatendido (`Invoke-ClaudeCode.ps1`) aplica el perfil con `-Risk` y usa el `claude` del terminal, que
+  el 2026-12-22 estaba en la versión 2.1.330. Conserva los 5.5 (L Haiku `medium`, M Sonnet `high`, H Opus `high`), que
+  siguen siendo válidos, hasta que esa instalación se actualice; pasarlo a los 5.6 es otra tarea H.
+
+### Cambio automático de modelo y esfuerzo
+
+Orden del usuario del 2026-12-22, solo para Claude Code. Al empezar cada tarea compara lo seleccionado con la tabla y, si
+difiere, **lo cambia él mismo sin esperar confirmación** y lo anuncia en una línea:
+
+```text
+Cambio: <modelo y esfuerzo anteriores> → <nuevos> · <tarea, nivel y motivo>
+```
+
+- Cómo: con las herramientas de sesión de la aplicación de escritorio (`set_session_model` y `set_session_effort` sobre
+  la propia sesión, `self`) y comprobándolo después con `get_session`. La aplicación puede pedir permiso al usuario; si
+  se deniega, no se insiste ni se busca otra vía.
+- Sin esas herramientas (terminal, IDE) rige la regla general: recomendar el cambio en una línea y esperar.
+- Subir se puede en cualquier momento, y es obligatorio si una tarea resulta ser H: lo ya hecho por debajo del mínimo
+  se repasa entero. Bajar, solo entre tareas: nunca con una H a medias, incluidos su revisión, registro y relevo.
+- No se cambia por cada mensaje. La caché va por modelo, así que cambiar en una conversación larga obliga a releerla
+  entera y puede gastar más de lo que ahorra. En ese caso se propone una sesión nueva para la tarea M o L.
+- No autoriza Fable, créditos de uso, `max`, ni `xhigh` sin incertidumbre documentada.
+
+### Cambio de modelo por los filtros de seguridad
+
+No lo decide el agente. Si un filtro de Anthropic marca una petición, Claude Code la repite con otro modelo, lo avisa en
+la conversación y **la sesión se queda en ese modelo**. Desde Opus 5.6: a Opus 4.8 por ciberseguridad, a Opus 5 por
+biología y a Opus 5.5 por criptoanálisis o investigación de LLM. Puede ocurrir en las revisiones de seguridad de este
+proyecto.
+
+- En una H se comprueba el modelo al empezar, antes de emitir un veredicto y al cerrar. Opus 4.8 y Opus 5 no alcanzan
+  el mínimo.
+- Si ha cambiado, se vuelve a Opus 5.6 `high`, se declara en el informe y se repite lo hecho con el modelo inferior.
+- Si el filtro vuelve a saltar, no se reformula el encargo para eludirlo: se informa al usuario, que decide.
 
 ## Codex
 
@@ -50,7 +94,7 @@ Medium en el selector predeterminado, y `max` aparece al elegir el modelo direct
 | Encargo | Modelo titular | Suplente de modelo | Esfuerzo |
 |---|---|---|---|
 | H de seguridad o bajo nivel: aislamiento familiar, JWT, Flyway, sincronización, servidor | `gpt-6.3-astra` | `gpt-6-astra` | `high` |
-| H de gobernanza, contratos, scripts, build; implementación H | `gpt-6.2-sol` | `gpt-6.1-sol` | `high` |
+| H que no sea de seguridad ni de bajo nivel: gobernanza, contratos, scripts, build y su implementación | `gpt-6.2-sol` | `gpt-6.1-sol` | `high` |
 | M: revisión enfocada o implementación normal | `gpt-6.2-sol` | `gpt-6.1-sol` | `medium` |
 | L: documentación o renombrados | `gpt-6-luna` | — | `medium` (`low` si es mecánico) |
 
@@ -111,10 +155,11 @@ En `agy --model` el esfuerzo va en el propio identificador: `gemini-4-carbon-hig
 ## Registro
 
 El encargo indica el modelo y el esfuerzo recomendados. El informe declara los usados y el modelo efectivo si el host
-lo informa. Una discrepancia se anota; si queda por debajo del mínimo de H, la revisión no vale salvo aceptación
-expresa del usuario. Nunca se sustituye a un revisor por el implementador ni se reduce el mínimo para cerrar.
+lo informa. Una discrepancia se anota; si queda por debajo del mínimo de H, la revisión no vale y se repite con el
+mínimo. Si no se puede, solo caben las salidas de [AGENTS.md §4](../../AGENTS.md). Nunca se sustituye a un revisor por el
+implementador ni se reduce el mínimo para cerrar.
 
-## Fuentes (consultadas el 2026-12-20)
+## Fuentes (consultadas el 2026-12-20; las de Claude, el 2026-12-22)
 
 - [Antigravity: planes](https://antigravity.google/docs/plans)
 - [OpenAI: uso con GPT-6 Astra](https://help.openai.com/en/articles/20001516-managing-usage-with-gpt-6-astra-in-work-and-codex)
@@ -122,4 +167,11 @@ expresa del usuario. Nunca se sustituye a un revisor por el implementador ni se 
 - [OpenAI: elegir modelo y esfuerzo](https://help.openai.com/en/articles/20001354-choosing-a-model-in-chatgpt) y
   [cuota y tarifas de Codex](https://learn.chatgpt.com/docs/pricing): cifras de Plus aportadas por Codex el
   2026-12-20, sin contrastar.
-- [Claude Code: modelos, uso y límites](https://support.claude.com/en/articles/14552983-claude-code-models-usage-and-limits)
+- [Claude Code: modelos, uso y límites](https://support.claude.com/en/articles/14552983-claude-code-models-usage-and-limits):
+  consumo relativo de Opus, Sonnet y Haiku.
+- [Claude Code: configuración de modelos](https://code.claude.com/docs/en/model-config): alias, versiones mínimas,
+  esfuerzos por defecto y cambio automático por los filtros de seguridad.
+- [Modelos Fable según el plan](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan): en Pro,
+  solo con créditos de uso.
+- La lista de modelos de la cuenta procede del selector de la aplicación. Que la caché va por modelo lo documenta la API
+  de Claude; su efecto en la cuota de Pro es una deducción, no una cifra publicada.

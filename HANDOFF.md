@@ -1,30 +1,29 @@
 # Relevo operativo
 
-**Tarea activa:** `gov-2026-12-20-modelos`
+**Tarea activa:** `gov-2026-12-22-modelos-claude`
 
-> **[Agente: Claude Code | Modelo: claude-opus-5-5 | Esfuerzo: high | Nivel: H]** · 2026-12-20
+> **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-22
 
 ## Retomar aquí
 
-Rama `docs/modelos-esfuerzo-2026-12-20` desde `main` (`e9bb55a`). Empezar por [AGENTS.md §1](AGENTS.md).
+Rama `gov/modelos-opus-5-6` desde `main` (`f0c7c6e`), en el worktree `recetas-gov-modelos`. Empezar por
+[AGENTS.md §1](AGENTS.md).
 
-- **Qué es:** actualiza [modelos-multiagente.md](docs/operations/modelos-multiagente.md) con los modelos y esfuerzos
-  de Google AI Pro, ChatGPT Plus y Claude Pro, y hace que `AGENTS.md` §6 exija leer la tabla en cada tarea. No
-  rebaja ningún mínimo de H. El lanzador `Invoke-ClaudeCode.ps1` no cambia.
-- **Estado:** `APROBADA`, con evidencia sobre `e187c39` (suite de gobernanza 63/63). La primera implementación se hizo con Sonnet 5.5
-  `medium`, por debajo del mínimo de una H; Opus 5.5 `high` (esfuerzo seleccionado por el usuario) la repasó entera y la
-  corrigió en ese commit.
-- **Revisiones:** Antigravity ronda 2 `APROBADA`. Codex agotó la ronda 3 con CAMBIOS_REQUERIDOS (una Media y una Baja): plaza
-  escalada al usuario.
-- **Riesgo aceptado (2026-12-20, «Acepto, fusiona»):** la Media y la Baja de Codex, textos que ya estaban en `main`. En la
-  próxima revisión de la tabla: retirar la excepción genérica «salvo aceptación expresa del usuario» y remitir a
-  `AGENTS.md` §4; acotar la fila de Sol a las H que no son de seguridad o bajo nivel.
-- **Siguiente acción:** integrar en `main` por PR con merge commit (autorizado). Después, `feat/lista-compra-manual` y
-  `fix/ws-expulsion-miembro` incorporan `main` para ver la política.
-- **No mezclar:** esta rama no comparte commits con `feat/lista-compra-manual` ni con `fix/ws-expulsion-miembro`.
-  Las tres editan el registro y `HANDOFF.md`: se integran de una en una y se rebasa la siguiente.
-- **Pendiente aparte:** propuesta de recorte de lo que se lee siempre al arrancar (`CONTINUAR.md` 7.288 líneas y
-  `CLAUDE.md` 1.040), sin aplicar. La tarea de la lista de la compra sigue en `feat/lista-compra-manual`.
+- **Qué es:** incorpora Opus 5.6 y Sonnet 5.6 a [modelos-multiagente.md](docs/operations/modelos-multiagente.md), con los
+  modelos disponibles en Claude Pro, y recoge la orden del usuario de que Claude Code cambie él mismo su modelo y su
+  esfuerzo (`AGENTS.md` §6). Añade qué hacer cuando un filtro de seguridad cambia el modelo. No rebaja ningún mínimo de
+  H. Codex y Antigravity no cambian de reglas.
+- **Correcciones aplazadas de `gov-2026-12-20-modelos`, hechas aquí:** se retira la excepción «salvo aceptación expresa
+  del usuario» y se remite a `AGENTS.md` §4; la fila de Sol queda acotada a las H que no son de seguridad ni de bajo
+  nivel.
+- **Siguiente acción:** revisiones independientes de Codex (`gpt-6.2-sol` high) y de Google Antigravity
+  (`gemini-4-carbon` high), en solo lectura y con autorización del usuario para enviarlas. El estado manda en el
+  [registro](.agents/review-ledger.yaml).
+- **No mezclar:** `feat/lista-compra-manual` (PR #37) y `fix/ws-expulsion-miembro` también editan el registro y este
+  archivo. Se integran de una en una y se rebasa la siguiente.
+- **Pendiente aparte:** actualizar el `claude` del terminal (2.1.330 el 2026-12-22; los 5.6 exigen 2.1.354) y pasar
+  después el lanzador a los 5.6, en otra tarea H. Recorte de lo que se lee siempre al arrancar (`CONTINUAR.md` y
+  `CLAUDE.md`), sin aplicar.
 
 ## Avisos
 

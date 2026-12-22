@@ -200,6 +200,13 @@ otra con su nuevo implementador, para que siempre queden dos revisores independi
   preguntar. Si difieren, recomienda ambos con su motivo en una línea y no empieza hasta que el usuario confirme el
   cambio. Si el host no permite comprobar el esfuerzo, lo declara `DESCONOCIDO` y sigue cuando el usuario ya ha dicho
   que lo tiene seleccionado.
+- **Excepción, solo Claude Code** (orden del usuario del 2026-12-22): si su host le permite cambiar su propio modelo y
+  esfuerzo, aplica él mismo los de la tabla sin esperar confirmación y lo anuncia en una línea. Nunca baja con una H a
+  medias ni usa modelos de pago aparte. Condiciones en
+  [modelos-multiagente.md](docs/operations/modelos-multiagente.md#cambio-automático-de-modelo-y-esfuerzo). Codex y
+  Google Antigravity siguen recomendando y esperando.
+- Si el host cambia el modelo por su cuenta (por ejemplo, un filtro de seguridad del proveedor), lo hecho en una H por
+  debajo del mínimo no vale: se vuelve al modelo de la tabla, se declara y se repite.
 - Nunca se baja de modelo ni de esfuerzo para cerrar una H. Cada agente usa solo modelos de su proveedor.
 - No participan funciones del host que lancen trabajo fuera del registro (subagentes paralelos, automatizaciones,
   ramas o PR automáticas, búsquedas externas con datos del proyecto) sin orden expresa. Ningún modelo recibe datos
