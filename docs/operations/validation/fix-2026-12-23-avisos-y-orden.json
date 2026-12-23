@@ -1,0 +1,57 @@
+{
+  "commit": "6160e48fdce952b9970bdb041d9e7a8e81eb9681",
+  "ran_at": "2026-12-23T10:53:09.133Z",
+  "scope": {
+    "base_commit": "742a6c292b14f57c040bb109984bbceb89964a76",
+    "owned_paths": [
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryRoomTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityPing.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityRealtimePublisher.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityService.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/UserSectionLastSeenRepository.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/photos/RecipePhotoRepository.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/photos/RecipePhotoService.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/recipes/RecipeContentService.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/recipes/RecipeIngredientRepository.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/recipes/RecipeService.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/recipes/RecipeStepRepository.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/shopping/ShoppingListItemRepository.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/shopping/ShoppingListService.java",
+      "backend/src/main/java/org/gipsybuho/recetasfamiliares/sync/SyncService.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityControllerTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityRealtimePublisherTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityServiceTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/recipes/RecipeControllerTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/recipes/RecipeServiceTest.java",
+      "backend/src/test/java/org/gipsybuho/recetasfamiliares/sync/SyncControllerTest.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/dto/FamilyDtos.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepositoryActivityTest.java"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "backend",
+      "command": "mvn -B -f backend/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 814566
+    },
+    {
+      "profile": "desktop",
+      "command": "mvn -B -f desktop/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 10186
+    },
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 209754
+    }
+  ]
+}

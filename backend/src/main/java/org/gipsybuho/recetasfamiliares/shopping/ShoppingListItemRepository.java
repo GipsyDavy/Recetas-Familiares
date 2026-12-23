@@ -12,7 +12,7 @@ public interface ShoppingListItemRepository extends JpaRepository<ShoppingListIt
 
     Page<ShoppingListItemEntity> findByShoppingList_IdAndDeletedFalse(String shoppingListId, Pageable pageable);
 
-    List<ShoppingListItemEntity> findByShoppingList_IdAndDeletedFalseOrderByPositionAsc(String shoppingListId);
+    List<ShoppingListItemEntity> findByShoppingList_IdAndDeletedFalseOrderByPositionAscIdAsc(String shoppingListId);
 
     Optional<ShoppingListItemEntity> findByIdAndShoppingList_IdAndShoppingList_Family_IdAndDeletedFalse(
             String id,

@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.activity;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -43,14 +44,18 @@ public class FamilyActivityService {
         FamilySectionActivityEntity activity = activityRepository
                 .findLockedByFamilyIdAndSection(familyId, section)
                 .orElseThrow();
-        Instant now = Instant.now();
+        // Siempre después de lo anterior, con la precisión de la base: ni un salto del reloj oculta un cambio
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (!now.isAfter(activity.getLastActivityAt())) {
+            now = activity.getLastActivityAt().plus(1, ChronoUnit.MICROS);
+        }
         // Si le quedaba algo de otros por ver, lo que sube (quizá en segundo plano) no lo da por visto
         if (!activity.getLastActivityAt().isAfter(lastSeenAt(familyId, section, actorUserId))) {
             lastSeenRepository.markSeen(actorUserId, familyId, section.name(), now);
         }
         activity.touch(now);
         activityRepository.save(activity);
-        publishAfterCommit(familyId, section);
+        publishAfterCommit(familyId, section, actorUserId);
     }
 
     /**
@@ -60,23 +65,23 @@ public class FamilyActivityService {
      * para otras conexiones, o incluso si la transaccion externa que invoco
      * recordActivity (p.ej. RecipeService.createRecipe) hiciera rollback despues.
      */
-    private void publishAfterCommit(String familyId, FamilySection section) {
+    private void publishAfterCommit(String familyId, FamilySection section, String actorUserId) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            publish(familyId, section);
+            publish(familyId, section, actorUserId);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                publish(familyId, section);
+                publish(familyId, section, actorUserId);
             }
         });
     }
 
     /** El cambio ya está confirmado: si falla el aviso en vivo, el cliente no puede recibir un error por él. */
-    private void publish(String familyId, FamilySection section) {
+    private void publish(String familyId, FamilySection section, String actorUserId) {
         try {
-            realtimePublisher.publish(familyId, section);
+            realtimePublisher.publish(familyId, section, actorUserId);
         } catch (RuntimeException exception) {
             log.warn("Family activity notice failed for section={}", section, exception);
         }
@@ -84,7 +89,7 @@ public class FamilyActivityService {
 
     @Transactional
     public void markSeen(String familyId, FamilySection section, String userId) {
-        lastSeenRepository.markSeen(userId, familyId, section.name(), Instant.now());
+        lastSeenRepository.markLatestSeen(userId, familyId, section.name());
     }
 
     @Transactional(readOnly = true)

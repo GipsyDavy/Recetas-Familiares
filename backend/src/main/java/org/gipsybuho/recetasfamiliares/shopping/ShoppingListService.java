@@ -107,7 +107,7 @@ public class ShoppingListService {
                 continue;
             }
             for (RecipeIngredientEntity ingredient : ingredientRepository
-                    .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(menuItem.getRecipeId())) {
+                    .findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(menuItem.getRecipeId())) {
                 IngredientKey key = new IngredientKey(normalize(ingredient.getName()), normalize(ingredient.getUnit()));
                 ingredients.compute(key, (ignored, existing) -> aggregate(existing, ingredient));
             }
@@ -161,7 +161,7 @@ public class ShoppingListService {
     public void deleteShoppingList(String familyId, String shoppingListId, String userId) {
         requireEditor(familyId, userId);
         ShoppingListEntity shoppingList = requireActiveShoppingListForUpdate(familyId, shoppingListId);
-        itemRepository.findByShoppingList_IdAndDeletedFalseOrderByPositionAsc(shoppingListId)
+        itemRepository.findByShoppingList_IdAndDeletedFalseOrderByPositionAscIdAsc(shoppingListId)
                 .forEach(ShoppingListItemEntity::softDelete);
         shoppingList.softDelete();
         shoppingListRepository.save(shoppingList);
@@ -177,7 +177,7 @@ public class ShoppingListService {
     ) {
         requireMembership(familyId, userId);
         requireActiveShoppingList(familyId, shoppingListId);
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "position"));
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "position", "id"));
         Page<ShoppingListItemEntity> items = itemRepository.findByShoppingList_IdAndDeletedFalse(shoppingListId, pageable);
         return new PageResponse<>(
                 items.getContent().stream().map(this::toItemResponse).toList(),

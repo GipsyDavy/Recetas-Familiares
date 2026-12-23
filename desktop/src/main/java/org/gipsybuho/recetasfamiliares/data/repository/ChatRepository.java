@@ -147,7 +147,10 @@ public class ChatRepository {
         }
     }
 
-    private void handleActivityPing(org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos.FamilyActivityPing ping) {
+    void handleActivityPing(org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos.FamilyActivityPing ping) {
+        if (ping.actorUserId() != null && ping.actorUserId().equals(session.getUserId())) {
+            return; // lo propio no es una novedad
+        }
         sectionsWithUnseenActivity.add(ping.section());
         notifyActivityListener();
     }

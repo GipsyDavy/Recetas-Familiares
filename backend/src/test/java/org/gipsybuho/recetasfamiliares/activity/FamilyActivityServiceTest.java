@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.activity;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 
@@ -67,6 +69,18 @@ class FamilyActivityServiceTest {
         verify(lastSeenRepository).markSeen(ACTOR_ID, FAMILY_ID, "RECIPE", activity.getLastActivityAt());
     }
 
+    /** Si el reloj del servidor retrocede, quien ya miró se quedaría sin el aviso de lo nuevo. */
+    @Test
+    void recordActivityAlwaysMovesForward() {
+        Instant later = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
+        FamilySectionActivityEntity activity = activityAt(later);
+        when(lastSeenRepository.findByUserIdAndFamilyIdAndSection(any(), any(), any())).thenReturn(Optional.empty());
+
+        service.recordActivity(FAMILY_ID, FamilySection.RECIPE, ACTOR_ID);
+
+        assertEquals(later.plus(1, ChronoUnit.MICROS), activity.getLastActivityAt());
+    }
+
     private FamilySectionActivityEntity activityAt(Instant when) {
         FamilySectionActivityEntity activity = new FamilySectionActivityEntity(FAMILY_ID, FamilySection.RECIPE, when);
         when(activityRepository.findLockedByFamilyIdAndSection(FAMILY_ID, FamilySection.RECIPE)).thenReturn(Optional.of(activity));
@@ -76,7 +90,7 @@ class FamilyActivityServiceTest {
     /** Lo subido ya está guardado: si falla el aviso en vivo, quien lo subió tiene que recibir igualmente su respuesta. */
     @Test
     void aFailedLiveNoticeDoesNotReachTheCaller() {
-        doThrow(new IllegalStateException("sin canal")).when(realtimePublisher).publish(any(), any());
+        doThrow(new IllegalStateException("sin canal")).when(realtimePublisher).publish(any(), any(), any());
         activityAt(Instant.EPOCH);
         when(activityRepository.findLockedByFamilyIdAndSection(FAMILY_ID, FamilySection.STOCK))
                 .thenReturn(Optional.of(new FamilySectionActivityEntity(FAMILY_ID, FamilySection.STOCK, Instant.EPOCH)));
@@ -90,8 +104,8 @@ class FamilyActivityServiceTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
-        verify(realtimePublisher).publish(FAMILY_ID, FamilySection.RECIPE);
-        verify(realtimePublisher).publish(FAMILY_ID, FamilySection.STOCK);
+        verify(realtimePublisher).publish(FAMILY_ID, FamilySection.RECIPE, ACTOR_ID);
+        verify(realtimePublisher).publish(FAMILY_ID, FamilySection.STOCK, ACTOR_ID);
     }
 
     @Test

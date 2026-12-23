@@ -252,6 +252,26 @@ class RecetasViewModelTest {
             coVerify(exactly = 1) { recipeRepository.loadPage(1) }
         }
 
+    /** La señal en vivo llega a toda la familia, también a quien hizo el cambio. */
+    @Test
+    fun `un cambio propio no enciende el aviso de novedades y el de otra persona si`() = runTest(mainDispatcherRule.dispatcher) {
+        val chat = mockk<org.gipsybuho.recetasfamiliares.data.repository.ChatRepository>(relaxed = true)
+        val onPing = io.mockk.slot<(org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto) -> Unit>()
+        every { container.chatRepository } returns chat
+        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), capture(onPing)) } returns mockk(relaxed = true)
+        every { sessionStore.userId } returns "yo"
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        fun ping(json: String) = onPing.captured(com.google.gson.Gson().fromJson(json, org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto::class.java))
+
+        ping("""{"section":"RECIPE","actorUserId":"yo"}""")
+        assertEquals(emptySet<String>(), viewModel.sectionsWithUnseenActivity.value)
+
+        ping("""{"section":"STOCK","actorUserId":"otra"}""")
+        ping("""{"section":"NOTE"}""") // un servidor anterior no dice quién fue
+        assertEquals(setOf("STOCK", "NOTE"), viewModel.sectionsWithUnseenActivity.value)
+    }
+
     /** El servidor solo deja escribir a quien administra la familia: el rechazo se explica, no se calla. */
     @Test
     fun `si el servidor rechaza lo guardado se avisa en lenguaje claro`() = runTest(mainDispatcherRule.dispatcher) {

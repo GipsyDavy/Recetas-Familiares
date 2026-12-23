@@ -20,7 +20,7 @@ public class FamilyActivityRealtimePublisher {
         return TOPIC_PREFIX + familyId + TOPIC_SUFFIX;
     }
 
-    public void publish(String familyId, FamilySection section) {
-        messagingTemplate.convertAndSend(topicFor(familyId), new FamilyActivityPing(section));
+    public void publish(String familyId, FamilySection section, String actorUserId) {
+        messagingTemplate.convertAndSend(topicFor(familyId), new FamilyActivityPing(section, actorUserId));
     }
 }

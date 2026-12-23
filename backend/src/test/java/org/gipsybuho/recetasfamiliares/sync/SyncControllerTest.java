@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.sync;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,11 +12,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1131,7 +1135,7 @@ class SyncControllerTest {
     @Test
     void pushLocksItsRowsInIdOrderWhateverOrderTheyComeIn() throws Exception {
         RegisteredUser user = register(uniqueEmail("sync-lock-order"), "Familia Orden");
-        java.util.List<String> ids = java.util.stream.Stream.generate(() -> UUID.randomUUID().toString()).limit(2).sorted().toList();
+        java.util.List<String> ids = Stream.generate(() -> UUID.randomUUID().toString()).limit(2).sorted().toList();
         String first = rowOf("stockItems", ids.get(0), null, null);
         String second = rowOf("stockItems", ids.get(1), null, null);
         pushSync(user, pushOf("stockItems", first + ", " + second)).andExpect(status().isOk());
@@ -1346,6 +1350,38 @@ class SyncControllerTest {
                   ]
                 }
                 """.formatted(itemId, shoppingListId, baseSyncVersion);
+    }
+
+    /** Dos personas añaden a la vez algo en la misma posición: el orden tiene que ser el mismo para todas, siempre. */
+    @Test
+    void contentInTheSamePositionHasAFixedOrder() throws Exception {
+        RegisteredUser user = register(uniqueEmail("sync-order"), "Familia Sync Orden");
+        String recipeId = UUID.randomUUID().toString();
+        String listId = UUID.randomUUID().toString();
+        List<String> ids = Stream.generate(() -> UUID.randomUUID().toString()).limit(6).sorted().toList();
+        String rows = ids.reversed().stream()
+                .map(id -> "{'id':'%s','recipeId':'%s','shoppingListId':'%s','position':3,'name':'Sal','instruction':'Salar','checked':false,'deleted':false}"
+                        .formatted(id, recipeId, listId))
+                .collect(Collectors.joining(","));
+        pushSync(user, """
+                {'recipes':[{'id':'%s','title':'Sopa','deleted':false}],'ingredients':[%s],'steps':[%s],
+                 'shoppingLists':[{'id':'%s','name':'Compra','deleted':false}],'shoppingListItems':[%s]}
+                """.formatted(recipeId, rows, rows, listId, rows).replace('\'', '"')).andExpect(status().isOk());
+
+        for (String path : List.of("recipes/" + recipeId + "/ingredients", "recipes/" + recipeId + "/steps")) {
+            assertIds(user, path, "", ids);
+        }
+        // Página a página, un empate sin resolver repite unos y se salta otros
+        assertIds(user, "shopping-lists/" + listId + "/items?size=3&page=0", "/items", ids.subList(0, 3));
+        assertIds(user, "shopping-lists/" + listId + "/items?size=3&page=1", "/items", ids.subList(3, 6));
+    }
+
+    private void assertIds(RegisteredUser user, String path, String rows, List<String> ids) throws Exception {
+        String body = mockMvc.perform(get("/api/v1/families/" + user.familyId() + "/" + path)
+                        .header("Authorization", "Bearer " + user.accessToken()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertEquals(ids, objectMapper.readTree(body).at(rows).findValuesAsText("id"));
     }
 
     private org.springframework.test.web.servlet.ResultActions pushSync(RegisteredUser user, String body) throws Exception {

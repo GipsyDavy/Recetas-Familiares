@@ -461,8 +461,8 @@ class RecipeControllerTest {
                         .header("Authorization", "Bearer " + user.accessToken()))
                 .andExpect(status().isNoContent());
 
-        List<RecipeIngredientEntity> ingredients = ingredientRepository.findByRecipe_IdOrderByPositionAsc(recipeId);
-        List<RecipeStepEntity> steps = stepRepository.findByRecipe_IdOrderByPositionAsc(recipeId);
+        List<RecipeIngredientEntity> ingredients = ingredientRepository.findByRecipe_IdOrderByPositionAscIdAsc(recipeId);
+        List<RecipeStepEntity> steps = stepRepository.findByRecipe_IdOrderByPositionAscIdAsc(recipeId);
 
         org.assertj.core.api.Assertions.assertThat(ingredients)
                 .hasSize(1)

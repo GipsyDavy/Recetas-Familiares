@@ -47,11 +47,11 @@ interface RecipeIngredientDao {
         SELECT ri.* FROM recipe_ingredients ri
         INNER JOIN recipes r ON r.id = ri.recipeId
         WHERE ri.recipeId = :recipeId AND r.familyId = :familyId AND ri.deleted = 0
-        ORDER BY ri.position ASC
+        ORDER BY ri.position ASC, ri.id ASC
     """)
     fun observeIngredients(recipeId: String, familyId: String): Flow<List<RecipeIngredientEntity>>
 
-    @Query("SELECT * FROM recipe_ingredients WHERE recipeId IN (:recipeIds) AND deleted = 0 ORDER BY position ASC")
+    @Query("SELECT * FROM recipe_ingredients WHERE recipeId IN (:recipeIds) AND deleted = 0 ORDER BY position ASC, id ASC")
     suspend fun findByRecipeIds(recipeIds: List<String>): List<RecipeIngredientEntity>
 
     @Query("""
@@ -102,11 +102,11 @@ interface RecipeStepDao {
         SELECT rs.* FROM recipe_steps rs
         INNER JOIN recipes r ON r.id = rs.recipeId
         WHERE rs.recipeId = :recipeId AND r.familyId = :familyId AND rs.deleted = 0
-        ORDER BY rs.position ASC
+        ORDER BY rs.position ASC, rs.id ASC
     """)
     fun observeSteps(recipeId: String, familyId: String): Flow<List<RecipeStepEntity>>
 
-    @Query("SELECT * FROM recipe_steps WHERE recipeId IN (:recipeIds) AND deleted = 0 ORDER BY position ASC")
+    @Query("SELECT * FROM recipe_steps WHERE recipeId IN (:recipeIds) AND deleted = 0 ORDER BY position ASC, id ASC")
     suspend fun findByRecipeIds(recipeIds: List<String>): List<RecipeStepEntity>
 
     /** Al borrar una receta el servidor borra su contenido: solo se sube el de las demás. */
@@ -225,7 +225,7 @@ interface ShoppingListItemDao {
         SELECT sli.* FROM shopping_list_items sli
         INNER JOIN shopping_lists sl ON sl.id = sli.shoppingListId
         WHERE sli.shoppingListId = :shoppingListId AND sl.familyId = :familyId AND sli.deleted = 0
-        ORDER BY sli.position ASC
+        ORDER BY sli.position ASC, sli.id ASC
     """)
     fun observeItems(shoppingListId: String, familyId: String): Flow<List<ShoppingListItemEntity>>
 
@@ -355,7 +355,7 @@ interface RecipePhotoDao {
         SELECT rp.* FROM recipe_photos rp
         INNER JOIN recipes r ON r.id = rp.recipeId
         WHERE rp.recipeId = :recipeId AND r.familyId = :familyId AND rp.deleted = 0
-        ORDER BY rp.position ASC
+        ORDER BY rp.position ASC, rp.id ASC
     """)
     fun observePhotos(recipeId: String, familyId: String): Flow<List<RecipePhotoEntity>>
 
@@ -363,7 +363,7 @@ interface RecipePhotoDao {
         SELECT rp.* FROM recipe_photos rp
         INNER JOIN recipes r ON r.id = rp.recipeId
         WHERE rp.recipeId = :recipeId AND r.familyId = :familyId AND rp.deleted = 0
-        ORDER BY rp.position ASC LIMIT 1
+        ORDER BY rp.position ASC, rp.id ASC LIMIT 1
     """)
     suspend fun findFirstByRecipeId(recipeId: String, familyId: String): RecipePhotoEntity?
 

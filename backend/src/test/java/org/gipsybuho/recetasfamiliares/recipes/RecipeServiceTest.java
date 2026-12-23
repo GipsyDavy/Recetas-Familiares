@@ -122,7 +122,7 @@ class RecipeServiceTest {
             ReflectionTestUtils.setField(copy, "id", "copy-1");
             return copy;
         });
-        when(ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc("recipe-1"))
+        when(ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc("recipe-1"))
                 .thenReturn(List.of(new RecipeIngredientEntity(
                         source,
                         1,
@@ -131,9 +131,9 @@ class RecipeServiceTest {
                         "ud",
                         "maduro"
                 )));
-        when(stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc("recipe-1"))
+        when(stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc("recipe-1"))
                 .thenReturn(List.of(new RecipeStepEntity(source, 1, "Cortar", 5)));
-        when(photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc("recipe-1"))
+        when(photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc("recipe-1"))
                 .thenReturn(List.of(new RecipePhotoEntity(
                         source,
                         1,

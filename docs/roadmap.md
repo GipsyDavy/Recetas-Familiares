@@ -16,7 +16,7 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
 | 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas); y retirar del teléfono lo que quedó de una receta borrada, que salía en las sugerencias de la compra (R35, H37). Despensa y notas pasan a guardarse primero en el teléfono, como recetas y compra | Android | H |
 | 2.2b | Que lo nuevo en despensa y notas se guarde en la familia en la que se abrió el formulario, como ya hacen las recetas (R113), y que una cantidad con coma no borre la que hubiera (R121). **Antes de la próxima versión de Android** | Android | H |
-| 2.3a | Que un cambio propio no encienda el aviso de novedades de quien lo hace; que mirar una sección mientras otra persona guarda no apague su aviso (R43, R44, H42); y un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31) | Servidor, Android, escritorio | H |
+| 2.3a | Que un cambio propio no encienda el aviso de novedades de quien lo hace; que mirar una sección mientras otra persona guarda no apague su aviso (R43, R44, H42); y un orden fijo cuando dos personas añaden pasos, ingredientes, productos o fotos a la vez (R31) | Servidor, Android, escritorio | H |
 | 2.3b | Avisar cuando un conflicto descarta un cambio propio; no volver a subir lo que se descartó al borrar la receta (R33); y que cambiar un dato de un ingrediente no pise los demás (R112) | Android | H |
 | 2.3c | Que invitar, cambiar roles o datos de miembros, expulsar, abrir una conversación privada, la foto del grupo y el chat actúen siempre en la familia que se ve, aunque la activa cambie sola (H151, C1). **Antes de la próxima versión de Android** | Android | H |
 | 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube así recetas, despensa y notas | Servidor | H |
@@ -62,6 +62,13 @@ Notas:
   [Antigravity](operations/validation/fix-2026-12-23-familia-formulario/antigravity.md) del 2.2b. Las pruebas que piden R160 y R161 van con el 2.3b. C1 es el
   chat de la familia: toma la familia al enviar, y el chat abierto no se cierra si la familia activa cambia sola. El servidor corta la conexión de quien
   deja la familia, así que solo cabe en el instante entre las dos cosas.
+- **R170 a R175 y H160 a H162** están en los informes de
+  [Codex](operations/validation/fix-2026-12-23-avisos-y-orden/codex.md) y
+  [Antigravity](operations/validation/fix-2026-12-23-avisos-y-orden/antigravity.md) del 2.3a. Las pruebas que piden R173, R174, R175 y H160 van con el
+  6.2, que vuelve a tocar el servidor. Sin sprint todavía: un cambio propio puede salir como novedad si, mientras se guarda, la misma persona mira esa
+  sección en otro dispositivo (R170); una hora de visita adelantada por el servidor anterior puede tapar novedades hasta que el reloj la pase (R171);
+  los identificadores con mayúsculas, que ninguna aplicación genera, podrían ordenarse distinto en el servidor y en el teléfono (R172); y al copiar una receta
+  con dos pasos en la misma posición, esos dos pueden cambiar de orden (H161).
 - **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3a, al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
 - **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).

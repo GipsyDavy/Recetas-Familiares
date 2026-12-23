@@ -42,8 +42,8 @@ public class RecipePhotoService {
     ) {
         requireActiveRecipeForMember(familyId, recipeId, userId);
         List<RecipePhotoEntity> photos = includeDeleted
-                ? photoRepository.findByRecipe_IdOrderByPositionAsc(recipeId)
-                : photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
+                ? photoRepository.findByRecipe_IdOrderByPositionAscIdAsc(recipeId)
+                : photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId);
         return photos.stream().map(this::toResponse).toList();
     }
 
@@ -119,7 +119,7 @@ public class RecipePhotoService {
         }
 
         int nextPosition = photoRepository
-                .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+                .findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .stream().mapToInt(RecipePhotoEntity::getPosition).max().orElse(0) + 1;
 
         String trimmedCaption = (caption != null && !caption.isBlank()) ? caption.trim() : null;

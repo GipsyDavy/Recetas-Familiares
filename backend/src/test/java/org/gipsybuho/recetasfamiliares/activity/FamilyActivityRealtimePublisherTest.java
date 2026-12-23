@@ -10,14 +10,14 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 class FamilyActivityRealtimePublisherTest {
 
     @Test
-    void publishesSectionOnlyNoContent() {
+    void publishesSectionAndActorButNoContent() {
         SimpMessagingTemplate messagingTemplate = Mockito.mock(SimpMessagingTemplate.class);
         FamilyActivityRealtimePublisher publisher = new FamilyActivityRealtimePublisher(messagingTemplate);
 
-        publisher.publish("fam-1", FamilySection.RECIPE);
+        publisher.publish("fam-1", FamilySection.RECIPE, "user-1");
 
         verify(messagingTemplate).convertAndSend(
                 eq("/topic/families/fam-1/activity"),
-                eq(new FamilyActivityPing(FamilySection.RECIPE)));
+                eq(new FamilyActivityPing(FamilySection.RECIPE, "user-1")));
     }
 }

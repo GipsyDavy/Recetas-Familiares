@@ -124,11 +124,11 @@ public class RecipeService {
     public void deleteRecipe(String familyId, String recipeId, String userId) {
         requireEditor(familyId, userId);
         RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
-        ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+        ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .forEach(RecipeIngredientEntity::softDelete);
-        stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+        stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .forEach(RecipeStepEntity::softDelete);
-        photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+        photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .forEach(RecipePhotoEntity::softDelete);
         recipe.softDelete();
         recipeRepository.save(recipe);
@@ -160,7 +160,7 @@ public class RecipeService {
         ));
 
         List<RecipeIngredientEntity> ingredients = ingredientRepository
-                .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(source.getId())
+                .findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(source.getId())
                 .stream()
                 .map(ingredient -> new RecipeIngredientEntity(
                         copy,
@@ -172,7 +172,7 @@ public class RecipeService {
                 ))
                 .toList();
         List<RecipeStepEntity> steps = stepRepository
-                .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(source.getId())
+                .findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(source.getId())
                 .stream()
                 .map(step -> new RecipeStepEntity(
                         copy,
@@ -182,7 +182,7 @@ public class RecipeService {
                 ))
                 .toList();
         List<RecipePhotoEntity> photos = photoRepository
-                .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(source.getId())
+                .findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(source.getId())
                 .stream()
                 .map(photo -> new RecipePhotoEntity(
                         copy,
