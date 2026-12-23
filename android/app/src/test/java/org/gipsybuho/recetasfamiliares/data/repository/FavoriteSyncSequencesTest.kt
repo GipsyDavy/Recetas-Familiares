@@ -142,6 +142,17 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             Step.TOGGLE_BEFORE_THE_PUSH_ARRIVES, Step.TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, Step.SYNC_WITHOUT_THE_LAST_PULL),
         length = 4, sequences = 6561)
 
+    /** Queda apuntado un envío de una marca y hay otra, con distinto identificador, quitada sin subir: no son la misma. */
+    @Test
+    fun `el envio de una marca no hace dudar de otra`() = runTest {
+        reset(Start.REMOVED)
+        listOf(Step.TOGGLE, Step.PUSH_NEVER_ARRIVES, Step.TOGGLE, Step.SYNC, Step.TOGGLE_TWICE).forEach { play(it) }
+
+        assertEquals(false, looksLikeOurLostMark())
+
+        finish(Afterwards.MARKED_BY_ANOTHER)
+    }
+
     private fun playAll(choices: List<Step>, length: Int, sequences: Int) = runTest(timeout = 10.minutes) {
         reset(start)
         val failures = mutableListOf<String>()

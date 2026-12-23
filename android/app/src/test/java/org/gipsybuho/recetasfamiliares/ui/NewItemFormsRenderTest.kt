@@ -75,7 +75,11 @@ class NewItemFormsRenderTest {
         val item = StockItemEntity("s-1", "fam-1", "Leche", 2.0, "l", 1.0, null, null, T0, T0, 1L, false)
         compose.setContent { StockForm(item, onSave = { _, quantity, _, threshold, _, _ -> saved += quantity to threshold }, onCancel = {}) }
 
-        val fields = mapOf("Cantidad" to INVALID_STOCK_QUANTITY, "Umbral de stock bajo" to INVALID_STOCK_THRESHOLD)
+        // Escritos aquí: comparados con las constantes, dos avisos iguales o sin el motivo pasarían
+        val fields = mapOf(
+            "Cantidad" to "La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5",
+            "Umbral de stock bajo" to "El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5"
+        )
         for ((field, problem) in fields) {
             for (wrong in listOf("1,5,2", "-1")) {
                 compose.onNodeWithText(field).performTextReplacement(wrong)

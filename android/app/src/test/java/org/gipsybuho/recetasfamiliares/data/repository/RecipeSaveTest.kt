@@ -11,10 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
@@ -451,10 +451,80 @@ class RecipeSaveTest {
             assertEquals(listOf("Mezclar bien", "Hornear bien"), server.liveSteps("r-1"))
             assertEquals(server.contents(), onPhone())
             assertEquals(false, sync.hasPending())
-            withContext(Dispatchers.IO) { database.clearAllTables() }
-            cursor = null
-            listOf(server.recipes, server.ingredients, server.steps).forEach { it.clear() }
+            assertEquals(listOf("Tarta de Lola" to DiscardedChange.DELETE), discarded())
+            clearEverything()
         }
+    }
+
+    // Avisar de lo que se pierde
+
+    @Test
+    fun `se avisa si gana el titulo o el ingrediente de otra persona`() = runTest {
+        givenSyncedRecipe()
+        val lostIngredient = { form: RecipeInput -> form.copy(ingredients = form.ingredients.map { if (it.name == "Harina") it.copy(name = "Maicena") else it }) }
+        openForm().save { it.copy(title = "Bizcocho") }
+        server.rename("r-1", "Tarta de Lola")
+        sync.pushThenPull()
+        assertEquals(listOf("Tarta de Lola" to DiscardedChange.EDIT), discarded())
+        database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first().map { it.occurrence })
+
+        openForm().save(lostIngredient)
+        server.changeIngredient("i-1", "Harina de fuerza")
+        sync.pushThenPull()
+
+        assertEquals("lo del ingrediente se cuenta como de su receta", listOf("Tarta de Lola" to DiscardedChange.EDIT), discarded())
+        database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first().map { it.occurrence })
+
+        openForm().save { form -> form.copy(steps = form.steps.map { it.copy(instruction = it.instruction + " bien") }) }
+        server.changeStep("s-1", "Mezclar despacio")
+        sync.pushThenPull()
+
+        assertEquals("y lo del paso", listOf("Tarta de Lola" to DiscardedChange.EDIT), discarded())
+    }
+
+    /** Quitar algo de ella no se cuenta: ya no está, que es lo que se quería. */
+    @Test
+    fun `se avisa si otra persona borro la receta que se estaba cambiando`() = runTest {
+        val changes = listOf<Pair<(RecipeInput) -> RecipeInput, Boolean>>(
+            { it: RecipeInput -> it.copy(title = "Bizcocho") } to true,
+            { it: RecipeInput -> it.copy(ingredients = it.ingredients.map { i -> i.copy(name = "${i.name} fina") }) } to true,
+            { it: RecipeInput -> it.copy(steps = it.steps.map { s -> s.copy(timerMinutes = 7) }) } to true,
+            { it: RecipeInput -> it.copy(ingredients = it.ingredients.take(1)) } to false,
+            { it: RecipeInput -> it.copy(steps = it.steps.take(1)) } to false
+        )
+        for ((change, lost) in changes) {
+            givenSyncedRecipe()
+            openForm().save(change)
+            server.removeRecipe("r-1")
+
+            repeat(2) { sync.pushThenPull() }
+
+            assertEquals(if (lost) listOf(DiscardedChange.EDIT_OF_DELETED) else emptyList(), discarded().map { it.second })
+            clearEverything()
+        }
+    }
+
+    /** Sin nada propio perdido no hay nada que contar. */
+    @Test
+    fun `no se avisa de los cambios de otras personas ni de lo que no se pierde`() = runTest {
+        givenSyncedRecipe()
+        server.rename("r-1", "Tarta de Lola")
+        sync.pushThenPull()
+        openForm().save { it.copy(ingredients = it.ingredients + ingredient("Azúcar")) }
+        server.describe("r-1", "Receta de la abuela")
+        repeat(2) { sync.pushThenPull() }
+        openForm().save { it.copy(title = "Igual") }
+        server.rename("r-1", "Igual")
+        server.describe("r-1", "Receta de la abuela")
+        val own = openForm()
+        assertEquals("Igual", own.recipe.title)
+        own.save { form -> form.copy(ingredients = form.ingredients.map { it.copy(name = it.name + " de aquí") }) }
+        recipes.delete(openForm().recipe)
+        server.removeRecipe("r-1")
+
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(emptyList<Any>(), discarded())
     }
 
     /** El servidor rechaza el lote entero: lo demás tiene que subir, y lo de la receta borrada no puede quedar en cola. */
@@ -614,6 +684,51 @@ class RecipeSaveTest {
         assertEquals("lo añadido al final va detrás de lo que llegó entretanto", listOf(1, 2, 3, 4), server.liveIngredients("r-1").map { it.position })
     }
 
+    /** Lo mismo dentro de un ingrediente o un paso: solo se cambia el dato que la persona tocó. */
+    @Test
+    fun `cambiar un dato de un ingrediente o un paso no pisa los que cambio otra persona`() = runTest {
+        givenSyncedRecipe()
+        val form = openForm()
+        server.changeIngredient("i-1") { it.copy(quantity = 300.0, unit = "g", note = "cernida") }
+        server.changeIngredient("i-2") { it.copy(name = "Huevos grandes", note = "a temperatura ambiente") }
+        server.changeStep("s-1", "Mezclar despacio")
+        server.changeStep("s-2") { it.copy(timerMinutes = 40) }
+        sync.pushThenPull()
+
+        form.save {
+            it.copy(
+                ingredients = listOf(it.ingredients[0].copy(name = "Harina integral"), it.ingredients[1].copy(quantity = 4.0)),
+                steps = listOf(it.steps[0].copy(timerMinutes = 5), it.steps[1].copy(instruction = "Hornear bien"))
+            )
+        }
+        sync.pushThenPull()
+
+        assertEquals(
+            listOf(listOf("Harina integral", 300.0, "g", "cernida"), listOf("Huevos grandes", 4.0, null, "a temperatura ambiente")),
+            server.liveIngredients("r-1").map { listOf(it.name, it.quantity, it.unit, it.note) }
+        )
+        assertEquals(
+            listOf("Mezclar despacio" to 5, "Hornear bien" to 40),
+            listOf("s-1", "s-2").map { id -> server.steps.getValue(id).let { it.instruction to it.timerMinutes } }
+        )
+    }
+
+    /** 200 g que una persona pasa a kilos y otra a 300 no son 300 kilos: la cantidad y su unidad van juntas. */
+    @Test
+    fun `la cantidad de una persona no se mezcla con la unidad de otra`() = runTest {
+        givenSyncedRecipe()
+        server.changeIngredient("i-1") { it.copy(quantity = 200.0, unit = "g") }
+        sync.pushThenPull()
+        val form = openForm()
+        server.changeIngredient("i-1") { it.copy(quantity = 300.0, note = "cernida") }
+        sync.pushThenPull()
+
+        form.save { it.copy(ingredients = listOf(it.ingredients[0].copy(quantity = 200.0, unit = "gramos"), it.ingredients[1])) }
+        sync.pushThenPull()
+
+        assertEquals(listOf(200.0, "gramos", "cernida"), server.ingredients.getValue("i-1").let { listOf(it.quantity, it.unit, it.note) })
+    }
+
     @Test
     fun `la descripcion que otra persona cambia con el formulario abierto no se pisa`() = runTest {
         givenSyncedRecipe()
@@ -691,6 +806,14 @@ class RecipeSaveTest {
         }
         assertEquals(emptyList<Any>(), onPhone())
         assertEquals(false, sync.hasPending())
+    }
+
+    private suspend fun discarded() = database.discardedChangeDao().observe(FAMILY_ID).first().map { it.name to it.change }
+
+    private fun clearEverything() {
+        runBlocking(Dispatchers.IO) { database.clearAllTables() }
+        cursor = null
+        listOf(server.recipes, server.ingredients, server.steps).forEach { it.clear() }
     }
 
     private suspend fun givenSyncedRecipe() {
@@ -780,12 +903,20 @@ internal class FakeRecipeServer {
         touch(recipeId)
     }
 
-    fun changeIngredient(id: String, name: String) = byOthers {
-        ingredients.computeIfPresent(id) { _, it -> touch(it.recipeId); it.copy(name = name, updatedAt = now(), syncVersion = it.syncVersion + 1) }
+    fun changeIngredient(id: String, name: String) = changeIngredient(id) { it.copy(name = name) }
+
+    fun changeIngredient(id: String, change: (RecipeIngredientDto) -> RecipeIngredientDto) = byOthers {
+        ingredients.computeIfPresent(id) { _, it -> touch(it.recipeId); change(it).copy(updatedAt = now(), syncVersion = it.syncVersion + 1) }
     }
 
     fun removeIngredient(id: String) = byOthers {
         ingredients.computeIfPresent(id) { _, it -> touch(it.recipeId); it.copy(deleted = true, updatedAt = now(), syncVersion = it.syncVersion + 1) }
+    }
+
+    fun changeStep(id: String, instruction: String) = changeStep(id) { it.copy(instruction = instruction) }
+
+    fun changeStep(id: String, change: (RecipeStepDto) -> RecipeStepDto) = byOthers {
+        steps.computeIfPresent(id) { _, it -> touch(it.recipeId); change(it).copy(updatedAt = now(), syncVersion = it.syncVersion + 1) }
     }
 
     fun addStep(id: String, recipeId: String, position: Int, instruction: String) = byOthers {

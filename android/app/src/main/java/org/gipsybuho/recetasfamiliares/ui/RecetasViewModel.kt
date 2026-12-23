@@ -59,6 +59,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import okhttp3.Request
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
@@ -935,6 +936,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     val notes: StateFlow<List<FamilyNoteEntity>> = container.familyNoteRepository.notes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Cambios de aquí que perdieron contra otro dispositivo, hasta que la persona se da por enterada. */
+    val discardedChanges: StateFlow<List<DiscardedChangeEntity>> = container.syncRepository.discardedChanges
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** [shown]: solo lo que tenía delante; puede haber llegado otro entretanto. */
+    fun acknowledgeDiscarded(shown: List<DiscardedChangeEntity>) {
+        viewModelScope.launch { container.syncRepository.forgetDiscarded(shown) }
+    }
 
     val selectedTheme: StateFlow<AppTheme> = container.themePreference.selectedTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppTheme.BOSQUE)

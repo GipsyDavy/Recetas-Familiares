@@ -15,9 +15,10 @@ import androidx.room.RoomDatabase
         FavoriteRecipeEntity::class,
         FamilyNoteEntity::class,
         RecipePhotoEntity::class,
-        SentChangeEntity::class
+        SentChangeEntity::class,
+        DiscardedChangeEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class RecetasDatabase : RoomDatabase() {
@@ -34,4 +35,5 @@ abstract class RecetasDatabase : RoomDatabase() {
     abstract fun legacyCopyDao(): LegacyCopyDao
     abstract fun pendingSyncDao(): PendingSyncDao
     abstract fun sentChangeDao(): SentChangeDao
+    abstract fun discardedChangeDao(): DiscardedChangeDao
 }

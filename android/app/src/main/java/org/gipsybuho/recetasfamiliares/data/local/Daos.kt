@@ -402,6 +402,35 @@ interface PendingSyncDao {
     fun observePending(familyId: String): Flow<List<PendingRow>>
 }
 
+/** Avisos que la persona aún no ha visto: ver [DiscardedChangeEntity]. */
+@Dao
+interface DiscardedChangeDao {
+    @Query("SELECT * FROM discarded_changes WHERE familyId = :familyId ORDER BY rowid")
+    fun observe(familyId: String): Flow<List<DiscardedChangeEntity>>
+
+    @Upsert
+    suspend fun upsertAll(changes: List<DiscardedChangeEntity>)
+
+    @Query("SELECT * FROM discarded_changes WHERE id = :id")
+    suspend fun findById(id: String): DiscardedChangeEntity?
+
+    /** Los de los productos de una lista, que guarda todo lo que se quitó de ella: pasar aquí sus identificadores no tendría tope. */
+    @Query("SELECT * FROM discarded_changes WHERE id IN (SELECT id FROM shopping_list_items WHERE shoppingListId = :listId)")
+    suspend fun findByItemsOf(listId: String): List<DiscardedChangeEntity>
+
+    /** Por la vez que se avisó y no por lo avisado: puede haber llegado entretanto otro de lo mismo. */
+    @Transaction
+    suspend fun forget(occurrences: List<String>) = occurrences.chunked(MAX_QUERY_PARAMETERS).forEach { forgetChunk(it) }
+
+    @Query("DELETE FROM discarded_changes WHERE occurrence IN (:occurrences)")
+    suspend fun forgetChunk(occurrences: List<String>)
+
+    private companion object {
+        /** El tope de SQLite hasta Android 11. */
+        const val MAX_QUERY_PARAMETERS = 999
+    }
+}
+
 /** Cambios enviados cuya respuesta no ha llegado: ver [SentChangeEntity]. */
 @Dao
 interface SentChangeDao {

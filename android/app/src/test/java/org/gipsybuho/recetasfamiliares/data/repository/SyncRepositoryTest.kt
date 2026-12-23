@@ -84,6 +84,10 @@ class SyncRepositoryTest {
 
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
+        every { database.discardedChangeDao() } returns mockk(relaxUnitFun = true) {
+            coEvery { findById(any()) } returns null
+            coEvery { findByItemsOf(any()) } returns emptyList()
+        }
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findUnconfirmed(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.forgetUnsentDeletes(any()) } just Runs
@@ -487,6 +491,7 @@ class SyncRepositoryTest {
         )
         coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns listOf(pending)
         coEvery { shoppingListDao.findByIds(listOf("l-del")) } returns listOf(pending)
+        coEvery { shoppingListItemDao.findByList("l-del") } returns emptyList()
         coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
 
         repository.pushThenPull()

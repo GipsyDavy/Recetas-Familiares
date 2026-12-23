@@ -446,6 +446,9 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         }
     }
 
+    // Antes de los chats: se ve esté la pantalla que esté
+    DiscardedChanges(viewModel)
+
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
         return

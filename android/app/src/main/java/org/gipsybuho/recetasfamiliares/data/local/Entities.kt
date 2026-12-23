@@ -155,6 +155,31 @@ data class FamilyNoteEntity(
 @Entity(tableName = "sent_changes", primaryKeys = ["id", "resultVersion", "content"])
 data class SentChangeEntity(val id: String, val resultVersion: Long, val content: String, val familyId: String)
 
+enum class DiscardedKind { RECIPE, STOCK, NOTE, SHOPPING_LIST, SHOPPING_ITEM }
+
+enum class DiscardedChange {
+    /** Se quedó el cambio que se hizo a la vez en otro dispositivo. */
+    EDIT,
+
+    /** Se cambió aquí algo que se había borrado en otro dispositivo. */
+    EDIT_OF_DELETED,
+
+    /** Se borró aquí algo que se había cambiado en otro dispositivo, así que sigue estando. */
+    DELETE
+}
+
+/** Un cambio de aquí que perdió contra otro. Espera en Room porque suele saberse sin la aplicación a la vista. */
+@Entity(tableName = "discarded_changes")
+data class DiscardedChangeEntity(
+    @PrimaryKey val id: String,
+    val familyId: String,
+    val kind: DiscardedKind,
+    val name: String,
+    val change: DiscardedChange,
+    /** Distinta cada vez: darse por enterado de un aviso no se lleva otro posterior de lo mismo. */
+    val occurrence: String
+)
+
 @Entity(tableName = "recipe_photos")
 data class RecipePhotoEntity(
     @PrimaryKey val id: String,

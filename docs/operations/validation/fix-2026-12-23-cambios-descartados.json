@@ -1,0 +1,35 @@
+{
+  "commit": "c2ba0f182bea0143eae215a375e07585b655f959",
+  "ran_at": "2026-12-23T13:21:34.802Z",
+  "scope": {
+    "base_commit": "889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758",
+    "owned_paths": [
+      "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/6.json",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Entities.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/RecetasDatabase.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialog.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/DiscardedChangeTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteSyncSequencesTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeSaveTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryE2eTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialogTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/NewItemFormsRenderTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 242416
+    }
+  ]
+}
