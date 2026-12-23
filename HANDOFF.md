@@ -17,7 +17,7 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   aparece en el chat de otra familia, en otra conversación ni en la sesión de otra persona.
 - **Si la familia cambia sola** (la persona ya no está en la que veía), se entra en la que queda igual que al elegirla: se cierran los chats y los diálogos sobre
   gente de la anterior, se cargan los datos de la nueva y un mensaje lo dice en la pantalla principal.
-- **Validado sobre `PENDIENTE`:** sin validar. **Antes, sobre `aa38007`:** 498 pruebas de Android, 0 fallos; escaneo sin bloqueantes y APK de depuración. 28 errores metidos a propósito en lo corregido, todos detectados. Los de rondas anteriores no se han repetido. Sin probar en el emulador, en un móvil real ni en compilación release.
+- **Validado sobre `fc01fb5`:** 500 pruebas de Android, 0 fallos; escaneo sin bloqueantes y APK de depuración. 4 errores metidos a propósito en lo corregido, todos detectados. Sin probar en el emulador, en un móvil real ni en compilación release. **Antes, sobre `aa38007`:** 498 pruebas de Android, 0 fallos; escaneo sin bloqueantes y APK de depuración. 28 errores metidos a propósito en lo corregido, todos detectados. Los de rondas anteriores no se han repetido. Sin probar en el emulador, en un móvil real ni en compilación release.
 - **Residuos**, para el sprint 6.2:
   - Si la persona se queda sin ninguna familia con un chat abierto, el chat no se cierra solo (H205.1). Es anterior a esta tarea.
   - El fallo al cargar la bandeja avisa aunque ya se haya cerrado (R222), y el aviso de cambio de familia se repite si se abre un chat antes de que se quite (H209).
@@ -42,7 +42,7 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   - **R223 y H210:** al vaciar el chat familiar y cerrarlo antes de que respondiera el servidor, lo borrado volvía a verse al reabrirlo. Ahora se vacía al cerrarlo, como el privado. A cambio, al
     reabrirlo se espera a que cargue.
   - **R224:** la prueba del vaciado comprueba los dos órdenes de llegada de las respuestas.
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

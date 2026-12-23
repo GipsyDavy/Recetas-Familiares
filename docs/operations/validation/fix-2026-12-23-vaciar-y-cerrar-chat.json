@@ -1,0 +1,31 @@
+{
+  "commit": "fc01fb5cb9597a587ccae8729b142ab076d90de3",
+  "ran_at": "2026-12-23T15:58:15.223Z",
+  "scope": {
+    "base_commit": "af379d1c5302352dc71bf832a549ed9886f5e8c3",
+    "owned_paths": [
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepository.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ProfileScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepositoryTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyChangeScreenTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyInViewTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt"
+    ],
+    "supersedes": [
+      "fix-2026-12-23-familia-miembros-chat"
+    ]
+  },
+  "runs": [
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 309204
+    }
+  ]
+}
