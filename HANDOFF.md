@@ -27,6 +27,12 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 - **Ronda 2:** Codex pide cambios por dos caminos que abrió la corrección anterior: lo que se cambiara mientras llegaba la página siguiente podía perderse sin aviso si su
   receta o su lista acababa de volver (**R190**, Alta), y el borrado posterior de una lista podía llevarse avisos de otra descarga aún sin leer (**R191**, Alta).
   Antigravity aprueba con reservas (H180 a H182). Corregidos los dos y, de paso, R194 y H181, que es el mismo caso que R191 en las recetas.
+- **Ronda 3:** Codex da por resueltos los anteriores y pide cambios por uno nuevo, que entró al corregir la ronda 1: al borrar otra persona una lista por la que han pasado
+  muchos productos, la consulta de sus avisos supera el tope de SQLite (999 hasta Android 11), la descarga falla y vuelve a fallar siempre (**R195**, Alta). «Entendido» tenía
+  el mismo tope. Además, el aviso de un producto se perdía si se borraba aquí la lista mientras llegaba su borrado (**R196**, Media). Antigravity aprueba con reservas,
+  sin hallazgos nuevos.
+- **Decisión tras la ronda 3** (Claude Code, con la autorización de abajo): R195 es raro, pero quien lo sufriera se quedaría sin sincronizar y sin salida, así que no se
+  acepta el riesgo. Se corrige, con R196, en una tarea sucesora H.
 - **Residuos de estos avisos:**
   - Al quitar el primer ingrediente o paso, los siguientes cambian de número: si otra persona borra la receta, se avisa sin que se haya perdido nada (**R192**, Media).
   - «Más tarde» no sobrevive al giro de la pantalla, que arregla el sprint 3.1, y dura mientras la aplicación siga en memoria. El diálogo no dice cuántos avisos hay
@@ -58,7 +64,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
   - Publicada con Room 6, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 3, la última, de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** abrir la tarea sucesora, corregir R195 y R196, validar y pedir su ronda 1.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
