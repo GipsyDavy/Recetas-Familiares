@@ -7517,3 +7517,11 @@ DESPUES del `204`, en un comando aparte.
 - Nivel M, Android y escritorio. Tema nuevo Pizarra, que es el principal y el de quien no ha elegido otro; los dieciséis anteriores siguen igual y nadie
   pierde el suyo. Letras Vollkorn y Libre Franklin dentro de la app (licencia SIL OFL) y barras de navegación de pizarra en todos los temas.
 - `DESIGN.md` describe el sistema y dice en qué sprint se construye cada pieza que falta. No cambia ninguna pantalla por dentro ni saca versión.
+
+## 2026-12-24 - Pizarra en el escritorio: recetario y receta (8.1 y 8.2)
+
+- Nivel M, solo escritorio. Listado y receta lado a lado como en la maqueta: fichas de papel, etiquetas con ojal, raciones que recalculan, «5 de 7 en casa»,
+  «+ Lista», tachado de tiza y la pizarra «Hoy» con la letra de tiza.
+- Dos fallos anteriores corregidos: tras reiniciar no se volvían a pedir los favoritos, y las pantallas podían dejar de enterarse de los cambios de la caché.
+- Sin hacer: buscar por ingrediente y filtrar por despensa (la caché de ingredientes del escritorio está incompleta tras reiniciar) y la nota media en las fichas
+  (la da el servidor receta a receta). El menú lateral de cinco apartados va aparte, con nivel H. No saca versión ni despliega nada.

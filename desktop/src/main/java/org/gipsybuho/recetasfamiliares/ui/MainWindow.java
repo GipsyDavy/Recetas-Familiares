@@ -7,6 +7,7 @@ import javafx.animation.SequentialTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -23,6 +24,7 @@ import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
@@ -88,7 +90,8 @@ public class MainWindow {
 
     public void show() {
         AppFonts.load();
-        Scene scene = new Scene(root, 1200, 780);
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        Scene scene = new Scene(root, Math.min(1400, screen.getWidth() - 40), Math.min(860, screen.getHeight() - 60));
         scene.getStylesheets().add(
                 Objects.requireNonNull(getClass().getResource("/style.css")).toExternalForm());
         ThemeManager.getInstance().attach(scene);
@@ -102,6 +105,7 @@ public class MainWindow {
         stage.setMinHeight(600);
         statusBar.getStyleClass().add("status-bar");
         root.setBottom(statusBar);
+        statusBar.managedProperty().bind(statusBar.textProperty().isNotEmpty());
         BorderPane.setMargin(statusBar, new Insets(0, 12, 4, 12));
         stage.show();
         scene.setOnKeyPressed((KeyEvent e) -> {
@@ -153,7 +157,7 @@ public class MainWindow {
                 () -> navigateTo("recipes"),
                 () -> navigateTo("stock"),
                 () -> navigateTo("notes"));
-        recipeListView = new RecipeListView(context, this::triggerSync);
+        recipeListView = new RecipeListView(context, () -> navigateTo("menu"));
         stockView = new StockView(context, this::triggerSync, this::setStatus);
         weeklyMenuView = new WeeklyMenuView(context, this::triggerSync);
         shoppingListView = new ShoppingListView(context, this::triggerSync);

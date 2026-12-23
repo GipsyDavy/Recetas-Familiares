@@ -16,6 +16,11 @@
     recetas-sidebar-active: #F1EEE6;
     recetas-active:         #F2C14E;
     recetas-on-active:      #1E2622;
+    recetas-kraft:          #CDAE7E;
+    recetas-tag:            #CDAE7E;
+    recetas-on-tag:         #2A2118;
+    recetas-tag-chosen:     recetas-primary;
+    recetas-on-tag-chosen:  recetas-primary-fg;
     recetas-text-primary:   #F1EEE6;
     recetas-text-second:    #B9C6BF;
     recetas-text-body:      #DDDCD3;

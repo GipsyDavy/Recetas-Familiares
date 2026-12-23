@@ -353,7 +353,7 @@ public class DashboardView extends ScrollPane {
         }
 
         RecipeThumbnail thumb = new RecipeThumbnail(context, RecipeThumbnail.LIST_SIZE);
-        thumb.show(recipe.coverThumbnailUrl());
+        thumb.show(recipe.coverThumbnailUrl(), recipe.title());
         card.getChildren().addAll(thumb, info);
         return card;
     }

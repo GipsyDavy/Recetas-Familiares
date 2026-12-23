@@ -47,6 +47,10 @@ class ThemeManagerTest {
             ThemeManager.AppTheme.CORAL_ABISAL, "Coral Abisal"
     );
 
+    /** El resto de temas los toma de style.css. */
+    private static final Set<String> NIGHT_TAGS = Set.of("recetas-kraft", "recetas-tag", "recetas-on-tag",
+            "recetas-tag-chosen", "recetas-on-tag-chosen");
+
     private static final Set<String> THEME_TOKENS = Set.of(
             "recetas-bg",
             "recetas-surface",
@@ -183,6 +187,9 @@ class ThemeManagerTest {
                     }
                 }
 
+                if (theme == ThemeManager.AppTheme.PIZARRA && dark) {
+                    assertTrue(tokens.removeAll(NIGHT_TAGS), "de noche las etiquetas son de cartón, no de papel");
+                }
                 assertEquals(29, tokens.size(), fileName + " debe declarar 29 tokens");
                 assertEquals(THEME_TOKENS, Set.copyOf(tokens),
                         fileName + " no cumple el contrato visual");
