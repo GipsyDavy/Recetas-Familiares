@@ -1094,85 +1094,62 @@
 }
 
 /* ── Modo cocina ────────────────────────────────────────────────────────────── */
-.cooking-root,
-.cooking-scroll {
-    -fx-background: recetas-bg;
-    -fx-background-color: recetas-bg;
-}
+.cook-frame { -fx-background-color: linear-gradient(to bottom right, derive(recetas-frame, 28%), recetas-frame 45%, derive(recetas-frame, -32%)); -fx-padding: 9; }
+.cook-board { -fx-background-radius: 6; }
+.cook-board .icon { -fx-fill: recetas-sidebar-active; }
+.cook-board .icon-muted { -fx-fill: recetas-sidebar-fg; }
+.cook-board .icon-button:hover { -fx-background-color: derive(recetas-sidebar-bg, 18%); }
+.cook-board .icon-button:focus-visible { -fx-border-color: recetas-active; }
+.cook-board .filter-tag, .cook-board .filter-tag:selected { -fx-background-color: recetas-kraft; -fx-text-fill: recetas-on-kraft; }
+.cook-board .filter-tag .icon, .cook-board .filter-tag:selected .icon { -fx-fill: recetas-on-kraft; }
+.cook-board .filter-tag:selected { -fx-background-color: recetas-sidebar-active; -fx-text-fill: recetas-sidebar-bg; }
+.cook-board .filter-tag:selected .icon { -fx-fill: recetas-sidebar-bg; }
+.cook-board .filter-tag:focus-visible { -fx-background-color: recetas-active, recetas-kraft; }
+.cook-board .filter-tag .eyelet { -fx-background-color: recetas-sidebar-bg; -fx-background-insets: 0; }
 
-.cooking-top-bar {
-    -fx-background-color: recetas-header-bg;
-    -fx-border-color: recetas-border;
-    -fx-border-width: 0 0 1 0;
-}
+.tally-done, .tally-now, .tally-left { -fx-background-radius: 4; -fx-border-radius: 4; }
+.tally-done { -fx-background-color: recetas-sidebar-active; -fx-opacity: 0.85; }
+.tally-now { -fx-background-color: recetas-active; }
+.tally-left { -fx-border-color: recetas-sidebar-active; -fx-border-style: segments(6, 4); -fx-border-width: 1.5; -fx-opacity: 0.5; }
 
-.cooking-title {
-    -fx-font-size: 15px;
+.cook-muted { -fx-font-size: 18px; -fx-text-fill: recetas-sidebar-fg; }
+.cook-step { -fx-font-family: "Vollkorn"; -fx-font-size: 36px; -fx-font-weight: bold; -fx-text-fill: recetas-active; }
+.cook-instruction { -fx-font-size: 42px; -fx-line-spacing: 6; -fx-text-fill: recetas-sidebar-active; }
+.cook-board:narrow .cook-instruction { -fx-font-size: 30px; -fx-line-spacing: 4; }
+.cook-ending { -fx-font-family: "Vollkorn"; -fx-font-size: 64px; -fx-font-weight: bold; -fx-text-fill: recetas-active; }
+.cook-next { -fx-font-size: 17px; -fx-text-fill: recetas-sidebar-fg; }
+.cook-next-label { -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
+.cook-keys { -fx-font-size: 14px; -fx-text-fill: recetas-sidebar-fg; }
+
+.cook-ring { -fx-stroke-width: 6; -fx-opacity: 0.25; }
+.cook-ring.chalk-stroke-gold { -fx-opacity: 1; }
+.cook-ring-left { -fx-stroke-width: 9; }
+.cook-time { -fx-font-family: "Vollkorn"; -fx-font-size: 72px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
+.cook-board:narrow .cook-time { -fx-font-size: 52px; }
+.cook-time.cook-time-done { -fx-text-fill: recetas-active; -fx-font-size: 52px; }
+.cook-board:narrow .cook-time.cook-time-done { -fx-font-size: 38px; }
+
+.cook-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 22;
+    -fx-border-color: recetas-sidebar-fg;
+    -fx-border-width: 1.6;
+    -fx-border-radius: 22;
+    -fx-min-height: 44;
+    -fx-padding: 0 18 0 14;
+    -fx-graphic-text-gap: 7;
+    -fx-font-size: 16px;
     -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-primary;
+    -fx-text-fill: recetas-sidebar-active;
+    -fx-cursor: hand;
 }
-
-.cooking-progress {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-primary;
-}
-
-.cooking-progress-bar > .track,
-.cooking-progress-bar > .bar {
-    -fx-background-color: recetas-surface-var;
-    -fx-background-insets: 0;
-    -fx-background-radius: 4;
-    -fx-padding: 4;
-}
-
-.cooking-progress-bar > .bar {
-    -fx-background-color: recetas-primary;
-}
-
-.cooking-instruction {
-    -fx-font-size: 34px;
-    -fx-font-weight: bold;
-    -fx-line-spacing: 8;
-    -fx-text-fill: recetas-text-primary;
-}
-
-.cooking-instruction-done {
-    -fx-font-size: 40px;
-    -fx-text-fill: recetas-primary;
-}
-
-.cooking-timer-box {
-    -fx-background-color: recetas-surface-alt;
-    -fx-background-radius: 16;
-    -fx-border-color: recetas-border;
-    -fx-border-radius: 16;
-}
-
-.cooking-timer-value {
-    -fx-font-size: 30px;
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-primary;
-}
-
-.cooking-timer-done {
-    -fx-background-color: recetas-error-bg;
-    -fx-border-color: recetas-error;
-}
-
-.cooking-timer-done .cooking-timer-value {
-    -fx-text-fill: recetas-error;
-}
-
-.cooking-nav-button {
-    -fx-font-size: 15px;
-    -fx-min-width: 180px;
-}
-
-.cooking-hint {
-    -fx-font-size: 12px;
-    -fx-text-fill: recetas-text-muted;
-}
+.cook-button:hover { -fx-background-color: derive(recetas-sidebar-bg, 18%); }
+.cook-button:focus-visible { -fx-border-color: recetas-active; -fx-border-width: 3; }
+.cook-big { -fx-background-radius: 18; -fx-border-radius: 18; -fx-border-width: 2; -fx-min-height: 64; -fx-padding: 0 26 0 26; -fx-font-size: 19px; -fx-graphic-text-gap: 10; }
+.cook-fill { -fx-background-color: recetas-sidebar-active; -fx-border-color: recetas-sidebar-active; -fx-text-fill: recetas-sidebar-bg; }
+.cook-board .cook-fill .icon { -fx-fill: recetas-sidebar-bg; }
+.cook-fill:hover { -fx-background-color: derive(recetas-sidebar-active, -8%); }
+.cook-sheet { -fx-background-radius: 6; }
 
 .recetas-dialog-pane .onboarding-dot {
     -fx-font-size: 10px;

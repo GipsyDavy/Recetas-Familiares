@@ -214,7 +214,7 @@ public class RecipeDetailView extends StackPane {
         return item;
     }
 
-    private static HBox sectionHead(String name, Label note) {
+    static HBox sectionHead(String name, Label note) {
         Label title = new Label(name);
         title.getStyleClass().add("paper-section");
         title.setMinWidth(Region.USE_PREF_SIZE);
@@ -856,7 +856,16 @@ public class RecipeDetailView extends StackPane {
 
     private void openCookingMode() {
         if (currentRecipe == null) return;
-        CookingView.open(getScene().getWindow(), currentRecipe, currentSteps);
+        String recipeId = currentRecipe.id();
+        List<CookingView.Ingredient> ingredients = currentIngredients.stream().map(ingredient -> new CookingView.Ingredient(
+                ingredient.id(), ingredient.name(), RecipeKitchen.quantityLabel(quantityOf(ingredient), ingredient.unit()),
+                ingredient.note())).toList();
+        CookingView.open(getScene().getWindow(), currentRecipe.title(), currentSteps, ingredients, servings, ready, (id, now) -> {
+            if (currentRecipe == null || !recipeId.equals(currentRecipe.id())) return; // aquí ya hay otra receta
+            if (now) ready.add(id);
+            else ready.remove(id);
+            renderIngredients();
+        });
     }
 
     // ── Favorito ──────────────────────────────────────────────────────────────

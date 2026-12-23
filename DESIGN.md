@@ -209,6 +209,11 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - Sin nota abierta se ve la pizarra «Para no olvidar», con las fijadas. Lo fijado lleva una chincheta en su ficha.
 - Antes de quitar de la vista algo sin guardar se pregunta: guardar, descartar o seguir escribiendo.
 
+### Modo cocina del escritorio
+- La ventana entera es una pizarra con marco: un paso cada vez, siempre a la misma escala y en el mismo sitio. Lo hecho va en rayas de tiza, el paso actual en oro.
+- El temporizador es un aro de tiza que se va vaciando. Los ingredientes salen en una hoja a la derecha, sin tapar el paso.
+- El desgaste de tiza va solo en lo escrito y en el aro, no en los botones.
+
 ### Por construir
 Cada pieza se hace en la primera pantalla que la usa:
 

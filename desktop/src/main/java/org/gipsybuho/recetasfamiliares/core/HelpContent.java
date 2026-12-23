@@ -127,9 +127,10 @@ public final class HelpContent {
             "Si perteneces a varias familias, puedes copiar una receta de una a otra sin volver a escribirla.")),
 
         new Section("👨‍🍳", "Modo cocina", List.of(
-            "Se abre con «Cocinar» desde una receta. Ocupa toda la pantalla y mantiene el equipo despierto mientras cocinas.",
+            "Se abre con «Cocinar» desde una receta. Ocupa toda la pantalla, y en el móvil la mantiene encendida mientras cocinas.",
             "Muestra un paso cada vez, con letra grande para leerlo de lejos.",
-            "En el ordenador: flecha derecha para avanzar, flecha izquierda para volver, barra espaciadora para el temporizador y Esc para salir.",
+            "En el ordenador: flecha derecha para avanzar, flecha izquierda para volver, barra espaciadora para el temporizador, flechas arriba y abajo si un paso no cabe entero, y Esc para salir.",
+            "En «Ingredientes» los tienes sin salir del paso, con las raciones elegidas. Lo que taches ahí queda tachado en la receta.",
             "En el móvil: desliza a izquierda o derecha para cambiar de paso.",
             "Si el paso tiene temporizador, aparece listo para arrancar. Al terminar suena y vibra, si lo tienes activado.",
             "Los sonidos de cocina están dentro del nivel «solo los importantes»: se cocina sin mirar la pantalla y conviene oírlos.")),
