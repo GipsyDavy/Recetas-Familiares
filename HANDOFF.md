@@ -1,13 +1,13 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-familia-miembros-chat`
+**Tarea activa:** `fix-2026-12-23-vaciar-y-cerrar-chat`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-23
 
 ## Retomar aquí
 
 Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main` (`af379d1`). Empezar por
-[AGENTS.md §1](AGENTS.md). Es el sprint 2.3c de la [hoja de ruta](docs/roadmap.md). Solo Android: fusionarlo no despliega nada.
+[AGENTS.md §1](AGENTS.md). Es el sprint 2.3c de la [hoja de ruta](docs/roadmap.md) y sustituye a `fix-2026-12-23-familia-miembros-chat`. Solo Android: fusionarlo no despliega nada.
 
 - **Anterior:** los sprints 2.1, 2.2, 2.2b, 2.3a, 2.3b y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos.
 - **Miembros y foto (H151):** cambiar el rol, editar, quitar o invitar a alguien, y cambiar la foto, van a la familia que se veía al pedirlo, no a la que esté
@@ -17,7 +17,7 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   aparece en el chat de otra familia, en otra conversación ni en la sesión de otra persona.
 - **Si la familia cambia sola** (la persona ya no está en la que veía), se entra en la que queda igual que al elegirla: se cierran los chats y los diálogos sobre
   gente de la anterior, se cargan los datos de la nueva y un mensaje lo dice en la pantalla principal.
-- **Validado sobre `aa38007`:** 498 pruebas de Android, 0 fallos; escaneo sin bloqueantes y APK de depuración. 28 errores metidos a propósito en lo corregido, todos detectados. Los de rondas anteriores no se han repetido. Sin probar en el emulador, en un móvil real ni en compilación release.
+- **Validado sobre `PENDIENTE`:** sin validar. **Antes, sobre `aa38007`:** 498 pruebas de Android, 0 fallos; escaneo sin bloqueantes y APK de depuración. 28 errores metidos a propósito en lo corregido, todos detectados. Los de rondas anteriores no se han repetido. Sin probar en el emulador, en un móvil real ni en compilación release.
 - **Residuos**, para el sprint 6.2:
   - Si la persona se queda sin ninguna familia con un chat abierto, el chat no se cierra solo (H205.1). Es anterior a esta tarea.
   - El fallo al cargar la bandeja avisa aunque ya se haya cerrado (R222), y el aviso de cambio de familia se repite si se abre un chat antes de que se quite (H209).
@@ -37,7 +37,12 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   - **R218 y H208:** al vaciar un chat, lo que se hubiera pedido antes (historial, mensajes anteriores y consulta de respaldo) deja de valer, y se vuelve a cargar.
   - **R219 y H206:** una conexión cerrada ya no mete mensajes en el chat reabierto, y ningún mensaje vuelve a una versión anterior (`syncVersion`).
   - **R220:** cada sesión cuenta como distinta, aunque entre otra vez la misma persona. **R221:** el aviso de versión nueva cede el sitio al de cambio de familia y vuelve después.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 3 sobre `aa38007`:** Antigravity aprueba (H210) y Codex pide cambios (R223 y R224). Agotadas las rondas, Claude Code decide corregir en esta tarea, con la autorización de abajo,
+  y no acepta ningún riesgo:
+  - **R223 y H210:** al vaciar el chat familiar y cerrarlo antes de que respondiera el servidor, lo borrado volvía a verse al reabrirlo. Ahora se vacía al cerrarlo, como el privado. A cambio, al
+    reabrirlo se espera a que cargue.
+  - **R224:** la prueba del vaciado comprueba los dos órdenes de llegada de las respuestas.
+- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
