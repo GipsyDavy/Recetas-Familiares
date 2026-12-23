@@ -7464,3 +7464,9 @@ DESPUES del `204`, en un comando aparte.
   Antigravity lo aprueban con reservas en la ronda 2.
 - Antes de la próxima versión de Android va el sprint 2.4: lo que sube la sincronización no enciende en los demás el aviso de novedades de
   recetas. Se arregla en el servidor.
+
+## 2026-12-23 - Sprint 2.4: el aviso de novedades también con lo que sube la sincronización
+
+- Tarea fix-2026-12-23-aviso-novedades-sync, solo servidor. Lo que sube la sincronización en recetas, despensa y notas enciende el aviso en el
+  resto de la familia, y dos cambios a la vez no ocultan el del otro. Al fusionarla en main se despliega en producción.
+- Después van los sprints 2.2 y 2.3. No se ha publicado ninguna versión de Android con el 2.1.
