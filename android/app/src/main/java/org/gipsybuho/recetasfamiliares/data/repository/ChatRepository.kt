@@ -33,17 +33,14 @@ class ChatRepository(
     private val gson: Gson = Gson()
 ) {
 
-    val familyId: String? get() = sessionStore.familyId
     val myUserId: String? get() = sessionStore.userId
 
-    suspend fun loadHistory(before: String? = null, limit: Int = PAGE_SIZE): ChatHistoryDto {
-        val family = requireFamily()
+    suspend fun loadHistory(family: String, before: String? = null, limit: Int = PAGE_SIZE): ChatHistoryDto {
         val history = api.chatMessages(family, before, limit)
         return history.copy(items = history.items.map(::normalizeAttachments))
     }
 
-    suspend fun send(body: String): ChatMessageDto {
-        val family = requireFamily()
+    suspend fun send(family: String, body: String): ChatMessageDto {
         val text = body.trim()
         require(text.isNotEmpty()) { "Chat message body is blank" }
         require(text.length <= CHAT_MAX_BODY_LENGTH) { "Chat message body is too long" }
@@ -52,10 +49,10 @@ class ChatRepository(
     }
 
     suspend fun sendImages(
+        family: String,
         body: String?,
         images: List<Pair<ByteArray, String>>
     ): ChatMessageDto {
-        val family = requireFamily()
         val text = body?.trim().orEmpty()
         require(text.length <= CHAT_MAX_BODY_LENGTH) { "Chat message body is too long" }
         require(images.isNotEmpty()) { "At least one chat image is required" }
@@ -75,8 +72,7 @@ class ChatRepository(
         return normalizeAttachments(api.sendChatImageMessage(family, id, bodyPart, parts))
     }
 
-    suspend fun edit(messageId: String, body: String): ChatMessageDto {
-        val family = requireFamily()
+    suspend fun edit(family: String, messageId: String, body: String): ChatMessageDto {
         val text = body.trim()
         require(messageId.isNotBlank()) { "Chat message id is blank" }
         require(text.isNotEmpty()) { "Chat message body is blank" }
@@ -84,26 +80,26 @@ class ChatRepository(
         return normalizeAttachments(api.editChatMessage(family, messageId, EditChatMessageRequestDto(text)))
     }
 
-    suspend fun delete(messageId: String): ChatMessageDto {
-        val family = requireFamily()
+    suspend fun delete(family: String, messageId: String): ChatMessageDto {
         require(messageId.isNotBlank()) { "Chat message id is blank" }
         return normalizeAttachments(api.deleteChatMessage(family, messageId))
     }
 
-    suspend fun clear() {
-        api.clearChat(requireFamily())
+    suspend fun clear(family: String) {
+        api.clearChat(family)
     }
 
-    suspend fun export(): ChatExportDto {
-        val export = api.exportChat(requireFamily())
+    suspend fun export(family: String): ChatExportDto {
+        val export = api.exportChat(family)
         return export.copy(messages = export.messages.map(::normalizeAttachments))
     }
 
     /**
      * Abre la conexion en tiempo real. Devuelve el socket para que el llamador
-     * lo cierre al salir del chat. Null si no hay familia en sesion.
+     * lo cierre al salir del chat. Null si no hay sesion.
      */
     fun openRealtime(
+        family: String,
         onMessage: (ChatMessageDto) -> Unit,
         onConnectionChange: (Boolean) -> Unit,
         onPresenceUpdate: (Set<String>) -> Unit,
@@ -112,7 +108,6 @@ class ChatRepository(
         onPrivateMessage: (PrivateMessageDto) -> Unit = {},
         onActivityPing: (FamilyActivityPingDto) -> Unit = {}
     ): ChatSocket? {
-        val family = familyId ?: return null
         val user = myUserId ?: return null
         val socket = ChatSocket(
             httpClient = httpClient,
@@ -157,9 +152,6 @@ class ChatRepository(
         val allowed = path.startsWith("/uploads/dm/") || path.startsWith("/uploads/dm_thumbnails/")
         return if (allowed) baseUrlProvider().trimEnd('/') + path else raw
     }
-
-    private fun requireFamily(): String =
-        familyId ?: throw IllegalStateException("No family in session")
 
     /**
      * Reescribe el origen de las URLs de adjunto de uploads al host del API que

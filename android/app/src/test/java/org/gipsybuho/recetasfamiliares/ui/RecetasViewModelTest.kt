@@ -258,17 +258,19 @@ class RecetasViewModelTest {
         val chat = mockk<org.gipsybuho.recetasfamiliares.data.repository.ChatRepository>(relaxed = true)
         val onPing = io.mockk.slot<(org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto) -> Unit>()
         every { container.chatRepository } returns chat
-        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), capture(onPing)) } returns mockk(relaxed = true)
+        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), capture(onPing)) } returns mockk(relaxed = true)
         every { sessionStore.userId } returns "yo"
         val viewModel = buildViewModel()
         viewModel.startChatBadge()
         fun ping(json: String) = onPing.captured(com.google.gson.Gson().fromJson(json, org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto::class.java))
 
         ping("""{"section":"RECIPE","actorUserId":"yo"}""")
+        runCurrent()
         assertEquals(emptySet<String>(), viewModel.sectionsWithUnseenActivity.value)
 
         ping("""{"section":"STOCK","actorUserId":"otra"}""")
         ping("""{"section":"NOTE"}""") // un servidor anterior no dice quién fue
+        runCurrent()
         assertEquals(setOf("STOCK", "NOTE"), viewModel.sectionsWithUnseenActivity.value)
     }
 

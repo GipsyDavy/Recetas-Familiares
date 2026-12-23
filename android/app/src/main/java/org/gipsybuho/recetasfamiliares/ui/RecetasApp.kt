@@ -98,6 +98,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -376,13 +377,16 @@ private fun ForgotPasswordDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
-    var tab by remember { mutableStateOf(MainTab.RECIPES) }
+    // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
+    var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
-    var chatOpen by remember { mutableStateOf(false) }
-    var conversationsOpen by remember { mutableStateOf(false) }
-    var initialConversation by remember { mutableStateOf<PrivateConversationDto?>(null) }
+    // Con la familia como clave: si cambia, el chat de la anterior no se queda abierto.
+    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
+    var chatOpen by remember(activeFamilyId) { mutableStateOf(false) }
+    var conversationsOpen by remember(activeFamilyId) { mutableStateOf(false) }
+    var initialConversation by remember(activeFamilyId) { mutableStateOf<PrivateConversationDto?>(null) }
     val privateChatUnread by viewModel.privateChatUnread.collectAsState()
     val recipes by viewModel.recipes.collectAsState()
     val recipeCovers by viewModel.recipeCovers.collectAsState()
@@ -411,6 +415,15 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         }
     }
 
+    // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
+    val familyNotice by viewModel.familyNotice.collectAsState()
+    LaunchedEffect(familyNotice, chatOpen || conversationsOpen) {
+        val notice = familyNotice ?: return@LaunchedEffect
+        if (chatOpen || conversationsOpen) return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
+        viewModel.familyNoticeShown(notice)
+    }
+
     // Aviso de version nueva. Una sola consulta por arranque; si el servidor no
     // responde o no hay nada publicado, no se muestra nada.
     val updateContext = androidx.compose.ui.platform.LocalContext.current
@@ -418,8 +431,9 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         viewModel.checkForUpdate(org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME)
     }
     val availableUpdate by viewModel.updateAvailable.collectAsState()
-    LaunchedEffect(availableUpdate) {
+    LaunchedEffect(availableUpdate, familyNotice != null) {
         val release = availableUpdate ?: return@LaunchedEffect
+        if (familyNotice != null) return@LaunchedEffect // no se quita solo: cede el sitio y vuelve después
         val url = release.downloadUrl ?: return@LaunchedEffect
         SoundPlayer.play(SoundEffect.ALERT)
         val result = snackbarHostState.showSnackbar(
@@ -682,8 +696,8 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                     MainTab.PROFILE  -> ProfileScreen(
                         viewModel,
                         Modifier.padding(padding),
-                        onMessageMember = { member ->
-                            viewModel.createOrGetConversation(member.userId) { conversation ->
+                        onMessageMember = { familyId, member ->
+                            viewModel.createOrGetConversation(familyId, member.userId) { conversation ->
                                 initialConversation = conversation
                                 conversationsOpen = true
                             }

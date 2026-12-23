@@ -77,6 +77,13 @@ Notas:
   de más si otra persona borra la receta (R192); un cambio de la 1.4 o anterior que nunca se subió puede perderse sin aviso (R185); el aviso de un producto
   no dice de qué lista era (H173); y una página de descarga con más de 999 listas o recetas distintas a la misma hora superaría el tope de SQLite hasta
   Android 11 (R200). Antes de publicar Android hay que probar la actualización desde la 1.5.0 instalada (Room 4 a 6).
+- **Del 2.3c quedan para el 6.2** (Android, todos de severidad baja salvo los dos anteriores a él, sin valorar): si la persona se queda sin familia con un chat
+  abierto, el chat no se cierra (H205.1); el aviso de error de la bandeja sale aunque ya se haya cerrado (R222); el de cambio de familia se repite si se
+  abre un chat antes de que se quite (H209); si la primera carga del chat falla y lo recupera la consulta de respaldo, no se pueden pedir los mensajes
+  anteriores hasta reabrirlo (R225), y sin conexión pone «Aún no hay mensajes» en vez de decir que no se pudo cargar y dejar repetirlo (H211); y una prueba del vaciado no asegura que la petición haya salido antes de cerrar (R226). Anteriores: el nombre o la foto del perfil guardados justo
+  antes de cerrar sesión pueden quedar puestos a la cuenta siguiente (`UserRepository` y `RecetasViewModel`), y un mensaje de camino al vaciar un chat, o editado después por otra persona,
+  vuelve a verse. Detalle en los informes de [Codex](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/codex.md) y [Antigravity](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/antigravity.md),
+  y en los de [la tarea que sustituye](operations/validation/fix-2026-12-23-familia-miembros-chat/codex.md).
 - **El 3.1 es H** porque cambia el manifiesto de Android, y **el 4 se parte en dos** porque los chats, los miembros y la conexión son rutas H.
 - **Guardar una receta en el escritorio** se hace en tres pasos (datos, ingredientes y pasos). Si falla a medias, reintentar un alta puede duplicar la receta;
   y quitar todos los ingredientes o todos los pasos no se guarda. Hallado en el 4.1, sin sprint todavía.
