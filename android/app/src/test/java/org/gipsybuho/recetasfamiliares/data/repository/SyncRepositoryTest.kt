@@ -280,7 +280,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val byId = pushed.captured.recipes.associateBy { it.id }
-        assertNull("creado offline no tiene version base", byId.getValue("r-new").baseSyncVersion)
+        assertEquals("lo creado aqui choca si el servidor ya lo tiene", 0L, byId.getValue("r-new").baseSyncVersion)
         assertEquals(3L, byId.getValue("r-edited").baseSyncVersion)
         assertEquals(false, byId.getValue("r-edited").deleted)
         assertEquals(2L, byId.getValue("r-deleted").baseSyncVersion)
@@ -311,7 +311,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val stockById = pushed.captured.stockItems!!.associateBy { it.id }
-        assertNull(stockById.getValue("s-new").baseSyncVersion)
+        assertEquals(0L, stockById.getValue("s-new").baseSyncVersion)
         assertEquals(false, stockById.getValue("s-new").deleted)
         assertEquals(8L, stockById.getValue("s-deleted").baseSyncVersion)
         assertEquals(true, stockById.getValue("s-deleted").deleted)
@@ -368,7 +368,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val byId = pushed.captured.shoppingLists!!.associateBy { it.id }
-        assertNull(byId.getValue("l-new").baseSyncVersion)
+        assertEquals(0L, byId.getValue("l-new").baseSyncVersion)
         assertEquals(5L, byId.getValue("l-renamed").baseSyncVersion)
         assertEquals("Fiesta", byId.getValue("l-renamed").name)
         assertEquals("Semana", byId.getValue("l-new").name)
@@ -390,7 +390,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val byId = pushed.captured.shoppingListItems!!.associateBy { it.id }
-        assertNull(byId.getValue("i-new").baseSyncVersion)
+        assertEquals(0L, byId.getValue("i-new").baseSyncVersion)
         assertEquals(2L, byId.getValue("i-edited").baseSyncVersion)
         val deleted = byId.getValue("i-deleted")
         assertEquals(true, deleted.deleted)
@@ -857,7 +857,7 @@ class SyncRepositoryTest {
 
     /** Quizá llegó al servidor con el ACK perdido: se manda el borrado y, si el servidor no lo tenía, se borra del todo. */
     @Test
-    fun `un borrado sin version base que el servidor no tenia se borra del todo`() = runTest {
+    fun `un borrado de algo que el servidor no tenia se borra del todo`() = runTest {
         stubNoOtherPending()
         val sentList = shoppingListEntity("l-gone", 0L, deleted = true)
         val sentItem = shoppingItemEntity("i-gone", 0L).copy(deleted = true)
@@ -873,7 +873,7 @@ class SyncRepositoryTest {
 
         repository.pushThenPull()
 
-        assertNull(pushed.captured.shoppingLists!!.single().baseSyncVersion)
+        assertEquals(0L, pushed.captured.shoppingLists!!.single().baseSyncVersion)
         assertEquals(true, pushed.captured.shoppingLists!!.single().deleted)
         coVerify { shoppingListDao.deleteById("l-gone") }
         coVerify { shoppingListItemDao.deleteByListId("l-gone") }

@@ -322,9 +322,10 @@ interface FamilyNoteDao {
     @Query("DELETE FROM family_notes WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
     suspend fun forgetUnsentDeletes(ids: List<String>)
 
+    /** Solo si el servidor confirmó el borrado: el que espera para subir puede no valer. */
     @Query("""
         UPDATE family_notes SET recipeId = NULL, recipeTitle = NULL
-        WHERE familyId = :familyId AND syncVersion <= 0 AND recipeId IN (SELECT id FROM recipes WHERE deleted = 1)
+        WHERE familyId = :familyId AND syncVersion <= 0 AND recipeId IN (SELECT id FROM recipes WHERE deleted = 1 AND syncVersion > 0)
     """)
     suspend fun detachFromDeletedRecipes(familyId: String)
 

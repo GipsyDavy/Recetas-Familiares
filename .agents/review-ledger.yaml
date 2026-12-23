@@ -602,7 +602,7 @@ tasks:
     name: "Android no pierde cambios al sincronizar, tampoco en lo recién creado"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
     blockers_open: 3

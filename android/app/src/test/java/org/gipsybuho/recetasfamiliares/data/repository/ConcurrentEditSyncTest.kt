@@ -6,17 +6,20 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.SentChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
@@ -436,6 +439,296 @@ class ConcurrentEditSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
+    /** Lo enviado va sin receta, pero aquí no se separa hasta saber que el borrado valió. */
+    @Test
+    fun `una nota conserva su receta si el servidor rechaza borrarla`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(syncVersion = 3L).copy(recipeId = "r-1", recipeTitle = "Tarta")))
+        notes.update(database.familyNoteDao().findByIds(listOf("n-1")).single(), "Nota", "Segunda", false)
+        recipes.delete(recipe(syncVersion = 3L))
+        whilePushing {
+            if (pushed.last().recipes.any { it.baseSyncVersion != 4L }) throw FakeRecipeServer.http(409)
+            page(familyNotes = listOf(noteDto("Segunda", 4L).copy(recipeId = pushed.last().familyNotes.orEmpty().single().recipeId)))
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(recipes = listOf(recipeDto("Tarta de Lola", 4L))) andThen page()
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(null, "r-1"), pushed.map { it.familyNotes.orEmpty().single().recipeId })
+        val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+        assertEquals(Triple("Segunda", "r-1", 4L), Triple(shown.body, shown.recipeId, shown.syncVersion))
+        assertEquals(false, sync.hasPending())
+    }
+
+    @Test
+    fun `una nota se separa de su receta cuando el servidor confirma el borrado`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(body = "Segunda", syncVersion = -3L).copy(recipeId = "r-1", recipeTitle = "Tarta")))
+        recipes.delete(recipe(syncVersion = 3L))
+        whilePushing { page(recipes = listOf(recipeDto("Tarta", 4L).copy(deleted = true)), familyNotes = listOf(noteDto("Segunda", 4L))) }
+
+        sync.pushThenPull()
+
+        assertEquals(1, pushed.size)
+        assertEquals(listOf(null), pushed.single().familyNotes.orEmpty().map { it.recipeId })
+        val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+        assertEquals(listOf(null, null, 4L), listOf(shown.recipeId, shown.recipeTitle, shown.syncVersion))
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** El borrado y la nota llegaron, pero aquí no se supo. */
+    @Test
+    fun `una nota se separa de su receta borrada aunque se pierda la respuesta`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(body = "Segunda", syncVersion = -3L).copy(recipeId = "r-1", recipeTitle = "Tarta")))
+        recipes.delete(recipe(syncVersion = 3L))
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        whilePushing {
+            val request = pushed.last()
+            if (request.recipes.any { it.baseSyncVersion != 4L } || request.familyNotes.orEmpty().any { it.baseSyncVersion != 4L }) throw FakeRecipeServer.http(409)
+            if (request.familyNotes.orEmpty().any { it.recipeId != null }) throw FakeRecipeServer.http(400)
+            page(familyNotes = request.familyNotes.orEmpty().map { noteDto(it.body!!, 5L) })
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+            page(recipes = listOf(recipeDto("Tarta", 4L).copy(deleted = true)), familyNotes = listOf(noteDto("Segunda", 4L))) andThen page()
+
+        repeat(2) { sync.pushThenPull() }
+
+        val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+        assertEquals("Segunda" to null, shown.body to shown.recipeId)
+        assertEquals(false, sync.hasPending())
+    }
+
+    // Altas cuya respuesta se perdió
+
+    /** Quien la creó no ha vuelto a tocarla o sí, pero lo que otra persona guardó llegó antes. */
+    @Test
+    fun `un alta sin respuesta no pisa lo que otra persona cambio despues`() = runTest {
+        for (change in listOf<suspend () -> Unit>({ }, { editCreated() }, { deleteCreated() })) for (pullFirst in listOf(false, true)) {
+            val server = createWithoutResponse()
+            server.item = server.item!!.copy(quantity = 9.0, updatedAt = LATER, syncVersion = 2L)
+            server.note = server.note!!.copy(body = "Leche y pan", updatedAt = LATER, syncVersion = 2L)
+            change()
+
+            if (pullFirst) sync.pullOnce()
+            sync.pushThenPull()
+
+            assertEquals(9.0 to 2L, server.item!!.let { it.quantity to it.syncVersion })
+            assertEquals("Leche y pan" to 2L, server.note!!.let { it.body to it.syncVersion })
+            assertEquals(listOf(9.0), database.stockDao().observeStock(FAMILY_ID).first().map { it.quantity })
+            assertEquals(listOf("Leche y pan"), database.familyNoteDao().observeNotes(FAMILY_ID).first().map { it.body })
+            assertEquals(false, sync.hasPending())
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+        }
+    }
+
+    @Test
+    fun `lo cambiado o borrado tras un alta sin respuesta llega al servidor`() = runTest {
+        for (pullFirst in listOf(false, true)) {
+            val edited = createWithoutResponse()
+            editCreated()
+            if (pullFirst) sync.pullOnce()
+            sync.pushThenPull()
+            assertEquals(listOf(5.0, "Pan"), listOf(edited.item!!.quantity, edited.note!!.body))
+            assertEquals(false, sync.hasPending())
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+
+            val deleted = createWithoutResponse()
+            deleteCreated()
+            if (pullFirst) sync.pullOnce()
+            sync.pushThenPull()
+            assertEquals(listOf(true, true), listOf(deleted.item!!.deleted, deleted.note!!.deleted))
+            assertEquals(emptyList<StockItemEntity>(), database.stockDao().observeStock(FAMILY_ID).first())
+            assertEquals(false, sync.hasPending())
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+        }
+    }
+
+    /** Así el servidor avisa si ya lo tenía. Los favoritos no lo necesitan: marcar dos veces es lo mismo. */
+    @Test
+    fun `todo lo creado aqui sube con version base cero salvo los favoritos`() = runTest {
+        for (deleted in listOf(false, true)) {
+            pushed.clear()
+            database.recipeDao().upsertAll(listOf(recipe(syncVersion = 0L), recipe(syncVersion = 0L).copy(id = "r-2", deleted = deleted)))
+            database.recipeIngredientDao().upsertAll(listOf(RecipeIngredientEntity("i-1", "r-1", 1, "Harina", null, null, null, T0, T0, 0L, deleted)))
+            database.recipeStepDao().upsertAll(listOf(RecipeStepEntity("p-1", "r-1", 1, "Mezclar", null, T0, T0, 0L, deleted)))
+            database.stockDao().upsertAll(listOf(stockItem(syncVersion = 0L).copy(deleted = deleted)))
+            database.familyNoteDao().upsertAll(listOf(note(syncVersion = 0L).copy(deleted = deleted)))
+            database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 0L).copy(deleted = deleted)))
+            database.shoppingListDao().upsertAll(listOf(
+                ShoppingListEntity("l-1", FAMILY_ID, "Compra", null, null, null, false, T0, T0, 0L, false),
+                ShoppingListEntity("l-2", FAMILY_ID, "Otra", null, null, null, false, T0, T0, 0L, deleted)))
+            database.shoppingListItemDao().upsertAll(listOf(ShoppingListItemEntity("c-1", "l-1", 1, "Pan", null, null, false, null, T0, T0, 0L, deleted)))
+            whilePushing { throw IOException("sin red") }
+
+            runCatching { sync.pushThenPull() }
+
+            val request = pushed.single()
+            assertEquals(List(9) { 0L }, request.recipes.map { it.baseSyncVersion } + request.ingredients.map { it.baseSyncVersion } +
+                request.steps.map { it.baseSyncVersion } + request.stockItems.orEmpty().map { it.baseSyncVersion } +
+                request.familyNotes.orEmpty().map { it.baseSyncVersion } + request.shoppingLists.orEmpty().map { it.baseSyncVersion } +
+                request.shoppingListItems.orEmpty().map { it.baseSyncVersion })
+            assertEquals(listOf(null), request.favoriteRecipes.orEmpty().map { it.baseSyncVersion })
+        }
+    }
+
+    /** Con el alta ya en el servidor y otra persona que la borró, no vuelve. */
+    @Test
+    fun `un alta sin respuesta que otra persona borro no vuelve`() = runTest {
+        val server = createWithoutResponse()
+        server.item = server.item!!.copy(deleted = true, syncVersion = 2L)
+        server.note = server.note!!.copy(deleted = true, syncVersion = 2L)
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(true, true), listOf(server.item!!.deleted, server.note!!.deleted))
+        assertEquals(emptyList<FamilyNoteEntity>(), database.familyNoteDao().observeNotes(FAMILY_ID).first())
+        assertEquals(false, sync.hasPending())
+    }
+
+    private suspend fun createWithoutResponse(): FakeStockAndNotes {
+        val server = FakeStockAndNotes()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { server.everything() }
+        stock.create("Arroz", 2.0, null, null, null, null)
+        notes.create("Compra", "Leche", false)
+        whilePushing { server.receive(pushed.last()); throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        whilePushing { server.receive(pushed.last()) }
+        return server
+    }
+
+    private suspend fun editCreated() {
+        editStock(database.stockDao().observeStock(FAMILY_ID).first().single(), 5.0)
+        notes.update(database.familyNoteDao().observeNotes(FAMILY_ID).first().single(), "Compra", "Pan", false)
+    }
+
+    private suspend fun deleteCreated() {
+        stock.delete(database.stockDao().observeStock(FAMILY_ID).first().single())
+        notes.delete(database.familyNoteDao().observeNotes(FAMILY_ID).first().single())
+    }
+
+    /** Un artículo y una nota con las reglas de SyncService: sin versión base gana lo último; con otra, choca el lote entero. */
+    private inner class FakeStockAndNotes {
+        var item: StockItemDto? = null
+        var note: FamilyNoteDto? = null
+
+        fun everything() = page(stockItems = listOfNotNull(item), familyNotes = listOfNotNull(note))
+
+        fun receive(request: SyncPushRequestDto): SyncPullDto {
+            val pushedItem = request.stockItems.orEmpty().singleOrNull()
+            val pushedNote = request.familyNotes.orEmpty().singleOrNull()
+            val conflicts = listOf(pushedItem?.baseSyncVersion to item?.syncVersion, pushedNote?.baseSyncVersion to note?.syncVersion)
+                .any { (base, version) -> base != null && version != null && base != version }
+            if (conflicts) throw FakeRecipeServer.http(409)
+            if (pushedItem != null) item = when {
+                pushedItem.deleted -> item?.copy(deleted = true, syncVersion = item!!.syncVersion + 1)
+                item?.deleted == true && pushedItem.baseSyncVersion == null -> item
+                else -> StockItemDto(pushedItem.id, FAMILY_ID, pushedItem.name!!, pushedItem.quantity, pushedItem.unit,
+                    pushedItem.lowStockThreshold, pushedItem.expiresAt, pushedItem.note, T0, T1, (item?.syncVersion ?: 0L) + 1, false)
+            }
+            if (pushedNote != null) note = when {
+                pushedNote.deleted -> note?.copy(deleted = true, syncVersion = note!!.syncVersion + 1)
+                note?.deleted == true && pushedNote.baseSyncVersion == null -> note
+                else -> FamilyNoteDto(pushedNote.id, FAMILY_ID, pushedNote.recipeId, null, pushedNote.title!!, pushedNote.body!!,
+                    pushedNote.pinned, T0, T1, (note?.syncVersion ?: 0L) + 1, false)
+            }
+            return page(stockItems = listOfNotNull(item.takeIf { pushedItem != null }), familyNotes = listOfNotNull(note.takeIf { pushedNote != null }))
+        }
+    }
+
+    // Formularios abiertos mientras llega un cambio
+
+    /** Solo se guarda lo que se ha tocado en el formulario. */
+    @Test
+    fun `guardar un formulario antiguo conserva lo que otra persona cambio en otros campos`() = runTest {
+        val shownItem = stockItem(syncVersion = 3L)
+        val shownNote = note(syncVersion = 3L)
+        database.stockDao().upsertAll(listOf(shownItem.copy(expiresAt = "2026-12-31", syncVersion = 4L)))
+        database.familyNoteDao().upsertAll(listOf(shownNote.copy(body = "De Lola", syncVersion = 4L)))
+
+        editStock(shownItem, 7.0)
+        notes.update(shownNote, shownNote.title, shownNote.body, true)
+
+        assertEquals(listOf(Triple(7.0, "2026-12-31", -4L)),
+            database.stockDao().findPendingCreate(FAMILY_ID).map { Triple(it.quantity, it.expiresAt, it.syncVersion) })
+        assertEquals(listOf(Triple("De Lola", true, -4L)),
+            database.familyNoteDao().findPendingCreate(FAMILY_ID).map { Triple(it.body, it.pinned, it.syncVersion) })
+    }
+
+    @Test
+    fun `editar solo la nota de un articulo conserva todo lo demas`() = runTest {
+        val shown = stockItem(syncVersion = 3L)
+        database.stockDao().upsertAll(listOf(
+            shown.copy(name = "Leche de Lola", quantity = 6.0, unit = "l", lowStockThreshold = 2.0, expiresAt = "2026-12-31", syncVersion = 4L)))
+
+        stock.update(shown, shown.name, shown.quantity, shown.unit, shown.lowStockThreshold, shown.expiresAt, "Sin abrir")
+
+        val saved = database.stockDao().findPendingCreate(FAMILY_ID).single()
+        assertEquals(listOf("Leche de Lola", 6.0, "l", 2.0, "2026-12-31", "Sin abrir", -4L),
+            listOf(saved.name, saved.quantity, saved.unit, saved.lowStockThreshold, saved.expiresAt, saved.note, saved.syncVersion))
+    }
+
+    @Test
+    fun `editar un producto de la compra solo cambia lo que se ha tocado`() = runTest {
+        val shown = pendingItem().copy(quantity = 1.0)
+        database.shoppingListItemDao().upsertAll(listOf(shown.copy(quantity = 6.0, note = "De Lola", syncVersion = 4L)))
+
+        shopping.updateItem(shown, shown.name, shown.quantity, shown.unit, shown.note)
+        assertEquals(emptyList<ShoppingListItemEntity>(), database.shoppingListItemDao().findPendingUpsert(FAMILY_ID).filter { it.id == shown.id })
+
+        shopping.updateItem(shown, "Otro", shown.quantity, " kg ", shown.note)
+
+        val saved = database.shoppingListItemDao().findByIds(listOf(shown.id)).single()
+        assertEquals(listOf("Otro", 6.0, "kg", "De Lola", -4L), listOf(saved.name, saved.quantity, saved.unit, saved.note, saved.syncVersion))
+    }
+
+    /** Con espacios de más pasarían del límite del servidor, que rechazaría el lote entero. */
+    @Test
+    fun `despensa y notas se guardan sin espacios en los extremos`() = runTest {
+        stock.create(" Arroz ", 2.0, " ", null, null, " Integral ")
+        notes.create(" Compra ", " Leche ", false)
+        val item = database.stockDao().observeStock(FAMILY_ID).first().single()
+        val note = database.familyNoteDao().observeNotes(FAMILY_ID).first().single()
+        assertEquals(listOf("Arroz", null, "Integral"), listOf(item.name, item.unit, item.note))
+        assertEquals("Compra" to "Leche", note.title to note.body)
+
+        stock.update(item, " Pasta ", 2.0, " kg ", null, null, " ")
+        notes.update(note, " Lista ", " Pan ", false)
+        val editedItem = database.stockDao().observeStock(FAMILY_ID).first().single()
+        val editedNote = database.familyNoteDao().observeNotes(FAMILY_ID).first().single()
+        assertEquals(listOf("Pasta", "kg", null), listOf(editedItem.name, editedItem.unit, editedItem.note))
+        assertEquals("Lista" to "Pan", editedNote.title to editedNote.body)
+    }
+
+    @Test
+    fun `guardar un formulario sin cambios no deja nada pendiente`() = runTest {
+        val shownItem = stockItem(syncVersion = 3L)
+        val shownNote = note(syncVersion = 3L)
+        database.stockDao().upsertAll(listOf(shownItem))
+        database.familyNoteDao().upsertAll(listOf(shownNote))
+
+        assertEquals(null, stock.update(shownItem, shownItem.name, shownItem.quantity, shownItem.unit, shownItem.lowStockThreshold, shownItem.expiresAt, shownItem.note))
+        assertEquals(null, notes.update(shownNote, shownNote.title, shownNote.body, shownNote.pinned))
+
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** El servidor solo quita los espacios corrientes: con uno irrompible detrás, el texto es otro y lo escribió otra persona. */
+    @Test
+    fun `un texto que solo se distingue por un espacio irrompible no pasa por el enviado`() = runTest {
+        database.familyNoteDao().upsertAll(listOf(note(body = "Primera", syncVersion = -3L)))
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        notes.update(note(syncVersion = -3L), "Nota", "Segunda", false)
+        whilePushing { throw FakeRecipeServer.http(409) }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(familyNotes = listOf(noteDto("Primera\u00A0", 4L)))
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("Primera\u00A0" to 4L), database.familyNoteDao().observeNotes(FAMILY_ID).first().map { it.body to it.syncVersion })
+    }
+
     /** Al tirar para actualizar, la lista pudo salir del servidor antes de lo que ya se confirmó aquí. */
     @Test
     fun `actualizar la pantalla no devuelve una version anterior`() = runTest {
@@ -751,10 +1044,22 @@ class ConcurrentEditSyncTest {
         assertEquals(listOf("f-1" to 5L), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID).map { it.id to it.syncVersion })
     }
 
+    /** Y tampoco si antes se marcó y se quitó otra vez, sin llegar a subir. */
+    @Test
+    fun `una marca anterior sin subir no hace que cuente la hora`() = runTest {
+        remarkedAndRemovedWhilePushing(before = { repeat(2) { favorites.toggle("r-1") } })
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(5L).copy(updatedAt = T1)))
+
+        sync.pullOnce()
+
+        assertEquals(listOf("f-1" to 5L), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID).map { it.id to it.syncVersion })
+    }
+
     /** El servidor tiene f-1 quitado en la versión 2; aquí se marca de nuevo y se quita con la subida en camino. */
-    private suspend fun remarkedAndRemovedWhilePushing() {
+    private suspend fun remarkedAndRemovedWhilePushing(before: suspend () -> Unit = {}) {
         database.recipeDao().upsertAll(listOf(recipe(syncVersion = 1L)))
         database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+        before()
         favorites.toggle("r-1")
         whilePushing {
             favorites.toggle("r-1")
@@ -777,6 +1082,32 @@ class ConcurrentEditSyncTest {
 
         assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
         assertEquals(true, "f-1" to -3L in database.favoriteRecipeDao().findPendingDelete(FAMILY_ID).map { it.id to it.syncVersion })
+    }
+
+    @Test
+    fun `quitar un favorito que nunca subio no quita el de otra receta`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L), recipe(syncVersion = 3L).copy(id = "r-2")))
+        repeat(2) { favorites.toggle("r-2") }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(1L)))
+
+        sync.pullOnce()
+
+        assertEquals(listOf("f-1" to 1L), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID).map { it.id to it.syncVersion })
+    }
+
+    /** Se marcó aquí y llegó sin que se supiera. Quitarlo no se pierde porque otra cosa choque al subir. */
+    @Test
+    fun `quitar un favorito creado aqui se conserva tras un conflicto`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 0L).copy(deleted = true)))
+        whilePushing { if (pushed.size == 1) throw FakeRecipeServer.http(409) else page() }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(3L)))
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(Triple("f-1", 3L, true)),
+            pushed.last().favoriteRecipes.orEmpty().map { Triple(it.id, it.baseSyncVersion, it.deleted) })
+        assertEquals(emptyList<FavoriteRecipeEntity>(), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID))
     }
 
     /** Quien lo marcó después de que aquí se quitara no lo quitó nadie: se queda. */

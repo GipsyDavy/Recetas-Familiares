@@ -303,13 +303,6 @@ data class UserRecipeRankingDto(
 
 // ── Mutation request DTOs ─────────────────────────────────────────────────────
 
-data class CreateNoteRequestDto(
-    val title: String,
-    val body: String,
-    val pinned: Boolean = false,
-    val recipeId: String? = null
-)
-
 data class UpdateShoppingListItemRequestDto(
     val position: Int,
     val name: String,

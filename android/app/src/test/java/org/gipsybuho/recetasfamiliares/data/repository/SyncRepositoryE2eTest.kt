@@ -139,7 +139,7 @@ class SyncRepositoryE2eTest {
         repository.pushThenPull()
 
         val recipesById = pushed.captured.recipes.associateBy { it.id }
-        assertNull(recipesById.getValue("r-new").baseSyncVersion)
+        assertEquals(0L, recipesById.getValue("r-new").baseSyncVersion)
         assertEquals(7L, recipesById.getValue("r-edited").baseSyncVersion)
         assertEquals(5L, recipesById.getValue("r-deleted").baseSyncVersion)
         assertTrue(recipesById.getValue("r-deleted").deleted)
@@ -147,7 +147,7 @@ class SyncRepositoryE2eTest {
         assertEquals(listOf("st-new"), pushed.captured.steps.map { it.id })
 
         val stockById = pushed.captured.stockItems!!.associateBy { it.id }
-        assertNull(stockById.getValue("stock-new").baseSyncVersion)
+        assertEquals(0L, stockById.getValue("stock-new").baseSyncVersion)
         assertEquals(4L, stockById.getValue("stock-deleted").baseSyncVersion)
         assertTrue(stockById.getValue("stock-deleted").deleted)
         assertEquals(6L, pushed.captured.familyNotes!!.single { it.id == "note-edited" }.baseSyncVersion)

@@ -184,6 +184,23 @@ class RecipeSaveTest {
         assertEquals("nada queda pendiente", false, sync.hasPending())
     }
 
+    /** El alta llegó sin que aquí se supiera: volver a enviarla no puede deshacer lo que otra persona cambió después. */
+    @Test
+    fun `una receta creada sin respuesta no pisa lo que otra persona cambio en ella`() = runTest {
+        create(RecipeInput("Pan", ingredients = listOf(ingredient("Harina"), ingredient("Agua"))))
+        server.loseNextResponse = true
+        runCatching { sync.pushThenPull() }
+        val recipe = server.recipes.values.single { it.title == "Pan" }
+        server.rename(recipe.id, "Pan de Lola")
+        server.changeIngredient(server.liveIngredients(recipe.id).first().id, "Harina integral")
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("Pan de Lola" to listOf("Harina integral", "Agua")), server.contents())
+        assertEquals(listOf("Pan de Lola" to listOf("Harina integral", "Agua")), onPhone())
+        assertEquals("nada queda pendiente", false, sync.hasPending())
+    }
+
     /** Lo mismo si la aplicación se cerró entre medias: la base se cierra y se vuelve a abrir desde el archivo. */
     @Test
     fun `lo editado tras una respuesta perdida no se pierde aunque se cierre la aplicacion`() = runTest {

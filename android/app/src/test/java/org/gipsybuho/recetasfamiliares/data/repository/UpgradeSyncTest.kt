@@ -132,7 +132,7 @@ class UpgradeSyncTest {
         repeat(2) { repository.pushThenPull() }
 
         assertEquals(
-            setOf(Triple("s-edited", 9.0, 1L), Triple("s-new", 3.0, null)),
+            setOf(Triple("s-edited", 9.0, 1L), Triple("s-new", 3.0, 0L)),
             pushed.single().stockItems.orEmpty().map { Triple(it.id, it.quantity, it.baseSyncVersion) }.toSet()
         )
         assertEquals(listOf("s-edited" to 9.0, "s-new" to 3.0), stockShown())
