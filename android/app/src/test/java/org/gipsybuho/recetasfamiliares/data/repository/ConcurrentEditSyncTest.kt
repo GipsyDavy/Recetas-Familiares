@@ -1438,37 +1438,52 @@ class ConcurrentEditSyncTest {
         }
     }
 
-    /** Quitar y volver a marcar sin red lo deja como estaba: no hay nada que subir y, si después otra persona la quita, se queda quitada. */
+    /** Aunque el servidor la siga teniendo marcada: aquí no se sabe si la retirada llegó a salir. Suben las dos, traiga o no la descarga el favorito. */
     @Test
-    fun `volver a marcar lo que se quito sin red no sube nada`() = runTest {
-        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
-        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
-        repeat(2) { favorites.toggle("r-1") }
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(3L)))
-        whilePushing { throw IOException("respuesta perdida") }
+    fun `volver a marcar sin haber subido la retirada conserva la marca nueva`() = runTest {
+        for (pulled in listOf(emptyList(), listOf(favoriteDto(3L)))) {
+            pushed.clear()
+            cursor = T0
+            database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+            database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
+            repeat(2) { favorites.toggle("r-1") }
+            val marked = shownFavorites().single().first
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returnsMany listOf(page(favoriteRecipes = pulled), page())
+            whilePushing { page(favoriteRecipes = listOf(favoriteDto(5L), favoriteDto(1L).copy(id = marked, deleted = true))) }
 
-        sync.pushThenPull()
+            sync.pushThenPull()
 
-        assertEquals(listOf("f-1" to 3L), shownFavorites())
-        assertEquals(false, sync.hasPending())
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(4L).copy(deleted = true)))
-        sync.pushThenPull()
-        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
-        assertEquals(emptyList<SyncPushRequestDto>(), pushed)
+            assertEquals(setOf("f-1" to true, marked to false), pushed.single().favoriteRecipes.orEmpty().map { it.id to it.deleted }.toSet())
+            assertEquals(listOf("f-1" to 5L), shownFavorites())
+            assertEquals(false, sync.hasPending())
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+        }
     }
 
-    /** Si la descarga no trae el favorito, porque nadie lo ha cambiado, suben la retirada y la marca. */
+    /** La conexión se corta y el servidor acaba de procesar la retirada después de la descarga siguiente, que aún trae el favorito. */
     @Test
-    fun `volver a marcar sin que la descarga traiga el favorito conserva la marca nueva`() = runTest {
+    fun `volver a marcar no se pierde si la retirada anterior llega tarde`() = runTest {
         database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
         database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
-        repeat(2) { favorites.toggle("r-1") }
-        val marked = shownFavorites().single().first
-        whilePushing { page(favoriteRecipes = listOf(favoriteDto(5L), favoriteDto(1L).copy(id = marked, deleted = true))) }
+        favorites.toggle("r-1")
+        whilePushing {
+            favorites.toggle("r-1")
+            throw IOException("conexión cortada")
+        }
+        runCatching { sync.pushThenPull() }
+        var server = favoriteDto(3L)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            page(favoriteRecipes = listOf(server)).also { if (server.syncVersion == 3L) server = favoriteDto(4L).copy(deleted = true) }
+        }
+        whilePushing {
+            val sent = pushed.last().favoriteRecipes.orEmpty()
+            if (sent.any { it.id == "f-1" && it.baseSyncVersion != server.syncVersion }) throw FakeRecipeServer.http(409)
+            if (sent.any { !it.deleted }) server = favoriteDto(5L)
+            page(favoriteRecipes = listOf(server) + sent.filter { !it.deleted }.map { favoriteDto(1L).copy(id = it.id, deleted = true) })
+        }
 
-        sync.pushThenPull()
+        repeat(2) { sync.pushThenPull() }
 
-        assertEquals(setOf("f-1" to true, marked to false), pushed.single().favoriteRecipes.orEmpty().map { it.id to it.deleted }.toSet())
         assertEquals(listOf("f-1" to 5L), shownFavorites())
         assertEquals(false, sync.hasPending())
     }

@@ -36,7 +36,7 @@ import retrofit2.Response
  * mientras se sincroniza, en todos los órdenes posibles, sepa o no lo que otra había hecho antes. Lo último que se hizo
  * tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir. Si después otra persona
  * la marca o la quita, tiene que quedar como la dejó ella.
- * Son 1331 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez. Las que empiezan igual
+ * Son 1728 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez. Las que empiezan igual
  * comparten esos pasos: se guarda cómo estaba todo y se vuelve ahí. Si dos llegan al mismo estado, salvo identificadores
  * y horas exactas, lo que sigue es igual y se prueba una vez.
  */
@@ -46,7 +46,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     private enum class Step {
         TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES,
         TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING, TOGGLE_WHILE_PULLING, PUSH_NEVER_ARRIVES,
-        SYNC_WITHOUT_THE_LAST_PULL, TOGGLE_TWICE_WITHOUT_THE_LAST_PULL
+        SYNC_WITHOUT_THE_LAST_PULL, TOGGLE_TWICE_WITHOUT_THE_LAST_PULL, PUSH_ARRIVES_LATE
     }
 
     private enum class Afterwards { NOTHING, MARKED_BY_ANOTHER, REMOVED_BY_ANOTHER }
@@ -65,6 +65,10 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     private var loseResponse = false
     private var neverArrives = false
     private var losePull = false
+    private var arrivesLate = false
+
+    /** Subida que el servidor sigue procesando cuando aquí ya se ha dado por fallida, y lo que se había tocado al enviarla. */
+    private var late: Pair<List<SyncFavoriteRecipePushItemDto>, Int>? = null
     private var beforeWriting: (suspend () -> Unit)? = null
     private var beforeServer: (suspend () -> Unit)? = null
     private var beforeResponse: (suspend () -> Unit)? = null
@@ -100,7 +104,13 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             val included = toggles
             takeBeforeServer()?.invoke()
             if (neverArrives) throw IOException("no llegó")
-            val acks = call { server.push(secondArg<SyncPushRequestDto>().favoriteRecipes.orEmpty()).also { received = included } }
+            val items = secondArg<SyncPushRequestDto>().favoriteRecipes.orEmpty()
+            finishLatePush()
+            if (arrivesLate) {
+                late = items to included
+                throw IOException("conexión cortada")
+            }
+            val acks = call { server.push(items).also { received = included } }
             takeBeforeResponse()?.invoke()
             page(acks)
         }
@@ -109,9 +119,9 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             if (pushed && losePull) throw IOException("sin red")
             // Si se descarga para subir después, lo que se pierde o se retrasa es la respuesta de la subida
             if (!pushed && database.favoriteRecipeDao().findPendingCreate(FAMILY_ID).isNotEmpty()) {
-                page(server.changedSince(since)).also { takeBeforePage()?.invoke() }
+                pageSince(since).also { takeBeforePage()?.invoke() }
             } else {
-                val response = call { page(server.changedSince(since)) }
+                val response = call { pageSince(since) }
                 takeBeforeResponse()?.invoke()
                 takeBeforePage()?.invoke()
                 response
@@ -128,7 +138,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         val failures = mutableListOf<String>()
         playFrom(emptyList(), failures)
         assertEquals("${failures.size} fallos:\n" + failures.take(12).joinToString("\n"), 0, failures.size)
-        assertEquals("secuencias completas", 1331, played)
+        assertEquals("secuencias completas", 1728, played)
     }
 
     private var played = 0
@@ -203,10 +213,16 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
                 trySync { beforeServer = { repeat(2) { toggle() } } }
                 losePull = false
             }
+            Step.PUSH_ARRIVES_LATE -> {
+                arrivesLate = true
+                trySync()
+                arrivesLate = false
+            }
         }
     }
 
     private suspend fun finish(afterwards: Afterwards) {
+        if (afterwards != Afterwards.NOTHING) finishLatePush()
         when (afterwards) {
             Afterwards.NOTHING -> Unit
             Afterwards.MARKED_BY_ANOTHER -> {
@@ -248,13 +264,14 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
                 buildList { while (row.moveToNext()) add((0 until row.columnCount).map { row.getString(it) }) }
             }
         }
-        val text = "$server $rows $cursor $wanted ${received == toggles}"
+        val text = "$server $rows $cursor $wanted ${received == toggles} ${late?.first} ${late?.second == toggles}"
         val ids = UUIDS.findAll(text).map { it.value }.distinct().toList()
         val times = TIMES.findAll(text).map { Instant.parse(it.value) }.distinct().sorted().toList()
         return text.replace(UUIDS) { "id${ids.indexOf(it.value)}" }.replace(TIMES) { "t${times.indexOf(Instant.parse(it.value))}" }
     }
 
-    private class Saved(val server: Server, val cursor: String?, val toggles: Int, val received: Int, val wanted: Boolean)
+    private class Saved(val server: Server, val cursor: String?, val toggles: Int, val received: Int, val wanted: Boolean,
+        val late: Pair<List<SyncFavoriteRecipePushItemDto>, Int>?)
 
     private fun save(depth: Int): Saved {
         for (table in TABLES) {
@@ -263,7 +280,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             execSql("DELETE FROM saved_${depth}_$table")
             execSql("INSERT INTO saved_${depth}_$table SELECT * FROM $table")
         }
-        return Saved(server.copy(), cursor, toggles, received, wanted)
+        return Saved(server.copy(), cursor, toggles, received, wanted, late)
     }
 
     private fun restore(depth: Int, saved: Saved) {
@@ -278,9 +295,11 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         toggles = saved.toggles
         received = saved.received
         wanted = saved.wanted
+        late = saved.late
         loseResponse = false
         neverArrives = false
         losePull = false
+        arrivesLate = false
         beforeWriting = null
     }
 
@@ -325,6 +344,23 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         val result = action()
         if (loseResponse) throw IOException("respuesta perdida")
         return result
+    }
+
+    /**
+     * Una descarga no espera a la subida que el servidor esté procesando; otra subida, sí. El servidor repite lo de los últimos
+     * 30 segundos, así que trae el favorito aunque aquí ya se conociera.
+     */
+    private fun pageSince(since: String?) = page(server.changedSince(since.takeIf { late == null })).also { finishLatePush() }
+
+    private fun finishLatePush() {
+        val (items, included) = late ?: return
+        late = null
+        try {
+            server.push(items)
+            received = included
+        } catch (_: HttpException) {
+            // La rechaza, y aquí nadie espera ya la respuesta
+        }
     }
 
     private fun page(favoriteRecipes: List<FavoriteRecipeDto>) = SyncPullDto(

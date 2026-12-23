@@ -893,11 +893,13 @@ class SyncRepository(
             database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
             if (applyPulledShopping(familyId, response, recovering = !protectPending, sentFromHere)) skipped = true
             val pulledFavorites = response.favoriteRecipes.orEmpty().map { it.toEntity() }
-            val (alreadyMarked, otherFavorites) = pulledFavorites.partition { marksSatisfiedBy(it, pendingFavorites).isNotEmpty() }
-            val favorites = merged(otherFavorites, pendingFavorites) { row, version -> row.copy(syncVersion = version) }
+            // Un favorito quitado aquí sin confirmar no cuenta como marcado, aunque el servidor lo traiga: la retirada puede
+            // haber salido y estar aún procesándose allí.
+            val favorites = merged(pulledFavorites, pendingFavorites) { row, version -> row.copy(syncVersion = version) }
                 .map { unmarkedAfterwards(it, pendingFavorites, sent) }
-            val settledMarks = pulledFavorites.flatMap { marksSatisfiedBy(it, pendingFavorites) + settledMarks(it, pendingFavorites, sent) }
-            database.favoriteRecipeDao().upsertAll(alreadyMarked + favorites + settledMarks.map(::discarded))
+            val settledMarks = pulledFavorites.flatMap { settledMarks(it, pendingFavorites, sent) } +
+                favorites.flatMap { marksSatisfiedBy(it, pendingFavorites) }
+            database.favoriteRecipeDao().upsertAll(favorites + settledMarks.map(::discarded))
             // Separadas antes de comparar: el servidor ya les quitó la receta al borrarla
             database.familyNoteDao().detachFromDeletedRecipes(familyId)
             val pendingNotes = with(database.familyNoteDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }.associateBy { it.id }
@@ -947,8 +949,8 @@ class SyncRepository(
     }
 
     /**
-     * Marcas de aquí sin nada que subir: la receta ya está marcada en el servidor, aunque aquí se quitara antes de volver a
-     * marcarla. Manda ese favorito, y repetirlas desharía que otra persona lo quite después.
+     * Marcas de aquí sin nada que subir: la receta ya está marcada en el servidor. Manda ese favorito, y repetirlas desharía
+     * que otra persona lo quite después.
      */
     private fun marksSatisfiedBy(remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>): List<FavoriteRecipeEntity> =
         if (remote.deleted) emptyList()
@@ -1367,7 +1369,8 @@ class SyncRepository(
             // quitó durante la subida quitó el de aquí: lo que queda por borrar es el del servidor.
             val unmarkedRecipes = pendingFavorites.map { it.recipeId }.toSet()
                 .filter { database.favoriteRecipeDao().findAllByRecipeId(it, familyId).isEmpty() }
-            // Si se quitó y se volvió a marcar durante la subida, no se espera a la descarga siguiente, que puede fallar
+            // Si se quitó y se volvió a marcar durante la subida, no se espera a la descarga siguiente, que puede fallar. Aquí
+            // el servidor ya ha acabado con lo enviado: si la da por marcada, lo está aunque aquí se quitara entre medias.
             val pendingMarks = database.favoriteRecipeDao().findPendingCreate(familyId)
             val (alreadyMarked, otherAcks) = favoriteAcks.partition { marksSatisfiedBy(it, pendingMarks).isNotEmpty() }
             val favorites = reconcileAcks(
