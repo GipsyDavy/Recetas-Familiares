@@ -938,13 +938,14 @@ class SyncRepository(
 
     /**
      * Marcas de aquí que no hay que repetir: se enviaron sin saber si llegaron, y el favorito del servidor ya tiene la versión
-     * que dejaban o una posterior. Si está quitado, lo quitó otra persona después.
+     * que dejaban o una posterior, pero está quitado: lo quitó otra persona después. Si está marcado decide [marksSatisfiedBy],
+     * cuando ese favorito llega a Room: antes, la receta se quedaría aquí sin ninguna marca.
      */
     private fun settledMarks(
         remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>, sent: List<SentChangeEntity>
     ): List<FavoriteRecipeEntity> = pending.filter { mark ->
         val expected = sent.filter { it.id == mark.id }.maxOfOrNull { it.resultVersion }
-        !mark.deleted && mark.recipeId == remote.recipeId && mark.id != remote.id &&
+        remote.deleted && !mark.deleted && mark.recipeId == remote.recipeId && mark.id != remote.id &&
             expected != null && remote.syncVersion >= expected
     }
 

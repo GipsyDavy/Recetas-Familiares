@@ -36,7 +36,8 @@ import retrofit2.Response
  * mientras se sincroniza, en todos los órdenes posibles, sepa o no lo que otra había hecho antes. Lo último que se hizo
  * tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir. Si después otra persona
  * la marca o la quita, tiene que quedar como la dejó ella.
- * Son 1728 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez. Las que empiezan igual
+ * Son 2197 secuencias de tres pasos y 6561 de cuatro por punto de partida, y una clase para cada uno, para que corran a la
+ * vez. Las de cuatro dejan fuera los momentos exactos en que se toca mientras se sincroniza. Las que empiezan igual
  * comparten esos pasos: se guarda cómo estaba todo y se vuelve ahí. Si dos llegan al mismo estado, salvo identificadores
  * y horas exactas, lo que sigue es igual y se prueba una vez.
  */
@@ -46,7 +47,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     private enum class Step {
         TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES,
         TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING, TOGGLE_WHILE_PULLING, PUSH_NEVER_ARRIVES,
-        SYNC_WITHOUT_THE_LAST_PULL, TOGGLE_TWICE_WITHOUT_THE_LAST_PULL, PUSH_ARRIVES_LATE
+        SYNC_WITHOUT_THE_LAST_PULL, TOGGLE_TWICE_WITHOUT_THE_LAST_PULL, PUSH_ARRIVES_LATE, TOGGLE_TWICE
     }
 
     private enum class Afterwards { NOTHING, MARKED_BY_ANOTHER, REMOVED_BY_ANOTHER }
@@ -133,34 +134,42 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     fun tearDown() = database.close()
 
     @Test
-    fun `queda como lo dejo la ultima persona que lo toco`() = runTest(timeout = 10.minutes) {
+    fun `queda como lo dejo la ultima persona que lo toco`() = playAll(Step.entries, length = 3, sequences = 2197)
+
+    @Test
+    fun `tampoco se pierde al repetirlo tras varios envios fallidos`() = playAll(
+        listOf(Step.TOGGLE, Step.TOGGLE_TWICE, Step.SYNC, Step.SYNC_WITH_LOST_RESPONSE, Step.PUSH_NEVER_ARRIVES, Step.PUSH_ARRIVES_LATE,
+            Step.TOGGLE_BEFORE_THE_PUSH_ARRIVES, Step.TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, Step.SYNC_WITHOUT_THE_LAST_PULL),
+        length = 4, sequences = 6561)
+
+    private fun playAll(choices: List<Step>, length: Int, sequences: Int) = runTest(timeout = 10.minutes) {
         reset(start)
         val failures = mutableListOf<String>()
-        playFrom(emptyList(), failures)
+        playFrom(emptyList(), choices, length, failures)
         assertEquals("${failures.size} fallos:\n" + failures.take(12).joinToString("\n"), 0, failures.size)
-        assertEquals("secuencias completas", 1728, played)
+        assertEquals("secuencias completas", sequences, played)
     }
 
     private var played = 0
     private val seen = mutableSetOf<Pair<Int, String>>()
 
-    private suspend fun playFrom(steps: List<Step>, failures: MutableList<String>) {
+    private suspend fun playFrom(steps: List<Step>, choices: List<Step>, length: Int, failures: MutableList<String>) {
         val depth = steps.size
         if (!seen.add(depth to state())) {
-            played += (depth until SEQUENCE_LENGTH).fold(1) { sequences, _ -> sequences * Step.entries.size }
+            played += (depth until length).fold(1) { sequences, _ -> sequences * choices.size }
             return
         }
         val before = save(depth)
-        if (depth == SEQUENCE_LENGTH) {
+        if (depth == length) {
             played++
             for (afterwards in Afterwards.entries) {
                 if (afterwards.ordinal > 0) restore(depth, before)
                 runCatching { finish(afterwards) }.onFailure { failures += "$steps, $afterwards: ${it.message}" }
             }
-        } else for (step in Step.entries) {
-            if (step.ordinal > 0) restore(depth, before)
+        } else for ((index, step) in choices.withIndex()) {
+            if (index > 0) restore(depth, before)
             runCatching { play(step) }
-                .onSuccess { playFrom(steps + step, failures) }
+                .onSuccess { playFrom(steps + step, choices, length, failures) }
                 .onFailure { failures += "${steps + step}: ${it.message}" }
         }
     }
@@ -176,6 +185,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     private suspend fun play(step: Step) {
         when (step) {
             Step.TOGGLE -> toggle()
+            Step.TOGGLE_TWICE -> repeat(2) { toggle() }
             Step.SYNC -> trySync()
             Step.SYNC_WITH_LOST_RESPONSE -> {
                 loseResponse = true
@@ -219,6 +229,8 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
                 arrivesLate = false
             }
         }
+        // Si aún no se ha tocado, puede cambiar con lo que hiciera la otra persona
+        if (toggles > 0) assertEquals("la pantalla tras cada paso", wanted, shown())
     }
 
     private suspend fun finish(afterwards: Afterwards) {
@@ -247,10 +259,11 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
 
     /**
      * Se marcó aquí sin que llegara y se quitó. Si otra persona la marca ahora, deja la misma fila y la misma versión que habría
-     * dejado aquella marca con su respuesta perdida: el móvil no puede distinguirlas.
+     * dejado aquella marca con su respuesta perdida: el móvil no puede distinguirlas. Si ya estaba marcada son dos versiones,
+     * la de quitarla y la de volver a marcarla.
      */
-    private suspend fun looksLikeOurLostMark() = !server.isMarked && pending().let { it.isNotEmpty() && it.all { mark -> mark.deleted } } &&
-        database.sentChangeDao().findAll(FAMILY_ID).any { it.resultVersion == server.version + 1 }
+    private suspend fun looksLikeOurLostMark() = pending().let { it.isNotEmpty() && it.all { mark -> mark.deleted } } &&
+        database.sentChangeDao().findAll(FAMILY_ID).any { it.resultVersion == server.version + if (server.isMarked) 2 else 1 }
 
     private suspend fun knownAsMarked() =
         database.favoriteRecipeDao().findAllByRecipeId(RECIPE_ID, FAMILY_ID).any { it.syncVersion == server.version }
@@ -450,7 +463,6 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         const val FAMILY_ID = "fam-1"
         const val RECIPE_ID = "r-1"
         const val START = "2026-12-20T10:00:00Z"
-        const val SEQUENCE_LENGTH = 3
         val UUIDS = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
         val TIMES = Regex("\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z")
         val TABLES = listOf("favorite_recipes", "sent_changes")

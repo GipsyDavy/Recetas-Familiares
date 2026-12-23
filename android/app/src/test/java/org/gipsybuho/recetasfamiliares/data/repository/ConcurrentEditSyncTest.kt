@@ -1488,6 +1488,55 @@ class ConcurrentEditSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
+    /** Las dos marcas esperaban la misma versión: la que llegó es la última, y no la que aquí se quitó antes. */
+    @Test
+    fun `volver a marcar dos veces con la respuesta perdida no quita la ultima marca`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
+        var server = favoriteDto(3L)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { page(favoriteRecipes = listOf(server)) }
+        repeat(2) { favorites.toggle("r-1") }
+        whilePushing { throw IOException("no llegó") }
+        runCatching { sync.pushThenPull() }
+        repeat(2) { favorites.toggle("r-1") }
+        whilePushing {
+            server = favoriteDto(5L)
+            throw IOException("respuesta perdida")
+        }
+        runCatching { sync.pushThenPull() }
+        whilePushing {
+            val sent = pushed.last().favoriteRecipes.orEmpty()
+            if (sent.any { it.id == "f-1" && it.baseSyncVersion != server.syncVersion }) throw FakeRecipeServer.http(409)
+            if (sent.any { it.id == "f-1" && it.deleted }) server = favoriteDto(6L).copy(deleted = true)
+            page(favoriteRecipes = listOf(server))
+        }
+
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(false, server.deleted)
+        assertEquals(listOf("f-1" to 5L), shownFavorites())
+        assertEquals(false, sync.hasPending())
+    }
+
+    @Test
+    fun `una marca que llego sin respuesta sigue en pantalla aunque se corte la sincronizacion siguiente`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
+        var server = favoriteDto(3L)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { page(favoriteRecipes = listOf(server)) }
+        repeat(2) { favorites.toggle("r-1") }
+        whilePushing {
+            server = favoriteDto(5L)
+            throw IOException("respuesta perdida")
+        }
+        runCatching { sync.pushThenPull() }
+        whilePushing { throw IOException("sin red") }
+
+        runCatching { sync.pushThenPull() }
+
+        assertEquals(1, shownFavorites().size)
+    }
+
     /**
      * Sea cual sea el momento en que se toque, una marca que no llegó sigue pendiente hasta que sube. Con otra marca ya
      * pendiente, la sincronización descarga antes y pasa por más transacciones.
