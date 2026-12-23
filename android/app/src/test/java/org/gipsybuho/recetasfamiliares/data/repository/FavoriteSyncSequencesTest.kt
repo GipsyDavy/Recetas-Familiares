@@ -33,8 +33,9 @@ import retrofit2.Response
 
 /**
  * Una sola persona marca y quita el favorito de una receta con red, sin ella, perdiendo la respuesta y
- * mientras se sincroniza, en todos los órdenes posibles. Nadie más interviene, así que lo último que
- * hizo tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir.
+ * mientras se sincroniza, en todos los órdenes posibles. Si nadie más interviene, lo último que hizo tiene
+ * que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir. Si después otra persona
+ * marca la receta, tiene que quedar marcada.
  * Son 343 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -97,10 +98,15 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     fun tearDown() = database.close()
 
     @Test
-    fun `queda como la persona lo dejo`() = runTest(timeout = 5.minutes) {
+    fun `queda como la persona lo dejo`() = checkAll(markedByAnotherAfterwards = false)
+
+    @Test
+    fun `queda marcada si otra persona la marca despues`() = checkAll(markedByAnotherAfterwards = true)
+
+    private fun checkAll(markedByAnotherAfterwards: Boolean) = runTest(timeout = 5.minutes) {
         val sequences = sequencesOf(SEQUENCE_LENGTH).toList()
         val failures = sequences.mapNotNull { steps ->
-            runCatching { play(start, steps) }.exceptionOrNull()?.let { "$steps: ${it.message}" }
+            runCatching { play(start, steps, markedByAnotherAfterwards) }.exceptionOrNull()?.let { "$steps: ${it.message}" }
         }
         assertEquals("${failures.size} de ${sequences.size} secuencias:\n" + failures.take(12).joinToString("\n"), 0, failures.size)
     }
@@ -109,7 +115,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         if (length == 0) sequenceOf(emptyList())
         else sequencesOf(length - 1).flatMap { head -> Step.entries.asSequence().map { head + it } }
 
-    private suspend fun play(start: Start, steps: List<Step>) {
+    private suspend fun play(start: Start, steps: List<Step>, markedByAnotherAfterwards: Boolean) {
         reset(start)
         var wanted = start == Start.MARKED
         suspend fun toggle() {
@@ -137,6 +143,10 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
                 beforeWriting = { trySync() }
                 toggle()
             }
+        }
+        if (markedByAnotherAfterwards) {
+            server.markAgain()
+            wanted = true
         }
         repeat(2) { trySync() }
 
@@ -209,6 +219,12 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         }
 
         fun mark(): FavoriteRecipeDto = write(row?.id ?: UUID.randomUUID().toString(), deleted = false)
+
+        /** Si ya estaba marcado, lo quita antes: así es otra marca y no la que hubiera. */
+        fun markAgain() {
+            row?.takeIf { !it.deleted }?.let { remove(it.id) }
+            mark()
+        }
 
         fun remove(id: String) {
             if (row?.id != id || row?.deleted == true) throw http(404)

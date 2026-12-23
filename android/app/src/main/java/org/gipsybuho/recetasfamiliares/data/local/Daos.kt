@@ -69,6 +69,14 @@ interface RecipeIngredientDao {
     """)
     suspend fun findPending(familyId: String): List<RecipeIngredientEntity>
 
+    /** Lo pendiente frente a una descarga: también el de recetas borradas aquí, porque el servidor puede rechazar el borrado. */
+    @Query("""
+        SELECT ri.* FROM recipe_ingredients ri
+        INNER JOIN recipes r ON r.id = ri.recipeId
+        WHERE r.familyId = :familyId AND ri.syncVersion <= 0
+    """)
+    suspend fun findUnconfirmed(familyId: String): List<RecipeIngredientEntity>
+
     /** Estado local actual de lo que se subió: ver reconcileAcks. */
     @Query("SELECT * FROM recipe_ingredients WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<RecipeIngredientEntity>
@@ -108,6 +116,14 @@ interface RecipeStepDao {
         WHERE r.familyId = :familyId AND r.deleted = 0 AND rs.syncVersion <= 0
     """)
     suspend fun findPending(familyId: String): List<RecipeStepEntity>
+
+    /** Lo pendiente frente a una descarga: también el de recetas borradas aquí, porque el servidor puede rechazar el borrado. */
+    @Query("""
+        SELECT rs.* FROM recipe_steps rs
+        INNER JOIN recipes r ON r.id = rs.recipeId
+        WHERE r.familyId = :familyId AND rs.syncVersion <= 0
+    """)
+    suspend fun findUnconfirmed(familyId: String): List<RecipeStepEntity>
 
     /** Estado local actual de lo que se subió: ver reconcileAcks. */
     @Query("SELECT * FROM recipe_steps WHERE id IN (:ids)")

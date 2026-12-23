@@ -85,6 +85,7 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { ingredientDao.findUnconfirmed(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stockDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { favoriteDao.forgetUnsentDeletes(any()) } just Runs
@@ -101,6 +102,7 @@ class SyncRepositoryTest {
         coEvery { ingredientDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { stepDao.findUnconfirmed(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListItemDao.findPendingIds(FAMILY_ID) } returns emptyList()
@@ -262,7 +264,9 @@ class SyncRepositoryTest {
             recipeEntity("r-deleted", syncVersion = -2L, deleted = true)
         )
         coEvery { ingredientDao.findPending(any()) } returns emptyList()
+        coEvery { ingredientDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stepDao.findPending(any()) } returns emptyList()
+        coEvery { stepDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
@@ -329,7 +333,7 @@ class SyncRepositoryTest {
         assertEquals(true, shoppingItem.checked)
 
         val favoritesById = pushed.captured.favoriteRecipes!!.associateBy { it.id }
-        assertNull(favoritesById.getValue("f-new").baseSyncVersion)
+        assertEquals(0L, favoritesById.getValue("f-new").baseSyncVersion)
         assertEquals("r-fav", favoritesById.getValue("f-new").recipeId)
         assertEquals(false, favoritesById.getValue("f-new").deleted)
         assertEquals(6L, favoritesById.getValue("f-deleted").baseSyncVersion)
@@ -523,7 +527,9 @@ class SyncRepositoryTest {
         stubNoOtherPending()
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns listOf(recipeEntity("r-mine", -2L), recipeEntity("r-clash", -2L))
         coEvery { ingredientDao.findPending(any()) } returns emptyList()
+        coEvery { ingredientDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stepDao.findPending(any()) } returns emptyList()
+        coEvery { stepDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns listOf(stockEntity("s-mine", -2L, deleted = true))
         coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns listOf(favoriteEntity("f-mine", -2L, deleted = true))
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns listOf(noteEntity("n-mine", -2L))
@@ -669,7 +675,9 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; listOf(recipeEntity("r-1", 0L)) }
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { ingredientDao.findPending(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { ingredientDao.findUnconfirmed(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stepDao.findPending(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { stepDao.findUnconfirmed(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }

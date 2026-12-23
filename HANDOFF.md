@@ -21,13 +21,22 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   reservas y [Codex](docs/operations/validation/fix-2026-12-23-cambios-perdidos-sync/codex.md) pidió cambios. La sustituye esta, con rondas nuevas, y se apoya en la autorización del
   usuario del 2026-12-22 («te autorizo a realizar las correcciones que consideres mejor […] y el encargo de todas aquellas revisiones que
   consideres oportunas»). No se ha aceptado ningún riesgo.
-- **Qué corrige esta, en `02c28a5`:**
+- **Qué corrige esta:**
   - **R70:** lo creado aquí sube con versión base 0. Si ya había llegado y su respuesta se perdió, choca en vez de pisar lo que otra persona
-    cambió después. Los favoritos siguen sin versión base: marcar dos veces es lo mismo.
+    cambió después.
   - **R71:** una nota de una receta borrada sube sin ella, pero aquí no se separa hasta que el servidor confirma el borrado.
   - **R72:** si se sabe la versión que daría alguna de las veces que se marcó una receta, la hora no cuenta para ninguna.
   - **R73 y H72:** al guardar despensa, notas o compra, lo que no se tocó en el formulario conserva lo que haya ahora. Sin cambios no se sube nada.
   - **R74 y H71:** los espacios de los extremos se tratan igual que en el servidor, al guardar y en el resumen de lo enviado.
+- **Ronda 1, sobre `02c28a5`:** [Codex](docs/operations/validation/fix-2026-12-23-cambios-perdidos-altas/codex.md) (R80 a R84) y [Antigravity](docs/operations/validation/fix-2026-12-23-cambios-perdidos-altas/antigravity.md) (H80 a H83) piden cambios. Corregido:
+  - **R80 y H80:** los favoritos creados aquí también suben con versión base 0. Quitar uno cuya respuesta se perdió ya no quita el que otra persona
+    volvió a marcar después.
+  - **R81:** si el servidor rechaza el borrado de una receta, los ingredientes y pasos que se habían editado en ella se conservan y suben.
+  - **R84 y H81:** un alta cuya respuesta se perdió y que nadie ha tocado se da por subida, también en la compra. Antes subía otra vez y podía hacer
+    que se descartara lo que otra persona hubiera tachado sin red.
+  - **R82 y H83:** los espacios que el formulario quita y el servidor conserva no cuentan como un cambio. Las notas se separan de su receta borrada
+    antes de compararlas con el servidor, así no se suben otra vez.
+  - **R83 y H82:** guardar el nombre de una lista sin cambiarlo no sube nada. Precisados los residuos de abajo.
 - **Validado sobre `02c28a5`:** 372 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Treinta y ocho errores
   introducidos a propósito en lo que cambia esta tarea, uno a uno, hacen fallar las pruebas; otro más no cambia nada observable. Los 49 de la
   anterior no se han repetido.
@@ -37,15 +46,12 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
 - **Residuos:**
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
-  - Algo creado en la 1.5.0 cuya respuesta se perdió y que se vuelve a tocar antes de actualizar: si otra persona también lo cambió, gana el servidor.
+  - La 1.5.0 no apunta lo que envía. Si allí se perdió la respuesta de una edición, o de un alta enviada más de una vez, lo que se cambie después sobre
+    esa misma fila pierde contra lo que ya había llegado, aunque nadie más la tocara.
   - Cerrar la sesión o cambiar de familia sin red, o antes de que acabe la subida, sigue dejando atrás lo pendiente (sprint 6.2).
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Ronda 1 sobre `02c28a5`:** Codex (R80 a R84) y Antigravity (H80 a H83) piden cambios.
-  - **R80 y H80:** quitar un favorito cuya alta perdió la respuesta puede quitar el que otra persona volvió a marcar.
-  - **R81:** si el servidor rechaza el borrado de una receta, se pierde lo que se había editado en sus ingredientes y pasos.
-  - **H81 y R84:** un alta de la compra cuya respuesta se perdió y que nadie ha tocado vuelve a subir, y puede descartar lo de otra persona.
-- **Siguiente paso:** corregir los tres y, a la vez, R82, R83, H82 y las notas de H83. Después, la ronda 2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, PR y fusión.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.

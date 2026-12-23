@@ -356,6 +356,11 @@ class SyncRepositoryE2eTest {
                 val recipeIds = recipes.values.filter { it.familyId == familyId && !it.deleted }.map { it.id }.toSet()
                 ingredients.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
+            coEvery { ingredientDao.findUnconfirmed(any()) } answers {
+                val familyId = firstArg<String>()
+                val recipeIds = recipes.values.filter { it.familyId == familyId }.map { it.id }.toSet()
+                ingredients.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
+            }
             coEvery { ingredientDao.forgetUnsentOfRecipe(any()) } answers {
                 val recipeId = firstArg<String>()
                 ingredients.values.removeIf { it.recipeId == recipeId && it.syncVersion == 0L }
@@ -379,6 +384,11 @@ class SyncRepositoryE2eTest {
             coEvery { stepDao.findPending(any()) } answers {
                 val familyId = firstArg<String>()
                 val recipeIds = recipes.values.filter { it.familyId == familyId && !it.deleted }.map { it.id }.toSet()
+                steps.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
+            }
+            coEvery { stepDao.findUnconfirmed(any()) } answers {
+                val familyId = firstArg<String>()
+                val recipeIds = recipes.values.filter { it.familyId == familyId }.map { it.id }.toSet()
                 steps.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
             coEvery { stepDao.forgetUnsentOfRecipe(any()) } answers {

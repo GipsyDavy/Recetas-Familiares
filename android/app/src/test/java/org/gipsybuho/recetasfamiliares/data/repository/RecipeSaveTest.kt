@@ -7,9 +7,11 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.gipsybuho.recetasfamiliares.core.SessionStore
@@ -428,6 +430,31 @@ class RecipeSaveTest {
         assertEquals(listOf("Tarta de Lola" to listOf("Harina", "Huevos", "Azúcar")), server.contents())
         assertEquals(listOf("Mezclar"), server.liveSteps("r-1"))
         assertEquals(listOf("Tarta de Lola" to listOf("Harina", "Huevos", "Azúcar")), onPhone())
+    }
+
+    /** El servidor rechaza el borrado porque otra persona cambió el título. Lo editado dentro no lo tocó nadie más. */
+    @Test
+    fun `si no se puede borrar una receta lo editado dentro se conserva`() = runTest {
+        for (paged in listOf(false, true)) for (fromTheStart in listOf(false, true)) {
+            server.onePagePerInstant = paged
+            givenSyncedRecipe()
+            openForm().save { form ->
+                form.copy(ingredients = form.ingredients.map { it.copy(name = it.name + " de aquí") }, steps = form.steps.map { it.copy(instruction = it.instruction + " bien") })
+            }
+            recipes.delete(openForm().recipe)
+            server.rename("r-1", "Tarta de Lola")
+            if (fromTheStart) cursor = null // la descarga trae también el contenido, que en el servidor sigue igual
+
+            repeat(2) { sync.pushThenPull() }
+
+            assertEquals(listOf("Tarta de Lola" to listOf("Harina de aquí", "Huevos de aquí")), server.contents())
+            assertEquals(listOf("Mezclar bien", "Hornear bien"), server.liveSteps("r-1"))
+            assertEquals(server.contents(), onPhone())
+            assertEquals(false, sync.hasPending())
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+            cursor = null
+            listOf(server.recipes, server.ingredients, server.steps).forEach { it.clear() }
+        }
     }
 
     /** El servidor rechaza el lote entero: lo demás tiene que subir, y lo de la receta borrada no puede quedar en cola. */

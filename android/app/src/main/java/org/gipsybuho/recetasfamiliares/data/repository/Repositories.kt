@@ -136,7 +136,11 @@ internal const val DELETED_MEANWHILE = "No se ha guardado: alguien de tu familia
 private const val DELETED_RECIPE = "Alguien de tu familia ha borrado esta receta, así que no se han guardado los cambios."
 
 /** Al guardar un formulario, lo que se dejó como se mostraba conserva lo que haya ahora, que pudo cambiar mientras tanto. */
-private fun <T> edited(shown: T, typed: T, current: T): T = if (typed == shown) current else typed
+private fun <T> edited(shown: T, typed: T, current: T): T =
+    if (typed == shown || shown is String && typed == cleaned(shown)) current else typed
+
+/** El formulario quita de los extremos espacios que el servidor conserva, como el irrompible. Eso solo no es un cambio. */
+private fun asShown(shown: String?, typed: String?): String? = if (shown != null && typed == cleaned(shown)) shown else typed
 
 private fun cleaned(text: String?): String? = text?.trim()?.ifBlank { null }
 
@@ -150,7 +154,7 @@ private fun pushBaseVersion(syncVersion: Long): Long? = when {
 
 /**
  * Lo creado aquí va con versión base 0: si el servidor ya lo tiene, porque llegó y su respuesta se perdió, choca en vez de
- * pisar lo que otra persona cambiara después. Los favoritos no: marcar dos veces es lo mismo.
+ * pisar lo que otra persona cambiara después.
  */
 private fun pushBaseVersionOrNew(syncVersion: Long): Long? = if (syncVersion == 0L) 0L else pushBaseVersion(syncVersion)
 
@@ -205,8 +209,8 @@ private class PulledRows<E>(val rows: List<E>, val conflict: Boolean)
  *  - el servidor sigue en la versión base de lo pendiente: se conserva, no hay conflicto;
  *  - pendiente sin versión base que el servidor ya tiene (el push llegó y su respuesta se perdió, o
  *    viene de la app anterior): se conserva sobre la versión del servidor, salvo que este lo haya
- *    borrado o [serverWins]. Si se creó aquí, solo cuando el servidor sigue en la versión 1, que es esa alta: las
- *    siguientes son cambios de otra persona;
+ *    borrado, tenga ya lo mismo o [serverWins]. Si se creó aquí, solo cuando el servidor sigue en la versión 1, que es
+ *    esa alta: las siguientes son cambios de otra persona;
  *  - lo que trae el servidor es lo que se envió desde aquí ([sentFromHere]) y su respuesta se perdió: no es un cambio
  *    de otro, así que lo editado o borrado después se conserva sobre esa versión;
  *  - el servidor cambió desde la versión base: conflicto. Un pull protegido lo conserva y lo avisa
@@ -226,8 +230,9 @@ private fun <E : SyncRow> mergePulled(
         val local = pendingById[remote.id] ?: return@mapNotNull remote
         val base = pushBaseVersion(local.syncVersion)
         when {
-            base == null && (remote.deleted || serverWins(local, remote)) -> remote
-            base == null && (local.syncVersion != 0L || local is FavoriteRecipeEntity || remote.syncVersion == 1L) ->
+            base == null && (remote.deleted || serverWins(local, remote) ||
+                !local.deleted && local.contentDigest() == remote.contentDigest()) -> remote
+            base == null && (local.syncVersion != 0L || remote.syncVersion == 1L) ->
                 withVersion(local, dirtyVersion(remote.syncVersion))
             base == remote.syncVersion -> null
             !remote.deleted && sentFromHere(remote) && (local.deleted || local.contentDigest() != remote.contentDigest()) ->
@@ -621,7 +626,10 @@ class RecipeRepository(
             live = ingredientDao.findByRecipeIds(listOf(recipeId)),
             shown = shownIngredients,
             typed = input.ingredients.map {
-                it.from?.id to RecipeIngredientEntity(UUID.randomUUID().toString(), recipeId, 0, it.name, it.quantity, it.unit, it.note, now, now, 0L, false)
+                it.from?.id to RecipeIngredientEntity(
+                    UUID.randomUUID().toString(), recipeId, 0, asShown(it.from?.name, it.name).orEmpty(), it.quantity,
+                    asShown(it.from?.unit, it.unit), it.note, now, now, 0L, false
+                )
             },
             write = { row, content, position ->
                 row.copy(name = content.name, quantity = content.quantity, unit = content.unit, note = content.note, position = position ?: row.position)
@@ -633,7 +641,10 @@ class RecipeRepository(
             live = stepDao.findByRecipeIds(listOf(recipeId)),
             shown = shownSteps,
             typed = input.steps.map {
-                it.from?.id to RecipeStepEntity(UUID.randomUUID().toString(), recipeId, 0, it.instruction, it.timerMinutes, now, now, 0L, false)
+                it.from?.id to RecipeStepEntity(
+                    UUID.randomUUID().toString(), recipeId, 0, asShown(it.from?.instruction, it.instruction).orEmpty(), it.timerMinutes,
+                    now, now, 0L, false
+                )
             },
             write = { row, content, position ->
                 row.copy(instruction = content.instruction, timerMinutes = content.timerMinutes, position = position ?: row.position)
@@ -865,11 +876,10 @@ class SyncRepository(
             }
             // Todo lo pendiente se lee antes de escribir: el contenido deja de estarlo si llega el borrado de su receta.
             val pendingRecipes = with(database.recipeDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
-            val pendingIngredients = database.recipeIngredientDao().findPending(familyId)
-            val pendingSteps = database.recipeStepDao().findPending(familyId)
+            val pendingIngredients = database.recipeIngredientDao().findUnconfirmed(familyId)
+            val pendingSteps = database.recipeStepDao().findUnconfirmed(familyId)
             val pendingStock = with(database.stockDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
             val pendingFavorites = with(database.favoriteRecipeDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
-            val pendingNotes = with(database.familyNoteDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
 
             val recipes = merged(response.recipes.orEmpty().map { it.toEntity() }, pendingRecipes) { row, version -> row.copy(syncVersion = version) }
             database.recipeDao().upsertAll(recipes)
@@ -885,6 +895,9 @@ class SyncRepository(
             database.favoriteRecipeDao().upsertAll(
                 merged(response.favoriteRecipes.orEmpty().map { it.toEntity() }, pendingFavorites) { row, version -> row.copy(syncVersion = version) }
                     .map { unmarkedAfterwards(it, pendingFavorites, sent) })
+            // Separadas antes de comparar: el servidor ya les quitó la receta al borrarla
+            database.familyNoteDao().detachFromDeletedRecipes(familyId)
+            val pendingNotes = with(database.familyNoteDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
             database.familyNoteDao().upsertAll(
                 merged(response.familyNotes.orEmpty().map { it.toEntity() }, pendingNotes) { row, version -> row.copy(syncVersion = version) })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
@@ -896,12 +909,12 @@ class SyncRepository(
      * Al marcar una receta, el servidor puede guardar el favorito con otro identificador, y aquí no se sabe si la respuesta
      * se perdió. Si ya no está marcada, lo que hay que quitar es el del servidor: el que dejó esa subida, que se reconoce por la
      * versión aunque llegara después de quitarlo aquí. Solo si no se sabe qué versión daría ninguna de las veces que se
-     * marcó se compara la hora.
+     * marcó se compara la hora. Con el mismo identificador ya ha decidido [mergePulled].
      */
     private suspend fun unmarkedAfterwards(
         remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>, sent: List<SentChangeEntity>
     ): FavoriteRecipeEntity {
-        val removed = pending.filter { it.deleted && it.syncVersion == 0L && it.recipeId == remote.recipeId }
+        val removed = pending.filter { it.deleted && it.syncVersion == 0L && it.recipeId == remote.recipeId && it.id != remote.id }
         val expected = sent.filter { change -> removed.any { it.id == change.id } }
         val removedAfterwards =
             if (expected.isNotEmpty()) expected.any { it.resultVersion == remote.syncVersion }
@@ -1133,9 +1146,9 @@ class SyncRepository(
         }
 
         val favoritePushItems = pendingFavorites.map {
-            SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), recipeId = it.recipeId, deleted = false)
+            SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersionOrNew(it.syncVersion), recipeId = it.recipeId, deleted = false)
         } + pendingFavoriteDel.map {
-            SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersion(it.syncVersion), deleted = true)
+            SyncFavoriteRecipePushItemDto(id = it.id, baseSyncVersion = pushBaseVersionOrNew(it.syncVersion), deleted = true)
         }
 
         return SyncPushRequestDto(
@@ -1419,9 +1432,12 @@ class ShoppingListRepository(
         val cleanName = validShoppingName(name) ?: return false
         return transactor.run {
             val current = liveList(list.id, familyId) ?: return@run false
-            listDao.upsertAll(listOf(current.copy(
-                name = cleanName, updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion)
-            )))
+            val newName = edited(list.name, cleanName, current.name)
+            if (newName != current.name) {
+                listDao.upsertAll(listOf(current.copy(
+                    name = newName, updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion)
+                )))
+            }
             true
         }
     }
