@@ -255,7 +255,7 @@ class RecipeSaveTest {
         val changes = listOf({ familyId = "fam-2" }, { userId = "user-2" }, { cacheGeneration = 1 })
         for (change in changes) for (alreadyWriting in listOf(false, true)) {
             familyId = FAMILY_ID; userId = "user-1"; cacheGeneration = 0
-            val owner = recipes.newRecipeOwner()
+            val owner = sessionStore.formOwner()
             if (alreadyWriting) beforeWriting = change else change()
 
             val error = runCatching { recipes.create(RecipeInput("Tarta", ingredients = listOf(ingredient("Harina"))), owner) }.exceptionOrNull()
@@ -702,7 +702,7 @@ class RecipeSaveTest {
         sync.pushThenPull()
     }
 
-    private suspend fun create(input: RecipeInput) = recipes.create(input, recipes.newRecipeOwner())
+    private suspend fun create(input: RecipeInput) = recipes.create(input, sessionStore.formOwner())
 
     private fun ingredient(name: String, quantity: Double? = null) = IngredientInput(name, quantity, null, null)
 

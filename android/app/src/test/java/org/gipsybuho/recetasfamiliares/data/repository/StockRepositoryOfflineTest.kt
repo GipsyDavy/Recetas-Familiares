@@ -39,6 +39,8 @@ class StockRepositoryOfflineTest {
     fun setUp() {
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
+        every { sessionStore.userId } returns "user-1"
+        every { sessionStore.cacheGeneration } returns 0
         every { stockDao.observeStock(FAMILY_ID) } returns emptyFlow()
         coEvery { stockDao.upsertAll(any()) } just Runs
         val database = mockk<org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase>()
@@ -51,7 +53,7 @@ class StockRepositoryOfflineTest {
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
-        repository.create("Harina", 1.0, "kg", null, null, null)
+        repository.create("Harina", 1.0, "kg", null, null, null, OWNER)
 
         val item = saved.captured.single()
         assertEquals(0L, item.syncVersion)
@@ -112,7 +114,7 @@ class StockRepositoryOfflineTest {
     fun `crear y editar no llaman al servidor`() = runTest {
         coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 5L))
 
-        repository.create("Harina", 1.0, "kg", null, null, null)
+        repository.create("Harina", 1.0, "kg", null, null, null, OWNER)
         repository.update(stockItem("s1", syncVersion = 5L), "Sal", 2.0, "kg", null, null, null)
 
         coVerify(exactly = 2) { stockDao.upsertAll(any()) }
@@ -125,17 +127,17 @@ class StockRepositoryOfflineTest {
         coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 5L))
         val long = "a".repeat(256)
         val invalid = listOf<suspend () -> Any?>(
-            { repository.create(" ", null, null, null, null, null) },
-            { repository.create("a".repeat(181), null, null, null, null, null) },
-            { repository.create("Sal", -1.0, null, null, null, null) },
-            { repository.create("Sal", null, "a".repeat(41), null, null, null) },
-            { repository.create("Sal", null, null, Double.NaN, null, null) },
-            { repository.create("Sal", null, null, null, null, long) },
+            { repository.create(" ", null, null, null, null, null, OWNER) },
+            { repository.create("a".repeat(181), null, null, null, null, null, OWNER) },
+            { repository.create("Sal", -1.0, null, null, null, null, OWNER) },
+            { repository.create("Sal", null, "a".repeat(41), null, null, null, OWNER) },
+            { repository.create("Sal", null, null, Double.NaN, null, null, OWNER) },
+            { repository.create("Sal", null, null, null, null, long, OWNER) },
             { repository.update(stockItem("s1", syncVersion = 5L), "Sal", 99999999.0, null, null, null, null) }
         )
 
         assertEquals(List(invalid.size) { INVALID_STOCK }, invalid.map { it() })
-        assertEquals(null, repository.create("a".repeat(180), 9999999.999, "a".repeat(40), 0.0, "2027-01-31", "a".repeat(255)))
+        assertEquals(null, repository.create("a".repeat(180), 9999999.999, "a".repeat(40), 0.0, "2027-01-31", "a".repeat(255), OWNER))
         coVerify(exactly = 1) { stockDao.upsertAll(any()) }
     }
 
@@ -149,6 +151,7 @@ class StockRepositoryOfflineTest {
 
     private companion object {
         const val FAMILY_ID = "fam-1"
+        val OWNER = FormOwner(FAMILY_ID, "user-1", 0)
 
         fun stockItem(id: String, syncVersion: Long) = StockItemEntity(
             id = id, familyId = FAMILY_ID, name = "Harina", quantity = 1.0, unit = "kg",

@@ -126,9 +126,17 @@ private fun fitsServerQuantity(quantity: Double): Boolean =
 
 private val MAX_SHOPPING_QUANTITY = java.math.BigDecimal("9999999.999")
 
+/** De quién será lo que se empieza a escribir ahora. */
+internal fun SessionStore.formOwner(): FormOwner? {
+    val generation = cacheGeneration // antes que la persona: si cambia entre medias, no coincidirá
+    return FormOwner(familyId ?: return null, userId ?: return null, generation)
+}
+
 private const val NOT_SAVED_RECIPE = "No se ha podido guardar la receta. Prueba de nuevo."
 private const val OTHER_FAMILY_RECIPE = "Ya no estás en la familia en la que empezaste esta receta, así que no se ha guardado. " +
     "Cancela y vuelve a crearla en la familia actual."
+internal const val OTHER_FAMILY = "Ya no estás en la familia en la que empezaste a escribir, así que no se ha guardado. " +
+    "Cancela y vuelve a crearlo en la familia actual."
 internal const val NOT_SAVED = "No se ha podido guardar. Prueba de nuevo."
 internal const val INVALID_STOCK = "No se ha guardado. Revisa que los textos no sean demasiado largos y que las cantidades no sean negativas."
 internal const val INVALID_NOTE = "No se ha guardado. La nota necesita un título de hasta 180 caracteres y un texto de hasta 4.000."
@@ -565,17 +573,11 @@ class RecipeRepository(
         saveUnlessNewer(page.items)
     }
 
-    /** De quién será la receta que se empieza a escribir ahora. */
-    fun newRecipeOwner(): RecipeOwner? {
-        val generation = sessionStore.cacheGeneration // antes que la persona: si cambia entre medias, no coincidirá
-        return RecipeOwner(sessionStore.familyId ?: return null, sessionStore.userId ?: return null, generation)
-    }
-
     /**
      * La receta y su contenido van primero a Room, con identificadores generados aquí, y los sube SyncRepository:
      * sin red no se pierde nada y un corte a medias no la duplica, porque el reintento lleva los mismos.
      */
-    suspend fun create(input: RecipeInput, owner: RecipeOwner?) {
+    suspend fun create(input: RecipeInput, owner: FormOwner?) {
         if (owner == null) throw RecipeNotSavedException(NOT_SAVED_RECIPE)
         input.problem()?.let { throw RecipeNotSavedException(it) }
         val now = Instant.now().toString()
@@ -583,7 +585,7 @@ class RecipeRepository(
             input.prepMinutes, input.cookMinutes, input.difficulty, now, now, 0L, false)
         transactor.run {
             // Dentro: la familia activa o la sesión pueden cambiar mientras se espera para escribir
-            if (newRecipeOwner() != owner) throw RecipeNotSavedException(OTHER_FAMILY_RECIPE)
+            if (sessionStore.formOwner() != owner) throw RecipeNotSavedException(OTHER_FAMILY_RECIPE)
             database.recipeDao().upsertAll(listOf(recipe))
             saveContent(recipe.id, emptyList(), emptyList(), input, now)
         }
@@ -698,16 +700,20 @@ class StockRepository(
     /** Se guarda aquí y la sincronización lo sube con la versión de la que parte. Devuelve por qué no se ha guardado, o null. */
     suspend fun create(
         name: String, quantity: Double?, unit: String?,
-        lowStockThreshold: Double?, expiresAt: String?, note: String?
+        lowStockThreshold: Double?, expiresAt: String?, note: String?, owner: FormOwner?
     ): String? {
-        val familyId = sessionStore.familyId ?: return NOT_SAVED
+        if (owner == null) return NOT_SAVED
         if (!isValid(name, quantity, unit, lowStockThreshold, note)) return INVALID_STOCK
         val now = Instant.now().toString()
-        stockDao.upsertAll(listOf(
-            StockItemEntity(UUID.randomUUID().toString(), familyId, name.trim(), quantity, cleaned(unit),
-                lowStockThreshold, expiresAt, cleaned(note), now, now, 0L, false)
-        ))
-        return null
+        return transactor.run {
+            // Dentro, como en RecipeRepository.create
+            if (sessionStore.formOwner() != owner) return@run OTHER_FAMILY
+            stockDao.upsertAll(listOf(
+                StockItemEntity(UUID.randomUUID().toString(), owner.familyId, name.trim(), quantity, cleaned(unit),
+                    lowStockThreshold, expiresAt, cleaned(note), now, now, 0L, false)
+            ))
+            null
+        }
     }
 
     /** Ver [create]. [item] es lo que mostraba el formulario: lo que no se tocó conserva lo que haya ahora. */
@@ -1474,12 +1480,15 @@ class ShoppingListRepository(
 
     /** Devuelve el id de la lista creada, o null si el nombre no es válido o no hay familia. */
     suspend fun createList(name: String): String? {
-        val familyId = sessionStore.familyId ?: return null
+        val owner = sessionStore.formOwner() ?: return null
         val cleanName = validShoppingName(name) ?: return null
         val now = Instant.now().toString()
         val id = UUID.randomUUID().toString()
-        listDao.upsertAll(listOf(ShoppingListEntity(id, familyId, cleanName, null, null, null, false, now, now, 0L, false)))
-        return id
+        return transactor.run {
+            if (sessionStore.formOwner() != owner) return@run null
+            listDao.upsertAll(listOf(ShoppingListEntity(id, owner.familyId, cleanName, null, null, null, false, now, now, 0L, false)))
+            id
+        }
     }
 
     suspend fun renameList(list: ShoppingListEntity, name: String): Boolean {
@@ -1642,15 +1651,18 @@ class FamilyNoteRepository(
         sessionStore.familyScopedListFlow { familyId -> database.familyNoteDao().observeNotes(familyId) }
 
     /** Ver StockRepository.create. */
-    suspend fun create(title: String, body: String, pinned: Boolean): String? {
-        val familyId = sessionStore.familyId ?: return NOT_SAVED
+    suspend fun create(title: String, body: String, pinned: Boolean, owner: FormOwner?): String? {
+        if (owner == null) return NOT_SAVED
         if (!isValid(title, body)) return INVALID_NOTE
         val now = Instant.now().toString()
-        database.familyNoteDao().upsertAll(listOf(
-            FamilyNoteEntity(UUID.randomUUID().toString(), familyId, null, null,
-                title.trim(), body.trim(), pinned, now, now, 0L, false)
-        ))
-        return null
+        return transactor.run {
+            if (sessionStore.formOwner() != owner) return@run OTHER_FAMILY
+            database.familyNoteDao().upsertAll(listOf(
+                FamilyNoteEntity(UUID.randomUUID().toString(), owner.familyId, null, null,
+                    title.trim(), body.trim(), pinned, now, now, 0L, false)
+            ))
+            null
+        }
     }
 
     /** Ver StockRepository.update. */

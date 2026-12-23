@@ -7478,3 +7478,10 @@ DESPUES del `204`, en un comando aparte.
   Si una subida llega y su respuesta se pierde, lo que se edita después se conserva, y lo creado aquí no pisa lo que otra persona cambió después.
 - Después van el 2.2b (familia del formulario y cantidades con coma), el 2.3a (avisos y orden, con servidor) y el 2.3b (aviso de cambios
   descartados). No se ha publicado ninguna versión de Android con el 2.1 ni con el 2.2, y no debe publicarse sin el 2.2b.
+
+## 2026-12-23 - Sprint 2.2b: lo nuevo se guarda en la familia en la que se empezó
+
+- Tarea fix-2026-12-23-familia-formulario. Solo Android. Una nota o un artículo nuevos se guardan en la familia en la que se abrió el formulario; si
+  la activa ha cambiado, no se guardan y se dice. En la despensa vale la coma, y cada número que no vale tiene su aviso.
+- Las revisiones encontraron que invitar, cambiar roles o la foto del grupo tienen el mismo problema. Es anterior y va al sprint 2.3c, que hay que
+  cerrar antes de publicar Android.

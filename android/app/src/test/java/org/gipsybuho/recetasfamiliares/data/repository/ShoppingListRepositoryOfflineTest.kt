@@ -42,6 +42,8 @@ class ShoppingListRepositoryOfflineTest {
     @Before
     fun setUp() {
         every { sessionStore.familyId } returns FAMILY_ID
+        every { sessionStore.userId } returns "user-1"
+        every { sessionStore.cacheGeneration } returns 0
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
         every { database.shoppingListDao() } returns listDao
         every { database.shoppingListItemDao() } returns itemDao

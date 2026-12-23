@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -72,6 +73,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -108,13 +112,16 @@ internal fun StockList(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.padding(Spacing.xl)) {
                 when {
-                    showCreateForm -> StockForm(
-                        initial = null,
-                        onSave = { name, qty, unit, threshold, expires, note ->
-                            viewModel.createStockItem(name, qty, unit, threshold, expires, note) { showCreateForm = false }
-                        },
-                        onCancel = { showCreateForm = false }
-                    )
+                    showCreateForm -> {
+                        val owner = remember { viewModel.formOwner() }
+                        StockForm(
+                            initial = null,
+                            onSave = { name, qty, unit, threshold, expires, note ->
+                                viewModel.createStockItem(name, qty, unit, threshold, expires, note, owner) { showCreateForm = false }
+                            },
+                            onCancel = { showCreateForm = false }
+                        )
+                    }
                     editingItem != null -> StockForm(
                         initial = editingItem,
                         onSave = { name, qty, unit, threshold, expires, note ->
@@ -364,6 +371,8 @@ internal fun StockForm(
     var showAdvanced by remember { mutableStateOf(initial?.lowStockThreshold != null || !initial?.note.isNullOrEmpty()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var nameError by remember { mutableStateOf(false) }
+    var quantityError by remember { mutableStateOf(false) }
+    var thresholdError by remember { mutableStateOf(false) }
 
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial?.expiresAt?.take(10)?.let {
@@ -391,8 +400,8 @@ internal fun StockForm(
         OutlinedTextField(value = name, onValueChange = { name = it; nameError = false },
             label = { Text("Nombre *") }, isError = nameError, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedTextField(value = quantity, onValueChange = { quantity = it },
-                label = { Text("Cantidad") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = quantity, onValueChange = { quantity = it; quantityError = false },
+                label = { Text("Cantidad") }, isError = quantityError, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedTextField(value = unit, onValueChange = { unit = it },
                 label = { Text("Unidad") }, singleLine = true, modifier = Modifier.weight(1f))
         }
@@ -406,16 +415,30 @@ internal fun StockForm(
             Text(if (showAdvanced) "Ocultar avanzado ▲" else "Mostrar avanzado ▼")
         }
         if (showAdvanced) {
-            OutlinedTextField(value = lowStockThreshold, onValueChange = { lowStockThreshold = it },
-                label = { Text("Umbral de stock bajo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = lowStockThreshold, onValueChange = { lowStockThreshold = it; thresholdError = false },
+                label = { Text("Umbral de stock bajo") }, isError = thresholdError, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = note, onValueChange = { note = it },
                 label = { Text("Notas") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+        }
+        for ((wrong, problem) in listOf(quantityError to INVALID_STOCK_QUANTITY, thresholdError to INVALID_STOCK_THRESHOLD)) {
+            AnimatedVisibility(wrong) {
+                Text(
+                    problem,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Button(onClick = {
                 if (name.isBlank()) { nameError = true; return@Button }
-                onSave(name.trim(), quantity.toDoubleOrNull(), unit.trim().ifBlank { null },
-                    lowStockThreshold.toDoubleOrNull(), expiresAt.ifBlank { null }, note.trim().ifBlank { null })
+                quantityError = quantity.isNotBlank() && parseQuantity(quantity) == null
+                thresholdError = lowStockThreshold.isNotBlank() && parseQuantity(lowStockThreshold) == null
+                if (thresholdError) showAdvanced = true
+                if (quantityError || thresholdError) return@Button
+                onSave(name.trim(), parseQuantity(quantity), unit.trim().ifBlank { null },
+                    parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null })
             }) { Text(if (initial == null) "Guardar" else "Guardar cambios") }
             OutlinedButton(onClick = onCancel) { Text("Cancelar") }
         }

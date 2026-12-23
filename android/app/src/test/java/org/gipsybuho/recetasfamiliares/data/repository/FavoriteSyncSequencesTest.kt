@@ -235,10 +235,11 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
 
     private suspend fun finish(afterwards: Afterwards) {
         if (afterwards != Afterwards.NOTHING) finishLatePush()
+        var ambiguous = false
         when (afterwards) {
             Afterwards.NOTHING -> Unit
             Afterwards.MARKED_BY_ANOTHER -> {
-                if (looksLikeOurLostMark()) return
+                ambiguous = looksLikeOurLostMark()
                 server.markAgain()
                 wanted = true
             }
@@ -252,8 +253,10 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         }
         repeat(2) { trySync() }
 
-        assertEquals("en el servidor", wanted, server.isMarked)
-        assertEquals("en el móvil", wanted, shown())
+        // Con una marca que no se sabe de quién es vale cualquiera de los dos finales, pero el mismo en los dos lados
+        val expected = if (ambiguous) server.isMarked else wanted
+        assertEquals("en el servidor", expected, server.isMarked)
+        assertEquals("en el móvil", expected, shown())
         assertEquals("sin subir", emptyList<FavoriteRecipeEntity>(), pending())
     }
 
@@ -262,8 +265,13 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
      * dejado aquella marca con su respuesta perdida: el móvil no puede distinguirlas. Si ya estaba marcada son dos versiones,
      * la de quitarla y la de volver a marcarla.
      */
-    private suspend fun looksLikeOurLostMark() = pending().let { it.isNotEmpty() && it.all { mark -> mark.deleted } } &&
-        database.sentChangeDao().findAll(FAMILY_ID).any { it.resultVersion == server.version + if (server.isMarked) 2 else 1 }
+    private suspend fun looksLikeOurLostMark(): Boolean {
+        val pending = pending()
+        if (pending.any { !it.deleted }) return false
+        val unsent = pending.filter { it.syncVersion == 0L }.map { it.id }
+        val theirs = server.version + if (server.isMarked) 2 else 1
+        return database.sentChangeDao().findAll(FAMILY_ID).any { it.id in unsent && it.resultVersion == theirs }
+    }
 
     private suspend fun knownAsMarked() =
         database.favoriteRecipeDao().findAllByRecipeId(RECIPE_ID, FAMILY_ID).any { it.syncVersion == server.version }
