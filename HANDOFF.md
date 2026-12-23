@@ -19,7 +19,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 - **R33** (Baja): sin código. Si el servidor rechaza el borrado de una receta, la receta vuelve con lo que la persona había editado en ella, que es lo que se decidió en el
   2.2: perderlo sería peor que volver a subirlo.
 - **R160 y R161:** las pruebas que pidió Codex en el 2.2b.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `301a393`:** 438 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 38 casos probados; uno de ellos solo después de ampliar una prueba. Sin probar en el emulador ni en un móvil real.
 - **Residuos de los avisos:** si, mientras se guarda un cambio propio, la misma persona mira esa sección en otro dispositivo, el cambio le puede salir como
   novedad (**R170**, Media). Una hora de visita adelantada que dejara el servidor anterior puede tapar novedades hasta que el reloj la pase (**R171**, Baja).
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
@@ -43,7 +43,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
   - Publicada con Room 6, volver atrás exige una versión posterior.
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
