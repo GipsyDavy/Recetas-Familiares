@@ -1,0 +1,263 @@
+package org.gipsybuho.recetasfamiliares.data.repository
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.DELETE
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT_OF_DELETED
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.NOTE
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.SHOPPING_ITEM
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.SHOPPING_LIST
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.STOCK
+import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Lo cambiado aquí que pierde contra otro dispositivo en despensa, notas y compra. Las recetas, en [RecipeSaveTest]. */
+@RunWith(RobolectricTestRunner::class)
+class DiscardedChangeTest {
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val api = mockk<RecetasApi>()
+    private val sessionStore = mockk<SessionStore>()
+    private lateinit var database: RecetasDatabase
+    private lateinit var sync: SyncRepository
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(context, RecetasDatabase::class.java).build()
+        every { sessionStore.familyId } returns FAMILY_ID
+        every { sessionStore.userId } returns "user-1"
+        every { sessionStore.cacheGeneration } returns 0
+        every { sessionStore.lastSyncTimeFor(FAMILY_ID) } returns T0
+        every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } returns Unit
+        sync = SyncRepository(api, database, sessionStore, RoomTransactor(database))
+    }
+
+    @After
+    fun tearDown() = database.close()
+
+    @Test
+    fun `se avisa de cada cambio que pierde en despensa notas y compra`() = runTest {
+        pending()
+
+        conflictingWith(deleted = false)
+
+        assertEquals(
+            listOf(Triple(STOCK, "Leche", EDIT), Triple(SHOPPING_LIST, "Compra de Lola", EDIT), Triple(SHOPPING_ITEM, "Pan", EDIT), Triple(NOTE, "Nota", EDIT)),
+            discarded()
+        )
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** Con la lista borrada, sus productos no se cuentan aparte. */
+    @Test
+    fun `se avisa si lo que se cambio aqui se habia borrado en otro dispositivo`() = runTest {
+        pending()
+
+        conflictingWith(deleted = true)
+
+        assertEquals(
+            listOf(Triple(STOCK, "Leche", EDIT_OF_DELETED), Triple(SHOPPING_LIST, "Compra", EDIT_OF_DELETED), Triple(NOTE, "Nota", EDIT_OF_DELETED)),
+            discarded()
+        )
+    }
+
+    @Test
+    fun `se avisa si algo que se borro aqui sigue estando`() = runTest {
+        pending(deleted = true)
+
+        conflictingWith(deleted = false)
+
+        assertEquals(
+            listOf(Triple(STOCK, "Leche", DELETE), Triple(SHOPPING_LIST, "Compra de Lola", DELETE), Triple(NOTE, "Nota", DELETE)),
+            discarded().filter { it.first != SHOPPING_ITEM }
+        )
+    }
+
+    /** La lista no se había tocado aquí, pero sí sus productos, que se van con ella sin que haya un choque. */
+    @Test
+    fun `se avisa si otra persona borra una lista con productos sin subir`() = runTest {
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+        database.shoppingListItemDao().upsertAll(listOf(item().copy(syncVersion = 0L)))
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws FakeRecipeServer.http(400)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(lists = listOf(listDto(deleted = true)))
+
+        runCatching { sync.pushThenPull() }
+
+        assertEquals(listOf(Triple(SHOPPING_LIST, "Compra", EDIT_OF_DELETED)), discarded())
+    }
+
+    /** Se borró en los dos sitios, o aquí nadie había tocado nada. */
+    @Test
+    fun `no se avisa de una lista que otra persona borra si aqui no se pierde nada`() = runTest {
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws FakeRecipeServer.http(409)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(lists = listOf(listDto(deleted = true)))
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+        database.shoppingListItemDao().upsertAll(listOf(item().copy(syncVersion = 3L)))
+        sync.pullOnce()
+        assertEquals(emptyList<Any>(), discarded())
+
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L).copy(deleted = true)))
+        database.shoppingListItemDao().upsertAll(listOf(item()))
+        sync.pushThenPull()
+        assertEquals(emptyList<Any>(), discarded())
+    }
+
+    /** Lo creado aquí llegó sin que se supiera y otra persona lo cambió: solo se pierde algo si aquí se volvió a tocar. */
+    @Test
+    fun `de algo creado aqui que otra persona cambio solo se avisa si se toco despues`() = runTest {
+        val created = stock().copy(updatedAt = T0, syncVersion = 0L)
+        for ((local, expected) in listOf(
+            created to emptyList(),
+            created.copy(quantity = 2.0, updatedAt = T1) to listOf(Triple(STOCK, "Leche", EDIT)),
+            created.copy(updatedAt = T1, deleted = true) to listOf(Triple(STOCK, "Leche", DELETE))
+        )) {
+            database.stockDao().upsertAll(listOf(local))
+            rejecting(page(stock = listOf(stockDto(deleted = false))))
+            sync.pushThenPull()
+            assertEquals(expected, discarded())
+            assertEquals(false, sync.hasPending())
+            database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
+    }
+
+    @Test
+    fun `los avisos son de la familia activa`() = runTest {
+        pending()
+        conflictingWith(deleted = false)
+
+        assertEquals(4, discarded().size)
+        assertEquals(emptyList<Any>(), database.discardedChangeDao().observe("fam-2").first())
+    }
+
+    /** Los dos hicieron lo mismo, o es la propia subida cuya respuesta se perdió: aquí no se ha perdido nada. */
+    @Test
+    fun `no se avisa si queda lo mismo que se habia puesto`() = runTest {
+        database.stockDao().upsertAll(listOf(stock(quantity = 9.0)))
+        rejecting(page(stock = listOf(stockDto(deleted = false))))
+        sync.pushThenPull()
+        database.stockDao().upsertAll(listOf(stock(quantity = 9.0).copy(deleted = true)))
+        rejecting(page(stock = listOf(stockDto(deleted = true))))
+        sync.pushThenPull()
+
+        assertEquals(emptyList<Any>(), discarded())
+    }
+
+    /** Se creó aquí, llegó y otra persona lo borró. Si no se volvió a tocar, no se pierde nada; si se editó, sí. */
+    @Test
+    fun `de algo creado aqui que otra persona borro solo se avisa si se edito despues`() = runTest {
+        for ((updatedAt, expected) in listOf(T0 to emptyList(), T1 to listOf(Triple(STOCK, "Leche", EDIT_OF_DELETED)))) {
+            database.stockDao().upsertAll(listOf(stock().copy(updatedAt = updatedAt, syncVersion = 0L)))
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(stock = listOf(stockDto(deleted = true)))
+            sync.pullOnce()
+            assertEquals(expected, discarded())
+        }
+    }
+
+    /** Un aviso nuevo de lo mismo, llegado con el anterior en pantalla, no se da por visto. */
+    @Test
+    fun `solo se olvida lo que se ha visto`() = runTest {
+        pending()
+        conflictingWith(deleted = false)
+        val seen = database.discardedChangeDao().observe(FAMILY_ID).first()
+        database.stockDao().upsertAll(listOf(stock().copy(syncVersion = -4L)))
+        rejecting(page(stock = listOf(stockDto(deleted = true).copy(syncVersion = 5L))))
+        sync.pushThenPull()
+
+        database.discardedChangeDao().forget(seen)
+
+        assertEquals(listOf(Triple(STOCK, "Leche", EDIT_OF_DELETED)), discarded())
+    }
+
+    /** La base de la versión 5 se abre con la tabla nueva y conserva lo que tenía. */
+    @Test
+    fun `actualizar desde la version 5 conserva lo pendiente`() = runTest {
+        val name = "recetas-familiares.db"
+        val file = context.getDatabasePath(name).apply { parentFile?.mkdirs() }
+        val schema = org.json.JSONObject(java.io.File("schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) with(tables.getJSONObject(i)) { old.execSQL(getString("createSql").replace("\${TABLE_NAME}", getString("tableName"))) }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+            old.execSQL("INSERT INTO sent_changes VALUES ('s-1', 4, 'resumen', '$FAMILY_ID')")
+            old.version = 5
+        }
+        val upgraded = org.gipsybuho.recetasfamiliares.core.AppContainer.openDatabase(context)
+        try {
+            assertEquals(listOf("s-1"), upgraded.sentChangeDao().findAll(FAMILY_ID).map { it.id })
+            assertEquals(emptyList<Any>(), upgraded.discardedChangeDao().observe(FAMILY_ID).first())
+        } finally {
+            upgraded.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    private suspend fun discarded() = database.discardedChangeDao().observe(FAMILY_ID).first().map { Triple(it.kind, it.name, it.change) }
+
+    private suspend fun pending(deleted: Boolean = false) {
+        database.stockDao().upsertAll(listOf(stock().copy(deleted = deleted)))
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L).copy(deleted = deleted)))
+        database.shoppingListItemDao().upsertAll(listOf(item()))
+        database.familyNoteDao().upsertAll(listOf(FamilyNoteEntity("n-1", FAMILY_ID, null, null, "Nota", "Mía", false, T0, T1, -3L, deleted)))
+    }
+
+    private suspend fun conflictingWith(deleted: Boolean) {
+        rejecting(page(
+            stock = listOf(stockDto(deleted)), lists = listOf(listDto(deleted)),
+            items = listOf(ShoppingListItemDto("i-1", "l-1", 1, "Pan", 6.0, null, false, null, T0, T1, 4L, deleted)),
+            notes = listOf(FamilyNoteDto("n-1", FAMILY_ID, null, null, "Nota", "De Lola", false, T0, T1, 4L, deleted))
+        ))
+        sync.pushThenPull()
+    }
+
+    private fun rejecting(changes: SyncPullDto) {
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws FakeRecipeServer.http(409)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns changes
+    }
+
+    private fun stock(quantity: Double = 1.0) = StockItemEntity("s-1", FAMILY_ID, "Leche", quantity, null, null, null, null, T0, T1, -3L, false)
+    private fun stockDto(deleted: Boolean) = StockItemDto("s-1", FAMILY_ID, "Leche", 9.0, null, null, null, null, T0, T1, 4L, deleted)
+    private fun list(syncVersion: Long) = ShoppingListEntity("l-1", FAMILY_ID, "Compra", null, null, null, false, T0, T1, syncVersion, false)
+    private fun listDto(deleted: Boolean) =
+        ShoppingListDto("l-1", FAMILY_ID, if (deleted) "Compra" else "Compra de Lola", null, null, null, false, T0, T1, 4L, deleted)
+    private fun item() = ShoppingListItemEntity("i-1", "l-1", 1, "Pan", null, null, true, null, T0, T1, -3L, false)
+
+    private fun page(
+        stock: List<StockItemDto> = emptyList(), lists: List<ShoppingListDto> = emptyList(),
+        items: List<ShoppingListItemDto> = emptyList(), notes: List<FamilyNoteDto> = emptyList()
+    ) = SyncPullDto(
+        serverTime = T1, recipes = null, ingredients = null, steps = null, stockItems = stock, menuItems = null,
+        shoppingLists = lists, shoppingListItems = items, favoriteRecipes = null, familyNotes = notes, recipePhotos = null,
+        hasMore = false, nextSince = null
+    )
+
+    private companion object {
+        const val FAMILY_ID = "fam-1"
+        const val T0 = "2026-12-20T10:00:00Z"
+        const val T1 = "2026-12-21T10:00:00Z"
+    }
+}

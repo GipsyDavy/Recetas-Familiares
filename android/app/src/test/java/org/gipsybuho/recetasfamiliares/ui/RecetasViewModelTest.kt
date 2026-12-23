@@ -461,6 +461,30 @@ class RecetasViewModelTest {
     )
 
     @Test
+    fun `los cambios descartados se muestran y al enterarse se olvidan solo los que se veian`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        fun discarded(id: String) = org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity(
+            id, "family-1", org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.NOTE, "Nota",
+            org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT
+        )
+        val stored = MutableStateFlow(listOf(discarded("n-1")))
+        every { syncRepository.discardedChanges } returns stored
+        val viewModel = buildViewModel()
+        backgroundScope.launch { viewModel.discardedChanges.collect {} }
+        advanceUntilIdle()
+        val shown = viewModel.discardedChanges.value
+        stored.value += discarded("n-2")
+        advanceUntilIdle()
+
+        viewModel.acknowledgeDiscarded(shown)
+        advanceUntilIdle()
+
+        assertEquals(listOf(discarded("n-1")), shown)
+        coVerify(exactly = 1) { syncRepository.forgetDiscarded(listOf(discarded("n-1"))) }
+    }
+
+    @Test
     fun `si la receta no se guarda el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {
         val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
         every { container.syncRepository } returns syncRepository

@@ -402,6 +402,23 @@ interface PendingSyncDao {
     fun observePending(familyId: String): Flow<List<PendingRow>>
 }
 
+/** Avisos que la persona aún no ha visto: ver [DiscardedChangeEntity]. */
+@Dao
+interface DiscardedChangeDao {
+    @Query("SELECT * FROM discarded_changes WHERE familyId = :familyId ORDER BY rowid")
+    fun observe(familyId: String): Flow<List<DiscardedChangeEntity>>
+
+    @Upsert
+    suspend fun upsertAll(changes: List<DiscardedChangeEntity>)
+
+    @Query("DELETE FROM discarded_changes WHERE id = :id AND `change` = :change")
+    suspend fun forget(id: String, change: DiscardedChange)
+
+    /** Solo los que se han visto tal como están: puede haber llegado entretanto otro de lo mismo. */
+    @Transaction
+    suspend fun forget(seen: List<DiscardedChangeEntity>) = seen.forEach { forget(it.id, it.change) }
+}
+
 /** Cambios enviados cuya respuesta no ha llegado: ver [SentChangeEntity]. */
 @Dao
 interface SentChangeDao {

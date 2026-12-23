@@ -99,7 +99,7 @@ class AppContainer(context: Context) {
         /** La aplicación y los widgets abren la misma base: cualquiera puede ser el primero tras actualizar. */
         fun openDatabase(context: Context): RecetasDatabase =
             Room.databaseBuilder(context.applicationContext, RecetasDatabase::class.java, "recetas-familiares.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -129,6 +129,13 @@ class AppContainer(context: Context) {
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS sent_changes (id TEXT NOT NULL, resultVersion INTEGER NOT NULL, content TEXT NOT NULL, familyId TEXT NOT NULL, PRIMARY KEY(id, resultVersion, content))")
+            }
+        }
+
+        /** Avisos de cambios descartados: ver DiscardedChangeEntity. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS discarded_changes (id TEXT NOT NULL, familyId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, `change` TEXT NOT NULL, PRIMARY KEY(id))")
             }
         }
 
