@@ -38,7 +38,7 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
     lo comprueban (`newRecipeOwner`). Necesita su propia tarea H, después del 2.2 y antes de publicar la próxima versión de Android.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos. Propuesto para el 2.3.
   - **R121** (Media): en la despensa, un número que no se entiende, como «1,5» con coma, borra el que hubiera sin avisar. Sin sprint.
-- **Validado sobre `1b40d08`:** 395 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De 32 errores introducidos a propósito, uno a uno, en la lógica de los favoritos y en la descarga previa, 28 hacen fallar las pruebas; los otros cuatro no cambian nada observable.
+- **Validado sobre `101de8a`:** 403 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De 33 errores introducidos a propósito, uno a uno, en la lógica de los favoritos y en la descarga previa, 29 hacen fallar las pruebas; los otros cuatro no cambian nada observable.
 - **Probado en el emulador:** API 33, contra el servidor y la base de pruebas, con el código de la ronda 1 (`02c28a5`). Un artículo creado con la respuesta perdida y cambiado
   después por otra persona: el servidor contesta 409 y queda lo de la otra persona en los dos lados. El mismo caso sin que nadie más lo toque, editado
   después en el móvil: queda la edición en los dos lados.
@@ -59,6 +59,9 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
-- **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
-  validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar las tres rondas de la tarea anterior y la ronda 1 de esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
+  alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
+  que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
+  utorizo a que tomes la decision mas optima y que de calidad al proyecto». En ese caso Claude Code elige entre una sucesora H y aceptar el riesgo, y lo
+  deja por escrito. Firmar sigue siendo suyo, y no se compilan la 1.6.0 ni la 1.7.0.

@@ -698,10 +698,12 @@ tasks:
     name: "Android no pierde cambios al sincronizar, tampoco al quitar y volver a marcar favoritos"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
-    blockers_open: 1
+    blockers_open: 0
+    validated_commit: "101de8a9bb726a345178641abb371e678dd32dc6"
+    evidence_sha256: "85ea7e402edd89256df6c5abfdecd8da557d80131c6d70c52405a8800eb945df"
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
