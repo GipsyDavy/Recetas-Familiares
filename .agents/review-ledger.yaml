@@ -918,6 +918,8 @@ tasks:
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué se le dice a la persona y cuándo, avisos falsos o que faltan, textos y accesibilidad del diálogo, datos que se guardan en el teléfono, vuelta atrás, residuos declarados y proporción de la solución"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 1
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "b7b187f9adaf428d11c640e5803aebb9a35ee13f"
         requested_by: "Claude Code"
