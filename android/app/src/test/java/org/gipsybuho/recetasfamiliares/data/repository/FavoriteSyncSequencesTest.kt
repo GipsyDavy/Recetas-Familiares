@@ -32,23 +32,26 @@ import retrofit2.HttpException
 import retrofit2.Response
 
 /**
- * Una sola persona marca y quita el favorito de una receta con red, sin ella, perdiendo la respuesta y
- * mientras se sincroniza, en todos los órdenes posibles. Si nadie más interviene, lo último que hizo tiene
- * que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir. Si después otra persona
+ * Una persona marca y quita el favorito de una receta con red, sin ella, perdiendo la petición o la respuesta y
+ * mientras se sincroniza, en todos los órdenes posibles, sepa o no lo que otra había hecho antes. Lo último que se hizo
+ * tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir. Si después otra persona
  * la marca o la quita, tiene que quedar como la dejó ella.
- * Son 512 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez.
+ * Son 729 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez. Las que empiezan igual
+ * comparten esos pasos: se guarda cómo estaba todo y se vuelve ahí. Si dos llegan al mismo estado, salvo identificadores
+ * y horas exactas, lo que sigue es igual y se prueba una vez.
  */
 @RunWith(RobolectricTestRunner::class)
 abstract class FavoriteSyncSequences internal constructor(private val start: Start) {
 
     private enum class Step {
         TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES,
-        TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING, TOGGLE_WHILE_PULLING
+        TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING, TOGGLE_WHILE_PULLING, PUSH_NEVER_ARRIVES
     }
 
     private enum class Afterwards { NOTHING, MARKED_BY_ANOTHER, REMOVED_BY_ANOTHER }
 
-    internal enum class Start { NEVER_MARKED, MARKED, REMOVED }
+    /** Las dos últimas, quitada aquí y cambiada después por otra persona sin que se sepa. */
+    internal enum class Start { NEVER_MARKED, MARKED, REMOVED, MARKED_UNSEEN, REMOVED_UNSEEN }
 
     private val api = mockk<RecetasApi>()
     private val sessionStore = mockk<SessionStore>()
@@ -59,6 +62,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     private var server = Server()
 
     private var loseResponse = false
+    private var neverArrives = false
     private var beforeWriting: (suspend () -> Unit)? = null
     private var beforeServer: (suspend () -> Unit)? = null
     private var beforeResponse: (suspend () -> Unit)? = null
@@ -68,6 +72,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     /** Veces que se tocó, y cuántas de ellas ya había recibido el servidor en la última subida. */
     private var toggles = 0
     private var received = 0
+    private var wanted = false
 
     @Before
     fun setUp() {
@@ -92,6 +97,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             pushed = true
             val included = toggles
             takeBeforeServer()?.invoke()
+            if (neverArrives) throw IOException("no llegó")
             val acks = call { server.push(secondArg<SyncPushRequestDto>().favoriteRecipes.orEmpty()).also { received = included } }
             takeBeforeResponse()?.invoke()
             page(acks)
@@ -114,37 +120,48 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     fun tearDown() = database.close()
 
     @Test
-    fun `queda como la persona lo dejo`() = checkAll(Afterwards.NOTHING)
-
-    @Test
-    fun `queda marcada si otra persona la marca despues`() = checkAll(Afterwards.MARKED_BY_ANOTHER)
-
-    @Test
-    fun `queda sin marcar si otra persona la quita despues`() = checkAll(Afterwards.REMOVED_BY_ANOTHER)
-
-    private fun checkAll(afterwards: Afterwards) = runTest(timeout = 5.minutes) {
-        val sequences = sequencesOf(SEQUENCE_LENGTH).toList()
-        val failures = sequences.mapNotNull { steps ->
-            runCatching { play(start, steps, afterwards) }.exceptionOrNull()?.let { "$steps: ${it.message}" }
-        }
-        assertEquals("${failures.size} de ${sequences.size} secuencias:\n" + failures.take(12).joinToString("\n"), 0, failures.size)
+    fun `queda como lo dejo la ultima persona que lo toco`() = runTest(timeout = 10.minutes) {
+        reset(start)
+        val failures = mutableListOf<String>()
+        playFrom(emptyList(), failures)
+        assertEquals("${failures.size} fallos:\n" + failures.take(12).joinToString("\n"), 0, failures.size)
+        assertEquals("secuencias completas", 729, played)
     }
 
-    private fun sequencesOf(length: Int): Sequence<List<Step>> =
-        if (length == 0) sequenceOf(emptyList())
-        else sequencesOf(length - 1).flatMap { head -> Step.entries.asSequence().map { head + it } }
+    private var played = 0
+    private val seen = mutableSetOf<Pair<Int, String>>()
 
-    private suspend fun play(start: Start, steps: List<Step>, afterwards: Afterwards) {
-        reset(start)
-        var wanted = start == Start.MARKED
-        suspend fun toggle() {
-            wanted = !shown()
-            favorites.toggle(RECIPE_ID)
-            toggles++
-            beforeWriting = null
-            assertEquals("la pantalla tras tocarlo", wanted, shown())
+    private suspend fun playFrom(steps: List<Step>, failures: MutableList<String>) {
+        val depth = steps.size
+        if (!seen.add(depth to state())) {
+            played += (depth until SEQUENCE_LENGTH).fold(1) { sequences, _ -> sequences * Step.entries.size }
+            return
         }
-        for (step in steps) when (step) {
+        val before = save(depth)
+        if (depth == SEQUENCE_LENGTH) {
+            played++
+            for (afterwards in Afterwards.entries) {
+                if (afterwards.ordinal > 0) restore(depth, before)
+                runCatching { finish(afterwards) }.onFailure { failures += "$steps, $afterwards: ${it.message}" }
+            }
+        } else for (step in Step.entries) {
+            if (step.ordinal > 0) restore(depth, before)
+            runCatching { play(step) }
+                .onSuccess { playFrom(steps + step, failures) }
+                .onFailure { failures += "${steps + step}: ${it.message}" }
+        }
+    }
+
+    private suspend fun toggle() {
+        wanted = !shown()
+        favorites.toggle(RECIPE_ID)
+        toggles++
+        beforeWriting = null
+        assertEquals("la pantalla tras tocarlo", wanted, shown())
+    }
+
+    private suspend fun play(step: Step) {
+        when (step) {
             Step.TOGGLE -> toggle()
             Step.SYNC -> trySync()
             Step.SYNC_WITH_LOST_RESPONSE -> {
@@ -161,19 +178,32 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             }
             Step.TOGGLE_WHILE_PULLING -> trySync { beforePage = { toggle() } }
             Step.SYNC_WHILE_TOGGLING -> {
-                beforeWriting = { trySync() }
+                // Si esa sincronización trae lo que hizo otra persona, se toca sobre lo que trajo
+                beforeWriting = {
+                    trySync()
+                    wanted = !shown()
+                }
                 toggle()
             }
+            Step.PUSH_NEVER_ARRIVES -> {
+                neverArrives = true
+                trySync()
+                neverArrives = false
+            }
         }
+    }
+
+    private suspend fun finish(afterwards: Afterwards) {
         when (afterwards) {
             Afterwards.NOTHING -> Unit
             Afterwards.MARKED_BY_ANOTHER -> {
+                if (looksLikeOurLostMark()) return
                 server.markAgain()
                 wanted = true
             }
             Afterwards.REMOVED_BY_ANOTHER -> {
                 // Si lo último que se tocó aquí aún no ha llegado, es posterior a lo que ve la otra persona
-                if (!server.isMarked || received != toggles) return
+                if (!server.isMarked || received != toggles && pending().isNotEmpty()) return
                 server.removeMark()
                 wanted = false
             }
@@ -182,24 +212,73 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
 
         assertEquals("en el servidor", wanted, server.isMarked)
         assertEquals("en el móvil", wanted, shown())
-        val dao = database.favoriteRecipeDao()
-        assertEquals("sin subir", emptyList<FavoriteRecipeEntity>(), dao.findPendingCreate(FAMILY_ID) + dao.findPendingDelete(FAMILY_ID))
+        assertEquals("sin subir", emptyList<FavoriteRecipeEntity>(), pending())
     }
 
-    private suspend fun reset(start: Start) {
+    /**
+     * Se marcó aquí sin que llegara y se quitó. Si otra persona la marca ahora, deja la misma fila y la misma versión que habría
+     * dejado aquella marca con su respuesta perdida: el móvil no puede distinguirlas.
+     */
+    private suspend fun looksLikeOurLostMark() = !server.isMarked && pending().let { it.isNotEmpty() && it.all { mark -> mark.deleted } } &&
+        database.sentChangeDao().findAll(FAMILY_ID).any { it.resultVersion == server.version + 1 }
+
+    private suspend fun pending() = with(database.favoriteRecipeDao()) { findPendingCreate(FAMILY_ID) + findPendingDelete(FAMILY_ID) }
+
+    /** Todo de lo que depende lo que pase después; de las horas solo importa el orden, y de los identificadores, cuáles coinciden. */
+    private fun state(): String {
+        val rows = TABLES.map { table ->
+            database.openHelper.writableDatabase.query("SELECT * FROM $table ORDER BY rowid").use { row ->
+                buildList { while (row.moveToNext()) add((0 until row.columnCount).map { row.getString(it) }) }
+            }
+        }
+        val text = "$server $rows $cursor $wanted ${received == toggles}"
+        val ids = UUIDS.findAll(text).map { it.value }.distinct().toList()
+        val times = TIMES.findAll(text).map { Instant.parse(it.value) }.distinct().sorted().toList()
+        return text.replace(UUIDS) { "id${ids.indexOf(it.value)}" }.replace(TIMES) { "t${times.indexOf(Instant.parse(it.value))}" }
+    }
+
+    private class Saved(val server: Server, val cursor: String?, val toggles: Int, val received: Int, val wanted: Boolean)
+
+    private fun save(depth: Int): Saved {
+        for (table in TABLES) {
+            // Crearla cada vez obligaría a SQLite a preparar de nuevo todas las consultas
+            execSql("CREATE TABLE IF NOT EXISTS saved_${depth}_$table AS SELECT * FROM $table")
+            execSql("DELETE FROM saved_${depth}_$table")
+            execSql("INSERT INTO saved_${depth}_$table SELECT * FROM $table")
+        }
+        return Saved(server.copy(), cursor, toggles, received, wanted)
+    }
+
+    private fun restore(depth: Int, saved: Saved) {
         // MockK guarda cada llamada: con tantas secuencias agota la memoria
         clearMocks(api, sessionStore, answers = false)
-        database.openHelper.writableDatabase.execSQL("DELETE FROM favorite_recipes")
-        database.openHelper.writableDatabase.execSQL("DELETE FROM sent_changes")
+        for (table in TABLES) {
+            execSql("DELETE FROM $table")
+            execSql("INSERT INTO $table SELECT * FROM saved_${depth}_$table")
+        }
+        server = saved.server.copy()
+        cursor = saved.cursor
+        toggles = saved.toggles
+        received = saved.received
+        wanted = saved.wanted
+        loseResponse = false
+        neverArrives = false
+        beforeWriting = null
+    }
+
+    private fun execSql(sql: String) = database.openHelper.writableDatabase.execSQL(sql)
+
+    private suspend fun reset(start: Start) {
         cursor = null
         server = Server()
-        toggles = 0
-        received = 0
         database.recipeDao().upsertAll(listOf(
             RecipeEntity(RECIPE_ID, FAMILY_ID, "Tarta", null, null, null, null, null, START, START, 1L, false)))
         if (start != Start.NEVER_MARKED) server.mark()
-        if (start == Start.REMOVED) server.remove(server.changedSince(null).single().id)
+        if (start != Start.NEVER_MARKED && start != Start.MARKED) server.removeMark()
         sync.pushThenPull()
+        if (start == Start.MARKED_UNSEEN || start == Start.REMOVED_UNSEEN) server.mark()
+        if (start == Start.REMOVED_UNSEEN) server.removeMark()
+        wanted = server.isMarked
     }
 
     private suspend fun trySync(prepare: () -> Unit = {}) {
@@ -246,7 +325,12 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         private var row: Row? = null
         private var clock = Instant.parse(START)
 
+        override fun toString() = row.toString()
+
+        fun copy() = Server().also { it.row = row; it.clock = clock }
+
         val isMarked get() = row?.deleted == false
+        val version get() = row?.version ?: 0L
 
         fun now(): String {
             // La hora real, como el móvil: así también se prueba qué fue antes, si quitarlo aquí o escribirlo allí
@@ -313,6 +397,9 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         const val RECIPE_ID = "r-1"
         const val START = "2026-12-20T10:00:00Z"
         const val SEQUENCE_LENGTH = 3
+        val UUIDS = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+        val TIMES = Regex("\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z")
+        val TABLES = listOf("favorite_recipes", "sent_changes")
     }
 }
 
@@ -321,3 +408,7 @@ class NeverMarkedFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncS
 class MarkedFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.MARKED)
 
 class RemovedFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.REMOVED)
+
+class MarkedUnseenFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.MARKED_UNSEEN)
+
+class RemovedUnseenFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.REMOVED_UNSEEN)

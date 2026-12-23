@@ -650,7 +650,7 @@ tasks:
     name: "Android no pierde cambios al sincronizar, tampoco si dos personas marcan la misma receta"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "IMPLEMENTADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
     blockers_open: 2
