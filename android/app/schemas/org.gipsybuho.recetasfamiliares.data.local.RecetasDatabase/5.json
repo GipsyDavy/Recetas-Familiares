@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "ce8be5f2cc66d06a02cccd73e9f4fc83",
+    "identityHash": "6f889000d8847709521034a536948877",
     "entities": [
       {
         "tableName": "recipes",
@@ -760,12 +760,18 @@
       },
       {
         "tableName": "sent_changes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `content` TEXT NOT NULL, `familyId` TEXT NOT NULL, PRIMARY KEY(`id`, `content`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `resultVersion` INTEGER NOT NULL, `content` TEXT NOT NULL, `familyId` TEXT NOT NULL, PRIMARY KEY(`id`, `resultVersion`, `content`))",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resultVersion",
+            "columnName": "resultVersion",
+            "affinity": "INTEGER",
             "notNull": true
           },
           {
@@ -785,6 +791,7 @@
           "autoGenerate": false,
           "columnNames": [
             "id",
+            "resultVersion",
             "content"
           ]
         }
@@ -792,7 +799,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ce8be5f2cc66d06a02cccd73e9f4fc83')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6f889000d8847709521034a536948877')"
     ]
   }
 }

@@ -45,6 +45,7 @@ class FavoriteAndNoteRepositoryOfflineTest {
         every { database.recipeDao() } returns recipeDao
         every { database.favoriteRecipeDao() } returns favoriteDao
         every { database.familyNoteDao() } returns noteDao
+        every { database.sentChangeDao() } returns mockk(relaxed = true)
         every { favoriteDao.observeFavorites(FAMILY_ID) } returns emptyFlow()
         every { noteDao.observeNotes(FAMILY_ID) } returns emptyFlow()
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.MainDispatcherRule
 import org.gipsybuho.recetasfamiliares.core.AppContainer
@@ -312,6 +313,34 @@ class RecetasViewModelTest {
         coVerify(exactly = 1) { recipeRepository.create(input, owner) }
         coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
         assertEquals(listOf("Receta creada"), messages)
+    }
+
+    /** Con red no puede quedarse esperando al worker: cerrar la sesión entretanto lo perdería. */
+    @Test
+    fun `marcar un favorito y borrar suben enseguida y el rechazo se explica`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } throws retrofit2.HttpException(
+            retrofit2.Response.error<Unit>(403, okhttp3.ResponseBody.Companion.run { "".toResponseBody(null) })
+        )
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        val actions = listOf<Pair<String, () -> Unit>>(
+            FORBIDDEN_FAVORITE to { viewModel.toggleFavorite("r-1") },
+            FORBIDDEN_DELETE to { viewModel.deleteRecipe(mockk(relaxed = true)) },
+            FORBIDDEN_DELETE to { viewModel.deleteStockItem(mockk(relaxed = true)) },
+            FORBIDDEN_DELETE to { viewModel.deleteNote(mockk(relaxed = true)) }
+        )
+        actions.forEachIndexed { index, (message, action) ->
+            messages.clear()
+            action()
+            advanceUntilIdle()
+            runCurrent()
+            coVerify(exactly = index + 1) { syncRepository.syncUntilComplete() }
+            assertEquals(message, messages.last())
+        }
     }
 
     @Test

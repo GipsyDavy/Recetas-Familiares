@@ -35,13 +35,14 @@ import retrofit2.Response
  * Una sola persona marca y quita el favorito de una receta con red, sin ella, perdiendo la respuesta y
  * mientras se sincroniza, en todos los órdenes posibles. Nadie más interviene, así que lo último que
  * hizo tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir.
- * Son miles de secuencias: una clase por punto de partida, para que corran a la vez.
+ * Son 343 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez.
  */
 @RunWith(RobolectricTestRunner::class)
 abstract class FavoriteSyncSequences internal constructor(private val start: Start) {
 
     private enum class Step {
-        TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES, SYNC_WHILE_TOGGLING
+        TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES,
+        TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING
     }
 
     internal enum class Start { NEVER_MARKED, MARKED, REMOVED }
@@ -127,6 +128,11 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
             }
             Step.TOGGLE_WHILE_SYNCING -> trySync { beforeResponse = { toggle() } }
             Step.TOGGLE_BEFORE_THE_PUSH_ARRIVES -> trySync { beforeServer = { toggle() } }
+            Step.TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE -> {
+                loseResponse = true
+                trySync { beforeServer = { toggle() } }
+                loseResponse = false
+            }
             Step.SYNC_WHILE_TOGGLING -> {
                 beforeWriting = { trySync() }
                 toggle()
@@ -141,7 +147,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     }
 
     private suspend fun reset(start: Start) {
-        // MockK guarda cada llamada: con miles de secuencias agota la memoria
+        // MockK guarda cada llamada: con tantas secuencias agota la memoria
         clearMocks(api, sessionStore, answers = false)
         database.openHelper.writableDatabase.execSQL("DELETE FROM favorite_recipes")
         cursor = null
@@ -197,7 +203,8 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         val isMarked get() = row?.deleted == false
 
         fun now(): String {
-            clock = clock.plusSeconds(1)
+            // La hora real, como el móvil: así también se prueba qué fue antes, si quitarlo aquí o escribirlo allí
+            clock = maxOf(clock.plusNanos(1000), Instant.now())
             return clock.toString()
         }
 

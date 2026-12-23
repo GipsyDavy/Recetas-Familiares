@@ -79,7 +79,7 @@ class AppContainer(context: Context) {
     }
     private val transactor = RoomTransactor(database)
     val recipeRepository = RecipeRepository(api, database, sessionStore, transactor)
-    val stockRepository = StockRepository(api, database.stockDao(), sessionStore, transactor)
+    val stockRepository = StockRepository(api, database, sessionStore, transactor)
     val syncRepository = SyncRepository(api, database, sessionStore, transactor)
     val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor)
     val favoriteRepository = FavoriteRepository(database, sessionStore, transactor)
@@ -128,7 +128,7 @@ class AppContainer(context: Context) {
         /** Cambios enviados sin respuesta: ver SentChangeEntity. */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS sent_changes (id TEXT NOT NULL, content TEXT NOT NULL, familyId TEXT NOT NULL, PRIMARY KEY(id, content))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS sent_changes (id TEXT NOT NULL, resultVersion INTEGER NOT NULL, content TEXT NOT NULL, familyId TEXT NOT NULL, PRIMARY KEY(id, resultVersion, content))")
             }
         }
 

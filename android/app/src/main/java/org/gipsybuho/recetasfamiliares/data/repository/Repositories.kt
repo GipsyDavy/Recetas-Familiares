@@ -28,7 +28,6 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.SentChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
-import org.gipsybuho.recetasfamiliares.data.local.StockDao
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.SyncRow
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
@@ -175,6 +174,13 @@ private fun SyncRow.contentDigest(): String {
     val text = fields.joinToString("") { if (it == null) "-" else "${it.length}:$it" }
     return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 }
+
+/** Lo que se apunta al enviar un cambio sobre una fila que el servidor ya tiene, que con él pasa a la versión siguiente. */
+private fun SyncRow.asSentChange(familyId: String): SentChangeEntity? =
+    pushBaseVersion(syncVersion)?.let { SentChangeEntity(id, it + 1, contentDigest(), familyId) }
+
+/** El servidor contestó que no, así que no guardó nada. Con un corte o un fallo suyo no se sabe. */
+private fun Exception.isRejection(): Boolean = this is HttpException && code() in 400..499
 
 /** Filas que escribe un pull; [conflict] si conservó algo que el servidor también cambió. */
 private class PulledRows<E>(val rows: List<E>, val conflict: Boolean)
@@ -646,10 +652,12 @@ class RecipeRepository(
 
 class StockRepository(
     private val api: RecetasApi,
-    private val stockDao: StockDao,
+    private val database: RecetasDatabase,
     private val sessionStore: SessionStore,
     private val transactor: Transactor
 ) {
+    private val stockDao = database.stockDao()
+
     val stockItems: Flow<List<StockItemEntity>> =
         sessionStore.familyScopedListFlow { familyId -> stockDao.observeStock(familyId) }
 
@@ -702,11 +710,12 @@ class StockRepository(
             // Offline: apply update locally, SyncWorker will push on next sync
             transactor.run {
                 val current = liveItem(item.id, familyId) ?: return@run
-                stockDao.upsertAll(listOf(
-                    current.copy(name = name, quantity = quantity, unit = unit,
-                        lowStockThreshold = lowStockThreshold, expiresAt = expiresAt, note = note,
-                        updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
-                ))
+                val edited = current.copy(name = name, quantity = quantity, unit = unit,
+                    lowStockThreshold = lowStockThreshold, expiresAt = expiresAt, note = note,
+                    updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
+                stockDao.upsertAll(listOf(edited))
+                // Pudo llegar al servidor sin que llegara su respuesta, igual que una subida
+                if (!e.isRejection()) database.sentChangeDao().insertAll(listOfNotNull(edited.asSentChange(familyId)))
             }
         }
     }
@@ -839,7 +848,8 @@ class SyncRepository(
             // Aquí dentro: comprobado antes, el vaciado de Room al cerrar la sesión podría colarse en medio.
             if (!isCurrent(session)) return@run null
             var skipped = false
-            val sentFromHere = sentFromHere(familyId)
+            val sent = database.sentChangeDao().findAll(familyId)
+            val sentFromHere = sentFromHere(sent)
             fun <E : SyncRow> merged(pulled: List<E>, pending: List<E>, withVersion: (E, Long) -> E): List<E> {
                 val merge = mergePulled(pulled, pending, recovering = !protectPending, withVersion, sentFromHere, ::serverWinsWithoutBase)
                 if (merge.conflict) skipped = true
@@ -866,44 +876,62 @@ class SyncRepository(
             if (applyPulledShopping(familyId, response, recovering = !protectPending, sentFromHere)) skipped = true
             database.favoriteRecipeDao().upsertAll(
                 merged(response.favoriteRecipes.orEmpty().map { it.toEntity() }, pendingFavorites) { row, version -> row.copy(syncVersion = version) }
-                    .map { unmarkedAfterwards(it, pendingFavorites) })
+                    .map { unmarkedAfterwards(it, pendingFavorites, sent) })
             database.familyNoteDao().upsertAll(
                 merged(response.familyNotes.orEmpty().map { it.toEntity() }, pendingNotes) { row, version -> row.copy(syncVersion = version) })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
-            database.sentChangeDao().forgetSettled(familyId)
+            if (sent.isNotEmpty()) database.sentChangeDao().forgetSettled(familyId)
             skipped
         }
 
     /**
      * Al marcar una receta, el servidor puede guardar el favorito con otro identificador, y aquí no se sabe si la respuesta
-     * se perdió. Si después se quitó, y no se ha vuelto a marcar, lo que hay que quitar es el del servidor.
+     * se perdió. Si ya no está marcada, lo que hay que quitar es el del servidor: el que dejó esa subida, aunque llegara
+     * después de quitarlo aquí, o uno anterior a quitarlo.
      */
-    private suspend fun unmarkedAfterwards(remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>): FavoriteRecipeEntity {
-        val unmarked = !remote.deleted && remote.syncVersion > 0 && pending.any {
-            it.deleted && it.syncVersion == 0L && it.recipeId == remote.recipeId && Instant.parse(it.updatedAt) > Instant.parse(remote.updatedAt)
+    private suspend fun unmarkedAfterwards(
+        remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>, sent: List<SentChangeEntity>
+    ): FavoriteRecipeEntity {
+        val unmarked = !remote.deleted && remote.syncVersion > 0 && pending.any { local ->
+            local.deleted && local.syncVersion == 0L && local.recipeId == remote.recipeId &&
+                (sent.any { it.id == local.id && it.resultVersion == remote.syncVersion } ||
+                    Instant.parse(local.updatedAt) > Instant.parse(remote.updatedAt))
         } && database.favoriteRecipeDao().findAllByRecipeId(remote.recipeId, remote.familyId).isEmpty()
         return if (unmarked) remote.copy(deleted = true, syncVersion = dirtyVersion(remote.syncVersion)) else remote
     }
 
     /** Si el contenido de una fila del servidor es el de un cambio enviado desde aquí cuya respuesta no llegó. */
-    private suspend fun sentFromHere(familyId: String): (SyncRow) -> Boolean {
-        val sent = database.sentChangeDao().findAll(familyId).map { it.id to it.content }.toSet()
-        return { row -> sent.isNotEmpty() && (row.id to row.contentDigest()) in sent }
+    private fun sentFromHere(sent: List<SentChangeEntity>): (SyncRow) -> Boolean = { row ->
+        val possible = sent.filter { it.id == row.id && it.resultVersion == row.syncVersion }
+        possible.isNotEmpty() && row.contentDigest().let { content -> possible.any { it.content == content } }
     }
 
     /**
      * Antes de subir, se apunta lo que va a cambiar en filas que el servidor ya tiene. En Room, porque la aplicación puede
-     * cerrarse antes de saber si llegó. Devuelve false si la sesión ya no es la misma.
+     * cerrarse antes de saber si llegó. Devuelve lo que no estaba ya apuntado, o null si la sesión ya no es la misma.
      */
-    private suspend fun rememberSent(familyId: String, session: SyncSession, batch: PendingBatch): Boolean = transactor.run {
+    private suspend fun rememberSent(
+        familyId: String, session: SyncSession, batch: PendingBatch
+    ): List<SentChangeEntity>? = transactor.run {
         // Dentro: mientras se leía Room pudo entrar otra persona, y el lote saldría con su sesión
-        if (!isCurrent(session)) return@run false
+        if (!isCurrent(session)) return@run null
         val edited = batch.recipes.first + batch.ingredients + batch.steps + batch.stock.first + batch.notes.first +
             batch.shoppingLists.first + batch.shoppingItems.first
-        database.sentChangeDao().upsertAll(edited.filter { !it.deleted && pushBaseVersion(it.syncVersion) != null }
-            .map { SentChangeEntity(it.id, it.contentDigest(), familyId) })
-        true
+        val changes = edited.filter { !it.deleted }.mapNotNull { it.asSentChange(familyId) } + remarkedFavorites(familyId, batch)
+        changes.zip(database.sentChangeDao().insertAll(changes)).filter { (_, inserted) -> inserted != -1L }.map { it.first }
     }
+
+    /**
+     * Marcar de nuevo una receta recupera en el servidor el favorito que se quitó, con el identificador y la versión que
+     * siguen a los que se conocen aquí. Si su borrado va en el mismo lote, se aplica antes y son dos versiones más.
+     */
+    private suspend fun remarkedFavorites(familyId: String, batch: PendingBatch): List<SentChangeEntity> =
+        batch.favorites.first.filter { it.syncVersion == 0L }.flatMap { marked ->
+            database.favoriteRecipeDao().findRemoved(marked.recipeId, familyId).mapNotNull { removed ->
+                val version = pushBaseVersion(removed.syncVersion) ?: return@mapNotNull null
+                SentChangeEntity(marked.id, version + if (removed.syncVersion < 0) 2 else 1, marked.contentDigest(), familyId)
+            }
+        }
 
     /** El servidor confirmó el borrado de la receta y borró con ella su contenido, también el que aquí esperaba para subir. */
     private suspend fun settleContentOfDeletedRecipe(recipeId: String) {
@@ -1121,7 +1149,7 @@ class SyncRepository(
 
         val pushRequest = pushRequestFor(batch)
 
-        if (!rememberSent(familyId, session, batch)) return
+        val remembered = rememberSent(familyId, session, batch) ?: return
 
         currentCoroutineContext().ensureActive()
         try {
@@ -1137,6 +1165,8 @@ class SyncRepository(
             // NonCancellable no avisa al terminar de que cancelaron el trabajo entretanto
             currentCoroutineContext().ensureActive()
             if (e !is HttpException) throw e
+            // De este envío ya se sabe que no llegó a guardarse; de los anteriores sin respuesta, no
+            if (e.isRejection()) transactor.run { database.sentChangeDao().forget(remembered) }
             if (e.code() == 409) {
                 // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir ya, o
                 // esperaría a la siguiente sincronización. Una sola vez: si vuelve a chocar, espera.
@@ -1199,7 +1229,6 @@ class SyncRepository(
         transactor.run {
             // Dentro, como en el pull: tras vaciar Room, cada fila que falta parecería borrada a propósito.
             if (!acceptsAcks(session)) return@run
-            database.sentChangeDao().forgetAll(familyId)
             val recipeAcks = response.recipes.orEmpty().map { it.toEntity() }
             val recipes = reconcileAcks(
                 recipeAcks, pendingRecipes + pendingRecipeDel, database.recipeDao().findByIds(recipeAcks.map { it.id }),
@@ -1542,10 +1571,11 @@ class FamilyNoteRepository(
             // Offline: apply update locally, SyncWorker will push on next sync
             transactor.run {
                 val current = liveNote(note.id, familyId) ?: return@run
-                database.familyNoteDao().upsertAll(listOf(
-                    current.copy(title = title, body = body, pinned = pinned,
-                        updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
-                ))
+                val edited = current.copy(title = title, body = body, pinned = pinned,
+                    updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
+                database.familyNoteDao().upsertAll(listOf(edited))
+                // Ver StockRepository.update
+                if (!e.isRejection()) database.sentChangeDao().insertAll(listOfNotNull(edited.asSentChange(familyId)))
             }
         }
     }

@@ -99,6 +99,9 @@ internal const val NOT_SAVED_SHOPPING = "No se ha podido guardar. Prueba de nuev
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
 internal const val FORBIDDEN_RECIPE =
     "Solo quien administra la familia puede cambiar las recetas. Lo que has guardado se queda solo en este móvil."
+internal const val FORBIDDEN_FAVORITE = "Solo quien administra la familia puede cambiar los favoritos"
+internal const val FORBIDDEN_DELETE =
+    "Solo quien administra la familia puede borrar. Lo que has quitado sigue estando para los demás."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
@@ -776,7 +779,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleFavorite(recipeId: String) {
         viewModelScope.launch {
-            runCatching { container.favoriteRepository.toggle(recipeId) }
+            runCatching { container.favoriteRepository.toggle(recipeId) }.onSuccess { syncSoon(FORBIDDEN_FAVORITE) }
         }
     }
 
@@ -995,7 +998,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteRecipe(recipe: RecipeEntity) {
         viewModelScope.launch {
             runCatching { container.recipeRepository.delete(recipe) }
-                .onSuccess { _userMessage.emit("Receta eliminada") }
+                .onSuccess {
+                    syncSoon(FORBIDDEN_DELETE)
+                    _userMessage.emit("Receta eliminada")
+                }
         }
     }
 
@@ -1028,7 +1034,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteStockItem(item: StockItemEntity) {
         viewModelScope.launch {
             runCatching { container.stockRepository.delete(item) }
-                .onSuccess { _userMessage.emit("Artículo de stock eliminado") }
+                .onSuccess {
+                    syncSoon(FORBIDDEN_DELETE)
+                    _userMessage.emit("Artículo de stock eliminado")
+                }
         }
     }
 
@@ -1051,7 +1060,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteNote(note: FamilyNoteEntity) {
         viewModelScope.launch {
             runCatching { container.familyNoteRepository.delete(note) }
-                .onSuccess { _userMessage.emit("Nota eliminada") }
+                .onSuccess {
+                    syncSoon(FORBIDDEN_DELETE)
+                    _userMessage.emit("Nota eliminada")
+                }
         }
     }
 

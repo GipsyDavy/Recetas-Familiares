@@ -1,6 +1,9 @@
 package org.gipsybuho.recetasfamiliares.data.local
 
 import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -284,6 +287,10 @@ interface FavoriteRecipeDao {
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 0")
     suspend fun findAllByRecipeId(recipeId: String, familyId: String): List<FavoriteRecipeEntity>
 
+    /** Los que se quitaron y el servidor conoce. */
+    @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND recipeId = :recipeId AND deleted = 1 AND syncVersion <> 0")
+    suspend fun findRemoved(recipeId: String, familyId: String): List<FavoriteRecipeEntity>
+
     @Query("SELECT * FROM favorite_recipes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 0")
     suspend fun findPendingCreate(familyId: String): List<FavoriteRecipeEntity>
 
@@ -381,14 +388,15 @@ interface PendingSyncDao {
 /** Cambios enviados cuya respuesta no ha llegado: ver [SentChangeEntity]. */
 @Dao
 interface SentChangeDao {
-    @Upsert
-    suspend fun upsertAll(changes: List<SentChangeEntity>)
+    /** Devuelve -1 por cada uno que ya estaba. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(changes: List<SentChangeEntity>): List<Long>
+
+    @Delete
+    suspend fun forget(changes: List<SentChangeEntity>)
 
     @Query("SELECT * FROM sent_changes WHERE familyId = :familyId")
     suspend fun findAll(familyId: String): List<SentChangeEntity>
-
-    @Query("DELETE FROM sent_changes WHERE familyId = :familyId")
-    suspend fun forgetAll(familyId: String)
 
     /** Los de filas que ya no tienen nada pendiente: otra persona podría escribir después lo mismo. */
     @Query("""
@@ -397,6 +405,7 @@ interface SentChangeDao {
             UNION ALL SELECT id FROM recipe_ingredients WHERE syncVersion < 0
             UNION ALL SELECT id FROM recipe_steps WHERE syncVersion < 0
             UNION ALL SELECT id FROM stock_items WHERE syncVersion < 0
+            UNION ALL SELECT id FROM favorite_recipes WHERE syncVersion <= 0
             UNION ALL SELECT id FROM family_notes WHERE syncVersion < 0
             UNION ALL SELECT id FROM shopping_lists WHERE syncVersion < 0
             UNION ALL SELECT id FROM shopping_list_items WHERE syncVersion < 0

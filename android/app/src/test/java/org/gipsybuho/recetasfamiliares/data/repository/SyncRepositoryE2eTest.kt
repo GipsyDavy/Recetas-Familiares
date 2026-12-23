@@ -202,7 +202,7 @@ class SyncRepositoryE2eTest {
         store.favorites["fav-new"] = favoriteEntity("fav-new", recipeId = "r-fav", syncVersion = 0L)
 
         RecipeRepository(api, database, sessionStore, PassThroughTransactor).delete(store.recipes.getValue("r-new"))
-        StockRepository(api, store.stockDao, sessionStore, PassThroughTransactor).delete(store.stockItems.getValue("stock-new"))
+        StockRepository(api, database, sessionStore, PassThroughTransactor).delete(store.stockItems.getValue("stock-new"))
         FamilyNoteRepository(api, database, sessionStore, PassThroughTransactor).delete(store.notes.getValue("note-new"))
         FavoriteRepository(database, sessionStore, PassThroughTransactor).toggle("r-fav")
         val pushed = slot<SyncPushRequestDto>()
@@ -453,6 +453,7 @@ class SyncRepositoryE2eTest {
                 val familyId = secondArg<String>()
                 favorites.values.filter { it.familyId == familyId && it.recipeId == recipeId && !it.deleted }
             }
+            coEvery { favoriteDao.findRemoved(any(), any()) } returns emptyList()
             coEvery { favoriteDao.findPendingCreate(any()) } answers {
                 val familyId = firstArg<String>()
                 favorites.values.filter { it.familyId == familyId && it.syncVersion <= 0 && !it.deleted }
@@ -491,7 +492,10 @@ class SyncRepositoryE2eTest {
 
         fun attach(database: RecetasDatabase) {
             every { database.recipeDao() } returns recipeDao
-            every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) { coEvery { findAll(any()) } returns emptyList() }
+            every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) {
+                coEvery { findAll(any()) } returns emptyList()
+                coEvery { insertAll(any()) } returns emptyList()
+            }
             every { database.recipeIngredientDao() } returns ingredientDao
             every { database.recipeStepDao() } returns stepDao
             every { database.stockDao() } returns stockDao

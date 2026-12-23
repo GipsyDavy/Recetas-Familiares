@@ -42,7 +42,10 @@ class StockRepositoryOfflineTest {
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
         every { stockDao.observeStock(FAMILY_ID) } returns emptyFlow()
         coEvery { stockDao.upsertAll(any()) } just Runs
-        repository = StockRepository(api, stockDao, sessionStore, PassThroughTransactor)
+        val database = mockk<org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase>()
+        every { database.stockDao() } returns stockDao
+        every { database.sentChangeDao() } returns mockk(relaxed = true)
+        repository = StockRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
     @Test

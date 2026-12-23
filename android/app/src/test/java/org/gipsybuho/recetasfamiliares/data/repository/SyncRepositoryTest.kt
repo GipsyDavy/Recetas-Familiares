@@ -93,7 +93,10 @@ class SyncRepositoryTest {
         coEvery { ingredientDao.markDeletedWithRecipe(any()) } just Runs
         coEvery { stepDao.forgetUnsentOfRecipe(any()) } just Runs
         coEvery { stepDao.markDeletedWithRecipe(any()) } just Runs
-        every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) { coEvery { findAll(any()) } returns emptyList() }
+        every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) {
+            coEvery { findAll(any()) } returns emptyList()
+            coEvery { insertAll(any()) } returns emptyList()
+        }
         coEvery { ingredientDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
@@ -117,6 +120,7 @@ class SyncRepositoryTest {
         coEvery { shoppingListItemDao.findByIds(any()) } returns emptyList()
         coEvery { favoriteDao.findByIds(any()) } returns emptyList()
         coEvery { favoriteDao.findAllByRecipeId(any(), any()) } returns emptyList()
+        coEvery { favoriteDao.findRemoved(any(), any()) } returns emptyList()
         coEvery { noteDao.findByIds(any()) } returns emptyList()
         coEvery { recipeDao.upsertAll(any()) } just Runs
         coEvery { ingredientDao.upsertAll(any()) } just Runs

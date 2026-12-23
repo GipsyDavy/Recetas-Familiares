@@ -67,7 +67,7 @@ class ConcurrentEditSyncTest {
         every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { cursor = secondArg() }
         val transactor = RoomTransactor(database)
         sync = SyncRepository(api, database, sessionStore, transactor)
-        stock = StockRepository(api, database.stockDao(), sessionStore, transactor)
+        stock = StockRepository(api, database, sessionStore, transactor)
         recipes = RecipeRepository(api, database, sessionStore, transactor)
         notes = FamilyNoteRepository(api, database, sessionStore, transactor)
         favorites = FavoriteRepository(database, sessionStore, transactor)
@@ -263,6 +263,113 @@ class ConcurrentEditSyncTest {
 
         assertEquals(listOf(5.0 to 6L), database.stockDao().findByIds(listOf("s-1")).map { it.quantity to it.syncVersion })
     }
+
+    /** El servidor rechazó la subida: lo que trae la descarga, aunque diga lo mismo que se envió, lo hizo otra persona. */
+    @Test
+    fun `un envio rechazado no hace pasar por propio el cambio de otra persona`() = runTest {
+        for (code in listOf(409, 400)) {
+            pushed.clear()
+            val item = pendingItem()
+            whilePushing {
+                if (pushed.size == 1) shopping.checkItem(item, false)
+                throw FakeRecipeServer.http(code)
+            }
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page().copy(shoppingListItems = listOf(itemDto(checked = true, version = 4L)))
+
+            runCatching { sync.pushThenPull() }
+
+            assertEquals("$code", emptyList<Long>(), pushed.drop(1).flatMap { it.shoppingListItems.orEmpty() }.mapNotNull { it.baseSyncVersion } - 3L)
+            assertEquals("$code", emptyList<Any>(), database.sentChangeDao().findAll(FAMILY_ID))
+            whilePushing { throw FakeRecipeServer.http(409) }
+            sync.pushThenPull()
+            assertEquals("$code", listOf(true to 4L), database.shoppingListItemDao().findByIds(listOf("i-1")).map { it.checked to it.syncVersion })
+        }
+    }
+
+    /** El rechazo solo aclara qué fue de ese envío; el anterior, sin respuesta, pudo llegar. */
+    @Test
+    fun `un rechazo no olvida el envio anterior del que no hubo respuesta`() = runTest {
+        val item = pendingItem()
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        whilePushing {
+            if (pushed.size > 2) return@whilePushing page().copy(shoppingListItems = listOf(itemDto(checked = false, version = 5L)))
+            shopping.checkItem(item, false)
+            throw FakeRecipeServer.http(409)
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+            page().copy(shoppingListItems = listOf(itemDto(checked = true, version = 4L))) andThen page()
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(false to 4L), pushed.last().shoppingListItems.orEmpty().map { it.checked to it.baseSyncVersion })
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** Lo enviado desde la versión 3 solo pudo dar la 4: si en la 6 vuelve a poner lo mismo, lo puso otra persona. */
+    @Test
+    fun `lo enviado sin respuesta no se confunde con una version posterior igual`() = runTest {
+        database.stockDao().upsertAll(listOf(stockItem(quantity = 5.0, syncVersion = -3L)))
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        editStock(stockItem(syncVersion = -3L), 7.0)
+        whilePushing { throw FakeRecipeServer.http(409) }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(stockItems = listOf(stockDto(5.0, 6L)))
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(5.0 to 6L), database.stockDao().findByIds(listOf("s-1")).map { it.quantity to it.syncVersion })
+    }
+
+    /** Despensa y notas se editan con una llamada propia, y también puede llegar al servidor sin que llegue su respuesta. */
+    @Test
+    fun `lo editado con red sin respuesta y borrado despues no reaparece`() = runTest {
+        database.stockDao().upsertAll(listOf(stockItem(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(syncVersion = 3L)))
+        editStock(stockItem(syncVersion = 3L), 5.0)
+        notes.update(note(syncVersion = 3L), "Nota", "Primera", false)
+        stock.delete(stockItem(syncVersion = 3L))
+        notes.delete(note(syncVersion = 3L))
+        whilePushing {
+            if (pushed.size == 1) throw FakeRecipeServer.http(409)
+            page(stockItems = listOf(stockDto(5.0, 5L, deleted = true)), familyNotes = listOf(noteDto("Primera", 5L).copy(deleted = true)))
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+            page(stockItems = listOf(stockDto(5.0, 4L)), familyNotes = listOf(noteDto("Primera", 4L))) andThen page()
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(4L to true), pushed.last().stockItems.orEmpty().map { it.baseSyncVersion to it.deleted })
+        assertEquals(listOf(4L to true), pushed.last().familyNotes.orEmpty().map { it.baseSyncVersion to it.deleted })
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** Si el servidor contestó que no, esa edición no llegó: no hay nada propio que reconocer. */
+    @Test
+    fun `una edicion con red rechazada no se apunta como enviada`() = runTest {
+        database.stockDao().upsertAll(listOf(stockItem(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(syncVersion = 3L)))
+        coEvery { api.updateStockItem(any(), any(), any()) } throws FakeRecipeServer.http(403)
+        coEvery { api.updateNote(any(), any(), any()) } throws FakeRecipeServer.http(403)
+
+        editStock(stockItem(syncVersion = 3L), 5.0)
+        notes.update(note(syncVersion = 3L), "Nota", "Primera", false)
+
+        assertEquals(emptyList<Any>(), database.sentChangeDao().findAll(FAMILY_ID))
+    }
+
+    private val shopping get() = ShoppingListRepository(database, sessionStore, RoomTransactor(database))
+
+    /** Un producto que el servidor tiene sin marcar en la versión 3 y que aquí se acaba de marcar. */
+    private suspend fun pendingItem(): ShoppingListItemEntity {
+        val item = ShoppingListItemEntity("i-1", "l-1", 1, "Pan", null, null, true, null, T0, T1, -3L, false)
+        database.shoppingListDao().upsertAll(listOf(ShoppingListEntity("l-1", FAMILY_ID, "Compra", null, null, null, false, T0, T0, 1L, false)))
+        database.shoppingListItemDao().upsertAll(listOf(item))
+        return item
+    }
+
+    private fun itemDto(checked: Boolean, version: Long) =
+        ShoppingListItemDto("i-1", "l-1", 1, "Pan", null, null, checked, null, T0, T1, version, false)
 
     /** Otro lo borró mientras la ficha seguía abierta: guardar no lo devuelve. */
     @Test
@@ -487,6 +594,44 @@ class ConcurrentEditSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
+    /**
+     * Se quitó antes de que la subida llegara al servidor, y su respuesta se perdió: allí consta como marcado después.
+     * También si una descarga anterior no lo trae todavía.
+     */
+    @Test
+    fun `un favorito quitado antes de que llegara su subida no se queda marcado`() = runTest {
+        remarkedAndRemovedWhilePushing()
+        sync.pullOnce()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(3L).copy(updatedAt = LATER)))
+
+        sync.pullOnce()
+
+        assertEquals(listOf("f-1" to -3L), database.favoriteRecipeDao().findPendingDelete(FAMILY_ID).filter { it.syncVersion != 0L }.map { it.id to it.syncVersion })
+    }
+
+    /** La subida solo pudo dejar la versión 3: la 5 es de otra persona, que lo quitó y lo volvió a marcar. */
+    @Test
+    fun `un favorito que otra persona marca despues de una respuesta perdida se conserva`() = runTest {
+        remarkedAndRemovedWhilePushing()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(5L).copy(updatedAt = LATER)))
+
+        sync.pullOnce()
+
+        assertEquals(listOf("f-1" to 5L), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID).map { it.id to it.syncVersion })
+    }
+
+    /** El servidor tiene f-1 quitado en la versión 2; aquí se marca de nuevo y se quita con la subida en camino. */
+    private suspend fun remarkedAndRemovedWhilePushing() {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 1L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+        favorites.toggle("r-1")
+        whilePushing {
+            favorites.toggle("r-1")
+            throw IOException("respuesta perdida")
+        }
+        runCatching { sync.pushThenPull() }
+    }
+
     /** Quien lo marcó después de que aquí se quitara no lo quitó nadie: se queda. */
     @Test
     fun `quitar un favorito que nunca subio no quita el que otra persona marco despues`() = runTest {
@@ -607,6 +752,7 @@ class ConcurrentEditSyncTest {
         const val FAMILY_ID = "fam-1"
         const val T0 = "2026-12-20T10:00:00Z"
         const val T1 = "2026-12-21T10:00:00Z"
+        const val LATER = "2099-01-01T00:00:00Z"
         const val T2 = "2026-12-22T10:00:00Z"
     }
 }
