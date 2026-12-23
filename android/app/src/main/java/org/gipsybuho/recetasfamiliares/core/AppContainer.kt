@@ -91,7 +91,7 @@ class AppContainer(context: Context) {
     val updateRepository = UpdateRepository(api)
     val familyMemberRepository = FamilyMemberRepository(api, sessionStore)
     val chatRepository = ChatRepository(api, httpClient, sessionStore, baseUrlProvider)
-    val privateChatRepository = PrivateChatRepository(api, sessionStore, baseUrlProvider)
+    val privateChatRepository = PrivateChatRepository(api, baseUrlProvider)
     val themePreference = ThemePreference(context)
     val onboardingPreference = OnboardingPreference(context)
 

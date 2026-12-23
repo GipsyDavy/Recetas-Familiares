@@ -61,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +86,7 @@ import java.util.Locale
 internal fun ProfileScreen(
     viewModel: RecetasViewModel,
     modifier: Modifier = Modifier,
-    onMessageMember: (FamilyMemberDto) -> Unit = {},
+    onMessageMember: (familyId: String, FamilyMemberDto) -> Unit = { _, _ -> },
     onOpenAppearance: () -> Unit = {}
 ) {
     val displayName by viewModel.displayName.collectAsState()
@@ -97,19 +98,20 @@ internal fun ProfileScreen(
     var editName    by remember { mutableStateOf("") }
     var serverUrlInput by remember(serverBaseUrl) { mutableStateOf(serverBaseUrl) }
     var serverUrlError by remember { mutableStateOf<String?>(null) }
-    var showInvite  by remember { mutableStateOf(false) }
+    // Con la familia como clave: si cambia, no queda abierto un diálogo sobre gente de la anterior.
+    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
+    var showInvite  by remember(activeFamilyId) { mutableStateOf(false) }
     var showVerifyCode by remember { mutableStateOf(false) }
     var showDeleteAccount by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showHelpCenter by remember { mutableStateOf(false) }
     var showFamilySelector by remember { mutableStateOf(false) }
     var showCreateFamily by remember { mutableStateOf(false) }
-    var memberRoleChange by remember { mutableStateOf<MemberRoleChange?>(null) }
-    var memberToEdit by remember { mutableStateOf<FamilyMemberDto?>(null) }
-    var memberToRemove by remember { mutableStateOf<FamilyMemberDto?>(null) }
+    var memberRoleChange by remember(activeFamilyId) { mutableStateOf<MemberRoleChange?>(null) }
+    var memberToEdit by remember(activeFamilyId) { mutableStateOf<FamilyMemberDto?>(null) }
+    var memberToRemove by remember(activeFamilyId) { mutableStateOf<FamilyMemberDto?>(null) }
     val emailVerified by viewModel.emailVerified.collectAsState()
     val families by viewModel.families.collectAsState()
-    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
     val context     = LocalContext.current
     val haptic      = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -151,7 +153,7 @@ internal fun ProfileScreen(
         InviteMemberDialog(
             onDismiss = { showInvite = false },
             onConfirm = { inviteEmail, role ->
-                viewModel.inviteMember(inviteEmail, role)
+                activeFamilyId?.let { viewModel.inviteMember(it, inviteEmail, role) }
                 showInvite = false
             }
         )
@@ -185,7 +187,7 @@ internal fun ProfileScreen(
             newRole = change.newRole,
             onDismiss = { memberRoleChange = null },
             onConfirm = {
-                viewModel.updateMemberRole(change.member.userId, change.newRole)
+                activeFamilyId?.let { viewModel.updateMemberRole(it, change.member.userId, change.newRole) }
                 memberRoleChange = null
             }
         )
@@ -196,13 +198,16 @@ internal fun ProfileScreen(
             member = member,
             onDismiss = { memberToEdit = null },
             onConfirm = { displayName, memberEmail, passwordAction, temporaryPassword ->
-                viewModel.updateMember(
-                    userId = member.userId,
-                    displayName = displayName,
-                    email = memberEmail,
-                    passwordAction = passwordAction,
-                    temporaryPassword = temporaryPassword
-                )
+                activeFamilyId?.let { familyId ->
+                    viewModel.updateMember(
+                        familyId = familyId,
+                        userId = member.userId,
+                        displayName = displayName,
+                        email = memberEmail,
+                        passwordAction = passwordAction,
+                        temporaryPassword = temporaryPassword
+                    )
+                }
                 memberToEdit = null
             }
         )
@@ -214,7 +219,7 @@ internal fun ProfileScreen(
             onDismiss = { memberToRemove = null },
             onConfirm = {
                 if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.removeMember(member.userId)
+                activeFamilyId?.let { viewModel.removeMember(it, member.userId) }
                 memberToRemove = null
             }
         )
@@ -354,10 +359,13 @@ internal fun ProfileScreen(
             viewModel.loadFamilyInfo()
         }
         val familyInfo by viewModel.familyInfo.collectAsState()
+        // Se elige fuera de la aplicación: al volver se cambia la foto de la familia para la que se abrió.
+        var photoFamilyId by rememberSaveable { mutableStateOf<String?>(null) }
         val familyPhotoLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent()
         ) { uri ->
-            uri?.let { viewModel.uploadFamilyAvatar(context, it) }
+            val familyId = photoFamilyId
+            if (uri != null && familyId != null) viewModel.uploadFamilyAvatar(familyId, context, uri)
         }
         familyInfo?.let { family ->
             Spacer(Modifier.height(Spacing.lg))
@@ -393,7 +401,7 @@ internal fun ProfileScreen(
                         }
                     }
                     if (isAdmin) {
-                        IconButton(onClick = { familyPhotoLauncher.launch("image/*") }) {
+                        IconButton(onClick = { photoFamilyId = family.id; familyPhotoLauncher.launch("image/*") }) {
                             Icon(
                                 Icons.Filled.CameraAlt,
                                 contentDescription = "Cambiar imagen del grupo familiar",
@@ -454,7 +462,7 @@ internal fun ProfileScreen(
                 onRemoveMember = { member ->
                     memberToRemove = member
                 },
-                onMessageMember = onMessageMember
+                onMessageMember = { member -> activeFamilyId?.let { onMessageMember(it, member) } }
             )
         }
 

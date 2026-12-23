@@ -1,6 +1,5 @@
 package org.gipsybuho.recetasfamiliares.data.repository
 
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EditPrivateMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
@@ -22,34 +21,35 @@ const val PRIVATE_CHAT_MAX_IMAGE_ATTACHMENTS = 5
  */
 class PrivateChatRepository(
     private val api: RecetasApi,
-    private val sessionStore: SessionStore,
     private val baseUrlProvider: () -> String
 ) {
 
-    suspend fun listConversations(): List<PrivateConversationDto> =
-        api.conversations(requireFamily())
+    suspend fun listConversations(family: String): List<PrivateConversationDto> =
+        api.conversations(family)
 
-    suspend fun createOrGetConversation(otherUserId: String): PrivateConversationDto =
-        api.createOrGetConversation(requireFamily(), otherUserId)
+    suspend fun createOrGetConversation(family: String, otherUserId: String): PrivateConversationDto =
+        api.createOrGetConversation(family, otherUserId)
 
     suspend fun loadHistory(
+        family: String,
         conversationId: String,
         before: String? = null,
         limit: Int = PAGE_SIZE
     ): PrivateMessageHistoryDto {
-        val history = api.privateMessages(requireFamily(), conversationId, before, limit)
+        val history = api.privateMessages(family, conversationId, before, limit)
         return history.copy(items = history.items.map(::normalizeAttachments))
     }
 
-    suspend fun send(conversationId: String, body: String): PrivateMessageDto {
+    suspend fun send(family: String, conversationId: String, body: String): PrivateMessageDto {
         val text = body.trim()
         require(text.isNotEmpty()) { "Private message body is blank" }
         require(text.length <= PRIVATE_CHAT_MAX_BODY_LENGTH) { "Private message body is too long" }
         val request = SendPrivateMessageRequestDto(id = UUID.randomUUID().toString(), body = text)
-        return normalizeAttachments(api.sendPrivateMessage(requireFamily(), conversationId, request))
+        return normalizeAttachments(api.sendPrivateMessage(family, conversationId, request))
     }
 
     suspend fun sendImages(
+        family: String,
         conversationId: String,
         body: String?,
         images: List<Pair<ByteArray, String>>
@@ -71,33 +71,30 @@ class PrivateChatRepository(
         val id = UUID.randomUUID().toString().toRequestBody(TEXT_PLAIN)
         val bodyPart = text.takeIf { it.isNotEmpty() }?.toRequestBody(TEXT_PLAIN)
         return normalizeAttachments(
-            api.sendPrivateImageMessage(requireFamily(), conversationId, id, bodyPart, parts)
+            api.sendPrivateImageMessage(family, conversationId, id, bodyPart, parts)
         )
     }
 
-    suspend fun edit(conversationId: String, messageId: String, body: String): PrivateMessageDto {
+    suspend fun edit(family: String, conversationId: String, messageId: String, body: String): PrivateMessageDto {
         val text = body.trim()
         require(text.isNotEmpty()) { "Private message body is blank" }
         require(text.length <= PRIVATE_CHAT_MAX_BODY_LENGTH) { "Private message body is too long" }
         return normalizeAttachments(
-            api.editPrivateMessage(requireFamily(), conversationId, messageId, EditPrivateMessageRequestDto(text))
+            api.editPrivateMessage(family, conversationId, messageId, EditPrivateMessageRequestDto(text))
         )
     }
 
-    suspend fun delete(conversationId: String, messageId: String): PrivateMessageDto =
-        normalizeAttachments(api.deletePrivateMessage(requireFamily(), conversationId, messageId))
+    suspend fun delete(family: String, conversationId: String, messageId: String): PrivateMessageDto =
+        normalizeAttachments(api.deletePrivateMessage(family, conversationId, messageId))
 
-    suspend fun clear(conversationId: String) {
-        api.clearPrivateConversation(requireFamily(), conversationId)
+    suspend fun clear(family: String, conversationId: String) {
+        api.clearPrivateConversation(family, conversationId)
     }
 
-    suspend fun export(conversationId: String): PrivateMessageExportDto {
-        val export = api.exportPrivateConversation(requireFamily(), conversationId)
+    suspend fun export(family: String, conversationId: String): PrivateMessageExportDto {
+        val export = api.exportPrivateConversation(family, conversationId)
         return export.copy(messages = export.messages.map(::normalizeAttachments))
     }
-
-    private fun requireFamily(): String =
-        sessionStore.familyId ?: throw IllegalStateException("No family in session")
 
     /** Mismo criterio que ChatRepository.normalizeAttachments, para las rutas de DM. */
     fun normalizeAttachments(message: PrivateMessageDto): PrivateMessageDto {

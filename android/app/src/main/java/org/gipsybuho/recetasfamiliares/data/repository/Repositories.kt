@@ -497,9 +497,11 @@ class FamilyMemberRepository(
         sessionStore.setActiveFamily(family.id, family.role)
     }
 
-    suspend fun invite(email: String, role: String) =
+    // La familia la da quien llama: es la que veía la persona, aunque la activa haya cambiado mientras tanto.
+
+    suspend fun invite(familyId: String, email: String, role: String) =
         api.inviteMember(
-            sessionStore.familyId ?: error("No family session"),
+            familyId,
             org.gipsybuho.recetasfamiliares.data.remote.dto.InviteMemberRequestDto(email.trim(), role)
         )
 
@@ -535,19 +537,17 @@ class FamilyMemberRepository(
         api.markSectionSeen(familyId, section)
     }
 
-    suspend fun updateRole(userId: String, role: String): FamilyMemberDto {
-        val familyId = sessionStore.familyId ?: error("No family session")
-        return api.updateMemberRole(familyId, userId, UpdateMemberRoleRequestDto(role))
-    }
+    suspend fun updateRole(familyId: String, userId: String, role: String): FamilyMemberDto =
+        api.updateMemberRole(familyId, userId, UpdateMemberRoleRequestDto(role))
 
     suspend fun updateMember(
+        familyId: String,
         userId: String,
         displayName: String,
         email: String,
         passwordAction: String?,
         temporaryPassword: String?
     ): FamilyMemberDto {
-        val familyId = sessionStore.familyId ?: error("No family session")
         return api.updateMember(
             familyId,
             userId,
@@ -560,8 +560,7 @@ class FamilyMemberRepository(
         )
     }
 
-    suspend fun remove(userId: String) {
-        val familyId = sessionStore.familyId ?: error("No family session")
+    suspend fun remove(familyId: String, userId: String) {
         api.removeMember(familyId, userId)
     }
 
@@ -573,10 +572,10 @@ class FamilyMemberRepository(
 
     /** Sube la imagen del grupo (backend exige OWNER/ADMIN). */
     suspend fun uploadFamilyAvatar(
+        familyId: String,
         context: android.content.Context,
         uri: android.net.Uri
     ): FamilyDto {
-        val familyId = sessionStore.familyId ?: error("No family session")
         val bytes = compressAvatarImage(context, uri)
         val body = bytes.toRequestBody("image/jpeg".toMediaType())
         val part = okhttp3.MultipartBody.Part.createFormData("file", "family-avatar.jpg", body)

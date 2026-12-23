@@ -380,9 +380,11 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
-    var chatOpen by remember { mutableStateOf(false) }
-    var conversationsOpen by remember { mutableStateOf(false) }
-    var initialConversation by remember { mutableStateOf<PrivateConversationDto?>(null) }
+    // Con la familia como clave: si cambia, el chat de la anterior no se queda abierto.
+    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
+    var chatOpen by remember(activeFamilyId) { mutableStateOf(false) }
+    var conversationsOpen by remember(activeFamilyId) { mutableStateOf(false) }
+    var initialConversation by remember(activeFamilyId) { mutableStateOf<PrivateConversationDto?>(null) }
     val privateChatUnread by viewModel.privateChatUnread.collectAsState()
     val recipes by viewModel.recipes.collectAsState()
     val recipeCovers by viewModel.recipeCovers.collectAsState()
@@ -682,8 +684,8 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                     MainTab.PROFILE  -> ProfileScreen(
                         viewModel,
                         Modifier.padding(padding),
-                        onMessageMember = { member ->
-                            viewModel.createOrGetConversation(member.userId) { conversation ->
+                        onMessageMember = { familyId, member ->
+                            viewModel.createOrGetConversation(familyId, member.userId) { conversation ->
                                 initialConversation = conversation
                                 conversationsOpen = true
                             }

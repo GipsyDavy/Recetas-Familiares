@@ -1,0 +1,128 @@
+package org.gipsybuho.recetasfamiliares.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import org.gipsybuho.recetasfamiliares.core.AppContainer
+import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
+import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Lo que se tenía abierto sobre una familia se cierra si la activa pasa a ser otra. */
+@RunWith(RobolectricTestRunner::class)
+class FamilyChangeScreenTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val ana = FamilyMemberDto("ana", "Ana", "ana@example.test", null, "MEMBER")
+    private val api = mockk<RecetasApi>(relaxed = true) {
+        coEvery { families() } returns listOf(FamilyDto("fam-a", "Los de A", role = "OWNER"), FamilyDto("fam-b", "Los de B", role = "OWNER"))
+        coEvery { familyMembers(any()) } returns listOf(ana)
+    }
+    private val activeFamily = MutableStateFlow<String?>("fam-a")
+    private val session = mockk<SessionStore>(relaxed = true) {
+        every { familyId } answers { activeFamily.value }
+        every { familyIdFlow } returns activeFamily
+        every { familyRole } returns "OWNER"
+        every { familyRoleFlow } returns MutableStateFlow("OWNER")
+        every { userId } returns "yo"
+        every { displayName } returns "Yo"
+        every { email } returns "yo@example.test"
+        every { avatarUrl } returns null
+    }
+    private val container = mockk<AppContainer>(relaxed = true) {
+        every { sessionStore } returns session
+        every { recipeRepository.recipes } returns emptyFlow()
+        every { stockRepository.stockItems } returns emptyFlow()
+        every { authRepository.isLoggedIn } returns true
+        every { onboardingPreference.onboardingDone } returns true
+        every { serverUrlStore.baseUrl } returns "https://recetas.test/"
+        every { familyMemberRepository } returns FamilyMemberRepository(api, session)
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierraLoAbiertoSobreUnaPersona() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { ProfileScreen(viewModel) }
+
+        for ((option, title) in listOf("Editar" to "Editar miembro", "Hacer administrador" to "Cambiar rol", "Expulsar" to "Expulsar miembro")) {
+            activeFamily.value = "fam-a"
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
+            compose.onNodeWithText(option).performClick()
+            compose.onNodeWithText(title).assertExists()
+
+            activeFamily.value = "fam-b"
+            compose.waitForIdle()
+
+            compose.onAllNodesWithText(title).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierraLaInvitacion() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithText("Invitar miembro a la familia").performScrollTo().performClick()
+        compose.onNodeWithText("Email del miembro").assertExists()
+
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Email del miembro").assertDoesNotExist()
+    }
+
+    @Test
+    fun expulsarVaALaFamiliaQueSeVe() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
+        compose.onNodeWithText("Expulsar").performClick()
+        compose.onNodeWithText("Expulsar").performClick()
+        compose.waitForIdle()
+
+        coVerify(exactly = 1) { api.removeMember("fam-a", "ana") }
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierranLosChats() {
+        // RecetasApp programa la sincronización al entrar
+        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithContentDescription("Cerrar chat").assertExists()
+
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+
+        compose.onNodeWithContentDescription("Chat privado").performClick()
+        compose.onNodeWithContentDescription("Chat familiar").assertDoesNotExist()
+        activeFamily.value = "fam-a"
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+    }
+}
