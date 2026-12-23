@@ -843,9 +843,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758"
-    blockers_open: 4
-    validated_commit: "301a39341a61a0054aa89a906f5859788c5acfd1"
-    evidence_sha256: "362b942f650520ac1f7c748a590edad6000947738805168301ffd8e1fa315602"
+    blockers_open: 0
+    validated_commit: "abc9da676c957c09bb99de10a695b0dafca4f92f"
+    evidence_sha256: "11ba96c6430514274b8c0aac0c6c1cbd68bf2e6424ef40535c6e8f51b4f5b052"
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/6.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
@@ -867,15 +867,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: qué cambios descartados se avisan y cuáles no en cada camino de la descarga, migración de Room 5 a 6, avisos por familia y su olvido, y escritura por campos de ingredientes y pasos"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "301a39341a61a0054aa89a906f5859788c5acfd1"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué se le dice a la persona y cuándo, avisos falsos o que faltan, textos y accesibilidad del diálogo, datos que se guardan en el teléfono, vuelta atrás y proporción de la solución"
-        status: "REVISADA"
-        round: 1
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "301a39341a61a0054aa89a906f5859788c5acfd1"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
