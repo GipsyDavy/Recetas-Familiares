@@ -12,7 +12,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 - **Anterior:** los sprints 2.1, 2.2, 2.2b, 2.3a y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos.
 - **Aviso de cambios descartados:** si dos personas cambian lo mismo, sigue ganando la que llegó antes al servidor, pero ahora la otra lo sabe. En cuanto se
   sabe, un diálogo dice, sobre la pantalla que haya, qué receta, artículo de la despensa, nota, lista o producto no se guardó, o no se borró. «Entendido» lo olvida; «Más tarde»
-  lo quita de en medio y vuelve a salir al abrir la aplicación. Los que llegan mientras se lee salen después.
+  lo quita de en medio y vuelve a salir cuando la aplicación se cierra del todo y se abre otra vez. Los que llegan mientras se lee salen después.
   Si las dos hicieron lo mismo, o borraron lo mismo, no hay aviso, y tampoco si se había quitado algo de una receta o lista que otra persona borra. Un ingrediente o un paso se cuenta como un cambio de su receta. Los favoritos no avisan.
 - **Dónde se guarda:** en la tabla nueva `discarded_changes` (Room 6, migración 5 a 6 que solo la crea), porque suele saberse con la aplicación cerrada. Cada aviso es de
   una familia y lleva el nombre de lo que cambió, no el contenido que se perdió: hay que volver a escribirlo.
@@ -24,7 +24,13 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 - **Ronda 1:** Codex pide cambios por cuatro bloqueantes: el diálogo podía enseñar un instante avisos de la familia anterior (**R180**, Alta), «Entendido» podía olvidar uno
   que aún no se había pintado (**R181**, Alta) u otro posterior de lo mismo (**R182**, Alta), y el resultado dependía de cómo repartiera el servidor la descarga en
   páginas (**R183**, Media). Antigravity aprueba con reservas (H170 a H174). Corregidos los cuatro y, de paso, R184, R186, H170, H171, H172 y casi todo H173.
+- **Ronda 2:** Codex pide cambios por dos caminos que abrió la corrección anterior: lo que se cambiara mientras llegaba la página siguiente podía perderse sin aviso si su
+  receta o su lista acababa de volver (**R190**, Alta), y el borrado posterior de una lista podía llevarse avisos de otra descarga aún sin leer (**R191**, Alta).
+  Antigravity aprueba con reservas (H180 a H182). Se corrigen los dos y, de paso, R194 y H181, que es el mismo caso que R191 en las recetas.
 - **Residuos de estos avisos:**
+  - Al quitar el primer ingrediente o paso, los siguientes cambian de número: si otra persona borra la receta, se avisa sin que se haya perdido nada (**R192**, Media).
+  - «Más tarde» no sobrevive al giro de la pantalla, que arregla el sprint 3.1, y dura mientras la aplicación siga en memoria. El diálogo no dice cuántos avisos hay
+    (**R193** y **H180**, Baja).
   - Un cambio hecho con la 1.4 o anterior y nunca subido no tiene versión de partida y puede perder sin aviso (**R185**, Media).
   - Si algo creado aquí llegó sin que se supiera, otra persona borró su lista o su receta, y el borrado llega en una página anterior, se avisa sin que se haya perdido nada.
   - Si la descarga se corta entre dos páginas, un producto o ingrediente puede avisarse aparte de su lista o su receta.
@@ -52,7 +58,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
   - Publicada con Room 6, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** corregir, validar y pedir la ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
