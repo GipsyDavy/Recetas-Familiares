@@ -19,7 +19,7 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
 - **Pruebas que pidieron los revisores del 2.2:** R140 (otra persona quita la receta justo en la versión que esperaba una marca de aquí), R141 (el final ambiguo
   se recorre, y solo se deja de exigir de quién es la marca) y H140 (solo cuentan las marcas quitadas que siguen pendientes).
 - **Visto y no corregido:** los formularios de despensa y notas no se desplazan. En una pantalla baja, el botón de guardar puede quedar fuera. Para el sprint 3.2.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `91d55b5`:** 413 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Se introdujeron a propósito 20 errores, uno a uno, en lo que cambia y en la comparación de R140, y todos hacen fallar las pruebas; dos no se detectaban al principio y se añadió su prueba. Sin probar en el emulador ni en un móvil real.
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
@@ -42,7 +42,7 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
