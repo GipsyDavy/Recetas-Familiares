@@ -14,6 +14,7 @@ import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.DELETE
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT_OF_DELETED
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.NOTE
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.RECIPE
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.SHOPPING_ITEM
@@ -252,14 +253,21 @@ class DiscardedChangeTest {
     /** Perdió contra otra versión, no por el borrado de la lista, que llega después. */
     @Test
     fun `borrar la lista no cambia el aviso de un producto que ya habia perdido`() = runTest {
-        database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
-        database.shoppingListItemDao().upsertAll(listOf(item()))
-        rejecting(page(items = listOf(itemDto(deleted = false))))
-        sync.pushThenPull()
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(lists = listOf(listDto(deleted = true)))
-        sync.pullOnce()
+        val lost = page(items = listOf(itemDto(deleted = false)))
+        val deleted = page(lists = listOf(listDto(deleted = true)))
+        for (sameDownload in listOf(false, true)) {
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+            database.shoppingListItemDao().upsertAll(listOf(item()))
+            rejecting(if (sameDownload) listOf(lost, deleted) else listOf(lost))
+            sync.pushThenPull()
+            if (!sameDownload) {
+                coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns deleted
+                sync.pullOnce()
+            }
 
-        assertEquals(listOf(Triple(SHOPPING_ITEM, "Pan", EDIT)), discarded())
+            assertEquals("$sameDownload", listOf(Triple(SHOPPING_ITEM, "Pan", EDIT)), discarded())
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
     }
 
     @Test
@@ -426,6 +434,43 @@ class DiscardedChangeTest {
         }
     }
 
+    /** Las dos cosas acaban borradas aquí: no hay aviso de la lista que sustituya al del producto, que quizá ya se había visto. */
+    @Test
+    fun `borrar aqui la lista entre dos paginas no quita el aviso de su producto`() = runTest {
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+        database.shoppingListItemDao().upsertAll(listOf(item()))
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws FakeRecipeServer.http(409)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(items = listOf(itemDto(deleted = true))).copy(hasMore = true, nextSince = T1) coAndThen {
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L).copy(deleted = true, updatedAt = T2)))
+            page(lists = listOf(listDto(deleted = true)))
+        }
+        sync.pushThenPull()
+
+        assertEquals(listOf(Triple(SHOPPING_ITEM, "Pan", EDIT_OF_DELETED)), discarded())
+    }
+
+    /** SQLite limita los parámetros de una consulta (999 hasta Android 11, 32766 aquí), y una lista guarda todo lo que se quitó de ella. */
+    @Test
+    fun `una lista con miles de productos quitados no atasca la descarga`() = runTest {
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+        database.shoppingListItemDao().upsertAll((1..MANY).map { item().copy(id = "viejo-$it", syncVersion = 3L, deleted = true) } + item())
+        rejecting(listOf(page(items = listOf(itemDto(deleted = true))), page(lists = listOf(listDto(deleted = true)))))
+        sync.pushThenPull()
+
+        assertEquals(listOf(Triple(SHOPPING_LIST, "Compra", EDIT_OF_DELETED)), discarded())
+    }
+
+    @Test
+    fun `se olvidan de una vez miles de avisos`() = runTest {
+        val seen = (1..MANY).map { DiscardedChangeEntity("s-$it", FAMILY_ID, STOCK, "Leche", EDIT, "vez-$it") }
+        val unseen = DiscardedChangeEntity("n-1", FAMILY_ID, NOTE, "Nota", EDIT, "otra vez")
+        database.discardedChangeDao().upsertAll(seen + unseen)
+
+        sync.forgetDiscarded(seen)
+
+        assertEquals(listOf(unseen), database.discardedChangeDao().observe(FAMILY_ID).first())
+    }
+
     /** Lo creado aquí llegó sin que se supiera, y se fue con la lista o la receta. Si no llegó, o se cambió después, sí se pierde. */
     @Test
     fun `de lo creado en algo que otra persona borra solo se avisa si se pierde`() = runTest {
@@ -545,6 +590,7 @@ class DiscardedChangeTest {
 
     private companion object {
         const val FAMILY_ID = "fam-1"
+        const val MANY = 33_000
         const val T0 = "2026-12-20T10:00:00Z"
         const val T1 = "2026-12-21T10:00:00Z"
         const val T2 = "2026-12-22T10:00:00Z"

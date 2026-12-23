@@ -975,7 +975,7 @@ class SyncRepository(
                 val deletedHere = pendingRecipes.any { it.id == recipe.id && it.deleted }
                 val lostInside = pendingIngredients.any { it.recipeId == recipe.id && it.isLostWithParent(pulledIngredients) } ||
                     pendingSteps.any { it.recipeId == recipe.id && it.isLostWithParent(pulledSteps) } ||
-                    database.discardedChangeDao().findByIds(listOf(recipe.id)).any { it.change == DiscardedChange.EDIT && it in noticed }
+                    database.discardedChangeDao().findById(recipe.id)?.let { it.change == DiscardedChange.EDIT && it in noticed } == true
                 if (!deletedHere && lostInside) {
                     notice(recipe.id, DiscardedKind.RECIPE, recipe.title, DiscardedChange.EDIT_OF_DELETED)
                 }
@@ -1127,12 +1127,11 @@ class SyncRepository(
         }
         // Otro dispositivo borró la lista y el servidor borró en cascada sus productos.
         lists.rows.filter { it.deleted && it.syncVersion > 0 }.forEach { list ->
-            val items = itemDao.findByList(list.id)
             // Sus productos pudieron llegar antes, borrados con ella: cuentan como la lista
-            val itemNotices = if (items.isEmpty()) emptyList() else
-                noticeDao.findByIds(items.map { it.id }).filter { it.change == DiscardedChange.EDIT_OF_DELETED && it in noticed }
-            noticeDao.forget(itemNotices.map { it.occurrence })
-            if (knownLists.any { it.id == list.id && !it.deleted } && (itemNotices.isNotEmpty() || items.any { it.isLostWithParent(pulledItems) })) {
+            val itemNotices = noticeDao.findByItemsOf(list.id).filter { it.change == DiscardedChange.EDIT_OF_DELETED && it in noticed }
+            if (knownLists.any { it.id == list.id && !it.deleted } &&
+                (itemNotices.isNotEmpty() || itemDao.findByList(list.id).any { it.isLostWithParent(pulledItems) })) {
+                noticeDao.forget(itemNotices.map { it.occurrence })
                 notice(list.id, DiscardedKind.SHOPPING_LIST, list.name, DiscardedChange.EDIT_OF_DELETED)
             }
             settleItemsOfDeletedList(list.id)

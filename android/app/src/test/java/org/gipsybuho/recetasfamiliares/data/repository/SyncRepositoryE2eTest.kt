@@ -497,7 +497,10 @@ class SyncRepositoryE2eTest {
 
         fun attach(database: RecetasDatabase) {
             every { database.recipeDao() } returns recipeDao
-            every { database.discardedChangeDao() } returns mockk(relaxUnitFun = true) { coEvery { findByIds(any()) } returns emptyList() }
+            every { database.discardedChangeDao() } returns mockk(relaxUnitFun = true) {
+                coEvery { findById(any()) } returns null
+                coEvery { findByItemsOf(any()) } returns emptyList()
+            }
             every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) {
                 coEvery { findAll(any()) } returns emptyList()
                 coEvery { insertAll(any()) } returns emptyList()
