@@ -46,7 +46,7 @@ escribió cada receta, notas y fotos propias) y funcionamiento sin conexión.
   de la compra con artículos marcables. Notas familiares, que pueden ir ligadas a una receta y fijarse. Chat
   familiar y conversaciones privadas.
 - Filtros actuales del recetario: búsqueda, dificultad y «Con mi stock».
-- Los 16 identificadores de tema guardados (`BOSQUE`…`CORAL_ABISAL`) son contrato persistido: no se renombran.
+- Los 17 identificadores de tema guardados (`PIZARRA`, `BOSQUE`…`CORAL_ABISAL`) son contrato persistido: no se renombran.
 - Pendiente según la auditoría: crear o generar la lista de la compra, ingredientes dentro del modo cocina, registro
   desde el móvil, gesto Atrás en Android y navegación móvil de 5 destinos como máximo.
 

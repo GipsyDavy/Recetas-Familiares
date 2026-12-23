@@ -9,6 +9,7 @@ import java.util.prefs.Preferences;
 public final class ThemeManager {
 
     public enum AppTheme {
+        PIZARRA,
         BOSQUE, TERRACOTA, OCASO, MEDITERRANEO, LAVANDA,
         OLIVA, CANELA, MENTA, FRAMBUESA, NOCHE_VERANO,
         RUBI_NOCTURNO, AURORA_BOREAL, JADE_IMPERIAL,
@@ -16,6 +17,7 @@ public final class ThemeManager {
 
         public String displayName() {
             return switch (this) {
+                case PIZARRA      -> "Pizarra";
                 case BOSQUE       -> "Bosque";
                 case TERRACOTA    -> "Terracota";
                 case OCASO        -> "Ocaso";
@@ -37,6 +39,7 @@ public final class ThemeManager {
 
         public String description() {
             return switch (this) {
+                case PIZARRA       -> "Pizarra, papel y oro de tiza";
                 case BOSQUE        -> "Verde sereno y naturaleza";
                 case TERRACOTA     -> "Arcilla cálida y hogar";
                 case OCASO         -> "Atardecer suave y especias";
@@ -57,7 +60,7 @@ public final class ThemeManager {
         }
 
         public boolean isFeatured() {
-            return this == RUBI_NOCTURNO;
+            return this == PIZARRA;
         }
 
         public boolean recommendedDark() {
@@ -87,12 +90,12 @@ public final class ThemeManager {
 
     public void attach(Scene scene) {
         this.currentScene = scene;
-        applyTheme(loadTheme(), loadMode());
+        applyCurrentTheme(scene); // sin guardar: lo guardado es solo lo que se ha elegido
     }
 
     public AppTheme loadTheme() {
-        String name = PREFS.get(KEY_THEME, AppTheme.BOSQUE.name());
-        try { return AppTheme.valueOf(name); } catch (Exception e) { return AppTheme.BOSQUE; }
+        String name = PREFS.get(KEY_THEME, AppTheme.PIZARRA.name());
+        try { return AppTheme.valueOf(name); } catch (Exception e) { return AppTheme.PIZARRA; }
     }
 
     public ThemeMode loadMode() {

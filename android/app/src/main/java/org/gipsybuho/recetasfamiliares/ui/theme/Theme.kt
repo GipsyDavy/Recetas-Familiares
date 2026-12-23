@@ -10,6 +10,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -28,7 +29,7 @@ val AppShapes = Shapes(
 
 @Composable
 fun RecetasTheme(
-    appTheme: AppTheme = AppTheme.BOSQUE,
+    appTheme: AppTheme = AppTheme.PIZARRA,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     content: @Composable () -> Unit
 ) {
@@ -43,6 +44,7 @@ fun RecetasTheme(
     // Cambiar claro <-> oscuro de golpe mantiene el contraste AA durante todo el
     // cambio. La interpolacion se reserva para temas dentro del mismo modo.
     val colorScheme = key(darkTheme) { animateColorScheme(targetColors) }
+    val board = animateBoardColors(remember(appTheme) { appTheme.boardColors() })
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -53,12 +55,14 @@ fun RecetasTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography  = AppTypography,
-        shapes      = AppShapes,
-        content     = content
-    )
+    CompositionLocalProvider(LocalBoardColors provides board) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography  = AppTypography,
+            shapes      = AppShapes,
+            content     = content
+        )
+    }
 }
 
 @Suppress("DEPRECATION")

@@ -455,7 +455,7 @@ private fun SkeletonStockCard() {
             headlineContent = {
                 Box(modifier = Modifier.fillMaxWidth(0.55f).height(16.dp)
                     .clip(MaterialTheme.shapes.extraSmall)
-                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = alpha)))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = alpha / 4)))
             },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {

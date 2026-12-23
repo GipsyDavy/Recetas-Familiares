@@ -13,12 +13,14 @@ import androidx.compose.ui.unit.sp
 import org.gipsybuho.recetasfamiliares.R
 
 enum class AppTheme {
+    PIZARRA,
     BOSQUE, TERRACOTA, OCASO, MEDITERRANEO, LAVANDA,
     OLIVA, CANELA, MENTA, FRAMBUESA, NOCHE_VERANO,
     RUBI_NOCTURNO, AURORA_BOREAL, JADE_IMPERIAL,
     COBRE_LUNAR, CIRUELA_SOLAR, CORAL_ABISAL;
 
     val displayName: String get() = when (this) {
+        PIZARRA       -> "Pizarra"
         BOSQUE        -> "Bosque"
         TERRACOTA     -> "Terracota"
         OCASO         -> "Ocaso"
@@ -38,6 +40,7 @@ enum class AppTheme {
     }
 
     val emoji: String get() = when (this) {
+        PIZARRA       -> "🍞"
         BOSQUE        -> "🌿"
         TERRACOTA     -> "🏺"
         OCASO         -> "🌅"
@@ -57,6 +60,7 @@ enum class AppTheme {
     }
 
     val description: String get() = when (this) {
+        PIZARRA       -> "Pizarra, papel y oro de tiza"
         BOSQUE        -> "Verde bosque y tierra cálida"
         TERRACOTA     -> "Arcilla, arena y hogar"
         OCASO         -> "Coral, naranja y luz dorada"
@@ -75,13 +79,14 @@ enum class AppTheme {
         CORAL_ABISAL  -> "Océano profundo y coral"
     }
 
-    val isFeatured: Boolean get() = this == RUBI_NOCTURNO
+    val isFeatured: Boolean get() = this == PIZARRA
     val recommendedDark: Boolean get() = this == RUBI_NOCTURNO
 }
 
 enum class ThemeMode { LIGHT, DARK, SYSTEM }
 
 fun AppTheme.lightColors(): ColorScheme = when (this) {
+    AppTheme.PIZARRA -> pizarraLightColors()
     AppTheme.BOSQUE -> lightColorScheme(
         primary              = Color(0xFF3E5F45),
         onPrimary            = Color(0xFFFFFFFF),
@@ -341,6 +346,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
 }
 
 fun AppTheme.darkColors(): ColorScheme = when (this) {
+    AppTheme.PIZARRA -> pizarraDarkColors()
     AppTheme.BOSQUE -> darkColorScheme(
         primary              = Color(0xFFAED6B4),
         onPrimary            = Color(0xFF103720),
@@ -599,30 +605,40 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
     AppTheme.CORAL_ABISAL -> coralAbisalDarkColors()
 }
 
-// Fuentes empaquetadas en res/font (UX-1): sin dependencia de red ni Play Services.
-// Lato no publica peso 600; el peso 700 cubre las peticiones SemiBold.
-private val NunitoFamily = FontFamily(
-    Font(R.font.nunito_semibold, FontWeight.SemiBold),
-    Font(R.font.nunito_bold, FontWeight.Bold),
+// Fuentes empaquetadas en res/font, sin red. Licencia SIL OFL en assets/licenses.
+private val Vollkorn = FontFamily(
+    Font(R.font.vollkorn_semibold, FontWeight.SemiBold),
+    Font(R.font.vollkorn_bold, FontWeight.Bold),
 )
-private val LatoFamily = FontFamily(
-    Font(R.font.lato_regular, FontWeight.Normal),
-    Font(R.font.lato_bold, FontWeight.SemiBold),
-    Font(R.font.lato_bold, FontWeight.Bold),
+private val LibreFranklin = FontFamily(
+    Font(R.font.libre_franklin_regular, FontWeight.Normal),
+    Font(R.font.libre_franklin_semibold, FontWeight.SemiBold),
+    Font(R.font.libre_franklin_bold, FontWeight.Bold),
+)
+
+/** Las cifras de Vollkorn suben y bajan de la línea si no se pide otra cosa: en una app se leen peor. */
+private fun rotulo(weight: FontWeight, size: Int, line: Int) = TextStyle(
+    fontFamily = Vollkorn, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "lnum",
+)
+
+private fun texto(weight: FontWeight, size: Int, line: Int, spacing: Double = 0.0) = TextStyle(
+    fontFamily = LibreFranklin, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp,
 )
 
 val AppTypography = Typography(
-    displaySmall   = TextStyle(fontFamily = NunitoFamily, fontWeight = FontWeight.Bold,   fontSize = 36.sp, lineHeight = 44.sp),
-    headlineLarge  = TextStyle(fontFamily = NunitoFamily, fontWeight = FontWeight.Bold,   fontSize = 32.sp, lineHeight = 40.sp),
-    headlineMedium = TextStyle(fontFamily = NunitoFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 36.sp),
-    headlineSmall  = TextStyle(fontFamily = NunitoFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp),
-    titleLarge     = TextStyle(fontFamily = NunitoFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium    = TextStyle(fontFamily = NunitoFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.15.sp),
-    titleSmall     = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    bodyLarge      = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.Normal,   fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.5.sp),
-    bodyMedium     = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.Normal,   fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.25.sp),
-    bodySmall      = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.Normal,   fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
-    labelLarge     = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    labelMedium    = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
-    labelSmall     = TextStyle(fontFamily = LatoFamily,   fontWeight = FontWeight.Normal,   fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
+    displayLarge   = rotulo(FontWeight.Bold, 57, 64),
+    displayMedium  = rotulo(FontWeight.Bold, 45, 52),
+    displaySmall   = rotulo(FontWeight.Bold, 36, 44),
+    headlineLarge  = rotulo(FontWeight.Bold, 32, 40),
+    headlineMedium = rotulo(FontWeight.Bold, 28, 36),
+    headlineSmall  = rotulo(FontWeight.Bold, 24, 32),
+    titleLarge     = rotulo(FontWeight.Bold, 23, 28),
+    titleMedium    = rotulo(FontWeight.SemiBold, 18, 24),
+    titleSmall     = texto(FontWeight.SemiBold, 14, 20),
+    bodyLarge      = texto(FontWeight.Normal, 16, 24),
+    bodyMedium     = texto(FontWeight.Normal, 14, 20),
+    bodySmall      = texto(FontWeight.Normal, 12, 16, 0.1),
+    labelLarge     = texto(FontWeight.SemiBold, 14, 20),
+    labelMedium    = texto(FontWeight.SemiBold, 12, 16, 0.1),
+    labelSmall     = texto(FontWeight.Normal, 11, 16, 0.2),
 )

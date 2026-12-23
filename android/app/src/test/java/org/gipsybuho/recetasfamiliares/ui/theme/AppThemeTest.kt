@@ -20,8 +20,9 @@ class AppThemeTest {
     )
 
     @Test
-    fun catalogContainsSixteenThemes() {
-        assertEquals(16, AppTheme.entries.size)
+    fun pizarraLeadsACatalogOfSeventeenThemes() {
+        assertEquals(17, AppTheme.entries.size)
+        assertEquals(AppTheme.PIZARRA, AppTheme.entries.first())
     }
 
     @Test
@@ -39,13 +40,13 @@ class AppThemeTest {
                 "FRAMBUESA",
                 "NOCHE_VERANO",
             ),
-            AppTheme.entries.take(10).map(AppTheme::name),
+            AppTheme.entries.drop(1).take(10).map(AppTheme::name),
         )
     }
 
     @Test
-    fun rubiNocturnoIsTheOnlyFeaturedDarkRecommendation() {
-        assertEquals(listOf(AppTheme.RUBI_NOCTURNO), AppTheme.entries.filter(AppTheme::isFeatured))
+    fun pizarraIsTheMainThemeAndRubiTheOnlyDarkRecommendation() {
+        assertEquals(listOf(AppTheme.PIZARRA), AppTheme.entries.filter(AppTheme::isFeatured))
         assertEquals(listOf(AppTheme.RUBI_NOCTURNO), AppTheme.entries.filter(AppTheme::recommendedDark))
     }
 
@@ -84,10 +85,46 @@ class AppThemeTest {
     }
 
     @Test
-    fun allNewThemeSemanticPairsMeetAaContrast() {
-        newThemes.forEach { theme ->
+    fun pizarraAndNewThemeSemanticPairsMeetAaContrast() {
+        (newThemes + AppTheme.PIZARRA).forEach { theme ->
             assertSemanticContrast(theme, "light", theme.lightColors())
             assertSemanticContrast(theme, "dark", theme.darkColors())
+        }
+    }
+
+    /** En Pizarra el fondo no es casi blanco: lo que se escribe directamente encima también tiene que leerse. */
+    @Test
+    fun pizarraTextReadsOnEverySurfaceItIsWrittenOn() {
+        listOf(AppTheme.PIZARRA.lightColors(), AppTheme.PIZARRA.darkColors()).forEach { colors ->
+            val surfaces = listOf(
+                colors.background, colors.surfaceVariant, colors.surfaceContainerLow, colors.surfaceContainer,
+                colors.surfaceContainerHigh, colors.surfaceContainerHighest,
+            )
+            val texts = listOf(colors.onSurface, colors.onSurfaceVariant, colors.primary, colors.tertiary, colors.error)
+            surfaces.forEach { surface ->
+                texts.forEach { text ->
+                    val ratio = contrastRatio(text, surface)
+                    assertTrue("$text on $surface contrast was $ratio", ratio >= 4.5f)
+                }
+                val outline = contrastRatio(colors.outline, surface)
+                assertTrue("outline on $surface contrast was $outline", outline >= 3f)
+            }
+        }
+    }
+
+    @Test
+    fun everyThemeHasALegibleBoard() {
+        AppTheme.entries.forEach { theme ->
+            val board = theme.boardColors()
+            listOf(
+                board.chalk to board.slate,
+                board.chalkMuted to board.slate,
+                board.active to board.slate,
+                board.onActive to board.active,
+            ).forEach { (text, background) ->
+                val ratio = contrastRatio(text, background)
+                assertTrue("${theme.name} $text on $background contrast was $ratio", ratio >= 4.5f)
+            }
         }
     }
 

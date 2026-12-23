@@ -73,6 +73,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -112,6 +113,9 @@ import org.gipsybuho.recetasfamiliares.core.SoundPlayer
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
+import org.gipsybuho.recetasfamiliares.ui.theme.BoardColors
+import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
+import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
 internal enum class MainTab { RECIPES, STOCK, SHOPPING, NOTES, MENU, PROFILE }
 
@@ -202,7 +206,7 @@ private fun LoginScreen(viewModel: RecetasViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         // Color del texto fijado a onSurface en vez del valor por defecto: es lo
-        // que garantiza contraste en los dieciseis temas, tambien cuando el campo
+        // que garantiza contraste en los temas, tambien cuando el campo
         // no tiene el foco.
         val camposLegibles = OutlinedTextFieldDefaults.colors(
             focusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -590,43 +594,46 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
         bottomBar = {
             val sectionsWithUnseenActivity by viewModel.sectionsWithUnseenActivity.collectAsState()
-            NavigationBar {
+            val board = LocalBoardColors.current
+            val itemColors = boardNavigationColors(board)
+            BoardSystemBar(board.slate)
+            NavigationBar(containerColor = board.slate) {
                 NavigationBarItem(
                     selected = tab == MainTab.RECIPES,
                     onClick = { tab = MainTab.RECIPES; viewModel.markSectionSeen("RECIPE") },
                     icon = {
-                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("RECIPE")) Badge() }) {
+                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("RECIPE")) UnseenDot(selected = tab == MainTab.RECIPES) }) {
                             Icon(if (tab == MainTab.RECIPES) Icons.Filled.Restaurant else Icons.Outlined.Restaurant, contentDescription = null)
                         }
                     },
-                    label = { Text("Recetas") }
+                    label = { Text("Recetas") }, colors = itemColors
                 )
                 NavigationBarItem(
                     selected = tab == MainTab.STOCK,
                     onClick = { tab = MainTab.STOCK; viewModel.markSectionSeen("STOCK") },
                     icon = {
-                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("STOCK")) Badge() }) {
+                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("STOCK")) UnseenDot(selected = tab == MainTab.STOCK) }) {
                             Icon(if (tab == MainTab.STOCK) Icons.Filled.Inventory2 else Icons.Outlined.Inventory2, contentDescription = null)
                         }
                     },
-                    label = { Text("Stock") }
+                    label = { Text("Stock") }, colors = itemColors
                 )
                 NavigationBarItem(selected = tab == MainTab.SHOPPING, onClick = { tab = MainTab.SHOPPING },
-                    icon = { Icon(if (tab == MainTab.SHOPPING) Icons.Filled.ShoppingCart else Icons.Outlined.ShoppingCart, contentDescription = null) }, label = { Text("Lista") })
+                    icon = { Icon(if (tab == MainTab.SHOPPING) Icons.Filled.ShoppingCart else Icons.Outlined.ShoppingCart, contentDescription = null) }, label = { Text("Lista") }, colors = itemColors)
                 NavigationBarItem(
                     selected = tab == MainTab.NOTES,
                     onClick = { tab = MainTab.NOTES; viewModel.markSectionSeen("NOTE") },
                     icon = {
-                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("NOTE")) Badge() }) {
+                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("NOTE")) UnseenDot(selected = tab == MainTab.NOTES) }) {
                             Icon(if (tab == MainTab.NOTES) Icons.Filled.Description else Icons.Outlined.Description, contentDescription = null)
                         }
                     },
-                    label = { Text("Notas") }
+                    label = { Text("Notas") }, colors = itemColors
                 )
                 NavigationBarItem(selected = tab == MainTab.MENU, onClick = { tab = MainTab.MENU },
-                    icon = { Icon(if (tab == MainTab.MENU) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth, contentDescription = null) }, label = { Text("Menú") })
+                    icon = { Icon(if (tab == MainTab.MENU) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth, contentDescription = null) }, label = { Text("Menú") }, colors = itemColors)
                 NavigationBarItem(selected = tab == MainTab.PROFILE, onClick = { tab = MainTab.PROFILE },
-                    icon = { Icon(if (tab == MainTab.PROFILE) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text("Perfil") })
+                    icon = { Icon(if (tab == MainTab.PROFILE) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text("Perfil") }, colors = itemColors)
             }
         }
     ) { padding ->
@@ -708,6 +715,22 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
             }
         }
     }
+}
+
+@Composable
+private fun boardNavigationColors(board: BoardColors) = NavigationBarItemDefaults.colors(
+    selectedIconColor = board.onActive,
+    selectedTextColor = board.chalk,
+    indicatorColor = board.active,
+    unselectedIconColor = board.chalkMuted,
+    unselectedTextColor = board.chalkMuted,
+)
+
+/** Hay algo sin ver. En oro, como lo activo: el rojo queda para errores y borrados. */
+@Composable
+private fun UnseenDot(selected: Boolean) {
+    val board = LocalBoardColors.current
+    Badge(containerColor = if (selected) board.onActive else board.active)
 }
 
 /** Alto de la barra de pestañas (NavigationBar), sin el margen del sistema. */

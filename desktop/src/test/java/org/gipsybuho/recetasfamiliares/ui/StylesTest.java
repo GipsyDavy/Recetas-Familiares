@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Lo que se puede comprobar de los estilos leyendo los archivos, sin arrancar JavaFX. */
 class StylesTest {
@@ -33,6 +34,7 @@ class StylesTest {
             "recetas-text-body", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt"),
             "recetas-text-muted", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-form-bg"),
             "recetas-sidebar-fg", List.of("recetas-sidebar-bg", "recetas-sidebar-hdr"),
+            "recetas-on-active", List.of("recetas-active"),
             "recetas-primary", List.of("recetas-bg", "recetas-surface"),
             "recetas-primary-fg", List.of("recetas-primary", "recetas-primary-hover"),
             "recetas-error", List.of("recetas-bg", "recetas-surface", "recetas-error-bg"));
@@ -42,7 +44,7 @@ class StylesTest {
         Map<String, String> base = colors(RESOURCES.resolve("style.css"));
         List<String> poor = new ArrayList<>();
         List<Path> themes = files(RESOURCES.resolve("themes"), ".css");
-        assertEquals(32, themes.size());
+        assertEquals(34, themes.size());
         themes.add(RESOURCES.resolve("style.css"));
         for (Path theme : themes) {
             Map<String, String> palette = new HashMap<>(base);
@@ -121,6 +123,14 @@ class StylesTest {
         for (String token : List.of("-fx-base", "-fx-background", "-fx-control-inner-background", "-fx-accent")) {
             assertFalse(root.lines().noneMatch(line -> line.strip().startsWith(token + ":") && line.contains("recetas-")), token);
         }
+    }
+
+    /** JavaFX los deja casi del color del fondo: el texto de ayuda y un selector que no se puede usar. */
+    @Test
+    void hintsAndTheOnlyFamilyCanBeRead() throws IOException {
+        String css = withoutComments(RESOURCES.resolve("style.css")).replaceAll("\\s+", " ");
+        assertTrue(css.contains(" .text-input { -fx-prompt-text-fill: recetas-text-muted; }"));
+        assertTrue(css.contains(" .family-selector:disabled, .family-selector:disabled .list-cell { -fx-opacity: 1; }"));
     }
 
     private static List<Path> files(Path folder, String extension) throws IOException {

@@ -87,6 +87,7 @@ public class MainWindow {
     }
 
     public void show() {
+        AppFonts.load();
         Scene scene = new Scene(root, 1200, 780);
         scene.getStylesheets().add(
                 Objects.requireNonNull(getClass().getResource("/style.css")).toExternalForm());
@@ -266,7 +267,7 @@ public class MainWindow {
 
         btnDashboard = sidebarButton("🏠  Inicio", "dashboard");
         btnRecipes   = sidebarButton("📖  Recetas", "recipes");
-        btnStock     = sidebarButton("🧂  Stock", "stock");
+        btnStock     = sidebarButton("📦  Stock", "stock");
         btnMenu      = sidebarButton("📅  Menú semanal", "menu");
         btnShopping  = sidebarButton("🛒  Lista de la compra", "shopping");
         btnNotes     = sidebarButton("📝  Notas familiares", "notes");
@@ -346,7 +347,7 @@ public class MainWindow {
         selector.setMaxWidth(Double.MAX_VALUE);
         selector.setPromptText("Cargando...");
         selector.setDisable(true);
-        selector.getStyleClass().add("search-field");
+        selector.getStyleClass().addAll("search-field", "family-selector");
 
         Label status = new Label("");
         status.getStyleClass().add("sidebar-user-email");
@@ -747,7 +748,7 @@ public class MainWindow {
     /** Marca sin numero (punto) en Recetas/Stock/Notas cuando hay actividad familiar sin ver. */
     private void updateActivityBadges(java.util.Set<String> sectionsWithUnseenActivity) {
         applyActivityMark(btnRecipes, "📖  Recetas", sectionsWithUnseenActivity.contains("RECIPE"));
-        applyActivityMark(btnStock, "🧂  Stock", sectionsWithUnseenActivity.contains("STOCK"));
+        applyActivityMark(btnStock, "📦  Stock", sectionsWithUnseenActivity.contains("STOCK"));
         applyActivityMark(btnNotes, "📝  Notas familiares", sectionsWithUnseenActivity.contains("NOTE"));
     }
 
@@ -755,7 +756,7 @@ public class MainWindow {
         if (button == null) {
             return;
         }
-        button.setText(hasUnseenActivity ? baseText + "  •" : baseText);
+        button.setText(hasUnseenActivity ? baseText + "  ●" : baseText);
     }
 
     private void doLogout() {
@@ -1193,8 +1194,8 @@ public class MainWindow {
     private Node createTypographySelector() {
         Preferences prefs = Preferences.userRoot().node("recetas/ui");
         ComboBox<String> fontCombo = new ComboBox<>();
-        fontCombo.getItems().addAll("Segoe UI", "Arial", "Calibri", "Georgia", "Consolas", "Trebuchet MS", "Verdana");
-        fontCombo.setValue(prefs.get("fontFamily", "Segoe UI"));
+        fontCombo.getItems().addAll(AppFonts.TEXT, "Segoe UI", "Arial", "Calibri", "Georgia", "Consolas", "Trebuchet MS", "Verdana");
+        fontCombo.setValue(prefs.get("fontFamily", AppFonts.TEXT));
         fontCombo.getStyleClass().add("form-field");
 
         ComboBox<String> sizeCombo = new ComboBox<>();
@@ -1332,7 +1333,7 @@ public class MainWindow {
         preview.getStylesheets().setAll(
                 Objects.requireNonNull(getClass().getResource("/style.css")).toExternalForm());
         String themeSheet = ThemeManager.getInstance().stylesheetFor(
-                theme != null ? theme : ThemeManager.AppTheme.BOSQUE,
+                theme != null ? theme : ThemeManager.AppTheme.PIZARRA,
                 mode != null ? mode : ThemeManager.ThemeMode.SYSTEM);
         if (themeSheet != null) preview.getStylesheets().add(themeSheet);
     }
@@ -1747,7 +1748,7 @@ public class MainWindow {
 
     private void applySavedTypography() {
         Preferences prefs = Preferences.userRoot().node("recetas/ui");
-        String family = prefs.get("fontFamily", "Segoe UI");
+        String family = prefs.get("fontFamily", AppFonts.TEXT);
         int size = prefs.getInt("fontSize", 14);
         root.setStyle("-fx-font-family: \"" + family + "\"; -fx-font-size: " + size + "px;");
     }

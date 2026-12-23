@@ -1,0 +1,210 @@
+---
+name: Recetas Familia · Pizarra de Obrador
+description: La pizarra del menú del día y el papel de estraza del obrador, para planificar, comprar y cocinar en familia.
+colors:
+  kraft: "#D6BF97"
+  papel: "#F2E8D4"
+  papel-claro: "#F8F1E3"
+  estraza-suave: "#E3D2B1"
+  tinta: "#1E2622"
+  tinta-suave: "#4A4336"
+  pizarra: "#1F2B27"
+  pizarra-de-noche: "#161E1B"
+  panel-de-noche: "#22302B"
+  tiza: "#F1EEE6"
+  tiza-gastada: "#B9C6BF"
+  verde-pizarra: "#1F4A3C"
+  menta: "#9BE5C8"
+  menta-clara: "#A8E0C6"
+  oro-de-tiza: "#F2C14E"
+  roble: "#8C6A43"
+  error: "#8C1D18"
+  error-de-noche: "#FFB4AB"
+typography:
+  display:
+    fontFamily: "Vollkorn, serif"
+    fontSize: "36sp"
+    fontWeight: 700
+    lineHeight: "44sp"
+  headline:
+    fontFamily: "Vollkorn, serif"
+    fontSize: "28sp"
+    fontWeight: 700
+    lineHeight: "36sp"
+  title:
+    fontFamily: "Vollkorn, serif"
+    fontSize: "18sp"
+    fontWeight: 600
+    lineHeight: "24sp"
+  body:
+    fontFamily: "Libre Franklin, sans-serif"
+    fontSize: "16sp"
+    fontWeight: 400
+    lineHeight: "24sp"
+  label:
+    fontFamily: "Libre Franklin, sans-serif"
+    fontSize: "14sp"
+    fontWeight: 600
+    lineHeight: "20sp"
+components:
+  barra-de-pizarra:
+    backgroundColor: "{colors.pizarra}"
+    textColor: "{colors.tiza-gastada}"
+    typography: "{typography.label}"
+  barra-de-pizarra-activo:
+    backgroundColor: "{colors.oro-de-tiza}"
+    textColor: "{colors.tinta}"
+    typography: "{typography.label}"
+  boton-principal:
+    backgroundColor: "{colors.verde-pizarra}"
+    textColor: "{colors.tiza}"
+    typography: "{typography.label}"
+  ficha:
+    backgroundColor: "{colors.papel}"
+    textColor: "{colors.tinta}"
+    typography: "{typography.body}"
+---
+
+# Sistema de diseño: Recetas Familia
+
+Dirección A de las [propuestas de interfaz](docs/propuestas-interfaz-2026-12-17/direcciones.md), elegida por el usuario. Este
+documento describe lo que hay en el código de Android y del escritorio. Lo que falta por construir está al final, con el
+sprint que lo hará. iOS está aplazado.
+
+## 1. Overview
+
+**Estrella polar: «La pizarra del menú del día».**
+
+Una casa de comidas escribe con tiza lo que toca hoy y envuelve el género en papel de estraza. La app usa esos dos
+materiales: pizarra para lo que orienta (navegación, lo de hoy) y papel para lo que se lee (recetas, listas, notas). De
+día el fondo es kraft; de noche, la propia pizarra.
+
+El mundo pone la paleta, la letra, la densidad y un gesto. No dibuja los controles: la navegación, los campos y los botones
+siguen siendo los de Material 3 en Android y los de JavaFX en el escritorio.
+
+**Características:**
+- El color ocupa regiones enteras. No es un fondo crema con un acento.
+- La pizarra es oscura también en modo claro.
+- Un solo color dice «esto está activo»: el oro de tiza.
+- Rótulos con serifa robusta y texto de trabajo en palo seco.
+- Nada de texturas ni animaciones que estorben con las manos ocupadas.
+
+## 2. Colors
+
+Tierra, pizarra y un toque de tiza. Todos los pares de texto y fondo cumplen 4,5:1; lo comprueban `AppThemeTest` en Android
+y `StylesTest` en el escritorio, en los diecisiete temas.
+
+### Primary
+- **Verde pizarra** (`#1F4A3C`): botones principales, enlaces y foco, de día.
+- **Menta** (`#9BE5C8`): su pareja de noche.
+
+### Secondary
+- **Oro de tiza** (`#F2C14E`): la pestaña o el apartado en el que se está y lo que está en marcha.
+
+### Neutral
+- **Kraft** (`#D6BF97`): fondo de día.
+- **Papel** (`#F2E8D4`) y **papel claro** (`#F8F1E3`): fichas, diálogos y paneles, sobre el kraft.
+- **Tinta** (`#1E2622`) y **tinta suave** (`#4A4336`): texto principal y secundario de día.
+- **Pizarra** (`#1F2B27`): barras de navegación, de día y de noche en Android.
+- **Pizarra de noche** (`#161E1B`) y **panel de noche** (`#22302B`): fondo y fichas del modo oscuro.
+- **Tiza** (`#F1EEE6`) y **tiza gastada** (`#B9C6BF`): texto sobre pizarra.
+- **Roble** (`#8C6A43`): borde de los campos en el escritorio.
+
+### Error
+- **Rojo de error** (`#8C1D18` de día, `#FFB4AB` de noche). Es más oscuro que el de los otros temas porque aquel, sobre
+  kraft, se queda en 3,7:1.
+
+### Reglas con nombre
+- **La regla del oro.** El oro de tiza marca lo activo y nada más. No es un adorno ni un color de botón.
+- **La regla del rojo.** El rojo es para errores y borrados.
+- **La regla del tema.** Ninguna pantalla escribe un color: usa los papeles de `MaterialTheme.colorScheme` y
+  `LocalBoardColors` en Android, y las variables `recetas-*` en el escritorio. Hay diecisiete temas y todos tienen que
+  funcionar; en los otros dieciséis, la pizarra sale de su propio modo oscuro.
+
+## 3. Typography
+
+**Rótulos:** Vollkorn (seminegrita y negrita). **Texto:** Libre Franklin (normal, seminegrita y negrita). Las dos tienen
+licencia SIL OFL y van dentro de la app; la licencia está junto a ellas.
+
+Vollkorn es una serifa ancha y oscura, de letrero pintado; aguanta los títulos de receta a dos metros. Libre Franklin es la
+letra de rótulo de comercio de siempre: neutra, legible y con todas las tildes y fracciones.
+
+### Jerarquía (Android)
+- **Display** (700, 36 a 57 sp): el temporizador y el paso del modo cocina.
+- **Headline** (700, 24 a 32 sp): título de pantalla.
+- **Title** (Vollkorn 700, 23 sp; 600, 18 sp; Libre Franklin 600, 14 sp el menor): recetas y secciones.
+- **Body** (400, 12 a 16 sp): todo lo que se lee.
+- **Label** (600, 12 y 14 sp; 400, 11 sp): botones, etiquetas y pestañas.
+
+En el escritorio, Vollkorn está en los títulos de pantalla, de receta y de la barra lateral. La letra del texto la elige cada
+persona en Ajustes; por defecto, Libre Franklin.
+
+### Reglas con nombre
+- **La regla de las cifras.** Vollkorn trae cifras antiguas, de altura desigual. En Android se piden las alineadas (`lnum`).
+  JavaFX no puede, así que allí las cantidades, los tiempos y los contadores van en Libre Franklin.
+- **La regla del tamaño.** Se respeta la escala de letra del sistema. Ningún texto va en una caja de alto fijo.
+
+## 4. Layout
+
+Barra inferior de pestañas en Android, y barra lateral con lista y detalle en el escritorio. Desde los sprints 8.0a y 8.0b, las dos con
+los mismos cinco apartados: Recetas, Planificar, Despensa, Familia y Perfil. La separación entre grupos es mayor que dentro de ellos, y hay más aire encima de un título que debajo. Zonas
+táctiles de 48 dp como mínimo.
+
+## 5. Elevation & Depth
+
+La profundidad sale del material: papel sobre kraft de día y panel sobre pizarra de noche. El cambio de tono basta para
+separar una ficha del fondo. Las sombras se reservan para lo que flota de verdad: diálogos, menús y el botón flotante.
+
+**La regla del halo.** Nada de resplandores de color ni sombras sin desplazamiento.
+
+## 6. Shapes
+
+Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en el escritorio. La base no las cambia.
+
+## 7. Components
+
+### Navegación
+- **Barra de pestañas (Android):** pizarra. Lo no elegido, en tiza gastada; lo elegido, en oro. El punto de novedades también
+  es de oro. Los botones del sistema se aclaran para que se vean sobre ella.
+- **Barra lateral (escritorio):** pizarra, con el apartado activo relleno de oro y texto en tinta.
+
+### Botones
+- **Principal:** verde pizarra con tiza; de noche, menta con tinta verde.
+- **Secundario:** contorno o tono, según la plataforma.
+- **Borrar:** rojo de error, y siempre se confirma.
+
+### Fichas
+- Papel sobre kraft, sin ficha dentro de ficha.
+- La fila elegida de una lista del escritorio va en menta clara (`#A8E0C6`): con el color del kraft no se distinguía del fondo.
+
+### Recetas sin foto
+- Pizarra con el dibujo en tiza gastada, nunca un fondo de color. Las etiquetas de tiempo, dificultad y raciones, en kraft.
+
+### Campos
+- Fondo propio, borde de roble en el escritorio y foco en verde pizarra o menta.
+
+### Por construir
+Cada pieza se hace en la primera pantalla que la usa:
+
+| Pieza | Sprint |
+|---|---|
+| Ficha de receta en papel con el canto de dos hojas | 8.1 |
+| Etiqueta kraft con ojal para las categorías | 8.1 |
+| «Pizarra de hoy», con marco de roble, encima del recetario | 8.1 |
+| Trazo de tiza al tachar un ingrediente o un paso (240 ms, sin rebote) | 8.2 y 8.3 |
+| Trazo de tiza en la compra | 9.1 |
+| Menú de la semana en pizarra, con el día de hoy enmarcado en oro | 9.2 |
+
+## 8. Do's and Don'ts
+
+### Sí
+- **Sí** usar el oro solo para lo activo, y acompañarlo siempre de otra señal: relleno, forma o texto.
+- **Sí** probar cada pantalla de día, de noche, con la letra grande del sistema y con otro tema.
+- **Sí** quitar el trazo animado cuando el sistema pide menos movimiento: lo tachado aparece ya tachado.
+
+### No
+- **No** escribir colores en las pantallas.
+- **No** poner texturas de tiza o de papel detrás de un texto.
+- **No** usar una letra que imite la escritura con tiza.
+- **No** poner una franja de color en un lado de una ficha: se usa un tono o un icono.
+- **No** añadir un rótulo pequeño encima de un título.

@@ -63,6 +63,8 @@ class ThemeManagerTest {
             "recetas-sidebar-hdr",
             "recetas-sidebar-fg",
             "recetas-sidebar-active",
+            "recetas-active",
+            "recetas-on-active",
             "recetas-text-primary",
             "recetas-text-second",
             "recetas-text-body",
@@ -87,6 +89,7 @@ class ThemeManagerTest {
             List.of("recetas-on-primary-cont", "recetas-primary-cont"),
             List.of("recetas-sidebar-fg", "recetas-sidebar-bg"),
             List.of("recetas-sidebar-active", "recetas-sidebar-bg"),
+            List.of("recetas-on-active", "recetas-active"),
             List.of("recetas-text-primary", "recetas-bg"),
             List.of("recetas-text-primary", "recetas-surface"),
             List.of("recetas-text-second", "recetas-bg"),
@@ -101,11 +104,13 @@ class ThemeManagerTest {
     );
 
     @Test
-    void catalogoConservaPrimerosDiezIdsYAnadeSeisAlFinal() {
+    void pizarraVaPrimeroYLosDieciseisAnterioresConservanSuNombre() {
         ThemeManager.AppTheme[] themes = ThemeManager.AppTheme.values();
 
-        assertEquals(16, themes.length);
+        assertEquals(17, themes.length);
+        assertEquals("PIZARRA", themes[0].name());
         assertArrayEquals(LEGACY_THEME_IDS, Arrays.stream(themes)
+                .skip(1)
                 .limit(LEGACY_THEME_IDS.length)
                 .map(Enum::name)
                 .toArray(String[]::new));
@@ -113,13 +118,13 @@ class ThemeManagerTest {
                         "RUBI_NOCTURNO", "AURORA_BOREAL", "JADE_IMPERIAL",
                         "COBRE_LUNAR", "CIRUELA_SOLAR", "CORAL_ABISAL"
                 }, Arrays.stream(themes)
-                        .skip(LEGACY_THEME_IDS.length)
+                        .skip(1 + LEGACY_THEME_IDS.length)
                         .map(Enum::name)
                         .toArray(String[]::new));
     }
 
     @Test
-    void metadataVisibleEsCompletaYRubiEsElUnicoTemaDestacado() {
+    void metadataVisibleEsCompletaYPizarraEsElUnicoTemaPrincipal() {
         for (ThemeManager.AppTheme theme : ThemeManager.AppTheme.values()) {
             assertFalse(theme.displayName().isBlank(), theme.name());
             assertFalse(theme.description().isBlank(), theme.name());
@@ -135,12 +140,12 @@ class ThemeManagerTest {
         assertEquals(1, Arrays.stream(ThemeManager.AppTheme.values())
                 .filter(ThemeManager.AppTheme::recommendedDark)
                 .count());
-        assertTrue(ThemeManager.AppTheme.RUBI_NOCTURNO.isFeatured());
+        assertTrue(ThemeManager.AppTheme.PIZARRA.isFeatured());
         assertTrue(ThemeManager.AppTheme.RUBI_NOCTURNO.recommendedDark());
     }
 
     @Test
-    void existenExactamenteTreintaYDosCssDeTema() throws IOException, URISyntaxException {
+    void existenExactamenteLosCssDeCadaTema() throws IOException, URISyntaxException {
         var themesResource = ThemeManager.class.getResource("/themes");
         assertNotNull(themesResource, "No se encontro el directorio de temas en el classpath");
         Path themesDirectory = Path.of(themesResource.toURI());
@@ -155,7 +160,7 @@ class ThemeManagerTest {
                     .filter(path -> path.getFileName().toString().endsWith(".css"))
                     .map(path -> path.getFileName().toString())
                     .collect(Collectors.toSet());
-            assertEquals(32, actualFiles.size());
+            assertEquals(34, actualFiles.size());
             assertEquals(expectedFiles, actualFiles);
         }
     }
@@ -178,19 +183,21 @@ class ThemeManagerTest {
                     }
                 }
 
-                assertEquals(27, tokens.size(), fileName + " debe declarar 27 tokens");
+                assertEquals(29, tokens.size(), fileName + " debe declarar 29 tokens");
                 assertEquals(THEME_TOKENS, Set.copyOf(tokens),
                         fileName + " no cumple el contrato visual");
                 resources++;
             }
         }
-        assertEquals(32, resources);
+        assertEquals(34, resources);
     }
 
     @Test
-    void losSeisTemasNuevosMantienenContrasteAaEnParesSemanticos()
+    void pizarraYLosSeisTemasNuevosMantienenContrasteAaEnParesSemanticos()
             throws IOException, URISyntaxException {
-        for (ThemeManager.AppTheme theme : NEW_THEME_NAMES.keySet()) {
+        List<ThemeManager.AppTheme> themes = new ArrayList<>(NEW_THEME_NAMES.keySet());
+        themes.add(ThemeManager.AppTheme.PIZARRA);
+        for (ThemeManager.AppTheme theme : themes) {
             for (boolean dark : List.of(false, true)) {
                 Map<String, String> colors = readThemeColors(theme, dark);
                 for (List<String> pair : CONTRAST_PAIRS) {

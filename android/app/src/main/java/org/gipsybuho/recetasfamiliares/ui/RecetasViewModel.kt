@@ -973,7 +973,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     val selectedTheme: StateFlow<AppTheme> = container.themePreference.selectedTheme
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppTheme.BOSQUE)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppTheme.PIZARRA)
 
     val themeMode: StateFlow<ThemeMode> = container.themePreference.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)

@@ -77,7 +77,7 @@ public class GlobalSearchView extends VBox {
         }
 
         if (!stock.isEmpty()) {
-            resultsBox.getChildren().add(sectionHeader("🧂  Stock", stock.size()));
+            resultsBox.getChildren().add(sectionHeader("📦  Stock", stock.size()));
             for (var s : stock) {
                 String qty = s.quantity() != null
                         ? s.quantity() + (s.unit() != null ? " " + s.unit() : "")

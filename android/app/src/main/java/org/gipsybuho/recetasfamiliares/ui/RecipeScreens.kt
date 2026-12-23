@@ -115,6 +115,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto
+import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -358,13 +359,13 @@ private fun RecipeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(152.dp)
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .background(LocalBoardColors.current.slate)
         ) {
             Icon(
                 Icons.Outlined.Restaurant,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp).align(Alignment.Center),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.30f)
+                tint = LocalBoardColors.current.chalkMuted
             )
             Crossfade(targetState = coverUrl, label = "recipeCardCover") { url ->
                 if (url != null) {
@@ -430,7 +431,7 @@ private fun SkeletonRecipeCard() {
     Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Box(modifier = Modifier.fillMaxWidth().height(152.dp)
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = alpha)))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = alpha / 4)))
         Row(modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             repeat(3) {
@@ -708,13 +709,13 @@ private fun CoverPhotoHeader(coverUrl: String?, onEditCover: () -> Unit) {
                 }
             } else {
                 Box(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer),
+                    Modifier.fillMaxSize().background(LocalBoardColors.current.slate),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Outlined.Restaurant, contentDescription = null,
                         modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.25f)
+                        tint = LocalBoardColors.current.chalkMuted
                     )
                 }
             }

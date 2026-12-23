@@ -1,0 +1,31 @@
+.root {
+    recetas-bg:             #161E1B;
+    recetas-surface:        #22302B;
+    recetas-surface-alt:    #1C2723;
+    recetas-surface-var:    #33443D;
+    recetas-surface-border: #3D5048;
+    recetas-form-bg:        #1D2925;
+    recetas-primary:        #9BE5C8;
+    recetas-primary-hover:  #B9F0DA;
+    recetas-primary-fg:     #0B2A20;
+    recetas-primary-cont:   #1F4A3C;
+    recetas-on-primary-cont:#C9F5E3;
+    recetas-sidebar-bg:     #0F1513;
+    recetas-sidebar-hdr:    #0A0F0D;
+    recetas-sidebar-fg:     #B9C6BF;
+    recetas-sidebar-active: #F1EEE6;
+    recetas-active:         #F2C14E;
+    recetas-on-active:      #1E2622;
+    recetas-text-primary:   #F1EEE6;
+    recetas-text-second:    #B9C6BF;
+    recetas-text-body:      #DDDCD3;
+    recetas-text-muted:     #9FAEA6;
+    recetas-border:         #6F847A;
+    recetas-separator:      #33443D;
+    recetas-header-bg:      #2B3B35;
+    recetas-cell-selected:  #2F4A40;
+    recetas-error:          #FFB4AB;
+    recetas-error-bg:       #5C1612;
+    recetas-expiry-bg:      #4A2A1C;
+    recetas-focus-border:   #9BE5C8;
+}
