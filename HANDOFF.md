@@ -37,6 +37,12 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - Crear despensa o notas con red y sin respuesta puede duplicarlas, y una fila no válida bloquea la subida de todo (anteriores, sin sprint).
   - Si dos personas cambian lo mismo, gana una sin aviso (sprint 2.3). R55, el coste de retirar muchas recetas borradas a la vez, queda sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, PR y fusión.
+- **Ronda 2 sobre `f1d659a`:** Codex pidió cambios (R60 a R64) y Antigravity aprobó con reservas (H60 y H61, los mismos casos que R60 y R62).
+  - **R60, R61 y H60:** editar despensa o notas con red va por una vía aparte, sin versión. Dos respuestas perdidas, o una que llega tarde,
+    deshacen un borrado posterior.
+  - **R62 y H61:** si se cancela mientras el servidor rechaza una subida, queda apuntada como enviada.
+  - **R63:** un móvil con la hora adelantada puede quitar el favorito que otra persona volvió a marcar.
+  - **R64:** no se distingue si otra persona cambió la receta de una nota.
+- **Siguiente paso:** corregir los cinco y pasar la ronda 3, la última. R65 se corrige a la vez; R66 (costes) se aplaza.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
