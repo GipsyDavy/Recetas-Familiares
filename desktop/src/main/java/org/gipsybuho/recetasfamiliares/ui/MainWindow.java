@@ -159,7 +159,8 @@ public class MainWindow {
                 () -> navigateTo("notes"));
         recipeListView = new RecipeListView(context, () -> navigateTo("menu"));
         stockView = new StockView(context, this::triggerSync, this::setStatus);
-        weeklyMenuView = new WeeklyMenuView(context, this::triggerSync);
+        weeklyMenuView = new WeeklyMenuView(context, this::triggerSync,
+                recipe -> { navigateTo("recipes"); recipeListView.open(recipe); });
         shoppingListView = new ShoppingListView(context, this::triggerSync);
         notesView = new NotesView(context, this::triggerSync);
         chatView = new ChatView(context, this::setStatus);
