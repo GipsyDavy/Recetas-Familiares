@@ -28,7 +28,7 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - **R101 y H101:** la descarga previa se decide con el lote que se va a subir, leído en una transacción, y después se vuelve a leer. Una marca hecha
     entre la comprobación y la lectura podía perderse si el envío no llegaba.
   - **H102:** una nota pendiente se compara con su receta y, si no coincide, sin ella. No sube otra vez si se rechaza el borrado de su receta.
-- **Validado sobre `57f2e1c`:** 393 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De 40 errores introducidos a propósito en lo que cambia esta tarea y lo que lo rodea, uno a uno, 36 hacen fallar las pruebas; los otros cuatro no cambian nada observable. Casi todos se probaron antes de quitar una condición sobrante de alreadyMarked, y después se repitieron los que dependían de ella.
+- **Validado sobre `a57d069`:** 395 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De 31 errores introducidos a propósito, uno a uno, en la lógica de los favoritos y en la descarga previa, 28 hacen fallar las pruebas; los otros tres no cambian nada observable.
 - **Probado en el emulador:** API 33, contra el servidor y la base de pruebas, con el código de la ronda 1 (`02c28a5`). Un artículo creado con la respuesta perdida y cambiado
   después por otra persona: el servidor contesta 409 y queda lo de la otra persona en los dos lados. El mismo caso sin que nadie más lo toque, editado
   después en el móvil: queda la edición en los dos lados.
@@ -50,10 +50,13 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
 - **Ronda 1, sobre `57f2e1c`:** Codex (R110 a R113) pide cambios. Antigravity (H110) aprueba con reservas. R100, R101 y H100 a H102, resueltos.
   - **R110 y H110** (Alta y Baja): quitar y volver a marcar mientras la primera marca está subiendo deja la nueva pendiente aunque la respuesta diga que ya
     está marcada. Si la descarga siguiente falla y otra persona la quita, el reintento la vuelve a marcar. Es el único que impide aprobar.
+    **Corregido:** al descargar y al recibir la respuesta de una subida, si la receta está marcada en el servidor manda ese favorito y la marca pendiente
+    se da por hecha, aunque aquí se quitara antes de volver a marcarla. Quitar y volver a marcar sin red ya no sube nada si allí sigue marcada.
   - **R111** (Media): la prueba de R101 solo toca el corazón dentro de la sincronización en los dos primeros momentos; en los otros cuatro, después de acabar.
+    **Corregido:** comprueba que cada toque cae dentro, en dos momentos sin otra marca pendiente y en cuatro con ella.
   - **R112** (Media, anterior, sin corregir): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos.
   - **R113** (Alta, anterior, sin corregir): una nota o un artículo nuevos se guardan en la familia activa al guardar, no en la que lo estaba al abrir el
     formulario. Las recetas ya lo comprueban (`newRecipeOwner`). Necesita su propia tarea H.
-- **Siguiente paso:** con permiso del usuario, corregir R110 y R111, validar y pedir la ronda 2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
-  validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
+  validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar las rondas 1 y 2 de esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
