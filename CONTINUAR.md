@@ -7492,3 +7492,15 @@ DESPUES del `204`, en un comando aparte.
   apaga el aviso de lo que otra persona está guardando; y lo añadido a la vez en la misma posición sale en el mismo orden para todos.
 - El servidor cambia al fusionar. Que lo propio no salga como novedad necesita también las aplicaciones nuevas; las instaladas siguen igual.
 - Después van el 2.3b (aviso de cambios descartados) y el 2.3c (la familia que se ve), los dos antes de publicar Android.
+
+## 2026-12-23 - Sprint 2.3b: aviso de cambios perdidos
+
+- Tareas fix-2026-12-23-cambios-descartados y su sucesora fix-2026-12-23-avisos-sin-tope. Solo Android, con Room 6 (migración 5 a 6). Si dos personas cambian
+  lo mismo, sigue ganando la que llegó antes, y ahora la otra ve un aviso con lo que no se guardó. Un ingrediente o un paso se guarda dato a dato.
+- La sucesora corrige una descarga que se atascaba para siempre hasta Android 11 si otra persona borraba una lista con mucho historial.
+- No despliega nada. Después va el 2.3c (la familia que se ve), también antes de publicar Android.
+
+## 2026-12-23 - Sprint 4.1: uso del escritorio
+
+- Nivel M, PR #50. La búsqueda abre lo elegido, los temas llegan a tablas y cuadros, y los errores se explican en español. Los chats, los miembros y la
+  dirección del servidor van en el 4.2, que es H.
