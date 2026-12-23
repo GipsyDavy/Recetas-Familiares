@@ -85,6 +85,15 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { recipeDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { stockDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { favoriteDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { noteDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { ingredientDao.forgetUnsentOfRecipe(any()) } just Runs
+        coEvery { ingredientDao.markDeletedWithRecipe(any()) } just Runs
+        coEvery { stepDao.forgetUnsentOfRecipe(any()) } just Runs
+        coEvery { stepDao.markDeletedWithRecipe(any()) } just Runs
+        every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) { coEvery { findAll(any()) } returns emptyList() }
         coEvery { ingredientDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
@@ -737,7 +746,8 @@ class SyncRepositoryTest {
     fun `el ACK de una lista borrada mientras subia queda como borrado pendiente`() = runTest {
         stubNoOtherPending()
         coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
-        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns emptyList()
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns
+            listOf(shoppingListEntity("l-new", 0L).copy(deleted = true, updatedAt = "2026-01-02T00:00:00Z"))
         coEvery { api.pushSync(FAMILY_ID, any()) } returns
             emptyPull(serverTime = "T-PUSH", shoppingLists = listOf(shoppingListDto("l-new")))
         val upserts = mutableListOf<List<ShoppingListEntity>>()

@@ -42,7 +42,6 @@ class StockRepositoryOfflineTest {
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
         every { stockDao.observeStock(FAMILY_ID) } returns emptyFlow()
         coEvery { stockDao.upsertAll(any()) } just Runs
-        coEvery { stockDao.deleteById(any()) } just Runs
         repository = StockRepository(api, stockDao, sessionStore, PassThroughTransactor)
     }
 
@@ -85,18 +84,20 @@ class StockRepositoryOfflineTest {
         assertEquals(-5L, saved.captured.single().syncVersion)
     }
 
+    /** Pudo llegar al servidor con la respuesta perdida: el borrado también se sube. */
     @Test
-    fun `delete de item creado offline borra localmente sin llamar a la API`() = runTest {
+    fun `delete de item sin confirmar queda como borrado pendiente`() = runTest {
         coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 0L))
+        val saved = slot<List<StockItemEntity>>()
+        coEvery { stockDao.upsertAll(capture(saved)) } just Runs
+
         repository.delete(stockItem("s1", syncVersion = 0L))
 
-        coVerify(exactly = 1) { stockDao.deleteById("s1") }
-        coVerify(exactly = 0) { api.deleteStockItem(any(), any()) }
+        assertEquals(true to 0L, saved.captured.single().let { it.deleted to it.syncVersion })
     }
 
     @Test
     fun `delete offline marca deleted con version dirty`() = runTest {
-        coEvery { api.deleteStockItem(any(), any()) } throws IOException("sin red")
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 

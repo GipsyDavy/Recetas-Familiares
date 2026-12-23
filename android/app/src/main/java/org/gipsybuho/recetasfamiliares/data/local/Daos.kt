@@ -33,8 +33,9 @@ interface RecipeDao {
     @Query("SELECT * FROM recipes WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<RecipeEntity>
 
-    @Query("DELETE FROM recipes WHERE id = :id")
-    suspend fun deleteById(id: String)
+    /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
+    @Query("DELETE FROM recipes WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
+    suspend fun forgetUnsentDeletes(ids: List<String>)
 
     @Upsert
     suspend fun upsertAll(recipes: List<RecipeEntity>)
@@ -56,7 +57,7 @@ interface RecipeIngredientDao {
     @Query("""
         SELECT ri.* FROM recipe_ingredients ri
         INNER JOIN recipes r ON r.id = ri.recipeId
-        WHERE r.familyId = :familyId AND ri.deleted = 0
+        WHERE r.familyId = :familyId AND r.deleted = 0 AND ri.deleted = 0
     """)
     fun observeAllIngredients(familyId: String): Flow<List<RecipeIngredientEntity>>
 
@@ -72,8 +73,12 @@ interface RecipeIngredientDao {
     @Query("SELECT * FROM recipe_ingredients WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<RecipeIngredientEntity>
 
-    @Query("DELETE FROM recipe_ingredients WHERE recipeId = :recipeId")
-    suspend fun deleteByRecipeId(recipeId: String)
+    /** El servidor confirmó el borrado de la receta y, con ella, de su contenido: lo que nunca subió se olvida. */
+    @Query("DELETE FROM recipe_ingredients WHERE recipeId = :recipeId AND syncVersion = 0")
+    suspend fun forgetUnsentOfRecipe(recipeId: String)
+
+    @Query("UPDATE recipe_ingredients SET deleted = 1, syncVersion = ABS(syncVersion) WHERE recipeId = :recipeId")
+    suspend fun markDeletedWithRecipe(recipeId: String)
 
     /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
     @Query("DELETE FROM recipe_ingredients WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
@@ -108,8 +113,12 @@ interface RecipeStepDao {
     @Query("SELECT * FROM recipe_steps WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<RecipeStepEntity>
 
-    @Query("DELETE FROM recipe_steps WHERE recipeId = :recipeId")
-    suspend fun deleteByRecipeId(recipeId: String)
+    /** El servidor confirmó el borrado de la receta y, con ella, de su contenido: lo que nunca subió se olvida. */
+    @Query("DELETE FROM recipe_steps WHERE recipeId = :recipeId AND syncVersion = 0")
+    suspend fun forgetUnsentOfRecipe(recipeId: String)
+
+    @Query("UPDATE recipe_steps SET deleted = 1, syncVersion = ABS(syncVersion) WHERE recipeId = :recipeId")
+    suspend fun markDeletedWithRecipe(recipeId: String)
 
     /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
     @Query("DELETE FROM recipe_steps WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
@@ -137,8 +146,9 @@ interface StockDao {
     @Query("SELECT * FROM stock_items WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<StockItemEntity>
 
-    @Query("DELETE FROM stock_items WHERE id = :id")
-    suspend fun deleteById(id: String)
+    /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
+    @Query("DELETE FROM stock_items WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
+    suspend fun forgetUnsentDeletes(ids: List<String>)
 
     @Query("SELECT * FROM stock_items WHERE familyId = :familyId AND deleted = 0 AND expiresAt IS NOT NULL")
     suspend fun findExpiringItems(familyId: String): List<StockItemEntity>
@@ -284,11 +294,9 @@ interface FavoriteRecipeDao {
     @Query("SELECT * FROM favorite_recipes WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<FavoriteRecipeEntity>
 
-    @Query("DELETE FROM favorite_recipes WHERE id = :id")
-    suspend fun deleteById(id: String)
-
-    @Query("DELETE FROM favorite_recipes WHERE recipeId = :recipeId")
-    suspend fun deleteByRecipeId(recipeId: String)
+    /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
+    @Query("DELETE FROM favorite_recipes WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
+    suspend fun forgetUnsentDeletes(ids: List<String>)
 
     @Upsert
     suspend fun upsertAll(favorites: List<FavoriteRecipeEntity>)
@@ -309,8 +317,9 @@ interface FamilyNoteDao {
     @Query("SELECT * FROM family_notes WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<FamilyNoteEntity>
 
-    @Query("DELETE FROM family_notes WHERE id = :id")
-    suspend fun deleteById(id: String)
+    /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
+    @Query("DELETE FROM family_notes WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
+    suspend fun forgetUnsentDeletes(ids: List<String>)
 
     @Upsert
     suspend fun upsertAll(notes: List<FamilyNoteEntity>)
@@ -367,6 +376,33 @@ interface PendingSyncDao {
             AND recipeId IN (SELECT id FROM recipes WHERE familyId = :familyId AND deleted = 0)
     """)
     fun observePending(familyId: String): Flow<List<PendingRow>>
+}
+
+/** Cambios enviados cuya respuesta no ha llegado: ver [SentChangeEntity]. */
+@Dao
+interface SentChangeDao {
+    @Upsert
+    suspend fun upsertAll(changes: List<SentChangeEntity>)
+
+    @Query("SELECT * FROM sent_changes WHERE familyId = :familyId")
+    suspend fun findAll(familyId: String): List<SentChangeEntity>
+
+    @Query("DELETE FROM sent_changes WHERE familyId = :familyId")
+    suspend fun forgetAll(familyId: String)
+
+    /** Los de filas que ya no tienen nada pendiente: otra persona podría escribir después lo mismo. */
+    @Query("""
+        DELETE FROM sent_changes WHERE familyId = :familyId AND id NOT IN (
+            SELECT id FROM recipes WHERE syncVersion < 0
+            UNION ALL SELECT id FROM recipe_ingredients WHERE syncVersion < 0
+            UNION ALL SELECT id FROM recipe_steps WHERE syncVersion < 0
+            UNION ALL SELECT id FROM stock_items WHERE syncVersion < 0
+            UNION ALL SELECT id FROM family_notes WHERE syncVersion < 0
+            UNION ALL SELECT id FROM shopping_lists WHERE syncVersion < 0
+            UNION ALL SELECT id FROM shopping_list_items WHERE syncVersion < 0
+        )
+    """)
+    suspend fun forgetSettled(familyId: String)
 }
 
 /** Filas que la migración desde la 1.4.1 dejó sin resolver: ver MIGRATION_3_4. */

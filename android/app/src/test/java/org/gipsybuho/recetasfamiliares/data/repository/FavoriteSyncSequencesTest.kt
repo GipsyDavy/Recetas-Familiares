@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.data.repository
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -34,21 +35,16 @@ import retrofit2.Response
  * Una sola persona marca y quita el favorito de una receta con red, sin ella, perdiendo la respuesta y
  * mientras se sincroniza, en todos los órdenes posibles. Nadie más interviene, así que lo último que
  * hizo tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir.
- *
- * Queda fuera un residuo conocido (CONTINUAR.md): marcar, que la petición llegue pero se pierda su respuesta,
- * y quitarlo antes de volver a sincronizar. Aquí consta como nunca subido y se olvida, y el servidor lo
- * devuelve en la siguiente descarga.
+ * Son miles de secuencias: una clase por punto de partida, para que corran a la vez.
  */
 @RunWith(RobolectricTestRunner::class)
-class FavoriteSyncSequencesTest {
+abstract class FavoriteSyncSequences internal constructor(private val start: Start) {
 
     private enum class Step {
-        TOGGLE_OFFLINE, TOGGLE_ONLINE, TOGGLE_WITH_LOST_RESPONSE,
-        SYNC, SYNC_WITH_LOST_RESPONSE,
-        TOGGLE_OFFLINE_WHILE_SYNCING, TOGGLE_ONLINE_WHILE_SYNCING, TOGGLE_ONLINE_BEFORE_THE_PUSH_ARRIVES
+        TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES, SYNC_WHILE_TOGGLING
     }
 
-    private enum class Start { NEVER_MARKED, MARKED, REMOVED }
+    internal enum class Start { NEVER_MARKED, MARKED, REMOVED }
 
     private val api = mockk<RecetasApi>()
     private val sessionStore = mockk<SessionStore>()
@@ -58,11 +54,8 @@ class FavoriteSyncSequencesTest {
     private var cursor: String? = null
     private var server = Server()
 
-    /** Se marcó, pudo llegar al servidor y aquí no se sabe; y, además, se quitó sin haberlo sabido. */
-    private var markUnanswered = false
-    private var knownResidue = false
-    private var online = true
     private var loseResponse = false
+    private var beforeWriting: (suspend () -> Unit)? = null
     private var beforeServer: (suspend () -> Unit)? = null
     private var beforeResponse: (suspend () -> Unit)? = null
 
@@ -79,15 +72,15 @@ class FavoriteSyncSequencesTest {
         every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { cursor = secondArg() }
         val transactor = RoomTransactor(database)
         sync = SyncRepository(api, database, sessionStore, transactor)
-        favorites = FavoriteRepository(api, database, sessionStore, transactor)
-        coEvery { api.addFavorite(FAMILY_ID, any()) } coAnswers { call { server.mark() } }
-        coEvery { api.removeFavorite(FAMILY_ID, any()) } coAnswers { call { server.remove(secondArg()) } }
+        favorites = FavoriteRepository(database, sessionStore, object : Transactor {
+            override suspend fun <R> run(block: suspend () -> R): R {
+                beforeWriting.also { beforeWriting = null }?.invoke()
+                return transactor.run(block)
+            }
+        })
         coEvery { api.pushSync(FAMILY_ID, any()) } coAnswers {
-            val residueBefore = knownResidue
             takeBeforeServer()?.invoke()
             val acks = call { server.push(secondArg<SyncPushRequestDto>().favoriteRecipes.orEmpty()) }
-            markUnanswered = false
-            knownResidue = residueBefore
             takeBeforeResponse()?.invoke()
             page(acks)
         }
@@ -103,15 +96,7 @@ class FavoriteSyncSequencesTest {
     fun tearDown() = database.close()
 
     @Test
-    fun `queda como la persona lo dejo si nunca se habia marcado`() = playAllFrom(Start.NEVER_MARKED)
-
-    @Test
-    fun `queda como la persona lo dejo si estaba marcado`() = playAllFrom(Start.MARKED)
-
-    @Test
-    fun `queda como la persona lo dejo si se habia quitado`() = playAllFrom(Start.REMOVED)
-
-    private fun playAllFrom(start: Start) = runTest(timeout = 5.minutes) {
+    fun `queda como la persona lo dejo`() = runTest(timeout = 5.minutes) {
         val sequences = sequencesOf(SEQUENCE_LENGTH).toList()
         val failures = sequences.mapNotNull { steps ->
             runCatching { play(start, steps) }.exceptionOrNull()?.let { "$steps: ${it.message}" }
@@ -126,34 +111,27 @@ class FavoriteSyncSequencesTest {
     private suspend fun play(start: Start, steps: List<Step>) {
         reset(start)
         var wanted = start == Start.MARKED
-        suspend fun toggle(withNetwork: Boolean, lost: Boolean = false) {
+        suspend fun toggle() {
             wanted = !shown()
-            if (!wanted && markUnanswered) knownResidue = true
-            markUnanswered = wanted && lost
-            online = withNetwork
-            loseResponse = lost
             favorites.toggle(RECIPE_ID)
-            online = true
-            loseResponse = false
+            beforeWriting = null
             assertEquals("la pantalla tras tocarlo", wanted, shown())
         }
-        for (step in steps) if (!knownResidue) when (step) {
-            Step.TOGGLE_OFFLINE -> toggle(withNetwork = false)
-            Step.TOGGLE_ONLINE -> toggle(withNetwork = true)
-            Step.TOGGLE_WITH_LOST_RESPONSE -> toggle(withNetwork = true, lost = true)
+        for (step in steps) when (step) {
+            Step.TOGGLE -> toggle()
             Step.SYNC -> trySync()
             Step.SYNC_WITH_LOST_RESPONSE -> {
-                val marked = database.favoriteRecipeDao().findPendingCreate(FAMILY_ID).isNotEmpty()
                 loseResponse = true
                 trySync()
                 loseResponse = false
-                if (marked) markUnanswered = true
             }
-            Step.TOGGLE_OFFLINE_WHILE_SYNCING -> trySync { beforeResponse = { toggle(withNetwork = false) } }
-            Step.TOGGLE_ONLINE_WHILE_SYNCING -> trySync { beforeResponse = { toggle(withNetwork = true) } }
-            Step.TOGGLE_ONLINE_BEFORE_THE_PUSH_ARRIVES -> trySync { beforeServer = { toggle(withNetwork = true) } }
+            Step.TOGGLE_WHILE_SYNCING -> trySync { beforeResponse = { toggle() } }
+            Step.TOGGLE_BEFORE_THE_PUSH_ARRIVES -> trySync { beforeServer = { toggle() } }
+            Step.SYNC_WHILE_TOGGLING -> {
+                beforeWriting = { trySync() }
+                toggle()
+            }
         }
-        if (knownResidue) return
         repeat(2) { trySync() }
 
         assertEquals("en el servidor", wanted, server.isMarked)
@@ -163,9 +141,9 @@ class FavoriteSyncSequencesTest {
     }
 
     private suspend fun reset(start: Start) {
-        markUnanswered = false
-        knownResidue = false
-        database.favoriteRecipeDao().deleteByRecipeId(RECIPE_ID)
+        // MockK guarda cada llamada: con miles de secuencias agota la memoria
+        clearMocks(api, sessionStore, answers = false)
+        database.openHelper.writableDatabase.execSQL("DELETE FROM favorite_recipes")
         cursor = null
         server = Server()
         database.recipeDao().upsertAll(listOf(
@@ -193,9 +171,8 @@ class FavoriteSyncSequencesTest {
     private fun takeBeforeServer() = beforeServer.also { beforeServer = null }
     private fun takeBeforeResponse() = beforeResponse.also { beforeResponse = null }
 
-    /** Sin red no llega al servidor; con la respuesta perdida llega, pero el móvil no se entera. */
+    /** Con la respuesta perdida la petición llega al servidor, pero el móvil no se entera. */
     private fun <T> call(action: () -> T): T {
-        if (!online) throw IOException("sin red")
         val result = action()
         if (loseResponse) throw IOException("respuesta perdida")
         return result
@@ -277,3 +254,9 @@ class FavoriteSyncSequencesTest {
         const val SEQUENCE_LENGTH = 3
     }
 }
+
+class NeverMarkedFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.NEVER_MARKED)
+
+class MarkedFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.MARKED)
+
+class RemovedFavoriteSyncSequencesTest : FavoriteSyncSequences(FavoriteSyncSequences.Start.REMOVED)

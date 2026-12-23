@@ -1,6 +1,5 @@
 package org.gipsybuho.recetasfamiliares.data.remote
 
-import org.gipsybuho.recetasfamiliares.data.remote.dto.AddFavoriteRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.InviteMemberRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AssignMenuItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.MenuItemDto
@@ -144,12 +143,6 @@ interface RecetasApi {
         @Path("recipeId") recipeId: String
     ): RecipeDto
 
-    @DELETE("api/v1/families/{familyId}/recipes/{recipeId}")
-    suspend fun deleteRecipe(
-        @Path("familyId") familyId: String,
-        @Path("recipeId") recipeId: String
-    )
-
     @GET("api/v1/families/{familyId}/stock-items")
     suspend fun stockItems(
         @Path("familyId") familyId: String,
@@ -169,18 +162,6 @@ interface RecetasApi {
         @Path("familyId") familyId: String,
         @Body request: SyncPushRequestDto
     ): SyncPullDto
-
-    @POST("api/v1/families/{familyId}/favorite-recipes")
-    suspend fun addFavorite(
-        @Path("familyId") familyId: String,
-        @Body request: AddFavoriteRequestDto
-    ): FavoriteRecipeDto
-
-    @DELETE("api/v1/families/{familyId}/favorite-recipes/{favoriteId}")
-    suspend fun removeFavorite(
-        @Path("familyId") familyId: String,
-        @Path("favoriteId") favoriteId: String
-    )
 
     @PUT("api/v1/families/{familyId}/shopping-lists/{listId}/items/{itemId}")
     suspend fun updateShoppingListItem(
@@ -236,12 +217,6 @@ interface RecetasApi {
         @Body request: UpdateStockItemRequestDto
     ): StockItemDto
 
-    @DELETE("api/v1/families/{familyId}/stock-items/{itemId}")
-    suspend fun deleteStockItem(
-        @Path("familyId") familyId: String,
-        @Path("itemId") itemId: String
-    )
-
     @POST("api/v1/families/{familyId}/notes")
     suspend fun createNote(
         @Path("familyId") familyId: String,
@@ -254,12 +229,6 @@ interface RecetasApi {
         @Path("noteId") noteId: String,
         @Body request: UpdateNoteRequestDto
     ): FamilyNoteDto
-
-    @DELETE("api/v1/families/{familyId}/notes/{noteId}")
-    suspend fun deleteNote(
-        @Path("familyId") familyId: String,
-        @Path("noteId") noteId: String
-    )
 
     @GET("api/v1/families/{familyId}/recipes/{recipeId}/photos")
     suspend fun photos(

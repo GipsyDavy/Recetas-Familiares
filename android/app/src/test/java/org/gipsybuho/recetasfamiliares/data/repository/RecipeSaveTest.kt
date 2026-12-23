@@ -122,6 +122,100 @@ class RecipeSaveTest {
         assertEquals(listOf("Tarta" to listOf("Harina")), onPhone())
     }
 
+    /** Aquí consta como nunca subida, pero el servidor la tiene: el borrado tiene que llegar allí. */
+    @Test
+    fun `borrar una receta tras una respuesta perdida la borra tambien en el servidor`() = runTest {
+        create(RecipeInput("Tarta", ingredients = listOf(ingredient("Harina")), steps = listOf(StepInput("Mezclar", 5))))
+        server.loseNextResponse = true
+        runCatching { sync.pushThenPull() }
+
+        recipes.delete(openForm().recipe)
+        assertEquals("deja de verse enseguida", emptyList<Any>(), onPhone())
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(emptyList<Any>(), server.contents())
+        assertEquals(emptyList<Any>(), onPhone())
+        assertEquals("nada queda pendiente", false, sync.hasPending())
+    }
+
+    @Test
+    fun `borrar una receta que nunca subio no deja nada en el telefono`() = runTest {
+        create(RecipeInput("Tarta", ingredients = listOf(ingredient("Harina")), steps = listOf(StepInput("Mezclar", 5))))
+        val recipe = openForm().recipe
+
+        recipes.delete(recipe)
+        sync.pushThenPull()
+
+        assertEquals(emptyList<Any>(), server.recipes.values.toList())
+        assertEquals(emptyList<Any>(), database.recipeDao().findByIds(listOf(recipe.id)))
+        assertEquals(emptyList<Any>(), activeContent(recipe.id))
+        assertEquals("nada queda pendiente", false, sync.hasPending())
+    }
+
+    /** La subida llegó y su respuesta no: lo que se edita después parte de lo que ya se subió, no de un cambio ajeno. */
+    @Test
+    fun `lo editado tras una respuesta perdida no se pierde`() = runTest {
+        givenSyncedRecipe()
+        openForm().save { it.copy(title = "Tarta de manzana", ingredients = listOf(ingredient("Manzana").copy(from = it.ingredients[0].from)) + it.ingredients.drop(1),
+            steps = listOf(it.steps[0].copy(instruction = "Batir"), it.steps[1])) }
+        server.loseNextResponse = true
+        runCatching { sync.pushThenPull() }
+
+        openForm().save { it.copy(title = "Tarta de pera", ingredients = listOf(ingredient("Pera").copy(from = it.ingredients[0].from)) + it.ingredients.drop(1),
+            steps = listOf(it.steps[0].copy(instruction = "Batir mucho"), it.steps[1])) }
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(listOf("Tarta de pera" to listOf("Pera", "Huevos")), server.contents())
+        assertEquals(listOf("Batir mucho", "Hornear"), server.liveSteps("r-1"))
+        assertEquals(listOf("Tarta de pera" to listOf("Pera", "Huevos")), onPhone())
+        assertEquals("nada queda pendiente", false, sync.hasPending())
+    }
+
+    /** Lo mismo si la aplicación se cerró entre medias: el recuerdo de lo enviado no puede vivir solo en memoria. */
+    @Test
+    fun `lo editado tras una respuesta perdida no se pierde aunque se cierre la aplicacion`() = runTest {
+        givenSyncedRecipe()
+        openForm().save { it.copy(title = "Tarta de manzana") }
+        server.loseNextResponse = true
+        runCatching { sync.pushThenPull() }
+
+        sync = SyncRepository(api, database, sessionStore, RoomTransactor(database))
+        openForm().save { it.copy(title = "Tarta de pera") }
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(listOf("Tarta de pera" to listOf("Harina", "Huevos")), server.contents())
+    }
+
+    @Test
+    fun `borrar lo que se edito tras una respuesta perdida lo borra tambien en el servidor`() = runTest {
+        givenSyncedRecipe()
+        openForm().save { it.copy(title = "Tarta de manzana") }
+        server.loseNextResponse = true
+        runCatching { sync.pushThenPull() }
+
+        recipes.delete(openForm().recipe)
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(emptyList<Any>(), server.contents())
+        assertEquals(emptyList<Any>(), onPhone())
+    }
+
+    /** Si además la cambió otra persona, ya no es lo que se subió desde aquí: decide el servidor, como en cualquier choque. */
+    @Test
+    fun `tras una respuesta perdida el cambio de otra persona sigue ganando`() = runTest {
+        givenSyncedRecipe()
+        openForm().save { it.copy(title = "Tarta de manzana") }
+        server.loseNextResponse = true
+        runCatching { sync.pushThenPull() }
+        server.rename("r-1", "Tarta de Lola")
+
+        openForm().save { it.copy(title = "Tarta de pera") }
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(listOf("Tarta de Lola" to listOf("Harina", "Huevos")), server.contents())
+        assertEquals(listOf("Tarta de Lola" to listOf("Harina", "Huevos")), onPhone())
+    }
+
     /** Al abrir la aplicación, la respuesta del servidor puede cambiar la familia activa con el formulario ya abierto. */
     @Test
     fun `si cambia la familia o la persona la receta nueva no se guarda`() = runTest {
@@ -259,13 +353,14 @@ class RecipeSaveTest {
     fun `editar sin red y despues borrar la receta solo sube el borrado`() = runTest {
         givenSyncedRecipe()
         openForm().save { it.copy(ingredients = it.ingredients + ingredient("Azúcar")) }
-        coEvery { api.deleteRecipe(FAMILY_ID, any()) } throws IOException("sin red")
         recipes.delete(openForm().recipe)
+        assertEquals("sugerencias de la compra", emptyList<Any>(), suggestedIngredients())
 
         sync.pushThenPull()
 
         assertEquals(emptyList<Any>(), server.contents())
         assertEquals(emptyList<Any>(), onPhone())
+        assertEquals("nada activo de la receta borrada", emptyList<Any>(), activeContent("r-1"))
         assertEquals("nada queda pendiente", false, sync.hasPending())
     }
 
@@ -316,6 +411,53 @@ class RecipeSaveTest {
 
         assertEquals(listOf("Flan" to listOf("Leche")), server.contents())
         assertEquals(listOf("Flan" to listOf("Leche")), onPhone())
+        assertEquals("sugerencias de la compra", listOf("Leche"), suggestedIngredients())
+        assertEquals("nada activo de la receta borrada", emptyList<Any>(), activeContent("r-1"))
+        assertEquals("nada queda pendiente", false, sync.hasPending())
+    }
+
+    /**
+     * Choque real en el título, con contenido pendiente, y la receta en una página posterior a la de su contenido. Al revés
+     * no puede ser: cambiar el contenido cambia también la fecha de la receta.
+     */
+    @Test
+    fun `si chocan los titulos el contenido pendiente sube en el reintento`() = runTest {
+        givenSyncedRecipe()
+        openForm().save { it.copy(title = "Tarta mía", ingredients = it.ingredients + ingredient("Azúcar"), steps = it.steps.take(1)) }
+        server.changeIngredient("i-1", "Harina integral")
+        server.rename("r-1", "Tarta de Lola")
+        server.onePagePerInstant = true
+        server.pushes.clear()
+        server.pages = 0
+
+        sync.pushThenPull()
+
+        assertEquals("un choque y un reintento", listOf(1, 2), listOf(server.rejected, server.pushes.size))
+        assertEquals("varias páginas", true, server.pages > 2)
+        val (first, retry) = server.pushes
+        assertEquals(listOf("r-1" to 1L), first.recipes.map { it.id to it.baseSyncVersion })
+        assertEquals(emptyList<Any>(), retry.recipes)
+        assertEquals(first.ingredients to first.steps, retry.ingredients to retry.steps)
+        assertEquals(listOf(Triple("s-2", 1L, true)), retry.steps.map { Triple(it.id, it.baseSyncVersion, it.deleted) })
+        assertEquals(listOf("Tarta de Lola" to listOf("Harina integral", "Huevos", "Azúcar")), server.contents())
+        assertEquals(listOf("Mezclar"), server.liveSteps("r-1"))
+        assertEquals(listOf("Tarta de Lola" to listOf("Harina integral", "Huevos", "Azúcar")), onPhone())
+        assertEquals("nada queda pendiente", false, sync.hasPending())
+    }
+
+    /** Hasta la 1.5.0, guardar con red dejaba aquí activas las filas que el servidor había sustituido. */
+    @Test
+    fun `lo que el servidor sustituyo se retira del telefono al sincronizar`() = runTest {
+        givenSyncedRecipe()
+        server.removeIngredient("i-1")
+        server.addIngredient("i-3", "r-1", 1, "Harina integral")
+        database.recipeIngredientDao().upsertAll(listOf(
+            RecipeIngredientEntity("i-3", "r-1", 1, "Harina integral", null, null, null, T0, T0, 1L, false)))
+        openForm().save { it.copy(ingredients = it.ingredients.map { i -> if (i.name == "Harina") i.copy(name = "Harina vieja") else i }) }
+
+        repeat(2) { sync.pushThenPull() }
+
+        assertEquals(listOf("Tarta" to listOf("Harina integral", "Huevos")), onPhone())
         assertEquals("nada queda pendiente", false, sync.hasPending())
     }
 
@@ -527,6 +669,11 @@ class RecipeSaveTest {
         recipe.title to database.recipeIngredientDao().observeIngredients(recipe.id, FAMILY_ID).first().map { it.name }
     }
 
+    private suspend fun suggestedIngredients() = database.recipeIngredientDao().observeAllIngredients(FAMILY_ID).first().map { it.name }
+
+    private suspend fun activeContent(recipeId: String) = database.recipeIngredientDao().findByRecipeIds(listOf(recipeId)).map { it.name } +
+        database.recipeStepDao().findByRecipeIds(listOf(recipeId)).map { it.instruction }
+
     private companion object {
         const val FAMILY_ID = FakeRecipeServer.FAMILY_ID
         const val T0 = "2026-12-20T10:00:00Z"
@@ -535,7 +682,7 @@ class RecipeSaveTest {
 
 /**
  * Las reglas del servidor que importan aquí: límites, versión base, borrados en cascada, reenvíos y todo o nada en cada
- * subida. No comprueba que los identificadores sean UUID ni reparte la descarga en páginas.
+ * subida. No comprueba que los identificadores sean UUID, y solo reparte la descarga en páginas con [onePagePerInstant].
  */
 internal class FakeRecipeServer {
     val recipes = linkedMapOf<String, RecipeDto>()
@@ -543,8 +690,11 @@ internal class FakeRecipeServer {
     val steps = linkedMapOf<String, RecipeStepDto>()
     var offline = false
     var loseNextResponse = false
+    var onePagePerInstant = false
     private var clock = 0L
     val pushes = mutableListOf<SyncPushRequestDto>()
+    var rejected = 0
+    var pages = 0
 
     fun contents() = recipes.values.filter { !it.deleted }.map { it.title to liveIngredients(it.id).map { i -> i.name } }
     fun liveIngredients(recipeId: String) = ingredients.values.filter { it.recipeId == recipeId && !it.deleted }.sortedBy { it.position }
@@ -616,7 +766,7 @@ internal class FakeRecipeServer {
         val versions = recipes.mapValues { it.value.syncVersion } + ingredients.mapValues { it.value.syncVersion } + steps.mapValues { it.value.syncVersion }
         val bases = request.recipes.map { it.id to it.baseSyncVersion } + request.ingredients.map { it.id to it.baseSyncVersion } +
             request.steps.map { it.id to it.baseSyncVersion }
-        if (bases.any { (id, base) -> base != null && versions[id]?.let { it != base } == true }) throw http(409)
+        if (bases.any { (id, base) -> base != null && versions[id]?.let { it != base } == true }) { rejected++; throw http(409) }
         val deletedAfter = recipes.filterValues { it.deleted }.keys + request.recipes.filter { it.deleted }.map { it.id }
         if (request.ingredients.any { !it.deleted && it.recipeId in deletedAfter } || request.steps.any { !it.deleted && it.recipeId in deletedAfter }) throw http(400)
         val ackRecipes = request.recipes.mapNotNull { item ->
@@ -649,8 +799,13 @@ internal class FakeRecipeServer {
     }
 
     fun pull(since: String?): SyncPullDto = answering {
-        fun changed(updatedAt: String) = since == null || Instant.parse(updatedAt) > Instant.parse(since)
+        pages++
+        val pending = (recipes.values.map { it.updatedAt } + ingredients.values.map { it.updatedAt } + steps.values.map { it.updatedAt })
+            .distinct().filter { since == null || Instant.parse(it) > Instant.parse(since) }.sortedBy { Instant.parse(it) }
+        val until = if (onePagePerInstant) pending.firstOrNull() else pending.lastOrNull()
+        fun changed(updatedAt: String) = updatedAt in pending && Instant.parse(updatedAt) <= Instant.parse(until!!)
         page(recipes.values.filter { changed(it.updatedAt) }, ingredients.values.filter { changed(it.updatedAt) }, steps.values.filter { changed(it.updatedAt) })
+            .copy(hasMore = pending.lastOrNull() != until, nextSince = until)
     }
 
     private fun touch(recipeId: String) { recipes[recipeId] = recipes.getValue(recipeId).copy(updatedAt = now()) }

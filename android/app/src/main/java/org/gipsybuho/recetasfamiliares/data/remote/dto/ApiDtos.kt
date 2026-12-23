@@ -310,8 +310,6 @@ data class CreateNoteRequestDto(
     val recipeId: String? = null
 )
 
-data class AddFavoriteRequestDto(val recipeId: String)
-
 data class UpdateShoppingListItemRequestDto(
     val position: Int,
     val name: String,

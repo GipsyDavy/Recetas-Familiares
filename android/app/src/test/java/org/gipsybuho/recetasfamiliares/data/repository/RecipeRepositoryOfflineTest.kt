@@ -58,28 +58,24 @@ class RecipeRepositoryOfflineTest {
         coEvery { recipeDao.upsertAll(any()) } just Runs
         coEvery { ingredientDao.upsertAll(any()) } just Runs
         coEvery { stepDao.upsertAll(any()) } just Runs
-        coEvery { recipeDao.deleteById(any()) } just Runs
-        coEvery { ingredientDao.deleteByRecipeId(any()) } just Runs
-        coEvery { stepDao.deleteByRecipeId(any()) } just Runs
-        coEvery { favoriteDao.deleteByRecipeId(any()) } just Runs
 
         repository = RecipeRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
+    /** Pudo llegar al servidor con la respuesta perdida: el borrado también se sube. */
     @Test
-    fun `delete de receta creada offline elimina grafo local sin llamar API`() = runTest {
+    fun `delete de receta sin confirmar queda como borrado pendiente`() = runTest {
         coEvery { recipeDao.findByIdForFamily("r-new", FAMILY_ID) } returns recipe("r-new", syncVersion = 0L)
+        val saved = slot<List<RecipeEntity>>()
+        coEvery { recipeDao.upsertAll(capture(saved)) } just Runs
+
         repository.delete(recipe("r-new", syncVersion = 0L))
 
-        coVerify(exactly = 1) { ingredientDao.deleteByRecipeId("r-new") }
-        coVerify(exactly = 1) { stepDao.deleteByRecipeId("r-new") }
-        coVerify(exactly = 1) { recipeDao.deleteById("r-new") }
-        coVerify(exactly = 0) { api.deleteRecipe(any(), any()) }
+        assertEquals(true to 0L, saved.captured.single().let { it.deleted to it.syncVersion })
     }
 
     @Test
     fun `delete offline de receta sincronizada marca tombstone dirty`() = runTest {
-        coEvery { api.deleteRecipe(any(), any()) } throws IOException("sin red")
         val saved = slot<List<RecipeEntity>>()
         coEvery { recipeDao.upsertAll(capture(saved)) } just Runs
 

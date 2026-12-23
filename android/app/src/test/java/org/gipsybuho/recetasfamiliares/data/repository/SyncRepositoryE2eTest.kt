@@ -193,7 +193,7 @@ class SyncRepositoryE2eTest {
     }
 
     @Test
-    fun `delete de entidades creadas offline elimina localmente sin API`() = runTest {
+    fun `lo creado y borrado sin red que el servidor no conocia no deja nada`() = runTest {
         store.recipes["r-new"] = recipeEntity("r-new", syncVersion = 0L)
         store.ingredients["i-new"] = ingredientEntity("i-new", recipeId = "r-new", syncVersion = 0L)
         store.steps["st-new"] = stepEntity("st-new", recipeId = "r-new", syncVersion = 0L)
@@ -204,7 +204,14 @@ class SyncRepositoryE2eTest {
         RecipeRepository(api, database, sessionStore, PassThroughTransactor).delete(store.recipes.getValue("r-new"))
         StockRepository(api, store.stockDao, sessionStore, PassThroughTransactor).delete(store.stockItems.getValue("stock-new"))
         FamilyNoteRepository(api, database, sessionStore, PassThroughTransactor).delete(store.notes.getValue("note-new"))
-        FavoriteRepository(api, database, sessionStore, PassThroughTransactor).toggle("r-fav")
+        FavoriteRepository(database, sessionStore, PassThroughTransactor).toggle("r-fav")
+        val pushed = slot<SyncPushRequestDto>()
+        coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(NOW)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns emptyPull(NOW)
+        repository.pushThenPull()
+
+        assertTrue(pushed.captured.recipes.single().deleted)
+        assertTrue(pushed.captured.ingredients.isEmpty() && pushed.captured.steps.isEmpty())
 
         assertTrue(store.recipes.isEmpty())
         assertTrue(store.ingredients.isEmpty())
@@ -212,10 +219,6 @@ class SyncRepositoryE2eTest {
         assertTrue(store.stockItems.isEmpty())
         assertTrue(store.notes.isEmpty())
         assertTrue(store.favorites.isEmpty())
-        coVerify(exactly = 0) { api.deleteRecipe(any(), any()) }
-        coVerify(exactly = 0) { api.deleteStockItem(any(), any()) }
-        coVerify(exactly = 0) { api.deleteNote(any(), any()) }
-        coVerify(exactly = 0) { api.removeFavorite(any(), any()) }
     }
 
     @Test
@@ -339,7 +342,10 @@ class SyncRepositoryE2eTest {
                 val familyId = secondArg<String>()
                 recipes.values.firstOrNull { it.id == id && it.familyId == familyId && !it.deleted }
             }
-            coEvery { recipeDao.deleteById(any()) } answers { recipes.remove(firstArg<String>()) }
+            coEvery { recipeDao.forgetUnsentDeletes(any()) } answers {
+                val ids = firstArg<List<String>>().toSet()
+                recipes.values.removeIf { it.id in ids && it.deleted && it.syncVersion == 0L }
+            }
             coEvery { recipeDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { recipes[it] } }
             coEvery { recipeDao.upsertAll(any()) } answers { upsert(recipes, firstArg()) { it.id } }
 
@@ -354,9 +360,13 @@ class SyncRepositoryE2eTest {
                 val recipeIds = recipes.values.filter { it.familyId == familyId && !it.deleted }.map { it.id }.toSet()
                 ingredients.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
-            coEvery { ingredientDao.deleteByRecipeId(any()) } answers {
+            coEvery { ingredientDao.forgetUnsentOfRecipe(any()) } answers {
                 val recipeId = firstArg<String>()
-                ingredients.entries.removeIf { it.value.recipeId == recipeId }
+                ingredients.values.removeIf { it.recipeId == recipeId && it.syncVersion == 0L }
+            }
+            coEvery { ingredientDao.markDeletedWithRecipe(any()) } answers {
+                val recipeId = firstArg<String>()
+                ingredients.replaceAll { _, it -> if (it.recipeId == recipeId) it.copy(deleted = true, syncVersion = kotlin.math.abs(it.syncVersion)) else it }
             }
             coEvery { ingredientDao.forgetUnsentDeletes(any()) } answers {
                 val ids = firstArg<List<String>>().toSet()
@@ -375,9 +385,13 @@ class SyncRepositoryE2eTest {
                 val recipeIds = recipes.values.filter { it.familyId == familyId && !it.deleted }.map { it.id }.toSet()
                 steps.values.filter { it.recipeId in recipeIds && it.syncVersion <= 0 }
             }
-            coEvery { stepDao.deleteByRecipeId(any()) } answers {
+            coEvery { stepDao.forgetUnsentOfRecipe(any()) } answers {
                 val recipeId = firstArg<String>()
-                steps.entries.removeIf { it.value.recipeId == recipeId }
+                steps.values.removeIf { it.recipeId == recipeId && it.syncVersion == 0L }
+            }
+            coEvery { stepDao.markDeletedWithRecipe(any()) } answers {
+                val recipeId = firstArg<String>()
+                steps.replaceAll { _, it -> if (it.recipeId == recipeId) it.copy(deleted = true, syncVersion = kotlin.math.abs(it.syncVersion)) else it }
             }
             coEvery { stepDao.forgetUnsentDeletes(any()) } answers {
                 val ids = firstArg<List<String>>().toSet()
@@ -399,7 +413,10 @@ class SyncRepositoryE2eTest {
                 val familyId = firstArg<String>()
                 stockItems.values.filter { it.familyId == familyId && it.syncVersion <= 0 }.map { it.id }
             }
-            coEvery { stockDao.deleteById(any()) } answers { stockItems.remove(firstArg<String>()) }
+            coEvery { stockDao.forgetUnsentDeletes(any()) } answers {
+                val ids = firstArg<List<String>>().toSet()
+                stockItems.values.removeIf { it.id in ids && it.deleted && it.syncVersion == 0L }
+            }
             coEvery { stockDao.findExpiringItems(any()) } returns emptyList()
             coEvery { stockDao.findCriticalItems(any(), any()) } returns emptyList()
             coEvery { stockDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { stockItems[it] } }
@@ -444,10 +461,9 @@ class SyncRepositoryE2eTest {
                 val familyId = firstArg<String>()
                 favorites.values.filter { it.familyId == familyId && it.syncVersion <= 0 && it.deleted }
             }
-            coEvery { favoriteDao.deleteById(any()) } answers { favorites.remove(firstArg<String>()) }
-            coEvery { favoriteDao.deleteByRecipeId(any()) } answers {
-                val recipeId = firstArg<String>()
-                favorites.values.removeAll { it.recipeId == recipeId }
+            coEvery { favoriteDao.forgetUnsentDeletes(any()) } answers {
+                val ids = firstArg<List<String>>().toSet()
+                favorites.values.removeIf { it.id in ids && it.deleted && it.syncVersion == 0L }
             }
             coEvery { favoriteDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { favorites[it] } }
             coEvery { favoriteDao.upsertAll(any()) } answers { upsert(favorites, firstArg()) { it.id } }
@@ -461,7 +477,10 @@ class SyncRepositoryE2eTest {
                 val familyId = firstArg<String>()
                 notes.values.filter { it.familyId == familyId && it.syncVersion <= 0 && it.deleted }
             }
-            coEvery { noteDao.deleteById(any()) } answers { notes.remove(firstArg<String>()) }
+            coEvery { noteDao.forgetUnsentDeletes(any()) } answers {
+                val ids = firstArg<List<String>>().toSet()
+                notes.values.removeIf { it.id in ids && it.deleted && it.syncVersion == 0L }
+            }
             coEvery { noteDao.findByIds(any()) } answers { firstArg<List<String>>().mapNotNull { notes[it] } }
             coEvery { noteDao.upsertAll(any()) } answers { upsert(notes, firstArg()) { it.id } }
 
@@ -472,6 +491,7 @@ class SyncRepositoryE2eTest {
 
         fun attach(database: RecetasDatabase) {
             every { database.recipeDao() } returns recipeDao
+            every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) { coEvery { findAll(any()) } returns emptyList() }
             every { database.recipeIngredientDao() } returns ingredientDao
             every { database.recipeStepDao() } returns stepDao
             every { database.stockDao() } returns stockDao

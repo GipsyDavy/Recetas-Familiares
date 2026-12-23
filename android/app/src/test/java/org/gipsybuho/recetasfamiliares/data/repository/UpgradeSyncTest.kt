@@ -196,12 +196,27 @@ class UpgradeSyncTest {
         assertEquals(T2, cursor)
     }
 
+    /** Lo que la 1.5.0 dejó sin subir sigue ahí, y una respuesta perdida ya no hace perder lo editado después. */
+    @Test
+    fun `lo pendiente de la version 1_5_0 se conserva y sube`() = runTest {
+        val repository = upgraded(stock("s-1", quantity = 5).replace(", 0, 0)", ", -3, 0)"), version = 4)
+        coEvery { api.pushSync(FAMILY_ID, any()) } throws java.io.IOException("respuesta perdida")
+        runCatching { repository.pushThenPull() }
+        val dao = database!!.stockDao()
+        dao.upsertAll(dao.findPendingCreate(FAMILY_ID).map { it.copy(quantity = 7.0) })
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(stockItems = listOf(stockDto("s-1", 5.0, 4L)))
+
+        repository.pullOnce()
+
+        assertEquals(listOf(7.0 to -4L), dao.findPendingCreate(FAMILY_ID).map { it.quantity to it.syncVersion })
+    }
+
     private suspend fun stockShown() =
         database!!.stockDao().observeStock(FAMILY_ID).first().map { it.id to it.quantity }
 
-    /** La base de la 1.4.1 con estas filas, abierta por la aplicación nueva. */
-    private fun upgraded(vararg inserts: String): SyncRepository {
-        val schema = JSONObject(File("schemas/${RecetasDatabase::class.java.name}/3.json").readText()).getJSONObject("database")
+    /** La base de la 1.4.1 ([version] 3) o de la 1.5.0 (4) con estas filas, abierta por la aplicación nueva. */
+    private fun upgraded(vararg inserts: String, version: Int = 3): SyncRepository {
+        val schema = JSONObject(File("schemas/${RecetasDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")
         val file = context.getDatabasePath(DATABASE).apply { parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             val entities = schema.getJSONArray("entities")
@@ -212,7 +227,7 @@ class UpgradeSyncTest {
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
             inserts.forEach(old::execSQL)
-            old.version = 3
+            old.version = version
         }
         val opened = AppContainer.openDatabase(context).also { database = it }
         return SyncRepository(api, opened, sessionStore, RoomTransactor(opened))

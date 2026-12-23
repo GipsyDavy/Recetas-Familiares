@@ -147,6 +147,13 @@ data class FamilyNoteEntity(
     override val deleted: Boolean
 ) : SyncRow
 
+/**
+ * Contenido (resumido) de un cambio que se envió y cuya respuesta aún no ha llegado. Si se pierde, la siguiente descarga
+ * dirá si llegó: ver mergePulled. Una fila puede tener varios, uno por cada intento con contenido distinto.
+ */
+@Entity(tableName = "sent_changes", primaryKeys = ["id", "content"])
+data class SentChangeEntity(val id: String, val content: String, val familyId: String)
+
 @Entity(tableName = "recipe_photos")
 data class RecipePhotoEntity(
     @PrimaryKey val id: String,
