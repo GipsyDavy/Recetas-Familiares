@@ -183,6 +183,14 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 ### Campos
 - Fondo propio, borde de roble en el escritorio y foco en verde pizarra o menta.
 
+### Recetario del escritorio
+- Listado y receta lado a lado: 452 px para las fichas y el resto para la receta. En ventanas pequeñas la foto encoge y la receta pasa a
+  una columna.
+- Mientras no hay receta abierta, en su sitio está la pizarra «Hoy». El botón «Hoy» vuelve a ella.
+- **Tiza:** `Pizarra.chalkWear()` pone encima de lo escrito vetas y grano del color de la pizarra. La letra conserva al menos un 47 %.
+- **Vollkorn** lleva las cifras alineadas de serie: JavaFX no sabe pedirlas y el archivo se ha retocado (la licencia OFL lo permite).
+- Una sola acción principal, «Cocinar»; favorita y editar a un clic, y el resto en «···».
+
 ### Por construir
 Cada pieza se hace en la primera pantalla que la usa:
 

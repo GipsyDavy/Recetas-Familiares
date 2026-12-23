@@ -15,9 +15,11 @@ import java.util.function.Predicate;
 public class SimpleCache<T> {
 
     private final ObservableList<T> items = FXCollections.observableArrayList();
+    /** Siempre la misma: la vista escucha con referencia débil, y una de usar y tirar deja de avisar a quien la oye. */
+    private final ObservableList<T> view = FXCollections.unmodifiableObservableList(items);
 
     public ObservableList<T> getItems() {
-        return FXCollections.unmodifiableObservableList(items);
+        return view;
     }
 
     /** Replace the entire cached list. Must be called on the JavaFX Application Thread. */

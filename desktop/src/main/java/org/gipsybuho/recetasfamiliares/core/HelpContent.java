@@ -37,12 +37,14 @@ public final class HelpContent {
             "Busca en todo con Ctrl+F: recetas, notas, ingredientes y artículos de la despensa a la vez."))),
 
         Map.entry("recipes", new Topic("📖", "Recetas", List.of(
-            "Crea una receta con «Nueva receta»: título, raciones, tiempos, ingredientes y pasos.",
+            "Crea una receta con el botón «+»: título, raciones, tiempos, ingredientes y pasos.",
             "Los ingredientes y los pasos se añaden de uno en uno; puedes reordenarlos arrastrando.",
             "A cada paso puedes ponerle un temporizador en minutos, y el modo cocina lo usará.",
             "«Cocinar» abre el modo cocina a pantalla completa, pensado para seguirla con las manos ocupadas.",
-            "Marca tus favoritas con la estrella para tenerlas a mano.",
-            "Puedes exportar una receta a PDF para imprimirla o mandársela a alguien."))),
+            "Cambia las raciones y las cantidades se recalculan. Junto a cada ingrediente ves si hay en casa, y «+ Lista» apunta lo que falta.",
+            "Marca un ingrediente cuando lo tengas preparado: se tacha hasta que cierres la receta.",
+            "El corazón guarda tus favoritas. En «···» están las fotos, copiar a otra familia, el PDF y eliminar.",
+            "«Hoy» vuelve a la pizarra con el menú del día y lo que hay que gastar pronto."))),
 
         Map.entry("stock", new Topic("📦", "Despensa", List.of(
             "Apunta lo que tienes en casa con su cantidad, su unidad y su fecha de caducidad.",
@@ -113,8 +115,10 @@ public final class HelpContent {
             "Los ingredientes se añaden con cantidad y unidad. Los pasos, en orden; puedes reordenarlos arrastrándolos.",
             "A un paso puedes ponerle minutos de temporizador: el modo cocina lo usará automáticamente cuando llegues a él.",
             "Puedes añadir fotos a una receta. Se comprimen antes de subirlas para no gastar datos.",
-            "La estrella marca favoritas. Sirve para tenerlas a mano, no las cambia de sitio.",
-            "«Exportar a PDF» genera una hoja imprimible con ingredientes y pasos.",
+            "El corazón marca favoritas. La etiqueta «Favoritas» enseña solo esas.",
+            "Al cambiar las raciones se recalculan las cantidades; la receta guardada no cambia.",
+            "«5 de 7 en casa» compara los ingredientes con la despensa. «+ Lista» apunta en la compra lo que falta o queda poco.",
+            "En «Más acciones» (···) puedes añadir fotos, copiar o exportar el texto, sacar un PDF para imprimir y eliminar la receta.",
             "Si perteneces a varias familias, puedes copiar una receta de una a otra sin volver a escribirla.")),
 
         new Section("👨‍🍳", "Modo cocina", List.of(

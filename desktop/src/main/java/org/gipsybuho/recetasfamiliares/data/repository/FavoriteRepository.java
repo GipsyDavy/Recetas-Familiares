@@ -23,18 +23,25 @@ public class FavoriteRepository {
 
     public SimpleCache<SyncDtos.FavoriteDtos.FavoriteRecipeDto> getCache() { return cache; }
 
-    public List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> loadAll() throws ApiException {
-        String familyId = session.getFamilyId();
-        // El backend limita size a 100 (@Max); 200 provocaba un 400 silencioso.
-        String path = "api/v1/families/" + familyId + "/favorite-recipes?page=0&size=100";
-        SyncDtos.FavoriteDtos.FavoritePageResponse page =
-                api.get(path, SyncDtos.FavoriteDtos.FavoritePageResponse.class);
-        List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> items =
-                page.items() == null ? List.of()
-                : page.items().stream().filter(f -> !f.deleted()).toList();
-        cache.replaceAll(items);
-        return items;
+    /**
+     * Los favoritos de la familia. Hay que pedirlos al arrancar: el cursor de sincronización se guarda entre
+     * arranques y el pull solo trae lo que haya cambiado después.
+     */
+    public List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> loadAll(String familyId) throws ApiException {
+        List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> all = new ArrayList<>();
+        int totalPages = 1;
+        for (int index = 0; index < totalPages; index++) {
+            // El backend limita size a 100 (@Max); 200 provocaba un 400 silencioso.
+            String path = "api/v1/families/" + familyId + "/favorite-recipes?page=" + index + "&size=100";
+            SyncDtos.FavoriteDtos.FavoritePageResponse page =
+                    api.get(path, SyncDtos.FavoriteDtos.FavoritePageResponse.class);
+            if (page.items() != null) page.items().stream().filter(f -> !f.deleted()).forEach(all::add);
+            totalPages = page.totalPages();
+        }
+        return all;
     }
+
+    // La caché está enlazada a la pantalla: quien llama la cambia en el hilo de JavaFX.
 
     public Optional<SyncDtos.FavoriteDtos.FavoriteRecipeDto> findByRecipeId(String recipeId) {
         return cache.getItems().stream().filter(f -> recipeId.equals(f.recipeId())).findFirst();
@@ -43,20 +50,13 @@ public class FavoriteRepository {
     public SyncDtos.FavoriteDtos.FavoriteRecipeDto add(String recipeId) throws ApiException {
         String familyId = session.getFamilyId();
         var req = new SyncDtos.FavoriteDtos.AddFavoriteRequest(recipeId);
-        SyncDtos.FavoriteDtos.FavoriteRecipeDto result =
-                api.post("api/v1/families/" + familyId + "/favorite-recipes", req,
-                        SyncDtos.FavoriteDtos.FavoriteRecipeDto.class);
-        List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> updated = new ArrayList<>(cache.getItems());
-        updated.add(result);
-        cache.replaceAll(updated);
-        return result;
+        return api.post("api/v1/families/" + familyId + "/favorite-recipes", req,
+                SyncDtos.FavoriteDtos.FavoriteRecipeDto.class);
     }
 
     public void remove(String favoriteId) throws ApiException {
         String familyId = session.getFamilyId();
         api.delete("api/v1/families/" + familyId + "/favorite-recipes/" + favoriteId);
-        cache.replaceAll(cache.getItems().stream()
-                .filter(f -> !favoriteId.equals(f.id())).toList());
     }
 
     public void updateFromSync(List<SyncDtos.FavoriteDtos.FavoriteRecipeDto> items) {

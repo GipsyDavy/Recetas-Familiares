@@ -368,7 +368,7 @@ public class WeeklyMenuView extends ScrollPane {
         titleLabel.setMaxWidth(Double.MAX_VALUE);
 
         RecipeThumbnail thumb = new RecipeThumbnail(context, RecipeThumbnail.MENU_SIZE);
-        thumb.show(context.getRecipeRepository().coverUrlFor(item.recipeId()));
+        thumb.show(context.getRecipeRepository().coverUrlFor(item.recipeId()), title);
         HBox titleRow = new HBox(8, thumb, titleLabel);
         titleRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(titleLabel, Priority.ALWAYS);

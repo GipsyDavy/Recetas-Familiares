@@ -132,7 +132,7 @@ public class GlobalSearchView extends VBox {
         Button btn = resultRow(recipe.title(), meta, () -> onRecipe.accept(recipe));
         Node texts = btn.getGraphic();
         RecipeThumbnail thumb = new RecipeThumbnail(context, RecipeThumbnail.LIST_SIZE);
-        thumb.show(recipe.coverThumbnailUrl());
+        thumb.show(recipe.coverThumbnailUrl(), recipe.title());
         HBox row = new HBox(12, thumb, texts);
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(texts, Priority.ALWAYS);

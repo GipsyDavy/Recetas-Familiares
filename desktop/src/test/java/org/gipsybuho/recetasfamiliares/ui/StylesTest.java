@@ -26,18 +26,20 @@ class StylesTest {
     private static final Path SOURCES = Path.of("src/main/java");
 
     /** Texto y todos los fondos sobre los que se escribe con él. */
-    private static final Map<String, List<String>> TEXT_ON = Map.of(
-            "recetas-text-primary", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-surface-var",
-                    "recetas-form-bg", "recetas-header-bg", "recetas-cell-selected"),
-            "recetas-text-second", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-surface-var",
-                    "recetas-form-bg", "recetas-cell-selected"),
-            "recetas-text-body", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt"),
-            "recetas-text-muted", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-form-bg"),
-            "recetas-sidebar-fg", List.of("recetas-sidebar-bg", "recetas-sidebar-hdr"),
-            "recetas-on-active", List.of("recetas-active"),
-            "recetas-primary", List.of("recetas-bg", "recetas-surface"),
-            "recetas-primary-fg", List.of("recetas-primary", "recetas-primary-hover"),
-            "recetas-error", List.of("recetas-bg", "recetas-surface", "recetas-error-bg"));
+    private static final Map<String, List<String>> TEXT_ON = Map.ofEntries(
+            Map.entry("recetas-text-primary", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-surface-var",
+                    "recetas-form-bg", "recetas-header-bg", "recetas-cell-selected")),
+            Map.entry("recetas-text-second", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-surface-var",
+                    "recetas-form-bg", "recetas-cell-selected")),
+            Map.entry("recetas-text-body", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt")),
+            Map.entry("recetas-text-muted", List.of("recetas-bg", "recetas-surface", "recetas-surface-alt", "recetas-form-bg")),
+            Map.entry("recetas-sidebar-fg", List.of("recetas-sidebar-bg", "recetas-sidebar-hdr")),
+            Map.entry("recetas-sidebar-active", List.of("recetas-sidebar-bg")),
+            Map.entry("recetas-on-kraft", List.of("recetas-kraft")),
+            Map.entry("recetas-on-active", List.of("recetas-active")),
+            Map.entry("recetas-primary", List.of("recetas-bg", "recetas-surface")),
+            Map.entry("recetas-primary-fg", List.of("recetas-primary", "recetas-primary-hover")),
+            Map.entry("recetas-error", List.of("recetas-bg", "recetas-surface", "recetas-error-bg")));
 
     @Test
     void everyThemeReachesReadableContrast() throws IOException {
