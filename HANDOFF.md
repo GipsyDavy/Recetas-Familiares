@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-cambios-perdidos-sync`
+**Tarea activa:** `fix-2026-12-23-cambios-perdidos-altas`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-23
 
@@ -39,6 +39,9 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity, la última. Con las dos favorables, PR y fusión. Si no, decide el usuario.
+- **Ronda 3:** Antigravity aprobó con reservas y Codex pidió cambios (R70, R71 y R72, altas), con las rondas agotadas. La tarea queda SUSTITUIDA por
+  `fix-2026-12-23-cambios-perdidos-altas`, que los corrige con rondas nuevas y se apoya en la autorización del usuario del 2026-12-22 («te autorizo a realizar las
+  correcciones que consideres mejor […] y el encargo de todas aquellas revisiones que consideres oportunas»). No se ha aceptado ningún riesgo.
+- **Siguiente paso:** corregir R70 a R74, validar y enviar la ronda 1 de la sucesora.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
