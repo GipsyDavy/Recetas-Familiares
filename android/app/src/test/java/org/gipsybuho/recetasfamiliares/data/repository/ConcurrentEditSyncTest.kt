@@ -1437,7 +1437,9 @@ class ConcurrentEditSyncTest {
         database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
         repeat(2) { favorites.toggle("r-1") }
         whilePushing { throw IOException("no llega") }
-        runCatching { sync.pushThenPull() }
+        assertTrue(runCatching { sync.pushThenPull() }.exceptionOrNull() is IOException)
+        val mark = database.favoriteRecipeDao().findPendingCreate(FAMILY_ID).single().id
+        assertEquals(5L, database.sentChangeDao().findAll(FAMILY_ID).single { it.id == mark }.resultVersion)
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(5L).copy(deleted = true)))
         whilePushing { page() }
 

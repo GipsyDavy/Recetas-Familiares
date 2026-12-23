@@ -420,13 +420,15 @@ internal fun StockForm(
             OutlinedTextField(value = note, onValueChange = { note = it },
                 label = { Text("Notas") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         }
-        AnimatedVisibility(quantityError || thresholdError) {
-            Text(
-                INVALID_SHOPPING_QUANTITY,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
+        for ((wrong, problem) in listOf(quantityError to INVALID_STOCK_QUANTITY, thresholdError to INVALID_STOCK_THRESHOLD)) {
+            AnimatedVisibility(wrong) {
+                Text(
+                    problem,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Button(onClick = {

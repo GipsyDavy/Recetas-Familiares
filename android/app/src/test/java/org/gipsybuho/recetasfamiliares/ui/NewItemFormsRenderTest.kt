@@ -1,6 +1,8 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -73,12 +75,16 @@ class NewItemFormsRenderTest {
         val item = StockItemEntity("s-1", "fam-1", "Leche", 2.0, "l", 1.0, null, null, T0, T0, 1L, false)
         compose.setContent { StockForm(item, onSave = { _, quantity, _, threshold, _, _ -> saved += quantity to threshold }, onCancel = {}) }
 
-        for (field in listOf("Cantidad", "Umbral de stock bajo")) {
-            compose.onNodeWithText(field).performTextReplacement("1,5,2")
-            compose.onNodeWithText("Guardar cambios").performClick()
-            compose.onNodeWithText(INVALID_SHOPPING_QUANTITY).assertIsDisplayed()
-            compose.onNodeWithText(field).performTextReplacement("1,5")
-            compose.onNodeWithText(INVALID_SHOPPING_QUANTITY).assertDoesNotExist()
+        val fields = mapOf("Cantidad" to INVALID_STOCK_QUANTITY, "Umbral de stock bajo" to INVALID_STOCK_THRESHOLD)
+        for ((field, problem) in fields) {
+            for (wrong in listOf("1,5,2", "-1")) {
+                compose.onNodeWithText(field).performTextReplacement(wrong)
+                compose.onNodeWithText("Guardar cambios").performClick()
+                fields.values.forEach { compose.onAllNodesWithText(it).assertCountEquals(if (it == problem) 1 else 0) }
+                compose.onNodeWithText(problem).assertIsDisplayed()
+                compose.onNodeWithText(field).performTextReplacement("1,5")
+                compose.onNodeWithText(problem).assertDoesNotExist()
+            }
         }
         assertEquals(emptyList<Any>(), saved)
 
@@ -100,7 +106,7 @@ class NewItemFormsRenderTest {
         compose.onNodeWithText("Guardar").performClick()
 
         compose.onNodeWithText("Umbral de stock bajo").assertExists()
-        compose.onNodeWithText(INVALID_SHOPPING_QUANTITY).assertExists()
+        compose.onNodeWithText(INVALID_STOCK_THRESHOLD).assertExists()
         assertEquals(0, saved)
     }
 
