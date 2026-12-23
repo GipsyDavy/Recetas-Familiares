@@ -583,8 +583,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Corrección: favoritos y borrados primero en Room, reconocimiento de lo enviado cuya respuesta se perdió, contenido de recetas borradas, conflictos 409, sesión y familia, transacciones, migración 4 a 5 y pruebas"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "f1d659a442abc43535c22572d69f7dff70b7fc44"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve y qué conserva cada persona al marcar, editar y borrar con red, sin ella o con la respuesta perdida; actualización desde la 1.5.0, privacidad de lo guardado, residuos declarados y proporción de la solución"
