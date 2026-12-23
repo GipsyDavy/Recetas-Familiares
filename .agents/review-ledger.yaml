@@ -927,9 +927,11 @@ tasks:
     name: "En Android, lo que se hace con los miembros y en los chats va siempre a la familia que se estaba viendo"
     risk: "H"
     subsystem: "familias"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "af379d1c5302352dc71bf832a549ed9886f5e8c3"
+    validated_commit: "f5101bac7fbbc014d928d5ce7ed707a0dbf83eab"
+    evidence_sha256: "b2928b562ab0faca4426916507ade1ab4374adb44ddba32eb35523f2707c22b2"
     blockers_open: 0
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"

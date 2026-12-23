@@ -16,9 +16,10 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   aparece en el chat de otra familia, en otra conversación ni en un chat ya cerrado.
 - **Si la familia cambia sola** (la persona ya no está en la que veía), se entra en la que queda igual que al elegirla: se cierran los chats y los diálogos sobre
   gente de la anterior, se cargan los datos de la nueva y un mensaje lo dice.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `f5101ba`:** 474 pruebas de Android, 0 fallos, 0 omitidas. APK de depuración correcto y escaneo sin bloqueantes. 40 errores metidos a propósito,
+  todos detectados. Sin probar en el emulador, en un móvil real ni en compilación release.
 - **Residuos:** los formularios de recetas, despensa y notas ya llevaban su familia desde el 2.2b.
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
