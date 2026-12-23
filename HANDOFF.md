@@ -20,13 +20,13 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 - **R33** (Baja): sin código. Si el servidor rechaza el borrado de una receta, la receta vuelve con lo que la persona había editado en ella, que es lo que se decidió en el
   2.2: perderlo sería peor que volver a subirlo.
 - **R160 y R161:** las pruebas que pidió Codex en el 2.2b.
-- **Validado sobre `abc9da6`:** 453 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 59 casos probados; tres de ellos solo después de ampliar las pruebas. Sin probar en el emulador ni en un móvil real.
+- **Validado sobre `c2ba0f1`:** 456 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 59 casos probados en la ronda 2 y en los 10 de la última corrección; seis de ellos solo después de ampliar las pruebas. Sin probar en el emulador ni en un móvil real.
 - **Ronda 1:** Codex pide cambios por cuatro bloqueantes: el diálogo podía enseñar un instante avisos de la familia anterior (**R180**, Alta), «Entendido» podía olvidar uno
   que aún no se había pintado (**R181**, Alta) u otro posterior de lo mismo (**R182**, Alta), y el resultado dependía de cómo repartiera el servidor la descarga en
   páginas (**R183**, Media). Antigravity aprueba con reservas (H170 a H174). Corregidos los cuatro y, de paso, R184, R186, H170, H171, H172 y casi todo H173.
 - **Ronda 2:** Codex pide cambios por dos caminos que abrió la corrección anterior: lo que se cambiara mientras llegaba la página siguiente podía perderse sin aviso si su
   receta o su lista acababa de volver (**R190**, Alta), y el borrado posterior de una lista podía llevarse avisos de otra descarga aún sin leer (**R191**, Alta).
-  Antigravity aprueba con reservas (H180 a H182). Se corrigen los dos y, de paso, R194 y H181, que es el mismo caso que R191 en las recetas.
+  Antigravity aprueba con reservas (H180 a H182). Corregidos los dos y, de paso, R194 y H181, que es el mismo caso que R191 en las recetas.
 - **Residuos de estos avisos:**
   - Al quitar el primer ingrediente o paso, los siguientes cambian de número: si otra persona borra la receta, se avisa sin que se haya perdido nada (**R192**, Media).
   - «Más tarde» no sobrevive al giro de la pantalla, que arregla el sprint 3.1, y dura mientras la aplicación siga en memoria. El diálogo no dice cuántos avisos hay
@@ -58,7 +58,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
   - Publicada con Room 6, volver atrás exige una versión posterior.
-- **Siguiente paso:** corregir, validar y pedir la ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 3, la última, de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
