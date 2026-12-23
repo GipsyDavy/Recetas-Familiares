@@ -7526,6 +7526,14 @@ DESPUES del `204`, en un comando aparte.
 - Sin hacer: buscar por ingrediente y filtrar por despensa (la caché de ingredientes del escritorio está incompleta tras reiniciar) y la nota media en las fichas
   (la da el servidor receta a receta). El menú lateral de cinco apartados va aparte, con nivel H. No saca versión ni despliega nada.
 
+## 2026-12-24 - Pizarra en el escritorio: modo cocina (8.3)
+
+- Nivel M, solo escritorio. Una pizarra entera por paso, con el siguiente asomando abajo, los ingredientes a un clic (con las raciones elegidas y lo tachado en
+  común con la receta) y un minuto más en el temporizador.
+- Fallos anteriores corregidos: mantener pulsada una flecha saltaba varios pasos y podía cerrar la ventana al llegar al final; y la ayuda decía que el escritorio
+  mantiene el equipo despierto, cosa que solo hace el móvil.
+- Igual que antes, y que en Android: al cambiar de paso el temporizador se para.
+
 ## 2026-12-24 - Pizarra en el escritorio: notas (9.2)
 
 - Nivel M, solo escritorio. La nota se lee y se escribe en la misma hoja, al lado de las fichas; sin nota abierta, la pizarra enseña las fijadas.
