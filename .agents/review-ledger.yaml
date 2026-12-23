@@ -520,7 +520,7 @@ tasks:
     name: "Lo que sube la sincronización enciende el aviso de novedades en el resto de la familia"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "7839dc62d5949b859a548689db4702e594095aea"
     blockers_open: 0

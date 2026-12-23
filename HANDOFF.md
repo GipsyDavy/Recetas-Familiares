@@ -30,6 +30,8 @@ Rama `fix/aviso-novedades-sync`, en el worktree `recetas-ws-expulsion`, desde `m
 - **Residuos:** un alta idéntica reenviada sobre algo vivo vuelve a avisar (R40). Copiar una receta a otra familia no avisa en ella (anterior).
 - **Fuera de esta tarea:** la señal en vivo llega también a quien hizo el cambio, como ya pasaba con el alta directa (sprint 2.3).
 - **Al fusionar se despliega en producción.** Después hay que comprobar la salud del servidor. Para volver atrás basta revertir la fusión.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, PR y fusión.
+- **Revisiones:** Codex y Antigravity aprueban con reservas en la ronda 2, sobre `0ee8af2`, sin bloqueantes. Mirar una sección mientras otra
+  persona guarda puede apagar su aviso (R43, R44, H42): va al 2.3, con las pruebas de R45 y H44.
+- **Siguiente paso:** PR y fusión, con la autorización de abajo. **Despliega en producción**: comprobar la salud después. Luego, el sprint 2.2.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
