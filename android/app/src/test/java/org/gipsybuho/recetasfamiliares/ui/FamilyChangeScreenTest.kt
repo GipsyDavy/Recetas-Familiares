@@ -22,6 +22,7 @@ import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.junit.Rule
@@ -146,6 +147,28 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
         compose.onNodeWithText("Ya no estás en la familia que veías. Ahora ves Los de B").assertExists()
+    }
+
+    /** El de versión nueva no se quita solo: si no cede el sitio, no se sabe por qué ha cambiado la familia. */
+    @Test
+    fun elCambioDeFamiliaSeExplicaAunqueHayaAvisoDeVersionNueva() {
+        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+        val update = "Hay una versión nueva: 9.9.9"
+        coEvery { container.updateRepository.latestAndroidRelease() } returns PlatformReleaseDto("9.9.9", "https://recetas.test/app")
+        coEvery { container.syncRepository.syncUntilComplete() } returns true // sin su aviso de por medio
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        viewModel.checkForUpdate("1.0.0") // la de depuración acaba en -debug y no se compara
+        compose.onNodeWithText(update).assertExists()
+        coEvery { api.families() } returns listOf(FamilyDto("fam-b", "Los de B", role = "MEMBER"))
+
+        compose.mainClock.autoAdvance = false
+        viewModel.loadFamilyInfo()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Ya no estás en la familia que veías. Ahora ves Los de B").assertExists()
+
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.onNodeWithText(update).assertExists()
     }
 
     /** Android puede cerrar la aplicación mientras se elige la foto: al volver hay que seguir en Perfil, que es quien la recibe. */

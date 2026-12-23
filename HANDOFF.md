@@ -14,12 +14,16 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   activa cuando sale la petición. La familia de la foto y la pestaña abierta se guardan por si el sistema cierra la
   aplicación mientras se elige. Ese recorrido completo, con el selector de Android, no está probado.
 - **Chats (C1):** el chat familiar y cada conversación privada recuerdan su familia desde que se abren hasta que se cierran. Una respuesta que llega tarde no
-  aparece en el chat de otra familia, en otra conversación ni en un chat ya cerrado.
+  aparece en el chat de otra familia, en otra conversación ni en la sesión de otra persona.
 - **Si la familia cambia sola** (la persona ya no está en la que veía), se entra en la que queda igual que al elegirla: se cierran los chats y los diálogos sobre
   gente de la anterior, se cargan los datos de la nueva y un mensaje lo dice en la pantalla principal.
-- **Validado sobre `237802e`:** 490 pruebas de Android, 0 fallos, 0 omitidas. APK de depuración correcto y escaneo sin bloqueantes. 31 errores metidos a propósito en
-  lo corregido, todos detectados. Los 40 de la ronda 1 no se han repetido. Sin probar en el emulador, en un móvil real ni en compilación release.
-- **Residuos:** si la persona se queda sin ninguna familia con un chat abierto, el chat no se cierra solo (H205.1, sprint 6.2). Es anterior a esta tarea.
+- **Validado sobre `PENDIENTE`:** sin validar.
+- **Residuos**, para el sprint 6.2:
+  - Si la persona se queda sin ninguna familia con un chat abierto, el chat no se cierra solo (H205.1). Es anterior a esta tarea.
+  - El fallo al cargar la bandeja avisa aunque ya se haya cerrado (R222), y el aviso de cambio de familia se repite si se abre un chat antes de que se quite (H209).
+  - El nombre o la foto del perfil que se guardan justo antes de cerrar sesión pueden quedar puestos a la cuenta siguiente. Es anterior, está en `UserRepository` y no toca
+    los chats ni la familia.
+  - Un mensaje que ya venía de camino al vaciar el chat, o que otra persona edita después, vuelve a verse. También es anterior.
 - **Ronda 1 sobre `f5101ba`:** Codex (R210 a R216) y Antigravity (H200 a H205) piden cambios. Corregido:
   - **R212:** cada vez que se abre un chat cuenta como una apertura distinta. Lo que se pidió en la anterior no se toma por lo de la nueva.
   - **R210 y H202:** lo que aún manda una conexión cerrada no cambia nada. Los avisos de las conexiones se tratan en el hilo principal.
@@ -27,11 +31,13 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   - **R213, R214, H201 y H204:** con el chat cerrado no se abre el menú de compartir, no avisa un fallo de carga y no queda nada cargando. La conversación
     privada se vacía al cerrarla.
   - **R216 y H200:** el aviso de que la familia ha cambiado espera a la pantalla principal. **R215 y H203:** al volver se sigue en la misma pestaña.
-- **Ronda 2 sobre `237802e`:** Codex pide cambios (R217 a R222) y Antigravity aprueba con reservas (H206 a H209). Bloquean:
-  - **R217 y H207:** con dos personas de la misma familia en el mismo teléfono, la bandeja que pidió la primera aparece a la segunda.
-  - **R218 y H208:** si se vacía un chat y se reabre, el historial pedido antes de vaciar puede devolver los mensajes.
-  - **R219 y H206:** un mensaje atrasado de una conexión cerrada, o de una versión anterior, puede deshacer una edición o un borrado.
-- **Siguiente paso:** corregir los tres y, a la vez, R220 y R221. Después, la ronda 3, que es la última.
+- **Ronda 2 sobre `237802e`:** Codex pide cambios (R217 a R222) y Antigravity aprueba con reservas (H206 a H209). Corregido:
+  - **R217 y H207:** la bandeja, abrir una conversación, los chats y las novedades recuerdan también la persona. Otra de la misma familia que entre en ese teléfono no recibe
+    lo que pidió la anterior.
+  - **R218 y H208:** al vaciar un chat, lo que se hubiera pedido antes (historial, mensajes anteriores y consulta de respaldo) deja de valer, y se vuelve a cargar.
+  - **R219 y H206:** una conexión cerrada ya no mete mensajes en el chat reabierto, y ningún mensaje vuelve a una versión anterior (`syncVersion`).
+  - **R220:** cada sesión cuenta como distinta, aunque entre otra vez la misma persona. **R221:** el aviso de versión nueva cede el sitio al de cambio de familia y vuelve después.
+- **Siguiente paso:** validar y pedir la ronda 3.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

@@ -431,8 +431,9 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         viewModel.checkForUpdate(org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME)
     }
     val availableUpdate by viewModel.updateAvailable.collectAsState()
-    LaunchedEffect(availableUpdate) {
+    LaunchedEffect(availableUpdate, familyNotice != null) {
         val release = availableUpdate ?: return@LaunchedEffect
+        if (familyNotice != null) return@LaunchedEffect // no se quita solo: cede el sitio y vuelve después
         val url = release.downloadUrl ?: return@LaunchedEffect
         SoundPlayer.play(SoundEffect.ALERT)
         val result = snackbarHostState.showSnackbar(
