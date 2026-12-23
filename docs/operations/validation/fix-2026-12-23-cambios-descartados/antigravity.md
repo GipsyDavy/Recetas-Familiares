@@ -1,152 +1,127 @@
-Commit: 301a39341a61a0054aa89a906f5859788c5acfd1
-Evidencia-SHA256: 362b942f650520ac1f7c748a590edad6000947738805168301ffd8e1fa315602
+Commit: abc9da676c957c09bb99de10a695b0dafca4f92f
+Evidencia-SHA256: 11ba96c6430514274b8c0aac0c6c1cbd68bf2e6424ef40535c6e8f51b4f5b052
 Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Google Antigravity | Modelo: Gemini 4 Neon | Esfuerzo: xhigh | Nivel: H]**
 
 [Modelo recomendado: gemini-4-neon xhigh]
 
-Revisión independiente de diseño y riesgo (ronda 1 de 3) de `fix-2026-12-23-cambios-descartados` (`889fca97..301a3934`, sprint 2.3b, solo Android, con migración Room 5 a 6 y sin cambios de servidor ni de contrato). Revisión en solo lectura sobre `C:/tmp/w23b/.superpowers/revision-23/`, sin modificar archivos, ejecutar comandos ni lanzar subagentes.
+Revisión independiente de diseño y riesgo (ronda 2 de 3) de `fix-2026-12-23-cambios-descartados` (`889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758..abc9da676c957c09bb99de10a695b0dafca4f92f`, correcciones desde `301a3934` en `diff-correccion.patch`; sprint 2.3b, solo Android, Room 5 a 6, sin cambios de servidor ni de contrato). Revisión en solo lectura, sin modificar archivos, ejecutar comandos ni lanzar subagentes.
 
-**Nada impide aprobar.** El diseño cumple el objetivo del sprint 2.3b de forma proporcionada y segura para una app familiar: guarda en Room únicamente el identificador, familia, tipo, nombre y resultado del descarte (sin contenido perdido y con aislamiento por familia y borrado al cerrar sesión), avisa de cambios descartados en recetas (incluidos ingredientes y pasos), despensa, notas, listas y productos excluyendo favoritos e igualdades, resuelve **R112** respetando la unidad junto a la cantidad, documenta el cierre sin código de **R33** e incorpora las pruebas **R160** y **R161**. Quedan cinco reservas no bloqueantes (**H170**, **H171** y **H172** de severidad **Media**; **H173** y **H174** de severidad **Baja**).
+**Nada impide aprobar.** Las correcciones de la ronda 2 cierran los cuatro bloqueantes de Codex (**R180**–**R183**), sus reservas **R184** y **R186**, y en lo esencial todas las reservas de Antigravity de la ronda 1 (**H170**–**H173**, más la precisión de `HANDOFF.md` de **H174**), sin introducir regresiones de aislamiento familiar, integridad de sesión ni migración Room 5→6. Quedan tres reservas menores de severidad **Baja** (**H180**, **H181** y **H182**), todas no bloqueantes y aplazables (o previstas ya en el commit de cierre).
 
 ---
 
-## Hallazgos (desde H170)
+## Estado de los hallazgos de la ronda 1
+
+| ID ronda 1 | Estado en `abc9da67` | Verificación en el código |
+|---|---|---|
+| **H170** (Media) / **R183**, **R184** | **Resuelto** (con residuo documentado y matiz **H181**) | `isLostWithParent(arrived)` (`Repositories.kt:232-233`) excluye altas con respuesta perdida sin reeditar que llegan borradas en la descarga y borrados locales pendientes (`Repositories.kt:957-958, 1112`; `DiscardedChangeTest.kt:355-380`; `RecipeSaveTest.kt:485-504`). La consolidación entre páginas iguala el resultado en los tres órdenes para listas/productos y recetas/contenido (`Repositories.kt:959, 965, 998, 1094-1125`; `DiscardedChangeTest.kt:219-331`). Los residuos inevitables por descarga interrumpida entre páginas o borrado de padre en página anterior al alta están declarados con honestidad en `HANDOFF.md:30-31`. |
+| **H171** (Media) / **R180**, **R181**, **R182** | **Resuelto** | `DiscardedChanges` (`DiscardedChangesDialog.kt:28-44`) filtra por `it.familyId == activeFamilyId`, reinicia el lote al cambiar de familia, congela `batch` mientras se lee y entrega la referencia inmutable `shown` a `onAcknowledge`. Cada aviso recibe un `occurrence` UUID propio (`Entities.kt:180`, `AppContainer.kt:138`, `6.json:833-838`, `Repositories.kt:924`) y se borra por `occurrence` (`Daos.kt:418`). Cubierto con pruebas unitarias y de Compose (`DiscardedChangeTest.kt:203-216`, `DiscardedChangesDialogTest.kt:47-91`). |
+| **H172** (Media) | **Resuelto en lo esencial** (matiz **H180**) | Se añade el botón **«Más tarde»** (`DiscardedChangesDialog.kt:61`), que oculta el lote mostrado sin borrarlo de Room y deja salir avisos nuevos que lleguen después (`DiscardedChangesDialogTest.kt:94-105`), permitiendo seguir cocinando o rehacer cambios. Quedan el ciclo de vida en `remember` ante giro/segundo plano y el recuento con muchos avisos (**H180**). |
+| **H173** (Baja) | **Resuelto en lo esencial** (residuo declarado) | Entradilla válida para ediciones, borrados y elementos eliminados (`DiscardedChangesDialog.kt:55`), etiquetas «Lista de la compra» y «Producto de la compra» (`DiscardedChangesDialog.kt:70-71`), `DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)` (`DiscardedChangesDialog.kt:51`), `Modifier.semantics { heading() }` en el título (`DiscardedChangesDialog.kt:52`) y cuatro pruebas de Compose en `DiscardedChangesDialogTest.kt`. Sigue fuera del aviso en qué lista estaba el producto (residuo declarado en `HANDOFF.md:32`) y la coexistencia preexistente entre «Despensa» y «Stock» (`RecetasApp.kt:508, 594`). |
+| **H174** (Baja) | **Parcial** (pasa a **H182**) | `HANDOFF.md:13-14` ya corrige *"Al entrar en la aplicación"* por *"En cuanto se sabe, un diálogo dice, sobre la pantalla que haya"*. Falta `docs/roadmap.md:21`, previsto en el commit de cierre (fuera de `owned_paths`). |
+| **R185** (Media, Codex) | **Residuo declarado** | Documentado en `HANDOFF.md:29` (cambios de la 1.4 o anterior sin versión base). Comportamiento anterior al sprint. |
+| **R186** (Baja, Codex) | **Resuelto** | `DiscardedChangeTest.kt:383-394` fuerza un fallo `BEFORE INSERT` en `discarded_changes` y comprueba reversión conjunta de datos y cursor. |
+
+---
+
+## Hallazgos (desde H180)
 
 | ID | Severidad | Origen | Impide aprobar |
 |---|---|---|---|
-| H170 | Media | Introducido en 2.3b | No (aplazable) |
-| H171 | Media | Introducido en 2.3b | No (aplazable) |
-| H172 | Media | Introducido en 2.3b | No (aplazable) |
-| H173 | Baja | Introducido en 2.3b | No (aplazable) |
-| H174 | Baja | Documentación de coordinación (`docs/roadmap.md` y `HANDOFF.md`) | No (commit de cierre) |
+| H180 | Baja | Introducido en la corrección de la ronda 2 (`DiscardedChangesDialog.kt`) | No (aplazable al sprint 3.1) |
+| H181 | Baja | Introducido en la corrección de la ronda 2 (`Repositories.kt`) | No (aplazable) |
+| H182 | Baja | Documentación de coordinación (`docs/roadmap.md`, seguimiento de H174) | No (commit de cierre) |
 
-### H170 — Media — Aviso falso en altas con respuesta perdida borradas por otra persona (recetas y listas), y aviso impreciso en descarga paginada
+### H180 — Baja — Ciclo de vida de «Más tarde» en `remember` (giro de pantalla y segundo plano) y falta de recuento con muchos avisos
+
+**No impide aprobar. Aplazable al sprint 3.1.**
+
+- **Ubicación:**
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialog.kt:32, 52-61`
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:717`
+  - `HANDOFF.md:14`
+- **Origen:** Introducido en la corrección de la ronda 2 (implementación de H172).
+- **Escenario concreto:**
+  1. **Giro de pantalla y segundo plano:** `postponed` se guarda con `remember { mutableStateOf(emptySet<String>()) }` (`DiscardedChangesDialog.kt:32`), ligado al ciclo de vida de la composición y no al de la sesión ni a `RecetasViewModel`. Como al girar el móvil la pantalla se vuelve a crear (`RecetasViewModel.kt:717`, pendiente de sprint 3.1 en `docs/roadmap.md:24`), quien pulse «Más tarde» para seguir cocinando o rehacer una receta y gire el teléfono verá reaparecer de inmediato el diálogo bloqueante con los mismos avisos. A la inversa, si sale de la app con el botón Inicio (o con «Atrás» en Android 12+, que pasa la actividad a segundo plano sin destruirla) y vuelve a abrirla mientras el proceso siga en memoria, `remember` conserva `postponed` y los avisos no reaparecen hasta que el sistema cierra el proceso o se cierra desde aplicaciones recientes (aunque siguen seguros en Room y nunca se pierden).
+  2. **Muchos avisos sin recuento:** el título fijo `"Cambios que no se han guardado"` y `Column(Modifier.verticalScroll(rememberScrollState()))` (`DiscardedChangesDialog.kt:52-57`) no muestran cuántos avisos hay en el lote ni barra de desplazamiento visible por defecto. Con 8 o 10 avisos tras varios días sin red, quien pulse «Entendido» tras leer los visibles olvida el lote completo, incluidos los que quedaban ocultos por debajo del pliegue.
+- **Propuesta mínima:** En el sprint 3.1 (junto con el resto de estado que sobrevive al giro), mover `postponed` a `RecetasViewModel` (limpiándolo en `logout()`, `saveServerBaseUrl()` y `resetServerBaseUrl()` —o vaciándolo al volver de segundo plano si se busca que reaparezca al reabrir sin cerrar el proceso—) y mostrar el recuento cuando `changes.size > 1` (p. ej., `"Cambios que no se han guardado (${changes.size})"`).
+
+### H181 — Baja — Un borrado posterior de una receta convierte un aviso `EDIT` previo sin leer en `EDIT_OF_DELETED` y reactiva «Más tarde»
 
 **No impide aprobar. Aplazable.**
 
 - **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:224-229, 928-954, 1086-1100`
-- **Origen:** Introducido en 2.3b.
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:950-966`
+  - Contraste: `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt:1109-1113` y `android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/DiscardedChangeTest.kt:252-263`
+- **Origen:** Introducido en la corrección de la ronda 2 (consolidación paginada de H170.2).
 - **Escenario concreto:**
-  1. **Aviso falso tras respuesta perdida de un alta sin reeditar:** una persona crea en Android una receta (`r-1`) con al menos un ingrediente (`i-1`) o paso (`s-1`) —o una lista de la compra (`l-1`) con un producto (`i-1`)—. La subida llega al servidor (versión 1), pero la respuesta se pierde: en Room tanto el padre como los hijos siguen con `syncVersion == 0L` y `createdAt == updatedAt`. La persona no vuelve a tocarlos. Después, otro miembro de la familia ve la receta o la lista y la borra (versión 2 en cascada). En la siguiente descarga:
-     - En recetas (`Repositories.kt:934-943`), `mergePulled` y `discardedBy` devuelven correctamente `null` para `r-1`, `i-1` y `s-1` porque no se volvieron a tocar tras crearse, y actualizan `i-1`/`s-1` en Room a `syncVersion = 2`. Sin embargo, las líneas `945-950` comprueban las listas previas `pendingIngredients` y `pendingSteps` (leídas en `929-930` antes de aplicar el pull) y emiten un aviso falso `EDIT_OF_DELETED` (*«no se ha guardado tu cambio porque se borró en otro dispositivo»*), contradiciendo la regla de `discardedBy` (*«lo creado aquí que no se volvió a tocar llegó entero al servidor»*).
-     - En listas de la compra (`Repositories.kt:1086-1091`), ocurre exactamente lo mismo porque `settleItemsOfDeletedList` y el chequeo `itemDao.findByList(list.id).any { it.syncVersion <= 0 }` se ejecutan antes de procesar `pulledItems`.
-     - Con el mismo mecanismo, si el único pendiente local en una receta o lista era **borrar** un ingrediente, paso o producto (`deleted = true`) y otra persona borró la receta o lista entera, también se emite `EDIT_OF_DELETED` pese a que en ambos lados desaparece.
-  2. **Descarga paginada de una receta borrada con ingrediente o paso editado:** si la persona solo editó un ingrediente (`i-1`, sin tocar la receta `r-1`) y otra persona borró `r-1`, un corte de página que traiga `i-1` borrado en la página 1 y `r-1` borrada en la página 2 descarta `i-1` en la página 1 (`changedInside += r-1`, `i-1` pasa a `syncVersion > 0`) y guarda un aviso `EDIT` porque `r-1` aún no está borrada en Room (`Repositories.kt:952-953`). Al llegar `r-1` borrada en la página 2, `pendingIngredients` ya está vacío y `947` no sobreescribe el aviso: la persona ve *«Receta «Tarta»: tu cambio no se ha guardado»* en lugar de que la receta se borró en otro dispositivo.
-- **Propuesta mínima:**
-  - En `applyPullPage:947`, comprobar solo los ingredientes/pasos que siguen pendientes y no borrados tras aplicar `pulledIngredients`/`pulledSteps` (o que produjeron descarte en `changedInside`), excluyendo los que llegaron en el propio pull con `syncVersion == 0L && createdAt == updatedAt` o `deleted == true`; y aplicar el mismo criterio a `applyPulledShopping:1087` tras contrastar los productos que vienen en `pulledItems`.
-  - Cuando llegue una receta borrada en `applyPullPage`, si ya existe un aviso `EDIT` para ese `recipe.id` en `discarded_changes`, actualizarlo a `EDIT_OF_DELETED`.
+  1. En una sincronización anterior, la persona editó la receta «Tarta» (o un ingrediente) y perdió contra otra edición con la receta viva: Room guarda `(r-1, RECIPE, "Tarta", EDIT, occ-1)`. La persona todavía no lo ha confirmado o pulsó «Más tarde».
+  2. En una sincronización posterior, sin cambios pendientes en este teléfono, otra persona borra «Tarta».
+  3. `Repositories.kt:959` comprueba `database.discardedChangeDao().findByIds(listOf(recipe.id)).any { it.change == DiscardedChange.EDIT }` sin distinguir si ese `EDIT` provino de una página anterior de la misma descarga (un ingrediente o paso borrado en cascada en la página 1) o de un conflicto previo sobre la receta viva.
+  4. Como resultado, sustituye el aviso por `(r-1, RECIPE, "Tarta", EDIT_OF_DELETED, occ-2)` con una nueva `occurrence`: atribuye el descarte anterior al borrado y, si `occ-1` estaba pospuesto con «Más tarde», vuelve a abrir el diálogo. En cambio, para listas de la compra (`Repositories.kt:1110`, probado en `DiscardedChangeTest.kt:252-263`), borrar después la lista no altera un aviso `EDIT` previo de un producto porque solo consolida `EDIT_OF_DELETED`.
+- **Propuesta mínima:** Aplazable (en la práctica, informar de que la receta ya se borró evita buscarla en vano). Si se quiere igualar el criterio con las listas de la compra, mantener en `pullOnce` un conjunto en memoria (análogo a `restored`) con los `recipeId` cuyo contenido se descartó como `EDIT_OF_DELETED` en páginas anteriores de la misma descarga, en lugar de consultar cualquier `EDIT` persistido.
 
-### H171 — Media — El diálogo pasa el `StateFlow` en vivo a `acknowledgeDiscarded`: avisos recién llegados pueden olvidarse sin haberse leído
+### H182 — Baja — `docs/roadmap.md:21` sigue contradiciendo el código y `HANDOFF.md` en R33 y R112
 
-**No impide aprobar. Aplazable.**
-
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:129-136, 449-453`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:940-947`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt:414-419`
-  - `android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt:463-485`
-- **Origen:** Introducido en 2.3b.
-- **Escenario concreto:**
-  1. `DiscardedChangeDao.forget(seen)` y `RecetasViewModel.acknowledgeDiscarded(shown)` están diseñados precisamente para olvidar solo los avisos que la persona tenía delante y no otros llegados entretanto (probado en `RecetasViewModelTest.kt:463-485`).
-  2. Sin embargo, en `RecetasApp.kt:450-452`, `MainShell` pasa directamente la lista viva `discardedChanges` al callback:
-     `DiscardedChangesDialog(discardedChanges) { viewModel.acknowledgeDiscarded(discardedChanges) }`.
-  3. Al abrir la app con un aviso previo `A` en Room (dejado por `SyncWorker`), el diálogo aparece al instante mientras `LaunchedEffect(isLoggedIn)` lanza `viewModel.refresh()` en paralelo (`RecetasApp.kt:132`). Si ese `refresh()` (o un `SyncWorker` en segundo plano) escribe un segundo aviso `B` instantes antes de pulsar «Entendido» —o al final de una lista con scroll por debajo de la parte visible, o mientras una persona con TalkBack aún navega hacia el botón—, `MainShell` recompone la lambda con `[A, B]` y al pulsar «Entendido» se olvida también `B` sin que la persona haya podido leerlo.
-- **Propuesta mínima:** Congelar el lote que muestra el diálogo (p. ej., capturar el primer lote no vacío en un estado del diálogo o en el `ViewModel` y mantenerlo fijo hasta que `forgetDiscarded` elimine exactamente ese lote de Room; si quedan avisos nuevos en `discardedChanges`, abrir el diálogo con el siguiente lote) y cubrirlo con una prueba de render en Compose.
-
-### H172 — Media — El diálogo bloqueante encima de cualquier pantalla interrumpe el modo cocina y obliga a borrar todos los avisos a la vez
-
-**No impide aprobar. Aplazable (sprint 3.1 o 3.2).**
-
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:449-465`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialog.kt:17-30`
-- **Origen:** Introducido en 2.3b.
-- **Escenario concreto:**
-  1. Exigir una acción explícita (que tocar fuera o pulsar «Atrás» no cierre ni borre el aviso) es proporcionado para no perder por accidente la noticia de que un cambio se descartó.
-  2. Sin embargo, al montarse en `MainShell` por encima de todas las pantallas y ofrecer únicamente «Entendido» (que borra definitivamente los avisos), aparecen dos fricciones reales:
-     - **Mientras se cocina o se edita un formulario:** si el trabajo periódico de `SyncWorker` (cada 30 min) o un `syncSoon` detecta un conflicto, el diálogo tapa inmediatamente el paso actual del modo cocina, un temporizador en marcha, un formulario a medio escribir o un chat. Para seguir cocinando la persona tiene que pulsar «Entendido» y perder la referencia de qué tenía que rehacer después.
-     - **Con muchos avisos:** aunque el contenido tiene `verticalScroll` (`DiscardedChangesDialog.kt:23`) y mantiene visible «Entendido», no indica cuántos avisos hay ni ofrece posponer o copiar la lista. Si tras un fin de semana sin red se descartan 6 o 10 elementos, al pulsar «Entendido» para ir a rehacer el primero desaparecen todos los demás de la memoria de la app (que tampoco guarda el contenido perdido).
-- **Propuesta mínima:** Añadir un botón secundario **«Más tarde»** (o **«Recordar luego»**) que oculte el diálogo durante el resto de la sesión —sin borrar `discarded_changes`— para volver a mostrarlo al reabrir la app (o diferir su aparición automática mientras esté activo el modo cocina), y mostrar el recuento cuando haya varios avisos.
-
-### H173 — Baja — Claridad de textos, contexto de productos de la compra y detalles de accesibilidad en `DiscardedChangesDialog`
-
-**No impide aprobar. Aplazable (sprint 3.2).**
-
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialog.kt:17-45`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:506-517, 587-609`
-  - `android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialogTest.kt:1-25`
-- **Origen:** Introducido en 2.3b.
-- **Escenario concreto:**
-  1. **Contradicción en la entradilla con `EDIT_OF_DELETED` y `DELETE`:** la entradilla fija dice siempre *«Se cambiaron a la vez en otro dispositivo de la familia y se ha quedado la otra versión. Si hace falta, vuelve a hacerlos.»*. Cuando el único aviso es `EDIT_OF_DELETED` (*«no se ha guardado tu cambio porque se borró en otro dispositivo»*), la entradilla habla de *«otra versión»* que no existe; cuando el único aviso es `DELETE` (*«no se ha borrado»*), el título *«Cambios que no se han guardado»* y *«vuelve a hacerlos»* resultan ligeramente forzados. (Si además ocurre tras un `403` para un `MEMBER` sin permiso de escritura —`Repositories.kt:1291-1298`—, *«vuelve a hacerlos»* le invita a repetir algo que no puede subir.)
-  2. **Producto de la compra sin nombre de lista:** `SHOPPING_ITEM` muestra `Compra «Pan»: tu cambio no se ha guardado`. Si la familia tiene varias listas activas, la persona no sabe en qué lista estaba «Pan». Además, el diálogo usa `Despensa` mientras la pestaña y la barra superior siguen mostrando `Stock` / `Stock familiar` (`RecetasApp.kt:508, 594`).
-  3. **Accesibilidad y prueba de UI:** `AlertDialog` deja `DialogProperties()` por defecto (`dismissOnBackPress = true, dismissOnClickOutside = true`) con `onDismissRequest = {}` en lugar de fijar `DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)`, lo que en Android 14+ (gesto de vuelta predictivo) y en el gesto «Atrás» de TalkBack hace que el sistema intente cerrar el diálogo en vacío sin indicarlo como no cancelable. El título tampoco lleva `Modifier.semantics { heading() }` (a diferencia de `RecetasApp.kt:515`), y `DiscardedChangesDialogTest.kt` solo prueba `description()` en unidad, sin renderizar `DiscardedChangesDialog` en Compose.
-- **Propuesta mínima:** Ajustar la entradilla a una fórmula válida para ediciones, borrados y elementos eliminados (p. ej., *«Mientras tanto hubo otro cambio en la familia sobre estos elementos y se ha quedado el estado del servidor. Revísalos por si hace falta repetir algo.»*); indicar `Producto «Pan»` (y, si se amplía la entidad en el futuro, la lista a la que pertenece); fijar `properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)` y `Modifier.semantics { heading() }` en el título; y añadir una prueba de Compose en `DiscardedChangesDialogTest.kt`.
-
-### H174 — Baja — `docs/roadmap.md` contradice el código y `HANDOFF.md` en la decisión sobre R33
-
-**No impide aprobar. Corregible en el commit de cierre (fuera de `owned_paths`).**
+**No impide aprobar. Previsto en el commit de cierre (fuera de `owned_paths`).**
 
 - **Ubicación:**
   - `docs/roadmap.md:21`
-  - `HANDOFF.md:13-14, 18-20`
+  - `HANDOFF.md:14, 19-21`
   - `android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeSaveTest.kt:436-457`
-- **Origen:** Documentación de coordinación (`docs/roadmap.md` no está en `owned_paths`).
-- **Escenario concreto:**
-  1. `docs/roadmap.md:21` describe el sprint 2.3b como *«no volver a subir lo que se descartó al borrar la receta (R33)»*. Sin embargo, la decisión adoptada en 2.3b (`HANDOFF.md:19-20`) y verificada en `RecipeSaveTest.kt:436-457` es la contraria: no cambiar el comportamiento del 2.2 y **sí** conservar y volver a subir lo editado dentro de la receta si el servidor rechaza el borrado (además de avisar con `DELETE`), para no perder el trabajo de la persona.
-  2. La misma fila de `docs/roadmap.md:21` cita solo *«un dato de un ingrediente»* para R112, omitiendo que también cubre los pasos y que cantidad y unidad van juntas.
-  3. Detalle menor en `HANDOFF.md:14`: dice *«Al entrar en la aplicación, un diálogo dice…»*, cuando en `RecetasApp.kt:449-453` el diálogo sale de inmediato sobre cualquier pantalla abierta en cuanto termina la sincronización, no solo al entrar.
-- **Propuesta mínima:** Al cerrar el sprint 2.3b, actualizar `docs/roadmap.md:21` para reflejar el cierre sin código de R33 y el alcance completo de R112 (ingredientes, pasos y cantidad+unidad), y precisar en `HANDOFF.md` que el diálogo se muestra sobre cualquier pantalla activa.
+- **Origen:** Documentación de coordinación anterior a este commit (H174 de ronda 1, ya previsto para el commit de cierre según el encargo).
+- **Escenario concreto:** `docs/roadmap.md:21` sigue describiendo el 2.3b como *"no volver a subir lo que se descartó al borrar la receta (R33); y que cambiar un dato de un ingrediente no pise los demás (R112)"*, mientras que el código y `HANDOFF.md:19-21` mantienen el comportamiento del 2.2 para R33 (sí conservar y volver a subir lo editado dentro de la receta) y cubren en R112 tanto ingredientes como pasos con cantidad y unidad juntas. Adicionalmente, en `HANDOFF.md:14`, la precisión sobre «Más tarde» (*"vuelve a salir al abrir la aplicación"*) depende de que el proceso se cierre o se gire la pantalla mientras `postponed` viva en `remember` (**H180**).
+- **Propuesta mínima:** Actualizar `docs/roadmap.md:21` en el commit de cierre tal como ya indica el encargo.
 
 ---
 
 ## Valoración por criterios de diseño y riesgo
 
-- **Comprensión para la familia y avisos que faltan o sobran:**
-  - En los casos habituales (edición concurrente, edición sobre algo borrado, borrado sobre algo editado, lista o receta borrada con contenido pendiente), la persona ve en lenguaje cotidiano qué elemento se vio afectado y qué ocurrió, sin jerga técnica.
-  - Se evita el ruido innecesario: no se avisa si ambos dispositivos guardaron el mismo contenido (`contentDigest()`), si ambos borraron lo mismo, ni por favoritos (decisión proporcionada: un corazón se vuelve a tocar y no pierde texto). Ingredientes y pasos se agrupan en un único aviso de su receta (`notices.putIfAbsent`).
-  - Las únicas brechas detectadas son los dos casos límite de **H170**, la ventana de llegada en vivo de **H171** y los matices de redacción y contexto de **H173**.
-- **R112 (edición campo a campo de ingredientes y pasos) y R33:**
-  - `editedContent` y `RecipeRepository.saveContent` (`Repositories.kt:324-359, 645-688`) mezclan campo a campo respetando lo que otra persona cambió con el formulario abierto —incluida `note`, que Android no edita— y tratan `quantity` + `unit` como un dato indivisible para evitar mezclas incoherentes (p. ej. `300` con `kg`). Bien probado en `RecipeSaveTest.kt:682-725`.
-  - Mantener el comportamiento del 2.2 para **R33** es razonable ahora que la persona recibe además el aviso `Receta «...»: no se ha borrado`; solo falta alinear `docs/roadmap.md` (**H174**).
-- **R160 y R161 (reservas de Codex del 2.2b):**
-  - **R160** (`NewItemFormsRenderTest.kt:78-82`): comprueba los textos literales completos de cantidad y umbral sin depender de las constantes de producción.
-  - **R161** (`FavoriteSyncSequencesTest.kt:145-154`): reproduce exactamente la secuencia de 5 pasos desde `REMOVED`, verifica `looksLikeOurLostMark() == false` y exige que se conserve la marca posterior de la otra persona.
+- **Comprensión para la familia y avisos que faltan, sobran o confunden:**
+  - La entradilla (*«En otro dispositivo de la familia se cambió o se borró lo mismo, y ha quedado eso. Revísalo por si tienes que repetir algo.»*) encaja con los tres tipos de descarte (`EDIT`, `EDIT_OF_DELETED`, `DELETE`). Las etiquetas «Lista de la compra» y «Producto de la compra» eliminan la ambigüedad anterior.
+  - Se evitan falsos avisos en igualdades, borrados coincidentes, favoritos, borrados locales de ingredientes/pasos/productos de un padre borrado y altas con respuesta perdida sin reeditar (salvo el caso límite de página anterior ya documentado en `HANDOFF.md:30`). También se evita renovar un aviso ya dado en descargas repetidas (`DiscardedChangeTest.kt:301-315`) y que un aviso `DELETE` sin leer tape otro cambio posterior dentro de la misma receta o lista (`DiscardedChangeTest.kt:334-352`).
+  - Quedan únicamente los residuos ya conocidos (`HANDOFF.md:29-32`: R185, borrado en página anterior a un alta llegada, corte entre páginas, producto sin nombre de lista) y el matiz menor **H181**.
+- **Proporcionalidad del diálogo con «Entendido» y «Más tarde» (muchos avisos y modo cocina):**
+  - El equilibrio es adecuado para una app familiar: no se cierra por error al tocar fuera ni con «Atrás» (`DialogProperties` explícitas), «Entendido» olvida exactamente el lote mostrado (por `occurrence`), y «Más tarde» permite despejar la pantalla al instante mientras se cocina o se rehacen cambios sin perder la lista de Room. Con muchos avisos, `verticalScroll` mantiene visibles ambos botones; solo falta el recuento y estabilizar `postponed` ante giros (**H180**).
+- **Accesibilidad:**
+  - `DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)` evita el intento en vacío de cierre en gesto predictivo y TalkBack; `Modifier.semantics { heading() }` marca el título como encabezado; cada aviso es un nodo `Text` independiente con botones `TextButton` de Material 3. Las 4 pruebas Compose en `DiscardedChangesDialogTest.kt` validan el comportamiento observable del diálogo.
 - **Datos guardados en el teléfono, retención y aislamiento entre familias:**
-  - `discarded_changes` (`Entities.kt:173-179`) guarda solo `id`, `familyId`, `kind`, `name` y `change`. No almacena contenido perdido, cuerpos de notas, ingredientes, pasos ni datos de sesión o cuenta.
-  - Aislamiento por familia verificado: `DiscardedChangeDao.observe(familyId)` filtra por `familyId`, `SyncRepository.discardedChanges` usa `familyScopedListFlow`, y las escrituras en `applyPullPage` ocurren dentro de `transactor.run` tras comprobar `isCurrent(session)`.
-  - Retención: las filas permanecen en SQLite hasta pulsar «Entendido» en esa familia, cerrar sesión (`wipeLocalCaches()` -> `clearAllTables()`), borrar cuenta, cambiar de servidor logueado o iniciar sesión con otra cuenta o servidor (`AuthRepository.login` -> `clearLocalData()`). Si la persona tiene avisos pendientes en una familia a la que no vuelve (o de la que la expulsan), quedan inactivos e invisibles en Room hasta cerrar sesión, con una huella mínima (a lo sumo una fila por `id` sin contenido).
-- **Migración Room 5 → 6 y vuelta atrás:**
-  - `MIGRATION_5_6` (`AppContainer.kt:136-140`) coincide exactamente con `Entities.kt:173-179` y el esquema exportado `6.json:806-841` (incluido el escape de `` `change` ``), y está registrada en `AppContainer.openDatabase` (común a la app y los widgets). Probada desde `5.json` en `DiscardedChangeTest.kt:196-217`.
-  - Vuelta atrás: al no haberse publicado ninguna versión posterior a la 1.5.0 (Room 4) ni tocar servidor ni contratos, revertir este cambio antes de publicar no tiene impacto. Una vez publicada una versión con Room 6, no cabe bajar a una anterior sin desinstalar: cualquier marcha atrás requerirá una versión posterior (`versionCode` mayor y esquema >= 6), como ya advierte `HANDOFF.md:47`.
+  - `discarded_changes` (`Entities.kt:173-181`, `AppContainer.kt:138`, `6.json:799-845`) añade únicamente `occurrence TEXT NOT NULL` (UUID aleatorio), sin almacenar contenido perdido ni datos sensibles adicionales. Los tres artefactos del esquema coinciden exactamente (`identityHash`: `2aa60c923ead32189c7f18096cf1e1a6`) y `MIGRATION_5_6` pasa la prueba desde `5.json` (`DiscardedChangeTest.kt:396-417`).
+  - Aislamiento reforzado en capa SQL (`WHERE familyId = :familyId`), en escritura transaccional tras `isCurrent(session)` (`Repositories.kt:915`), en presentación (`it.familyId == activeFamilyId` y clave `activeFamilyId` en `DiscardedChangesDialog.kt:33-34`) y en borrado por `occurrence` único (`Daos.kt:418`).
+  - Retención: persiste en Room hasta pulsar «Entendido», cerrar sesión (`wipeLocalCaches()` → `clearAllTables()`), borrar la cuenta, cambiar de servidor logueado o iniciar sesión con otra cuenta o servidor.
+- **Vuelta atrás:**
+  - Sin cambios de servidor ni de contrato y sin versión de Android publicada después de la 1.5.0 (Room 4): fusionar en `main` no despliega nada y revertir antes de publicar no tiene impacto. Una vez publicada una versión con Room 6, volver atrás exige una versión posterior con `versionCode` mayor y esquema >= 6 (`HANDOFF.md:48`).
+- **Coherencia de `HANDOFF.md` y `docs/roadmap.md`:**
+  - `HANDOFF.md` refleja con precisión el código actual y sus residuos (incluida la corrección sobre cuándo aparece el diálogo y la lista de residuos de la ronda 2), con el único matiz menor de **H180**. `docs/roadmap.md:21` queda pendiente para el commit de cierre (**H182**).
 
 ---
 
 ## Qué impide aprobar y qué pasa a tareas posteriores
 
 - **Impide aprobar:** Nada.
-- **Commit de cierre (fuera de `owned_paths`):** corregir `docs/roadmap.md:21` y precisar `HANDOFF.md:14` (**H174**).
-- **Tareas posteriores (o una ronda rápida si se desea antes de 1.6.0):**
-  - **H170** (avisos falsos tras respuesta perdida de altas borradas y actualización de `EDIT` a `EDIT_OF_DELETED` en descarga paginada) y **H171** (congelar el lote mostrado en `DiscardedChangesDialog` antes de olvidar).
-  - **H172** (opción «Más tarde» / deferir en modo cocina y recuento con varios avisos) y **H173** (entradilla, `SHOPPING_ITEM`, `DialogProperties`, `heading()` y prueba de render Compose) en sprint 3.1/3.2.
-  - Los residuos anteriores ya registrados en `HANDOFF.md` y `docs/roadmap.md` (sprint 2.3c, 3.1, 3.2, 6.2, e iOS por decisión del usuario).
+- **Commit de cierre (fuera de `owned_paths`):** actualizar `docs/roadmap.md:21` (**H182**).
+- **Tareas posteriores (aplazables):**
+  - **H180** (mover `postponed` a `RecetasViewModel` y mostrar recuento cuando haya varios avisos) en sprint 3.1.
+  - **H181** (distinguir en `applyPullPage` un `EDIT` previo de una receta viva frente a uno de página anterior en borrado) si se toca `SyncRepository` más adelante.
+  - Residuos ya registrados en `HANDOFF.md:29-32`: R185, nombre de lista en avisos de productos (H173), corte entre páginas y borrado en página anterior a un alta llegada.
 
 ---
 
 ## Validación
 
-- **Ejecutada (inspección en solo lectura dentro de `C:/tmp/w23b/.superpowers/revision-23/`, sin ejecutar comandos):**
-  - Lectura íntegra de `encargo-antigravity.md`, `diff-tarea.patch` (1.925 líneas, 17 archivos), `anterior-codex.md`, `anterior-antigravity.md`, `log.txt`, `evidencia.json` (`commit: 301a39341a61a0054aa89a906f5859788c5acfd1`, `base_commit: 889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758`, correspondencia exacta de las 17 rutas en `owned_paths`, perfil `android`, `gradle testDebugUnitTest --rerun-tasks`, `exit_code: 0`, `446935 ms`), `tests.txt` (suma independiente comprobada sobre las 40 clases: **438 pruebas**, 0 omitidas, 0 fallos, 0 errores) y `scan.txt` (Semgrep 0 hallazgos en 5 packs locales; TruffleHog 3 URI `example.test` no verificadas, 0 bloqueantes).
-  - Lectura completa de las fuentes relevantes en `fuentes/`: `AppContainer.kt`, `Daos.kt`, `Entities.kt`, `RecetasDatabase.kt`, `Repositories.kt`, `DiscardedChangesDialog.kt`, `RecetasApp.kt`, `RecetasViewModel.kt`, `RecipeFormScreen.kt`, `SyncWorker.kt`, `DiscardedChangesDialogTest.kt`, `FavoriteSyncSequencesTest.kt`, `NewItemFormsRenderTest.kt`, `HANDOFF.md`, `roadmap.md`, más los tramos modificados y contextuales de `RecipeSaveTest.kt` y `RecetasViewModelTest.kt` (y `DiscardedChangeTest.kt` y `6.json` completos vía `diff-tarea.patch`).
+- **Ejecutada (inspección en solo lectura dentro de `C:/tmp/w23b/.superpowers/revision-24/`, sin ejecutar comandos):**
+  - Lectura íntegra de `encargo-antigravity.md`, `ronda1-antigravity.md`, `ronda1-codex.md`, `diff-correccion.patch` (862 líneas), `log.txt`, `evidencia.json` (`commit: abc9da676c957c09bb99de10a695b0dafca4f92f`, `base_commit: 889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758`, 17 rutas en `owned_paths`, perfil `android`, `gradle testDebugUnitTest --rerun-tasks`, `exit_code: 0`, `223091 ms`), `tests.txt` (suma independiente comprobada sobre las 40 suites: **453 pruebas**, 0 omitidas, 0 fallos, 0 errores; +15 respecto a ronda 1: +11 en `DiscardedChangeTest` y +4 en `DiscardedChangesDialogTest`) y `scan.txt` (Semgrep 0 hallazgos en 5 packs locales; TruffleHog 3 URI `example.test` no verificadas, 0 bloqueantes).
+  - Lectura completa de los archivos afectados en `fuentes/`: `AppContainer.kt`, `Daos.kt`, `Entities.kt`, `RecetasDatabase.kt`, `Repositories.kt`, `DiscardedChangesDialog.kt`, `DiscardedChangesDialogTest.kt`, `DiscardedChangeTest.kt`, `FavoriteSyncSequencesTest.kt`, `NewItemFormsRenderTest.kt`, `SyncWorker.kt`, `HANDOFF.md`, `roadmap.md`, así como `6.json` (tabla `discarded_changes` e `identityHash`) y los tramos relevantes de `RecetasApp.kt`, `RecetasViewModel.kt`, `RecetasViewModelTest.kt` y `RecipeSaveTest.kt`.
 - **No ejecutada:**
-  - Google Antigravity no ha ejecutado comandos, Gradle, compilación del APK, las 38 mutaciones declaradas por el implementador, Semgrep, TruffleHog, `owasp-compliance-checker` ni el cálculo local del SHA-256 de `evidencia.json` (se toma el del encargo), por la restricción de solo lectura. No se emite un PASS automatizado de OWASP.
-  - Según declara `HANDOFF.md:22, 46` y el encargo: no probado en emulador, móvil real, compilación release ni al actualizar desde la 1.5.0 instalada (Room 4 → 6). iOS queda fuera de ámbito por decisión del usuario.
+  - Google Antigravity no ha ejecutado comandos, Gradle, compilación del APK, las 59 pruebas de mutación declaradas en el encargo, Semgrep, TruffleHog, comprobación automatizada de cumplimiento OWASP ni el cálculo local del SHA-256 de `evidencia.json` (se usa el valor suministrado en el encargo), por la restricción de solo lectura. No se emite un PASS automatizado de OWASP.
+  - Según consta en `HANDOFF.md:23, 47` y el encargo: no probado en emulador, móvil real, compilación release ni al actualizar desde la 1.5.0 instalada (Room 4 → 6). iOS queda fuera de ámbito por decisión del usuario.
+
+**Revisiones pendientes:** ronda 2 de Codex sobre `abc9da676c957c09bb99de10a695b0dafca4f92f` (la ronda 2 de Google Antigravity queda completada con veredicto favorable).
 
 > **[Agente: Google Antigravity | Modelo: Gemini 4 Neon | Esfuerzo: xhigh | Nivel: H]**
 
 [Modelo recomendado: gemini-4-neon xhigh]
 
-La solución del sprint 2.3b (avisos de cambios descartados con Room 6, R112, decisión de R33 y pruebas R160/R161) es sólida, aislada por familia y proporcionada, sin hallazgos bloqueantes; constan cinco reservas no bloqueantes (**H170** a **H174**), por lo que la ronda 1 de Antigravity cierra como **`APROBADA_CON_RESERVAS`**. Queda pendiente la ronda 1 de Codex.
+Cierre de la ronda 2 de Antigravity: los bloqueantes de ronda 1 y las reservas H170–H173 quedan resueltos de forma sólida y proporcionada, sin regresiones en aislamiento familiar ni en la migración Room 5→6; solo permanecen tres reservas menores de severidad Baja (**H180**, **H181** y **H182**), por lo que la revisión cierra como **`APROBADA_CON_RESERVAS`**.
