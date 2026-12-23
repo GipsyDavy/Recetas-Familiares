@@ -10,6 +10,8 @@ import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository;
@@ -17,6 +19,8 @@ import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListItemDto;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.Pizarra.Icon;
+import org.gipsybuho.recetasfamiliares.ui.state.RecipeKitchen;
 import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions;
 import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions.ShoppingSuggestion;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
@@ -35,7 +39,8 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javafx.stage.FileChooser;
 
-public class ShoppingListView extends VBox {
+/** Las listas a la izquierda y la abierta a la derecha, en una hoja de papel donde lo comprado se tacha con tiza. */
+public class ShoppingListView extends HBox {
 
     private static final String ITEM_NOT_SAVED_OFFLINE = "No hay conexión; el producto no se ha guardado. Prueba de nuevo.";
     private static final int HISTORY_LISTS = 10;
@@ -50,6 +55,17 @@ public class ShoppingListView extends VBox {
     private final Runnable onSync;
     private final Label statusLabel = new Label();
     private final ListView<SyncDtos.ShoppingDtos.ShoppingListDto> listView = new ListView<>();
+    private final StackPane sheetPane = new StackPane();
+    private Sheet sheet;
+    /** Mientras se recarga la lista de listas, la selección cambia sin que nadie haya elegido otra. */
+    private boolean replacing;
+    private long shownGeneration = -1;
+    /** Con algo guardándose, lo que se cargó antes ya no vale: borraría de la vista lo recién apuntado. */
+    private int saving;
+    private int saved;
+
+    /** La lista abierta: sus productos tal como los confirmó el servidor y cómo volver a pintarlos. */
+    private record Sheet(ShoppingListDto list, AtomicReference<List<ShoppingListItemDto>> items, Label title, Runnable paint) {}
 
     public ShoppingListView(AppContext context, Runnable onSync) {
         this.context = context;
@@ -61,57 +77,38 @@ public class ShoppingListView extends VBox {
 
     private void build() {
         getStyleClass().add("stock-view");
-        setSpacing(0);
-        setPadding(new Insets(24));
 
-        Label header = new Label("Lista de la compra");
-        header.getStyleClass().add("view-header");
+        Label header = new Label("Compra");
+        header.getStyleClass().add("book-title");
+        header.setMinWidth(Region.USE_PREF_SIZE);
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        Button refreshBtn = Pizarra.iconButton(Icon.REFRESH, "Traer los últimos cambios", onSync);
+        Button newBtn = Pizarra.iconButton(Icon.PLUS, "Nueva lista", this::createList);
+        newBtn.getStyleClass().add("icon-button-primary");
+        HBox head = new HBox(6, header, space, refreshBtn, newBtn);
+        head.setAlignment(Pos.CENTER_LEFT);
 
-        Button refreshBtn = new Button("Actualizar");
-        refreshBtn.getStyleClass().add("action-button-secondary");
-        refreshBtn.setOnAction(e -> onSync.run());
-
-        Button exportBtn = new Button("💾  Exportar");
-        exportBtn.getStyleClass().add("action-button-secondary");
-        exportBtn.setOnAction(e -> exportToFile());
-
-        Button newBtn = new Button("Nueva lista");
-        newBtn.getStyleClass().add("action-button-primary");
-        newBtn.setOnAction(e -> createList());
-
-        Button renameBtn = new Button("Renombrar");
-        renameBtn.getStyleClass().add("action-button-secondary");
-        renameBtn.disableProperty().bind(listView.getSelectionModel().selectedItemProperty().isNull());
-        renameBtn.setOnAction(e -> renameSelected());
-
-        Button deleteBtn = new Button("Borrar");
-        deleteBtn.getStyleClass().add("action-button-secondary");
-        deleteBtn.disableProperty().bind(listView.getSelectionModel().selectedItemProperty().isNull());
-        deleteBtn.setOnAction(e -> deleteSelected());
-
-        HBox toolbar = new HBox(12, newBtn, renameBtn, deleteBtn, refreshBtn, exportBtn);
-        toolbar.setAlignment(Pos.CENTER_LEFT);
-        toolbar.setPadding(new Insets(8, 0, 16, 0));
-
-        listView.getStyleClass().add("shopping-list");
-        listView.setPlaceholder(buildEmptyState(
-                "🛒",
-                "Sin listas de la compra",
-                "Pulsa «Nueva lista» y apunta lo que necesitas comprar"
-        ));
+        listView.getStyleClass().add("recipe-list");
+        listView.setPlaceholder(new Region());
         listView.setCellFactory(lv -> new ShoppingListCell());
-        listView.setOnMouseClicked(e -> {
-            if (e.getClickCount() == 2) {
-                var selected = listView.getSelectionModel().getSelectedItem();
-                if (selected != null) openDetail(selected);
-            }
+        listView.getSelectionModel().selectedItemProperty().addListener((obs, old, list) -> {
+            if (!replacing && list != null && !isOpen(list)) open(list, null);
         });
         VBox.setVgrow(listView, Priority.ALWAYS);
+        VBox.setMargin(listView, new Insets(0, -8, 0, -8)); // las fichas llevan dentro el hueco de su sombra
 
         statusLabel.getStyleClass().add("status-label");
-        statusLabel.setPadding(new Insets(8, 0, 0, 0));
+        statusLabel.setWrapText(true);
 
-        getChildren().addAll(header, toolbar, listView, statusLabel);
+        VBox column = new VBox(12, head, statusLabel, listView);
+        column.getStyleClass().add("book-column");
+        column.setPadding(new Insets(24, 22, 16, 22));
+        column.minWidthProperty().bind(widthProperty().multiply(0.34).map(w -> Math.clamp(w.doubleValue(), 290, 380)));
+        column.maxWidthProperty().bind(column.minWidthProperty());
+        HBox.setHgrow(sheetPane, Priority.ALWAYS);
+        sheetPane.setMinWidth(0);
+        getChildren().addAll(column, sheetPane);
     }
 
     // ── Refresh ────────────────────────────────────────────────────────────────
@@ -119,19 +116,61 @@ public class ShoppingListView extends VBox {
     public void refresh() {
         statusLabel.setText("Cargando...");
         long started = context.getShoppingListRepository().generation();
+        if (started != shownGeneration) { // otra familia u otra sesión: nada de lo anterior sigue a la vista
+            shownGeneration = started;
+            replaceLists(List.of());
+            sheet = null;
+            sheetPane.getChildren().clear();
+        }
         Thread.ofVirtual().start(() -> {
             try {
                 List<SyncDtos.ShoppingDtos.ShoppingListDto> lists =
                         context.getShoppingListRepository().loadAll();
                 Platform.runLater(() -> {
                     if (stale(started)) return;
-                    listView.getItems().setAll(lists);
+                    replaceLists(lists);
                     statusLabel.setText(UserText.count(lists.size(), "lista", "listas"));
+                    openAfterRefresh();
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText(loadErrorText(ex)));
+                Platform.runLater(() -> { if (!stale(started)) statusLabel.setText(loadErrorText(ex)); });
             }
         });
+    }
+
+    private void replaceLists(List<ShoppingListDto> lists) {
+        replacing = true;
+        listView.getItems().setAll(lists);
+        replacing = false;
+    }
+
+    /** Sigue abierta la que había, puesta al día; si ya no existe, la primera. */
+    private void openAfterRefresh() {
+        ShoppingListDto same = sheet == null ? null
+                : listView.getItems().stream().filter(this::isOpen).findFirst().orElse(null);
+        if (same != null) {
+            sheet.title().setText(same.name());
+            select(same);
+            reloadSheet();
+        } else {
+            openFirst();
+        }
+    }
+
+    private void openFirst() {
+        sheet = null;
+        if (listView.getItems().isEmpty()) showNoLists();
+        else open(listView.getItems().getFirst(), null);
+    }
+
+    private boolean isOpen(ShoppingListDto list) {
+        return sheet != null && sheet.list().id().equals(list.id());
+    }
+
+    private void select(ShoppingListDto list) {
+        replacing = true;
+        listView.getSelectionModel().select(list);
+        replacing = false;
     }
 
     // ── Lists: create, rename, delete ─────────────────────────────────────────
@@ -141,13 +180,14 @@ public class ShoppingListView extends VBox {
         statusLabel.setText("Creando lista...");
         ShoppingListRepository.Scope scope = context.getShoppingListRepository().scope();
         background(() -> context.getShoppingListRepository().createList(scope, name), created -> {
+            replacing = true;
             listView.getItems().add(0, created);
-            listView.getSelectionModel().select(created);
+            replacing = false;
             statusLabel.setText("");
             // Tras arrancar, las cachés están vacías: sin esto una lista nueva no sugiere nada.
             boolean stockLoaded = stockLoaded();
             Thread.ofVirtual().start(() -> warmHistory(stockLoaded));
-            showItemsDialog(created, List.of());
+            open(created, List.of());
         }, ex -> statusLabel.setText(errorText(ex, LIST_NOT_SAVED_OFFLINE)));
     }
 
@@ -159,11 +199,16 @@ public class ShoppingListView extends VBox {
         dialog.setHeaderText(null);
         dialog.setContentText("Nombre:");
         DialogStyler.apply(dialog);
-        dialog.showAndWait().ifPresent(name -> background(
+        dialog.showAndWait().filter(name -> !name.isBlank()).ifPresent(name -> background(
                 () -> context.getShoppingListRepository().renameList(list, name),
                 renamed -> {
-                    int index = listView.getItems().indexOf(list);
-                    if (index >= 0) listView.getItems().set(index, renamed);
+                    replacing = true;
+                    listView.getItems().replaceAll(l -> l.id().equals(renamed.id()) ? renamed : l);
+                    replacing = false;
+                    if (isOpen(renamed)) {
+                        sheet.title().setText(renamed.name());
+                        select(renamed);
+                    }
                     statusLabel.setText("");
                 },
                 ex -> statusLabel.setText(errorText(ex, LIST_NOT_SAVED_OFFLINE))));
@@ -184,29 +229,47 @@ public class ShoppingListView extends VBox {
             context.getShoppingListRepository().deleteList(list.id());
             return list;
         }, deleted -> {
-            listView.getItems().remove(deleted);
+            boolean wasOpen = isOpen(deleted);
+            replacing = true;
+            listView.getItems().removeIf(l -> l.id().equals(deleted.id()));
+            replacing = false;
+            if (wasOpen) openFirst();
             statusLabel.setText("«" + deleted.name() + "» borrada");
         }, ex -> statusLabel.setText(errorText(ex, LIST_NOT_SAVED_OFFLINE)));
     }
 
-    // ── Detail dialog ──────────────────────────────────────────────────────────
+    // ── La lista abierta ───────────────────────────────────────────────────────
 
-    private void openDetail(SyncDtos.ShoppingDtos.ShoppingListDto list) {
-        statusLabel.setText("Cargando artículos...");
-        long started = context.getShoppingListRepository().generation();
+    /** Con {@code known} a null los productos se piden al servidor. */
+    private void open(ShoppingListDto list, List<ShoppingListItemDto> known) {
+        sheet = buildSheet(list, known);
+        select(list);
+        if (known != null) return;
         boolean stockLoaded = stockLoaded();
+        reloadSheet();
+        Thread.ofVirtual().start(() -> warmHistory(stockLoaded));
+    }
+
+    private void reloadSheet() {
+        Sheet asked = sheet;
+        long started = context.getShoppingListRepository().generation();
+        int savedBefore = saved;
         Thread.ofVirtual().start(() -> {
             try {
-                List<SyncDtos.ShoppingDtos.ShoppingListItemDto> items =
-                        context.getShoppingListRepository().loadItems(list.id());
+                List<ShoppingListItemDto> items = context.getShoppingListRepository().loadItems(asked.list().id());
                 Platform.runLater(() -> {
-                    if (stale(started)) return;
-                    statusLabel.setText("");
-                    showItemsDialog(list, items);
+                    if (stale(started) || sheet != asked) return;
+                    if (asked.items().get() != null && (saving > 0 || saved != savedBefore)) return;
+                    if (items.equals(asked.items().get())) return;
+                    asked.items().set(items);
+                    asked.paint().run();
                 });
-                warmHistory(stockLoaded);
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText(loadErrorText(ex)));
+                Platform.runLater(() -> {
+                    if (stale(started) || sheet != asked) return;
+                    if (asked.items().get() == null) showLoadError(asked.list(), loadErrorText(ex));
+                    else statusLabel.setText(loadErrorText(ex));
+                });
             }
         });
     }
@@ -240,21 +303,22 @@ public class ShoppingListView extends VBox {
         }
     }
 
-    private void showItemsDialog(
-            SyncDtos.ShoppingDtos.ShoppingListDto list,
-            List<SyncDtos.ShoppingDtos.ShoppingListItemDto> initialItems
-    ) {
-        Dialog<Void> dialog = new Dialog<>();
-        dialog.setTitle(list.name());
-        dialog.setHeaderText(null);
-        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+    private Sheet buildSheet(ShoppingListDto list, List<ShoppingListItemDto> known) {
+        VBox rows = new VBox();
+        var itemsRef = new AtomicReference<>(known);
 
-        VBox content = new VBox(6);
-        content.setPadding(new Insets(16));
-        content.setPrefWidth(460);
-
-        // Mutable snapshot — refreshed when user checks/unchecks
-        var itemsRef = new AtomicReference<>(initialItems);
+        Label title = new Label(list.name());
+        title.getStyleClass().add("recipe-title");
+        title.setWrapText(true);
+        Label summary = new Label();
+        summary.getStyleClass().add("recipe-meta");
+        VBox name = new VBox(4, title, summary);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        Button moreBtn = Pizarra.iconButton(Icon.MORE, "Más acciones", () -> { });
+        moreBtn.getStyleClass().add("square-button");
+        ContextMenu actions = listActions();
+        moreBtn.setOnAction(e -> actions.show(moreBtn, Side.BOTTOM, 0, 4));
+        HBox head = new HBox(16, name, moreBtn);
 
         Label feedback = new Label();
         feedback.getStyleClass().add("status-label");
@@ -262,19 +326,23 @@ public class ShoppingListView extends VBox {
         feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
         feedback.visibleProperty().bind(feedback.managedProperty());
 
-        Runnable rebuild = () -> buildItemRows(content, itemsRef, list, feedback);
+        Runnable rebuild = () -> buildItemRows(rows, itemsRef, list, feedback, summary);
 
         TextField addField = new TextField();
         addField.setPromptText("Añadir producto");
         addField.setAccessibleText("Añadir producto");
+        addField.getStyleClass().add("search-field");
         HBox.setHgrow(addField, Priority.ALWAYS);
         Button addBtn = new Button("Añadir");
         addBtn.getStyleClass().add("action-button-primary");
+        addBtn.setMinWidth(Region.USE_PREF_SIZE);
         Button habitualesBtn = new Button("Habituales");
-        habitualesBtn.getStyleClass().add("action-button-secondary");
+        habitualesBtn.getStyleClass().add("text-button");
+        habitualesBtn.setMinWidth(Region.USE_PREF_SIZE);
         habitualesBtn.setTooltip(tooltip("Productos que compras a menudo"));
         HBox addBar = new HBox(8, addField, addBtn, habitualesBtn);
         addBar.setAlignment(Pos.CENTER_LEFT);
+        addBar.disableProperty().bind(summary.textProperty().isEmpty()); // hasta saber qué hay ya apuntado
 
         ContextMenu suggestions = new ContextMenu();
         addField.textProperty().addListener((obs, old, text) -> {
@@ -304,97 +372,168 @@ public class ShoppingListView extends VBox {
         habitualesBtn.setOnAction(e -> chooseHabituales(list, itemsRef).ifPresent(picks ->
                 addProducts(list, picks, itemsRef, feedback, rebuild)));
 
-        rebuild.run();
-
-        ScrollPane scroll = new ScrollPane(content);
+        VBox page = new VBox(16, head, addBar, feedback, rows);
+        page.getStyleClass().add("recipe-paper");
+        page.setPadding(new Insets(28, 34, 28, 34));
+        ScrollPane scroll = new ScrollPane(page);
         scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true); // la hoja llega hasta abajo aunque haya pocos productos
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setPrefViewportHeight(400);
-        VBox root = new VBox(10, addBar, feedback, scroll);
-        root.setPadding(new Insets(16, 16, 0, 16));
-        dialog.getDialogPane().setContent(root);
-        DialogStyler.apply(dialog);
-        Platform.runLater(addField::requestFocus);
-        dialog.showAndWait();
+        scroll.getStyleClass().add("paper-scroll");
+        sheetPane.getChildren().setAll(scroll);
+        rebuild.run();
+        return new Sheet(list, itemsRef, title, rebuild);
+    }
+
+    private ContextMenu listActions() {
+        MenuItem rename = new MenuItem("Cambiar el nombre…");
+        rename.setOnAction(e -> renameSelected());
+        MenuItem export = new MenuItem("Guardar en un archivo de texto…");
+        export.setOnAction(e -> exportToFile());
+        MenuItem delete = new MenuItem("Borrar la lista…");
+        delete.getStyleClass().add("danger-item");
+        delete.setOnAction(e -> deleteSelected());
+        ContextMenu menu = new ContextMenu(rename, export, new SeparatorMenuItem(), delete);
+        DialogStyler.apply(menu);
+        return menu;
+    }
+
+    private void showNoLists() {
+        Label title = new Label("¿Qué falta en casa?");
+        title.getStyleClass().add("board-dish");
+        Label text = new Label("Crea una lista y apunta lo que necesitas. La ve toda la familia, y lo comprado se tacha para todos.");
+        text.getStyleClass().add("board-text");
+        text.setWrapText(true);
+        VBox writing = new VBox(8, title, text);
+        writing.setPadding(new Insets(24, 32, 28, 32));
+        Button create = new Button("Nueva lista");
+        create.getStyleClass().add("action-button-primary");
+        create.setOnAction(e -> createList());
+        showMessage(Pizarra.framedBoard(writing), create);
+    }
+
+    private void showLoadError(ShoppingListDto list, String message) {
+        sheet = null;
+        Label text = new Label(message);
+        text.getStyleClass().add("recipe-cell-title");
+        text.setWrapText(true);
+        Button retry = new Button("Reintentar");
+        retry.getStyleClass().add("action-button-primary");
+        retry.setOnAction(e -> open(list, null));
+        showMessage(text, retry);
+    }
+
+    private void showMessage(Region message, Button action) {
+        message.setMaxWidth(560);
+        VBox box = new VBox(20, message, action);
+        box.setAlignment(Pos.TOP_CENTER);
+        box.setPadding(new Insets(40, 34, 28, 34));
+        sheetPane.getChildren().setAll(box);
     }
 
     private void buildItemRows(
-            VBox content,
+            VBox rows,
             AtomicReference<List<ShoppingListItemDto>> itemsRef,
             ShoppingListDto list,
-            Label feedback
+            Label feedback,
+            Label summary
     ) {
-        content.getChildren().clear();
+        rows.getChildren().clear();
         List<ShoppingListItemDto> items = itemsRef.get();
-        if (items.isEmpty()) {
-            Label empty = new Label("Lista vacía. Escribe arriba el primer producto.");
-            empty.getStyleClass().add("empty-state-subtitle");
-            content.getChildren().add(empty);
+        if (items == null) {
+            rows.getChildren().add(note("Cargando productos…"));
             return;
         }
         long pending = items.stream().filter(i -> !i.checked()).count();
-        Label summary = new Label(pending + " pendiente" + (pending != 1 ? "s" : "") + " de " + items.size());
-        summary.getStyleClass().add("recipe-meta");
-        content.getChildren().add(summary);
-
-        for (ShoppingListItemDto item : items) {
-            CheckBox cb = new CheckBox();
-            cb.setSelected(item.checked());
-            cb.getStyleClass().add("shopping-item-checkbox");
-            cb.setAccessibleText("Comprado: " + item.name());
-
-            Label name = new Label(item.name());
-            if (item.checked()) name.getStyleClass().add("shopping-item-checked");
-            VBox text = new VBox(2, name);
-            String detail = itemDetail(item);
-            if (!detail.isEmpty()) {
-                Label detailLabel = new Label(detail);
-                detailLabel.getStyleClass().add("recipe-meta");
-                detailLabel.setWrapText(true);
-                text.getChildren().add(detailLabel);
-            }
-            HBox.setHgrow(text, Priority.ALWAYS);
-            text.setMaxWidth(Double.MAX_VALUE);
-
-            Button edit = iconButton("✎", "Editar producto");
-            Button remove = iconButton("✕", "Quitar producto");
-            HBox row = new HBox(8, cb, text, edit, remove);
-            row.setAlignment(Pos.CENTER_LEFT);
-
-            Runnable editItem = () -> editProduct(item, itemsRef, feedback, () -> buildItemRows(content, itemsRef, list, feedback));
-            edit.setOnAction(e -> editItem.run());
-            text.setOnMouseClicked(e -> { if (e.getClickCount() == 2) editItem.run(); });
-            remove.setOnAction(e -> {
-                remove.setDisable(true);
-                background(() -> {
-                    context.getShoppingListRepository().deleteItem(item);
-                    return item;
-                }, removed -> fadeOut(row, () -> {
-                    itemsRef.set(itemsRef.get().stream().filter(i -> !i.id().equals(removed.id())).toList());
-                    feedback.setText("«" + removed.name() + "» quitado");
-                    buildItemRows(content, itemsRef, list, feedback);
-                }), ex -> {
-                    remove.setDisable(false);
-                    feedback.setText(errorText(ex, ITEM_NOT_SAVED_OFFLINE));
-                });
-            });
-
-            cb.setOnAction(e -> {
-                cb.setDisable(true);
-                // Leído en el hilo FX: el hilo de trabajo no toca controles JavaFX
-                boolean checked = cb.isSelected();
-                // Solo el PUT: lo que confirma el servidor se aplica aunque no haya recarga después
-                background(() -> context.getShoppingListRepository().checkItem(item, checked), updated -> {
-                    itemsRef.set(itemsRef.get().stream().map(i -> i.id().equals(updated.id()) ? updated : i).toList());
-                    buildItemRows(content, itemsRef, list, feedback);
-                }, ex -> {
-                    cb.setSelected(!checked); // rollback
-                    cb.setDisable(false);
-                    feedback.setText(errorText(ex, ITEM_NOT_SAVED_OFFLINE));
-                });
-            });
-            content.getChildren().add(row);
+        summary.setText(items.isEmpty() ? "Sin productos todavía"
+                : pending == 0 ? "Todo comprado"
+                : UserText.count((int) pending, "producto pendiente", "productos pendientes") + " de " + items.size());
+        if (items.isEmpty()) {
+            rows.getChildren().add(note("Escribe arriba el primer producto."));
+            return;
         }
+        for (ShoppingListItemDto item : items) {
+            rows.getChildren().add(itemRow(item, itemsRef, feedback, () -> buildItemRows(rows, itemsRef, list, feedback, summary), rows));
+        }
+    }
+
+    private static Label note(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("recipe-meta");
+        label.setWrapText(true);
+        return label;
+    }
+
+    private Node itemRow(ShoppingListItemDto item, AtomicReference<List<ShoppingListItemDto>> itemsRef, Label feedback,
+                         Runnable repaint, VBox rows) {
+        Text name = new Text(item.name());
+        name.getStyleClass().add("ingredient-item");
+        TextFlow text = new TextFlow(name);
+        boolean noted = item.note() != null && !item.note().isBlank();
+        if (noted) {
+            Text note = new Text(" · " + item.note().strip());
+            note.getStyleClass().add("ingredient-note");
+            text.getChildren().add(note);
+        }
+        text.setMinWidth(0);
+        text.setMaxHeight(Region.USE_PREF_SIZE);
+        text.setMouseTransparent(true);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        String amount = RecipeKitchen.quantityLabel(item.quantity(), item.unit());
+        Label quantity = new Label(amount);
+        quantity.getStyleClass().add("ingredient-quantity");
+        quantity.setMinWidth(Region.USE_PREF_SIZE);
+        quantity.setMouseTransparent(true);
+
+        Button edit = Pizarra.iconButton(Icon.EDIT, "Editar " + item.name(), () -> editProduct(item, itemsRef, feedback, repaint));
+        Button remove = Pizarra.iconButton(Icon.CLOSE, "Quitar " + item.name(), () -> { });
+        HBox buttons = new HBox(edit, remove);
+        buttons.setAlignment(Pos.CENTER);
+        HBox line = new HBox(14, Pizarra.CheckRow.ring(), text, quantity, buttons);
+        line.setAlignment(Pos.CENTER_LEFT);
+        line.setPickOnBounds(false);
+
+        Pizarra.CheckRow row = new Pizarra.CheckRow(line, item.checked(),
+                "Comprado: " + item.name() + (amount.isEmpty() ? "" : ", " + amount) + (noted ? ", " + item.note().strip() : ""), 90);
+        row.setUserData(item.id());
+        remove.setOnAction(e -> {
+            remove.setDisable(true);
+            background(() -> {
+                context.getShoppingListRepository().deleteItem(item);
+                return item;
+            }, removed -> fadeOut(row, () -> {
+                itemsRef.set(itemsRef.get().stream().filter(i -> !i.id().equals(removed.id())).toList());
+                feedback.setText("«" + removed.name() + "» quitado");
+                repaint.run();
+            }), ex -> {
+                remove.setDisable(false);
+                feedback.setText(errorText(ex, ITEM_NOT_SAVED_OFFLINE));
+            });
+        });
+        row.check.setOnAction(e -> {
+            // Leído en el hilo FX: el hilo de trabajo no toca controles JavaFX
+            boolean checked = row.check.isSelected();
+            boolean focused = row.getScene().getFocusOwner() == row.check;
+            row.check.setDisable(true);
+            // Solo el PUT: lo que confirma el servidor se aplica aunque no haya recarga después
+            background(() -> context.getShoppingListRepository().checkItem(item, checked), updated -> {
+                itemsRef.set(itemsRef.get().stream().map(i -> i.id().equals(updated.id()) ? updated : i).toList());
+                feedback.setText("");
+                repaint.run();
+                if (focused) focusRow(rows, item.id()); // con el teclado se sigue por donde se iba
+            }, ex -> {
+                row.check.setSelected(!checked); // rollback
+                row.check.setDisable(false);
+                if (focused) row.check.requestFocus();
+                feedback.setText(errorText(ex, ITEM_NOT_SAVED_OFFLINE));
+            });
+        });
+        return row;
+    }
+
+    private static void focusRow(VBox rows, String itemId) {
+        rows.getChildren().stream().filter(node -> itemId.equals(node.getUserData()))
+                .findFirst().ifPresent(node -> ((Pizarra.CheckRow) node).check.requestFocus());
     }
 
     // ── Products: add, edit, habituales ───────────────────────────────────────
@@ -570,9 +709,8 @@ public class ShoppingListView extends VBox {
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
-    /** Red en un Task en segundo plano; los callbacks vuelven al hilo de JavaFX. */
     /**
-     * Las respuestas que llegan tras cambiar de familia o cerrar sesión se descartan: abrirían
+     * Guarda en segundo plano; lo que sigue vuelve al hilo de JavaFX. Las respuestas que llegan tras cambiar de familia o cerrar sesión se descartan: abrirían
      * el detalle o pintarían listas de la familia anterior.
      */
     private <T> void background(Callable<T> work, Consumer<T> onSuccess, Consumer<Throwable> onError) {
@@ -583,8 +721,17 @@ public class ShoppingListView extends VBox {
                 return work.call();
             }
         };
-        task.setOnSucceeded(e -> { if (!stale(started)) onSuccess.accept(task.getValue()); });
-        task.setOnFailed(e -> { if (!stale(started)) onError.accept(task.getException()); });
+        saving++;
+        task.setOnSucceeded(e -> {
+            saving--;
+            saved++;
+            if (!stale(started)) onSuccess.accept(task.getValue());
+        });
+        task.setOnFailed(e -> {
+            saving--;
+            saved++; // pudo guardarse una parte
+            if (!stale(started)) onError.accept(task.getException());
+        });
         Thread.ofVirtual().start(task);
     }
 
@@ -618,22 +765,10 @@ public class ShoppingListView extends VBox {
         fade.play();
     }
 
-    private static Button iconButton(String glyph, String description) {
-        Button button = new Button(glyph);
-        button.getStyleClass().add("action-button-secondary");
-        button.setAccessibleText(description);
-        button.setTooltip(tooltip(description));
-        return button;
-    }
-
     private static Tooltip tooltip(String text) {
         Tooltip tooltip = new Tooltip(text);
         tooltip.setShowDelay(Duration.millis(400));
         return tooltip;
-    }
-
-    private static String itemDetail(ShoppingListItemDto item) {
-        return detail(item.quantity(), item.unit(), item.note());
     }
 
     private static String detail(Double quantity, String unit, String note) {
@@ -710,25 +845,6 @@ public class ShoppingListView extends VBox {
         return sb.toString().trim();
     }
 
-    private Node buildEmptyState(String emoji, String title, String subtitle) {
-        Label emojiLabel = new Label(emoji);
-        emojiLabel.setStyle("-fx-font-size: 48px;");
-
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("empty-state-title");
-
-        Label subtitleLabel = new Label(subtitle);
-        subtitleLabel.getStyleClass().add("empty-state-subtitle");
-        subtitleLabel.setWrapText(true);
-        subtitleLabel.setMaxWidth(320);
-        subtitleLabel.setAlignment(Pos.CENTER);
-
-        VBox box = new VBox(12, emojiLabel, titleLabel, subtitleLabel);
-        box.setAlignment(Pos.CENTER);
-        box.setPadding(new Insets(40));
-        return box;
-    }
-
     // ── Cell ───────────────────────────────────────────────────────────────────
 
     private static class ShoppingListCell extends ListCell<SyncDtos.ShoppingDtos.ShoppingListDto> {
@@ -740,13 +856,20 @@ public class ShoppingListView extends VBox {
                 setGraphic(null);
             } else {
                 Label title = new Label(item.name());
-                title.getStyleClass().add("recipe-title-small");
+                title.getStyleClass().add("recipe-cell-title");
+                title.setWrapText(true);
+                VBox box = new VBox(2, title);
+                box.setMinWidth(0);
+                box.setPrefWidth(0); // el nombre se parte en vez de ensanchar la ficha
                 String meta = item.completed() ? "Completada"
                         : (item.note() != null && !item.note().isBlank() ? item.note() : "");
-                Label subtitle = new Label(meta);
-                subtitle.getStyleClass().add("recipe-meta");
-                VBox box = new VBox(2, title, subtitle);
-                box.setPadding(new Insets(6, 8, 6, 8));
+                if (!meta.isEmpty()) {
+                    Label subtitle = new Label(meta);
+                    subtitle.getStyleClass().add("recipe-cell-meta");
+                    box.getChildren().add(subtitle);
+                }
+                box.getStyleClass().add("recipe-cell");
+                box.setPadding(new Insets(12, 14, 12, 14));
                 setGraphic(box);
                 setText(null);
             }

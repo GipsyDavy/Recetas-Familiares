@@ -48,8 +48,9 @@ public final class HelpContent {
 
         Map.entry("stock", new Topic("📦", "Despensa", List.of(
             "Apunta lo que tienes en casa con su cantidad, su unidad y su fecha de caducidad.",
-            "Lo que caduca en los próximos días aparece en Inicio y te avisa al sincronizar.",
-            "El umbral mínimo sirve para no quedarte sin lo básico: cuando bajas de ahí, se marca.",
+            "Pulsa un producto para ver su ficha. El lápiz lo cambia y «···» lo quita.",
+            "La pizarra «Que no se pierda» reúne lo que caduca pronto y lo que se acaba. «Avisos» vuelve a ella.",
+            "Pon en «Avisar cuando quede» el mínimo que quieres tener: al llegar a él sale «Queda poco».",
             "Lo que tienes en la despensa aparece como sugerencia al escribir la lista de la compra."))),
 
         Map.entry("menu", new Topic("📅", "Menú semanal", List.of(
@@ -59,7 +60,8 @@ public final class HelpContent {
             "Lo que planifiques lo ve toda la familia en cuanto se sincroniza."))),
 
         Map.entry("shopping", new Topic("🛒", "Lista de la compra", List.of(
-            "Crea una lista con «Nueva lista» y escribe lo que necesites; cantidad, unidad y observaciones son opcionales.",
+            "Crea una lista con «+» y escribe lo que necesites. Con el lápiz añades cantidad, unidad y observaciones.",
+            "En «···» puedes cambiar el nombre de la lista, guardarla en un archivo o borrarla.",
             "Al escribir te sugiere productos de listas anteriores, de la despensa y de las recetas. «Habituales» reúne los de siempre.",
             "Marca lo que ya has cogido; los demás lo ven al momento y no lo compran dos veces.",
             "En el ordenador necesita conexión: si se corta, te avisa y lo escrito se queda en el campo.",
@@ -133,7 +135,7 @@ public final class HelpContent {
         new Section("📦", "Despensa", List.of(
             "La despensa es la lista de lo que hay en casa, con cantidad, unidad y caducidad.",
             "Lo que caduca en los próximos tres días aparece en Inicio y te avisa con una notificación al sincronizar.",
-            "El umbral mínimo marca cuándo consideras que algo se está acabando. Por debajo de ese número, el artículo se señala.",
+            "El mínimo marca cuándo consideras que algo se está acabando. Al llegar a él, el producto sale con «Queda poco».",
             "La despensa es de la familia: si alguien gasta el último litro de leche y lo apunta, lo ves tú también.")),
 
         new Section("📅", "Menú semanal", List.of(
@@ -144,7 +146,7 @@ public final class HelpContent {
         new Section("🛒", "Lista de la compra", List.of(
             "Crea una lista con «Nueva lista» y escribe lo que necesites. Cantidad, unidad y observaciones son opcionales.",
             "Al escribir, la app te sugiere productos de tus listas anteriores, de la despensa y de las recetas. «Habituales» reúne los que más compras.",
-            "Marcar un artículo como comprado lo tacha para todos, así dos personas no compran lo mismo.",
+            "Marcar un producto como comprado lo tacha para todos, así dos personas no compran lo mismo.",
             "En el ordenador hace falta conexión para guardar; en el móvil funciona también sin cobertura y se sube al volver.",
             "La lista no se borra sola: se limpia cuando tú quieras.")),
 

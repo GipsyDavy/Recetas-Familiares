@@ -6,6 +6,7 @@ import org.gipsybuho.recetasfamiliares.api.dto.StockDtos;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.cache.SimpleCache;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class StockRepository {
@@ -23,11 +24,16 @@ public class StockRepository {
 
     public List<StockDtos.StockItemDto> load() throws ApiException {
         String familyId = session.getFamilyId();
-        // El backend devuelve PageResponse (contrato seccion 6), no un array.
-        StockDtos.StockPageResponse page = api.get(
-                "api/v1/families/" + familyId + "/stock-items?page=0&size=100",
-                StockDtos.StockPageResponse.class);
-        return page.items() == null ? List.of() : page.items();
+        List<StockDtos.StockItemDto> all = new ArrayList<>();
+        StockDtos.StockPageResponse page;
+        int number = 0;
+        do {
+            page = api.get("api/v1/families/" + familyId + "/stock-items?page=" + number + "&size=100",
+                    StockDtos.StockPageResponse.class);
+            if (page.items() != null) all.addAll(page.items());
+            number++;
+        } while (number < page.totalPages());
+        return all;
     }
 
     public StockDtos.StockItemDto create(StockDtos.CreateStockItemRequest req) throws ApiException {

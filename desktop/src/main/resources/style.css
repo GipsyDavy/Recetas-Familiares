@@ -578,24 +578,8 @@
     -fx-text-fill: recetas-text-primary;
 }
 
-.stock-table {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-}
-
-.stock-table .table-view {
-    -fx-background-color: recetas-surface;
-    -fx-background-radius: 8;
-}
-
-.stock-table .column-header-background {
-    -fx-background-color: recetas-header-bg;
-}
-
-.stock-table .column-header .label {
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-primary;
-}
+/* Lo que caduca ya o se acaba */
+.recipe-cell-meta.pantry-warning, .ingredient-quantity.pantry-warning { -fx-text-fill: recetas-error; -fx-font-weight: bold; }
 
 .data-table {
     -fx-background-color: recetas-surface;
@@ -640,15 +624,6 @@
 }
 
 .notes-list,
-.shopping-list {
-    -fx-background-color: recetas-surface;
-    -fx-border-color: recetas-border;
-}
-
-.shopping-item-checkbox {
-    -fx-cursor: hand;
-}
-
 .scroll-pane {
     -fx-background-color: transparent;
 }
@@ -1230,14 +1205,6 @@
 }
 
 /* Comprado: apagado y tachado. El tachado es del Text interior: Label no lo admite. */
-.recetas-dialog-pane .shopping-item-checked {
-    -fx-text-fill: recetas-text-second;
-}
-
-.recetas-dialog-pane .shopping-item-checked .text {
-    -fx-strikethrough: true;
-}
-
 .recetas-dialog-pane .button-bar {
     -fx-background-color: recetas-bg;
     -fx-padding: 12 16 16 16;

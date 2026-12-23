@@ -1,10 +1,8 @@
 package org.gipsybuho.recetasfamiliares.ui;
 
 import javafx.application.Platform;
-import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.Clipboard;
@@ -47,7 +45,6 @@ import java.util.function.Consumer;
 public class RecipeDetailView extends StackPane {
 
     private static final int MAX_SERVINGS = 99;
-    private static final PseudoClass READY = PseudoClass.getPseudoClass("ready");
 
     private final AppContext context;
     private final Runnable onRecipeChanged;   // called after edit or delete so list refreshes
@@ -456,11 +453,8 @@ public class RecipeDetailView extends StackPane {
 
     private Node ingredientRow(RecipeDtos.RecipeIngredientDto ingredient, Pantry pantry) {
         boolean missing = pantry != null && pantry != Pantry.HOME;
-        Region ring = new Region();
-        ring.getStyleClass().add("check-ring");
+        Region ring = Pizarra.CheckRow.ring();
         if (missing) ring.getStyleClass().add("check-ring-missing");
-        ring.setMinSize(18, 18);
-        ring.setMaxSize(18, 18);
 
         Text name = new Text(ingredient.name());
         name.getStyleClass().add("ingredient-item");
@@ -483,7 +477,7 @@ public class RecipeDetailView extends StackPane {
         HBox line = new HBox(14, ring, text);
         line.setAlignment(Pos.CENTER_LEFT);
         line.setPickOnBounds(false);
-        for (Node written : List.of(ring, text, quantity)) written.setMouseTransparent(true);
+        for (Node written : List.of(text, quantity)) written.setMouseTransparent(true);
         if (missing) {
             Button add = new Button("+ Lista");
             add.getStyleClass().add("text-button");
@@ -493,25 +487,12 @@ public class RecipeDetailView extends StackPane {
             line.getChildren().add(add);
         }
         line.getChildren().add(quantity);
-        Pizarra.Strike strike = new Pizarra.Strike();
-        StackPane.setMargin(strike, new Insets(0, -4, 0, 28));
 
-        ToggleButton check = new ToggleButton(); // cubre la fila entera; lo escrito va encima
-        check.getStyleClass().setAll("ingredient-check");
-        check.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-        check.setAccessibleRole(AccessibleRole.CHECK_BOX);
-        check.setAccessibleText(String.join(", ", ingredient.name(), amount, String.join(", ", notes)));
-        StackPane row = new StackPane(check, line, strike);
-        row.getStyleClass().add("ingredient-row");
-        boolean done = ready.contains(ingredient.id());
-        check.setSelected(done);
-        row.pseudoClassStateChanged(READY, done);
-        strike.set(done, false);
-        check.selectedProperty().addListener((obs, before, now) -> {
+        Pizarra.CheckRow row = new Pizarra.CheckRow(line, ready.contains(ingredient.id()),
+                String.join(", ", ingredient.name(), amount, String.join(", ", notes)), -4);
+        row.check.selectedProperty().addListener((obs, before, now) -> {
             if (now) ready.add(ingredient.id());
             else ready.remove(ingredient.id());
-            row.pseudoClassStateChanged(READY, now);
-            strike.set(now, true);
         });
         return row;
     }

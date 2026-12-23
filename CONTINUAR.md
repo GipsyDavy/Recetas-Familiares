@@ -7526,6 +7526,14 @@ DESPUES del `204`, en un comando aparte.
 - Sin hacer: buscar por ingrediente y filtrar por despensa (la caché de ingredientes del escritorio está incompleta tras reiniciar) y la nota media en las fichas
   (la da el servidor receta a receta). El menú lateral de cinco apartados va aparte, con nivel H. No saca versión ni despliega nada.
 
+## 2026-12-24 - Pizarra en el escritorio: compra y despensa (9.1 y 9.2)
+
+- Nivel M, solo escritorio. La lista de la compra se abre al lado, sobre papel, en vez de en una ventana. La despensa cambia la tabla por fichas, con ficha de
+  producto y la pizarra «Que no se pierda».
+- Fallos anteriores corregidos: en el formulario de la despensa, «1,5» con coma se guardaba vacío sin avisar; solo se cargaban los cien primeros productos; el
+  aviso de mínimo no saltaba al llegar justo a él (Android sí avisa); y una lista guardada mientras se recargaba podía desaparecer de la vista.
+- El menú semanal ya está en `main` (PR 56) y el recetario también (PR 55).
+
 ## 2026-12-24 - Pizarra en el escritorio: menú semanal (9.2)
 
 - Nivel M, solo escritorio. La semana y el mes, en pizarra enmarcada y con tiza. Al pulsar un plato se puede abrir la receta, añadir otro o quitarlo; al pulsar un
