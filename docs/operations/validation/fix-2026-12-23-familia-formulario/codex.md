@@ -1,253 +1,304 @@
-Commit: 91d55b54540d1a08d463c5db1cbf18c162c3f8d1
-Evidencia-SHA256: 6a4aa20efa7cf80f6910048b2a05accfc7b832170ae700c88ba423a7986c2707
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: c0de4b09d2ab3da0bf50731d40ccad38498f584d
+Evidencia-SHA256: f6c0e9a00a834f05ac6dab56056baa59b65ad243009776383921e41da9ba4531
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-23-familia-formulario` · Ronda 1 de 3.
+**Tarea:** `fix-2026-12-23-familia-formulario` · Ronda 2 de 3.
 
-**Informe parcial.** La revisión funcional es favorable con dos reservas menores. No puedo completar la búsqueda de vulnerabilidades ni de vías de elusión del aislamiento familiar solicitada. Tampoco puedo confirmar el modelo y esfuerzo efectivos exigidos para H. Por ello, este informe no debe contabilizarse como una revisión H favorable.
+**Nada impide aprobar dentro del ámbito solicitado.** R150 y R151 están resueltos. R113 y R121 quedan corregidos en los escenarios examinados. No encuentro regresiones funcionales introducidas en recetas.
+
+Quedan dos observaciones menores sobre la capacidad de las pruebas para detectar determinadas regresiones futuras.
 
 ## 1. Hallazgos
 
-| ID | Severidad | Origen | Impide aprobar por sí solo |
+| ID | Severidad | Origen | Impide aprobar |
 |---|---|---|---|
-| R150 | Baja | Introducido en 2.2b | No |
-| R151 | Baja | Cobertura de pruebas de 2.2b | No |
+| R160 | Baja | Prueba modificada en la ronda 2 | No |
+| R161 | Baja | Cobertura de H140 en 2.2b | No |
 
-### R150 — Baja — El mensaje de cantidad inválida resulta incorrecto para negativos y umbrales
-
-**Ubicación**
-
-- `StockScreens.kt:423-435`
-- `RecetasViewModel.kt:98,113-114`
-
-**Escenario concreto**
-
-La persona introduce una cantidad válida de `2` y un umbral de `-1`. Al guardar, el formulario muestra el umbral y bloquea correctamente el guardado, pero presenta el mensaje:
-
-> La cantidad debe ser un número, por ejemplo 1,5
-
-El umbral ya contiene un número. El problema es que resulta negativo. Además, el mensaje menciona la cantidad cuando el campo incorrecto es el umbral.
-
-La validación evita la pérdida del valor anterior. La explicación puede confundir a la persona que intenta corregirlo.
-
-**Propuesta mínima**
-
-Usar en despensa un mensaje específico según los campos afectados, por ejemplo:
-
-- «La cantidad debe ser un número igual o mayor que cero.»
-- «El umbral debe ser un número igual o mayor que cero.»
-
-Añadir un caso de interfaz con un umbral negativo.
-
-**Origen:** la constante y el analizador son anteriores. Su utilización en esta pantalla se introduce en 2.2b.
-
-**Aplazable.**
-
-### R151 — Baja — La prueba dirigida de R140 no comprueba explícitamente la precondición de igualdad
+### R160 — Baja — La prueba de los avisos depende de las mismas constantes que producción
 
 **Ubicación**
 
-- `ConcurrentEditSyncTest.kt:1435-1448`
-- `Repositories.kt:950-955`
+- `NewItemFormsRenderTest.kt:78-85`
+- `RecetasViewModel.kt:99-100`
+- `StockScreens.kt:423-432`
 
 **Escenario concreto**
 
-La prueba parte de un favorito en versión 3, realiza dos cambios locales, simula una subida fallida y recibe una retirada remota en versión 5.
+La prueba construye las expectativas utilizando `INVALID_STOCK_QUANTITY` e `INVALID_STOCK_THRESHOLD`, las mismas constantes que utiliza el formulario.
 
-El escenario corresponde al solicitado en R140. Sin embargo, la prueba no comprueba directamente que la marca local pendiente tenga registrada exactamente la versión esperada 5 antes de la descarga.
+Si ambas constantes volvieran a contener el mismo mensaje genérico, la comparación `it == problem` sería verdadera para las dos entradas. La prueba podría seguir pasando con un único aviso visible, aunque hubiera reaparecido el problema de comunicación de R150.
 
-Además, en la línea 1440 se consume el resultado de `runCatching` sin comprobar que la excepción sea la `IOException` prevista.
+También podría pasar si se eliminara de ambos textos la explicación sobre los números negativos.
 
-Un cambio futuro en la preparación del escenario podría hacer que la prueba dejase de ejercitar la frontera de igualdad sin que su propósito resultase evidente.
+Los mensajes actuales son correctos. La reserva afecta exclusivamente a la cobertura de regresión.
 
 **Propuesta mínima**
 
-Antes de preparar la descarga remota:
+Comprobar independientemente que el aviso correspondiente identifica el campo y expresa que el valor debe ser igual o mayor que cero. Puede hacerse mediante fragmentos de texto esperados en la prueba, manteniendo las comprobaciones actuales de visibilidad y ausencia del otro aviso.
 
-1. Comprobar que la primera sincronización falla por la causa prevista.
-2. Obtener el identificador de la marca local pendiente.
-3. Comprobar que su versión esperada registrada es exactamente `5L`.
+**Aplazable.** No exige otra ronda de corrección.
 
-Conservar las comprobaciones finales actuales.
+### R161 — Baja — El escenario específico de H140 sigue sin una prueba dirigida comprometida
 
-**Origen:** prueba nueva de 2.2b. La comparación de producción es anterior y permanece intacta.
+**Ubicación**
 
-**Aplazable.** La mutación detectada que comunica el implementador constituye evidencia adicional favorable, aunque no la he reproducido.
+- `FavoriteSyncSequencesTest.kt:137-143`
+- `FavoriteSyncSequencesTest.kt:268-273`
 
-## 2. Revisión de las correcciones conocidas
+**Escenario concreto**
 
-### R113 — Despensa y notas
+El filtro nuevo exige que la entrada de `sent_changes` corresponda al identificador de una retirada pendiente con `syncVersion == 0L`. La implementación es correcta para H140.
 
-La implementación observada sigue el diseño declarado.
+Sin embargo, las secuencias comprometidas siguen teniendo tres y cuatro pasos. El contraejemplo documentado en `anterior-antigravity.md`, apartado H140, necesita cinco.
 
-| Componente | Comprobación estática |
+Partiendo de `REMOVED`:
+
+1. `TOGGLE`
+2. `PUSH_NEVER_ARRIVES`
+3. `TOGGLE`
+4. `SYNC`
+5. `TOGGLE_TWICE`
+
+Puede quedar una entrada de envío anterior junto a una retirada pendiente de otro identificador. Es precisamente la distinción que introduce el nuevo filtro.
+
+La suite comprometida no reproduce esa secuencia concreta. Por tanto, la corrección está respaldada por inspección estática, pero falta una prueba dirigida que conserve ese contraejemplo.
+
+**Propuesta mínima**
+
+Añadir una prueba específica con esos cinco pasos y comprobar que la situación no se clasifica como ambigua y que se conserva la marca posterior de la otra persona.
+
+No hace falta ampliar todo el recorrido combinatorio a cinco pasos.
+
+**Aplazable.** Afecta al simulador de pruebas. El código de producción de favoritos permanece intacto.
+
+## 2. Correcciones de la ronda 1
+
+### R150 — Resuelto
+
+`RecetasViewModel.kt:99-100` define dos avisos diferenciados.
+
+- Cantidad: «La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5».
+- Umbral: «El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5».
+
+En `StockScreens.kt:403-441` he comprobado que:
+
+- Cada campo mantiene su propio estado de error.
+- Corregir un campo elimina su aviso.
+- Un umbral inválido oculto vuelve a mostrarse.
+- Los dos errores pueden coexistir.
+- La validación fallida impide llamar a `onSave`.
+- Los avisos mantienen la semántica de región activa para accesibilidad.
+
+`NewItemFormsRenderTest.kt:73-110` cubre entradas mal formadas, negativas, corrección posterior, coma decimal y umbral oculto.
+
+R160 es una mejora adicional de la prueba. No invalida la corrección funcional de R150.
+
+### R151 — Resuelto
+
+`ConcurrentEditSyncTest.kt:1435-1451` incorpora las dos comprobaciones solicitadas:
+
+- La primera sincronización debe terminar con `IOException`.
+- La marca local pendiente debe tener registrada exactamente la versión esperada `5L`, localizada mediante su propio identificador.
+
+La descarga posterior introduce la retirada remota en versión 5 y comprueba que desaparecen tanto la marca visible como el alta pendiente.
+
+La frontera de igualdad queda establecida explícitamente antes de comprobar el resultado.
+
+## 3. Revisión funcional
+
+### R113 — Familia de apertura de despensa y notas
+
+**Resultado favorable.**
+
+He seguido el recorrido completo desde la apertura del formulario hasta la escritura en Room.
+
+| Punto | Comprobación |
 |---|---|
-| `RecipeInput.kt:26-27` | `FormOwner` conserva los tres atributos de `RecipeOwner`. |
-| `Repositories.kt:130-133` | La extensión obtiene generación, familia y persona. |
-| `NotesScreens.kt:97-107` | Captura el propietario al abrir el formulario mediante `remember`. |
-| `StockScreens.kt:115-125` | Aplica el mismo patrón. |
-| `Repositories.kt:703-717` | El alta de despensa comprueba el propietario dentro de la transacción. |
-| `Repositories.kt:1654-1667` | El alta de notas aplica la misma comprobación. |
-| `RecetasViewModel.kt:1035-1055` | Ante un problema, emite el mensaje y omite `onSaved`. |
+| `RecipeInput.kt:26-27` | `FormOwner` contiene familia, persona y generación de caché. |
+| `Repositories.kt:130-133` | La captura conserva el orden anterior de lectura de la generación y rechaza una identidad incompleta. |
+| `NotesScreens.kt:97-105` | El propietario se captura mediante `remember` al abrir el alta. |
+| `StockScreens.kt:115-123` | El propietario se captura del mismo modo. |
+| `RecetasViewModel.kt:1017-1022,1071-1072` | Se transmite el propietario recibido del formulario. |
+| `Repositories.kt:701-717,1654-1666` | La comparación se realiza dentro de la transacción y la entidad utiliza `owner.familyId`. |
+| `Repositories.kt:766-768` | `RoomTransactor` ejecuta el bloque mediante `withTransaction`. |
+| `AppContainer.kt:80-86` | Los repositorios comparten la sesión y el transactor de producción. |
 
-`AppContainer.kt:80-86` confirma que los repositorios afectados reciben el `RoomTransactor` de la aplicación.
+El cambio de familia mientras se espera la transacción queda cubierto por la ubicación de la comprobación.
 
-`FormOwnerTest.kt:48-73` cubre cambios independientes de familia, persona y generación, además de la ausencia de propietario al abrir el formulario.
+Además, la construcción de la entidad utiliza la familia capturada originalmente. Una modificación posterior de la familia activa no redirige esa entidad a la nueva familia.
 
-Las pruebas de interfaz y de ViewModel complementan las del repositorio al comprobar la propagación del propietario original.
+Conviene precisar el límite técnico de esta garantía. Room y `SessionStore` no forman una única transacción atómica. Un cambio posterior a la última comparación todavía puede coincidir temporalmente con la escritura. En ese caso, la entidad sigue destinada a la familia original. No he identificado una vía introducida por este cambio que sustituya ese destino por la nueva familia.
 
-**Resultado funcional favorable para el escenario concreto de R113.**
+`RecetasViewModel.kt:1032-1058` conserva el comportamiento esperado ante un rechazo: comunica el motivo y termina antes de ejecutar `onSaved()` y `syncSoon()`.
 
-La prueba utiliza un cambio de estado simulado antes de entrar en la transacción. Su alcance no equivale a ejecutar una carrera real entre el cierre de sesión, el vaciado de Room y la escritura concurrente.
+### Cobertura de R113
+
+`FormOwnerTest.kt` comprueba:
+
+- Cambio de familia.
+- Cambio de persona.
+- Cambio exclusivo de generación.
+- Cambio previo al guardado.
+- Cambio al entrar en el transactor.
+- Ausencia de sesión al abrir.
+- Guardado correcto cuando la identidad permanece estable.
+- Rechazo de la creación de listas ante cambios equivalentes.
+
+La intervención `beforeWriting()` está colocada antes de ejecutar la transacción real de Room. Esto permite distinguir una comprobación realizada fuera del transactor de la que se realiza dentro.
+
+`NewItemFormsRenderTest.kt:45-70` comprueba la conservación del propietario de apertura en las dos pantallas.
+
+`RecetasViewModelTest.kt:320-335,390-407` comprueba la transmisión del propietario y el comportamiento ante errores de guardado.
+
+Las pruebas se complementan adecuadamente entre pantalla, ViewModel y persistencia.
 
 ### Listas de la compra
 
-`Repositories.kt:1482-1494` incorpora la comprobación dentro de la transacción.
+`Repositories.kt:1482-1492` captura el propietario al comenzar `createList`, lo comprueba nuevamente dentro de la transacción y escribe con la familia capturada.
 
-`RecetasViewModel.kt:858-867` confirma que la creación utiliza un nombre automático y que, si el repositorio devuelve `null`, se informa del problema sin abrir la lista.
+Resulta proporcionado al flujo descrito de creación inmediata con nombre automático.
 
-`FormOwnerTest.kt:75-87` cubre los tres cambios simulados antes de escribir.
+El cambio conserva el retorno `null` cuando no puede crearse la lista.
 
-**Resultado funcional favorable dentro de ese alcance.**
+### R121 — Cantidades y umbrales de despensa
 
-### R121 — Cantidades y umbrales
+**Resultado favorable.**
 
-`StockScreens.kt:434-439` distingue correctamente entre un campo vacío y un campo no vacío que no puede interpretarse.
+`StockScreens.kt:435-441` utiliza el analizador compartido de `RecetasViewModel.kt:115-116`.
 
-| Entrada | Resultado esperado según el código |
+| Entrada | Comportamiento comprobado por inspección |
 |---|---|
-| `1,5` | `1.5` |
-| `1.5` | `1.5` |
-| `0` | Aceptada |
-| Campo vacío | `null` |
-| `1,5,2` | Guardado bloqueado |
-| `-1` | Guardado bloqueado |
-| `NaN` | Guardado bloqueado |
-| `Infinity` | Guardado bloqueado |
+| `1,5` | Acepta `1.5`. |
+| `1.5` | Acepta `1.5`. |
+| `0` | Acepta cero. |
+| Campo vacío | Conserva la posibilidad de eliminar voluntariamente el valor opcional. |
+| `1,5,2` | Rechaza y muestra el aviso correspondiente. |
+| `-1` | Rechaza y explica el límite inferior. |
+| `NaN` o infinito | Rechaza por falta de finitud. |
+| Umbral inválido oculto | Despliega la sección avanzada y bloquea el guardado. |
 
-La comprobación de valores finitos y no negativos procede de `RecetasViewModel.kt:113-114`. Los límites adicionales del repositorio se conservan.
+Se mantiene la validación adicional del repositorio sobre los límites admitidos por el servidor, en `Repositories.kt:115-127,745-747`.
 
-`NewItemFormsRenderTest.kt:67-105` comprueba el bloqueo del guardado, la recuperación tras corregir la entrada y la apertura del apartado avanzado cuando el umbral incorrecto estaba oculto.
+La conversión silenciosa de una entrada inválida en un valor ausente queda corregida.
 
-**R121 queda funcionalmente corregido en los escenarios examinados**, con la reserva de comunicación R150.
+### Recetas — Regresiones por el cambio de nombre
 
-### Regresiones en recetas
+No he encontrado cambios funcionales derivados de la sustitución de `RecipeOwner` por `FormOwner`.
 
-El cambio conserva:
+- Se mantienen los tres componentes de la identidad.
+- Se conserva el orden de captura.
+- `RecipeFormScreen.kt:85` sigue utilizando `remember`.
+- `Repositories.kt:580-591` mantiene la comprobación dentro de la transacción.
+- Se conservan las excepciones y los mensajes propios de recetas.
+- La instancia de `SessionStore` utilizada por el ViewModel coincide con la suministrada al repositorio.
 
-- Los atributos y tipos del propietario.
-- El orden de lectura de la generación.
-- La captura mediante `remember`.
-- La comparación dentro de la transacción.
-- El tratamiento del error de guardado de recetas.
+Las adaptaciones de `RecipeSaveTest.kt` y `RecipeFormRenderTest.kt` son coherentes con el cambio.
 
-La búsqueda en Android del commit revisado no devuelve referencias residuales a `RecipeOwner` ni a `newRecipeOwner`.
-
-**No he observado una regresión funcional derivada del renombrado.**
-
-## 3. Pruebas de favoritos
+## 4. Pruebas heredadas del sprint 2.2
 
 ### R140 — Igualdad de versiones
 
-La prueba nueva reproduce el estado remoto final descrito en la revisión anterior.
+**Resuelto.**
 
-`Repositories.kt:955` conserva `remote.syncVersion >= expected`.
+La prueba dirigida representa el caso que distingue `>=` de `>` en `Repositories.kt:950-955`.
 
-La prueba comprueba tanto la ausencia del favorito visible como la ausencia de altas pendientes.
+La marca inicial está en versión 3, la nueva marca local espera la versión 5 y la retirada remota llega exactamente en esa versión.
 
-**Corrección de cobertura favorable**, con la reserva R151.
+Con la comparación actual, `settledMarks` descarta la marca local que no debe repetirse. Con una comparación estricta, la igualdad dejaría de satisfacer la condición.
 
-### R141 — Convergencia cuando la marca es ambigua
+La prueba comprueba ahora explícitamente tanto la preparación del escenario como su resultado. La detección efectiva de la mutación ha sido comunicada por el implementador y no la he reproducido.
 
-En `FavoriteSyncSequencesTest.kt:236-260` desaparece el retorno anticipado correspondiente a `looksLikeOurLostMark()`.
+### R141 — Convergencia de marcas ambiguas
 
-Ahora se ejecutan las dos sincronizaciones finales y se exige:
+**Resuelto.**
 
-- Coincidencia entre el estado del servidor y el móvil.
-- Ausencia de altas y retiradas pendientes.
+`FavoriteSyncSequencesTest.kt:236-261` elimina el retorno anticipado asociado a `looksLikeOurLostMark()`.
 
-Cuando existe ambigüedad, se admite cualquiera de los dos resultados finales. Se mantiene la exigencia de convergencia.
+En el caso ambiguo:
 
-**R141 queda atendido.**
+1. Se ejecuta la intervención de la otra persona.
+2. Se realizan los dos intentos finales de sincronización.
+3. Se exige que el estado visible coincida con el servidor.
+4. Se exige que no queden altas ni retiradas pendientes.
 
-### H140 — Filtrado por identificadores pendientes
+La comparación del servidor consigo mismo en la rama ambigua es redundante, pero no elimina las comprobaciones importantes de convergencia y ausencia de pendientes.
 
-`FavoriteSyncSequencesTest.kt:268-274` restringe la comparación a identificadores de filas pendientes, retiradas y con `syncVersion == 0L`.
+En los casos no ambiguos se mantiene la exigencia de la intención esperada.
 
-Esto corrige la condición descrita en el informe anterior de Antigravity sobre registros históricos que ya no corresponden a la operación pendiente.
+### H140 — Filtrado por pendientes
 
-**H140 queda atendido por inspección estática.**
+**Resuelto por inspección estática, con la reserva R161.**
 
-La suite comprometida mantiene profundidades de tres y cuatro pasos. No he reproducido el recorrido adicional de cinco pasos citado en el informe anterior.
+`FavoriteSyncSequencesTest.kt:268-273`:
 
-## 4. Alcance pendiente y decisión de aprobación
+- Descarta la ambigüedad si existe una marca activa pendiente.
+- Selecciona únicamente retiradas pendientes sin confirmar.
+- Relaciona los identificadores seleccionados con `sent_changes`.
+- Exige la versión esperada correspondiente.
 
-No he completado la revisión de seguridad solicitada sobre fotos, menús, chat, productos de la compra ni las posibles vías de transferencia entre familias, personas o sesiones.
+Es coherente con la selección de retiradas de `unmarkedAfterwards` en `Repositories.kt:930-940`.
 
-El diff confirma que esas implementaciones quedan fuera de los cambios funcionales de 2.2b. Eso no permite certificar su aislamiento ni descartar problemas anteriores.
-
-Mantengo separados los residuos previamente documentados, incluidos R142, H141, R112 y R92. No los reclasifico como regresiones de esta tarea.
-
-**Qué impide considerar favorable esta revisión H:**
-
-- La parte pendiente de revisión independiente de seguridad.
-- La imposibilidad de acreditar el perfil efectivo mínimo exigido por `AGENTS.md` §6.
-
-**Qué puede pasar a una tarea posterior:**
-
-- R150, precisión del mensaje de validación.
-- R151, refuerzo de las precondiciones de la prueba dirigida.
-- Los residuos anteriores ya registrados en el relevo.
-
-No atribuyo al código un defecto bloqueante que no haya demostrado.
+Una entrada huérfana de otro identificador deja de justificar por sí sola la clasificación ambigua.
 
 ## 5. Validación
 
-### Ejecutada directamente
+### Ejecutada directamente en solo lectura
 
 | Comprobación | Resultado |
 |---|---|
+| Base y ascendencia del commit revisado | Correctas |
 | SHA-256 de `evidencia.json` | Coincide |
-| SHA-256 de la evidencia versionada | Coincide |
-| Commit y base declarados en la evidencia | Coinciden |
+| SHA-256 de la evidencia versionada vigente | Coincide |
 | Correspondencia entre `owned_paths` y archivos Android modificados | Coinciden los 16 |
-| Comparación de Android entre `91d55b5` y `226727b` | Sin diferencias |
-| `git diff --check` | Correcto, código 0 |
+| Diferencias Android entre el commit revisado y `HEAD` (`c6b05aa`) | Ninguna |
+| `git diff --check` del rango completo | Código 0 |
 | Recuento independiente de `tests.txt` | 38 clases, 413 pruebas |
-| Consulta de las tres colas | Codex y Antigravity pendientes |
-| Validador `--authorship` | No completado, `EPERM` al crear el directorio temporal |
+| Omisiones, fallos y errores declarados por clase | 0 |
+| Consultas de las tres colas de revisión | Ejecutadas |
+| Validador de autoría | Incompleto por `EPERM` al crear un directorio temporal |
 
-Se ha utilizado Node `v24.24.0`.
+He contrastado los parches, las correcciones de la ronda anterior, los informes previos pertinentes y las implementaciones y pruebas afectadas.
 
 ### Evidencia aportada por el implementador
 
-- 413 pruebas, cero omitidas, fallos y errores.
-- Perfil Android con código de salida 0.
-- Semgrep sin hallazgos.
-- TruffleHog con tres coincidencias no verificadas y ningún bloqueante.
-- APK de depuración y veinte mutaciones detectadas, según el relevo.
-
-La evidencia JSON registra la ejecución de las pruebas Android. No contiene el detalle individual de las veinte mutaciones ni la ejecución de la compilación del APK.
+- `gradle testDebugUnitTest --rerun-tasks`, código de salida 0 según `evidencia.json`.
+- 413 pruebas sin omisiones, fallos ni errores según `tests.txt`.
+- APK de depuración generado según el relevo.
+- Semgrep sin hallazgos según `scan.txt`.
+- TruffleHog con tres coincidencias no verificadas en ejemplos de prueba, sin bloqueantes según `scan.txt`.
+- 22 mutaciones detectadas según el informe del implementador.
 
 ### No ejecutada directamente
 
-- Gradle, por instrucción expresa.
-- Compilación del APK.
-- Pruebas de mutación.
+- Gradle, compilación y pruebas Android.
+- Reproducción de las 22 mutaciones.
 - Semgrep y TruffleHog.
-- Emulador y dispositivo físico.
-- Compilación release y actualización desde 1.5.0.
-- Comprobación OWASP completa.
-- Gate de integración.
+- Comprobación de la aplicación en emulador o dispositivo real.
+- Compilación release y actualización desde la 1.5.0 instalada.
+- Validación completa de autoría y gate de integración.
 
 No he modificado archivos, realizado commits ni lanzado subagentes.
 
----
+## 6. Decisión de cierre
+
+**Impide aprobar:** ningún hallazgo funcional dentro del alcance solicitado.
+
+**Puede pasar a una tarea posterior:**
+
+- R160, independencia de las expectativas de los mensajes.
+- R161, prueba dirigida de la secuencia de cinco pasos de H140.
+- Las limitaciones anteriores de desplazamiento y rotación de los formularios.
+- Los residuos anteriores R142, H141, R112, R92 y C1 ya registrados.
+
+No he extendido esta revisión a las demás vías de creación de datos ni a los módulos excluidos expresamente del encargo.
+
+**Revisión independiente pendiente:** Google Antigravity, ronda 1, según el registro consultado.
+
+Mi revisión es favorable con las dos reservas menores indicadas. No solicito una tercera ronda por ellas. La aprobación global de la tarea H queda sujeta al segundo veredicto independiente y a las comprobaciones de gobernanza correspondientes.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
-
-**Cierre:** resultado funcional favorable con reservas menores. La revisión H completa sigue pendiente. Este informe parcial no debe utilizarse para autorizar la integración.

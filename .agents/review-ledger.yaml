@@ -771,8 +771,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: a qué familia, persona y sesión pertenece lo nuevo, comprobación dentro de la transacción, cantidades no válidas en la despensa, y las pruebas de favoritos que pidieron R140, R141 y H140"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "c0de4b09d2ab3da0bf50731d40ccad38498f584d"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: que nada escrito para una familia acabe en otra, qué ve la persona cuando no se guarda, textos de aviso, accesibilidad y proporción de la solución"
