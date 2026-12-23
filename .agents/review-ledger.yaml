@@ -592,6 +592,8 @@ tasks:
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve y qué conserva cada persona al marcar, editar y borrar con red, sin ella o con la respuesta perdida; actualización desde la 1.5.0, privacidad de lo guardado, residuos declarados y proporción de la solución"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 3
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "7a5b848c82c79252bc9b0af80e9a67fa37c7621f"
         requested_by: "Claude Code"
