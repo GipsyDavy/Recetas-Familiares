@@ -10,6 +10,7 @@ import org.gipsybuho.recetasfamiliares.api.dto.StockDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.ui.state.GlobalSearchResults;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -17,11 +18,18 @@ import java.util.function.Consumer;
 public class GlobalSearchView extends VBox {
 
     private final AppContext context;
-    private final Consumer<String> onNavigate;
+    private final Consumer<RecipeDtos.RecipeDto> onRecipe;
+    private final Consumer<StockDtos.StockItemDto> onStockItem;
+    private final Consumer<SyncDtos.NoteDtos.FamilyNoteDto> onNote;
 
-    public GlobalSearchView(AppContext context, Consumer<String> onNavigate) {
+    public GlobalSearchView(AppContext context,
+                            Consumer<RecipeDtos.RecipeDto> onRecipe,
+                            Consumer<StockDtos.StockItemDto> onStockItem,
+                            Consumer<SyncDtos.NoteDtos.FamilyNoteDto> onNote) {
         this.context = context;
-        this.onNavigate = onNavigate;
+        this.onRecipe = onRecipe;
+        this.onStockItem = onStockItem;
+        this.onNote = onNote;
         setPadding(new Insets(24));
         setSpacing(0);
     }
@@ -62,9 +70,9 @@ public class GlobalSearchView extends VBox {
                 if (r.prepMinutes() != null) meta.append(r.prepMinutes()).append(" min");
                 if (r.difficulty() != null) {
                     if (!meta.isEmpty()) meta.append("  ·  ");
-                    meta.append(r.difficulty());
+                    meta.append(UserText.difficulty(r.difficulty()));
                 }
-                resultsBox.getChildren().add(recipeResultRow(r.title(), meta.toString(), r.coverThumbnailUrl()));
+                resultsBox.getChildren().add(recipeResultRow(r, meta.toString()));
             }
         }
 
@@ -74,7 +82,7 @@ public class GlobalSearchView extends VBox {
                 String qty = s.quantity() != null
                         ? s.quantity() + (s.unit() != null ? " " + s.unit() : "")
                         : "";
-                resultsBox.getChildren().add(resultRow(s.name(), qty, "stock"));
+                resultsBox.getChildren().add(resultRow(s.name(), qty, () -> onStockItem.accept(s)));
             }
         }
 
@@ -83,7 +91,7 @@ public class GlobalSearchView extends VBox {
             for (var n : notes) {
                 String title = (n.title() != null && !n.title().isBlank()) ? n.title() : "Sin título";
                 resultsBox.getChildren().add(
-                        resultRow(title, GlobalSearchResults.notePreview(n.body()), "notes"));
+                        resultRow(title, GlobalSearchResults.notePreview(n.body()), () -> onNote.accept(n)));
             }
         }
 
@@ -94,7 +102,7 @@ public class GlobalSearchView extends VBox {
         getChildren().add(scroll);
     }
 
-    private Button resultRow(String title, String meta, String viewKey) {
+    private Button resultRow(String title, String meta, Runnable open) {
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("search-result-title");
 
@@ -112,7 +120,7 @@ public class GlobalSearchView extends VBox {
         btn.setAlignment(Pos.CENTER_LEFT);
         btn.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         btn.getStyleClass().add("search-result-row");
-        btn.setOnAction(e -> onNavigate.accept(viewKey));
+        btn.setOnAction(e -> open.run());
         return btn;
     }
 
@@ -120,11 +128,11 @@ public class GlobalSearchView extends VBox {
      * Fila de resultado de receta: identica a las demas, con la miniatura de portada
      * delante. Se construye sobre resultRow para no duplicar estilos ni navegacion.
      */
-    private Button recipeResultRow(String title, String meta, String coverUrl) {
-        Button btn = resultRow(title, meta, "recipes");
+    private Button recipeResultRow(RecipeDtos.RecipeDto recipe, String meta) {
+        Button btn = resultRow(recipe.title(), meta, () -> onRecipe.accept(recipe));
         Node texts = btn.getGraphic();
         RecipeThumbnail thumb = new RecipeThumbnail(context, RecipeThumbnail.LIST_SIZE);
-        thumb.show(coverUrl);
+        thumb.show(recipe.coverThumbnailUrl());
         HBox row = new HBox(12, thumb, texts);
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(texts, Priority.ALWAYS);

@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 /**
  * Dashboard principal — GridPane 2 columnas:
@@ -282,10 +283,10 @@ public class DashboardView extends ScrollPane {
 
     private String mealTypeLabel(String type) {
         return switch (type) {
-            case "BREAKFAST" -> "☀️ Desayuno:";
-            case "LUNCH"     -> "🍽 Almuerzo:";
-            case "SNACK"     -> "🫖 Merienda:";
-            case "DINNER"    -> "🌙 Cena:";
+            case "BREAKFAST" -> "☀️ " + UserText.meal(type) + ":";
+            case "LUNCH"     -> "🍽 " + UserText.meal(type) + ":";
+            case "SNACK"     -> "🫖 " + UserText.meal(type) + ":";
+            case "DINNER"    -> "🌙 " + UserText.meal(type) + ":";
             default          -> type + ":";
         };
     }
@@ -422,7 +423,7 @@ public class DashboardView extends ScrollPane {
         StringBuilder sb = new StringBuilder();
         if (r.servings() != null) sb.append(r.servings()).append(" pers.  ");
         if (r.prepMinutes() != null) sb.append(r.prepMinutes()).append(" min");
-        if (r.difficulty() != null) sb.append("  ·  ").append(r.difficulty());
+        if (r.difficulty() != null) sb.append("  ·  ").append(UserText.difficulty(r.difficulty()));
         String creator = creatorLabel(r);
         if (creator != null) sb.append("  ·  Por ").append(creator);
         return sb.toString().trim();

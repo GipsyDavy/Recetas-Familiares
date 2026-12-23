@@ -67,7 +67,7 @@ public final class UpdateNotificationService {
     /**
      * Comprobacion pedida por el usuario desde Ajustes. A diferencia del aviso
      * automatico, ignora la version descartada —si la pide a mano, la quiere ver—
-     * y siempre responde algo, aunque sea "ya estas al dia".
+     * y siempre responde algo, aunque sea "ya estás al día".
      *
      * @param report recibe el mensaje para la barra de estado, en el hilo de JavaFX
      */

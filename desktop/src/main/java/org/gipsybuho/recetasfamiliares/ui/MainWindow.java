@@ -554,20 +554,13 @@ public class MainWindow {
 
     private void showSearchResults(String query) {
         if (searchResultsView == null) {
-            searchResultsView = new GlobalSearchView(context, this::onSearchResultClicked);
+            searchResultsView = new GlobalSearchView(context,
+                    recipe -> { navigateTo("recipes"); recipeListView.open(recipe); },
+                    item -> { navigateTo("stock"); stockView.open(item); },
+                    note -> { navigateTo("notes"); notesView.open(note); });
         }
         searchResultsView.search(query);
         root.setCenter(searchResultsView);
-    }
-
-    private void onSearchResultClicked(String viewKey) {
-        String query = globalSearch.getText().trim();
-        navigateTo(viewKey);
-        switch (viewKey) {
-            case "recipes" -> recipeListView.filterBy(query);
-            case "stock"   -> stockView.filterBy(query);
-            case "notes"   -> notesView.filterBy(query);
-        }
     }
 
     private void openConversationWith(String otherUserId) {
@@ -799,7 +792,7 @@ public class MainWindow {
         }
         settingsTabs.add(settingsTab("Acerca de", "about", buildAboutTab()));
         if (context.getSession().isAdmin()) {
-            settingsTabs.add(settingsTab("Diagnostico", "diagnostics", buildDiagnosticsTab()));
+            settingsTabs.add(settingsTab("Diagnóstico", "diagnostics", buildDiagnosticsTab()));
         }
 
         TabPane tabs = new TabPane(settingsTabs.toArray(Tab[]::new));
@@ -824,8 +817,8 @@ public class MainWindow {
         });
 
         VBox shell = new VBox(12, settingsHeader(
-                "Configuracion",
-                "Gestiona tu cuenta, personaliza la aplicacion y consulta su informacion en este equipo."), tabs);
+                "Configuración",
+                "Gestiona tu cuenta, personaliza la aplicación y consulta su información en este equipo."), tabs);
         shell.getStyleClass().add("settings-shell");
         shell.setPadding(new Insets(24));
         VBox.setVgrow(tabs, Priority.ALWAYS);
@@ -923,7 +916,7 @@ public class MainWindow {
         content.getStyleClass().add("settings-tab-content");
         content.getChildren().add(configPanel(
                 "Tema de color",
-                "Cambia al instante el aspecto visual completo de la aplicacion.",
+                "Cambia al instante el aspecto visual completo de la aplicación.",
                 createThemeCards()));
         content.getChildren().add(configPanel(
                 "Modo de color",
@@ -931,12 +924,12 @@ public class MainWindow {
                 createModeSelector()));
         content.getChildren().add(configPanel(
                 "Movimiento",
-                "Reduce transiciones, escalado y profundidad animada para una experiencia mas calmada.",
+                "Reduce transiciones, escalado y profundidad animada para una experiencia más calmada.",
                 motionRow));
         content.getChildren().add(configPanel("Sonido", null, soundRow));
         content.getChildren().add(configPanel(
-                "Tipografia",
-                "La fuente y el tamaño se aplican al guardar. El titulo y algunos elementos fijos mantienen su tamaño relativo.",
+                "Tipografía",
+                "La fuente y el tamaño se aplican al guardar. El título y algunos elementos fijos mantienen su tamaño relativo.",
                 createTypographySelector()));
         content.getChildren().add(configPanel("Vista previa", null, buildThemePreview()));
         return settingsScroll(content);
@@ -1209,14 +1202,14 @@ public class MainWindow {
         sizeCombo.setValue(prefs.get("fontSizeLabel", "Normal"));
         sizeCombo.getStyleClass().add("form-field");
 
-        Button applyFont = new Button("Aplicar tipografia");
+        Button applyFont = new Button("Aplicar tipografía");
         applyFont.getStyleClass().add("action-button-primary");
         applyFont.setOnAction(e -> {
             prefs.put("fontFamily", fontCombo.getValue());
             prefs.put("fontSizeLabel", sizeCombo.getValue());
             prefs.putInt("fontSize", fontSizeFromLabel(sizeCombo.getValue()));
             applySavedTypography();
-            setStatus("Tipografia aplicada correctamente");
+            setStatus("Tipografía aplicada correctamente");
         });
 
         GridPane grid = new GridPane();
@@ -1239,7 +1232,7 @@ public class MainWindow {
         serverUrl.setDisable(ServerConfig.hasSystemOverride());
 
         Label status = new Label(ServerConfig.hasSystemOverride()
-                ? "Servidor fijado por parametro de arranque."
+                ? "Servidor fijado por parámetro de arranque."
                 : "");
         status.getStyleClass().add("settings-muted");
         status.setWrapText(true);
@@ -1258,15 +1251,15 @@ public class MainWindow {
                         chatView.onHidden();
                     }
                     context.getSession().clear();
-                    setStatus("Servidor actualizado. Inicia sesion de nuevo.");
+                    setStatus("Servidor actualizado. Inicia sesión de nuevo.");
                     showLogin();
                 } else {
                     setStatus("Servidor actualizado.");
                     status.setText("Servidor configurado: " + after);
                 }
             } catch (IllegalArgumentException ex) {
-                status.setText(ex.getMessage());
-                setStatus("URL de servidor no valida.");
+                status.setText("La dirección del servidor no es válida.");
+                setStatus("Dirección de servidor no válida.");
             }
         });
 
@@ -1283,7 +1276,7 @@ public class MainWindow {
                     chatView.onHidden();
                 }
                 context.getSession().clear();
-                setStatus("Servidor restablecido. Inicia sesion de nuevo.");
+                setStatus("Servidor restablecido. Inicia sesión de nuevo.");
                 showLogin();
             } else {
                 setStatus("Servidor restablecido.");
@@ -1351,12 +1344,12 @@ public class MainWindow {
 
         Label app = new Label("Recetas Familiares");
         app.getStyleClass().add("settings-about-title");
-        Label subtitle = new Label("Sistema familiar de gestion culinaria");
+        Label subtitle = new Label("Sistema familiar de gestión culinaria");
         subtitle.getStyleClass().add("settings-muted");
-        Label desc = new Label("Aplicacion de escritorio para guardar recetas, gestionar ingredientes, planificar menus, generar listas de compra y conservar notas familiares desde una interfaz unificada conectada al backend de Recetas Familiares.");
+        Label desc = new Label("Aplicación de escritorio para guardar recetas, gestionar ingredientes, planificar menús, generar listas de compra y conservar notas familiares desde una interfaz unificada conectada al backend de Recetas Familiares.");
         desc.setWrapText(true);
         desc.getStyleClass().add("settings-about-description");
-        Label versionBadge = new Label("Version " + version);
+        Label versionBadge = new Label("Versión " + version);
         versionBadge.getStyleClass().add("settings-version-badge");
 
         VBox titlePanel = new VBox(8, app, subtitle, desc, versionBadge);
@@ -1370,20 +1363,20 @@ public class MainWindow {
 
         String[][] appRows = {
                 {"Creador", "Gipsybuho"},
-                {"Ano", "2026"},
-                {"Tecnologia", "JavaFX + Maven"},
+                {"Año", "2026"},
+                {"Tecnología", "JavaFX + Maven"},
                 {"Base de datos", "PostgreSQL mediante backend API"}
         };
 
         String[][] scopeRows = {
                 {"Recetas", "Ingredientes, pasos, fotos y PDF"},
                 {"Stock", "Caducidades y bajo stock familiar"},
-                {"Menus", "Planificacion semanal y mensual"},
-                {"Sincronizacion", "Backend compartido con Android e iOS"}
+                {"Menús", "Planificación semanal y mensual"},
+                {"Sincronización", "Backend compartido con Android e iOS"}
         };
 
         HBox cards = new HBox(16,
-                configPanel("Informacion de la aplicacion", null, aboutInfoGrid(appRows)),
+                configPanel("Información de la aplicación", null, aboutInfoGrid(appRows)),
                 configPanel("Cobertura funcional", null, aboutInfoGrid(scopeRows))
         );
         HBox.setHgrow(cards.getChildren().get(0), Priority.ALWAYS);
@@ -1419,12 +1412,12 @@ public class MainWindow {
 
         VBox content = new VBox(18, headerCard, cards,
                 configPanel("Actualizaciones",
-                        "Comprueba si hay una version mas nueva publicada. La descarga se abre en el "
-                                + "navegador; la aplicacion no instala nada por su cuenta.",
+                        "Comprueba si hay una versión más nueva publicada. La descarga se abre en el "
+                                + "navegador; la aplicación no instala nada por su cuenta.",
                         updateRow),
                 configPanel("Ayuda",
                         "El centro de ayuda reune todos los temas. Para la ayuda de la pantalla en "
-                                + "la que estes, usa el boton Ayuda del menu lateral o pulsa F1.",
+                                + "la que estés, usa el botón Ayuda del menú lateral o pulsa F1.",
                         helpRow));
         content.getStyleClass().add("settings-tab-content");
         return settingsScroll(content);
@@ -1467,7 +1460,7 @@ public class MainWindow {
         testBtn.getStyleClass().add("action-button-primary");
         testBtn.setOnAction(e -> testBackend(backendStatus));
 
-        Button refreshBtn = new Button("Actualizar diagnostico");
+        Button refreshBtn = new Button("Actualizar diagnóstico");
         refreshBtn.getStyleClass().add("action-button-secondary");
         refreshBtn.setOnAction(e -> diagnosticScroll.setContent(buildDiagnosticContent()));
 
@@ -1508,8 +1501,8 @@ public class MainWindow {
         String procId = System.getenv("PROCESSOR_IDENTIFIER");
         cpu.add(diagRow("Procesador", cpuWmi.getOrDefault("Name",
                 procId != null ? procId : System.getProperty("os.arch", "")).trim()));
-        cpu.add(diagRow("Nucleos", cpuWmi.getOrDefault("NumberOfCores", "?") + " fisicos / "
-                + cpuWmi.getOrDefault("NumberOfLogicalProcessors", String.valueOf(Runtime.getRuntime().availableProcessors())) + " logicos"));
+        cpu.add(diagRow("Núcleos", cpuWmi.getOrDefault("NumberOfCores", "?") + " físicos / "
+                + cpuWmi.getOrDefault("NumberOfLogicalProcessors", String.valueOf(Runtime.getRuntime().availableProcessors())) + " lógicos"));
         String mhz = cpuWmi.get("MaxClockSpeed");
         if (mhz != null && !mhz.isBlank()) {
             try {
@@ -1556,7 +1549,7 @@ public class MainWindow {
         String caption = gpuWmi.get("Caption");
         if (caption != null && !caption.isBlank()) {
             List<String[]> gpu = new ArrayList<>();
-            gpu.add(diagRow("Tarjeta grafica", caption.trim()));
+            gpu.add(diagRow("Tarjeta gráfica", caption.trim()));
             String vram = gpuWmi.get("AdapterRAM");
             if (vram != null && !vram.isBlank()) {
                 try {
@@ -1565,16 +1558,16 @@ public class MainWindow {
                     gpu.add(diagRow("Memoria GPU", vram.trim()));
                 }
             }
-            content.getChildren().add(diagSection("Graficos", gpu));
+            content.getChildren().add(diagSection("Gráficos", gpu));
         }
 
         List<String[]> sistema = new ArrayList<>();
         var bounds = javafx.stage.Screen.getPrimary().getBounds();
-        sistema.add(diagRow("Resolucion pantalla", (int) bounds.getWidth() + " x " + (int) bounds.getHeight() + " px"));
+        sistema.add(diagRow("Resolución pantalla", (int) bounds.getWidth() + " x " + (int) bounds.getHeight() + " px"));
         sistema.add(diagRow("Java (JVM)", System.getProperty("java.version", "?") + "  ·  " + System.getProperty("java.vendor", "")));
         sistema.add(diagRow("JavaFX", System.getProperty("javafx.version", "N/D")));
         sistema.add(diagRow("Backend configurado", backendUrl()));
-        sistema.add(diagRow("Sesion", context.getSession().isLoggedIn()
+        sistema.add(diagRow("Sesión", context.getSession().isLoggedIn()
                 ? "Activa (" + nullSafe(context.getSession().getEmail()) + ")" : "No iniciada"));
         sistema.add(diagRow("Tema", ThemeManager.getInstance().loadTheme().displayName() + " / " + ThemeManager.getInstance().loadMode()));
         content.getChildren().add(diagSection("Sistema", sistema));
@@ -1738,7 +1731,7 @@ public class MainWindow {
                 int code = connection.getResponseCode();
                 Platform.runLater(() -> status.setText("Backend responde: HTTP " + code));
             } catch (Exception ex) {
-                Platform.runLater(() -> status.setText("Backend no disponible: " + ex.getMessage()));
+                Platform.runLater(() -> status.setText("El servidor no responde. Comprueba la dirección y la red."));
             }
         });
     }

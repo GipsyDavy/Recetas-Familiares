@@ -8,12 +8,14 @@ import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.ui.state.RecipeListState;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
+
+import java.util.List;
 
 public class RecipeListView extends ScrollPane {
 
@@ -30,6 +32,9 @@ public class RecipeListView extends ScrollPane {
     private VBox skeletonPane;
     private Timeline skeletonShimmer;
     private boolean loadingRecipes;
+    /** Mientras se recarga la lista, la selección se pierde sin que nadie haya elegido otra receta. */
+    private boolean replacingItems;
+    private boolean openedFromSearch;
     private final RecipeListState state = new RecipeListState();
 
     public RecipeListView(AppContext context, Runnable onSync) {
@@ -61,6 +66,8 @@ public class RecipeListView extends ScrollPane {
         listView.getStyleClass().add("recipe-list");
         listView.setCellFactory(lv -> new RecipeCell());
         listView.getSelectionModel().selectedItemProperty().addListener((obs, old, recipe) -> {
+            if (replacingItems) return;
+            openedFromSearch = false;
             if (recipe != null) detailView.load(recipe);
             else detailView.showEmpty();
         });
@@ -96,8 +103,43 @@ public class RecipeListView extends ScrollPane {
         splitPane.setDividerPositions(0.35);
     }
 
-    public void filterBy(String query) {
-        searchField.setText(query != null ? query : "");
+    /** Abre la receta elegida en la búsqueda, aunque no esté en la página cargada. */
+    public void open(RecipeDtos.RecipeDto recipe) {
+        searchField.clear();
+        openedFromSearch = true;
+        select(recipe, true);
+        detailView.load(recipe);
+    }
+
+    private void select(RecipeDtos.RecipeDto recipe, boolean scroll) {
+        replacingItems = true;
+        listView.getSelectionModel().clearSelection();
+        for (int i = 0; i < listView.getItems().size(); i++) {
+            if (recipe.id().equals(listView.getItems().get(i).id())) {
+                listView.getSelectionModel().select(i);
+                if (scroll) listView.scrollTo(i);
+                break;
+            }
+        }
+        replacingItems = false;
+    }
+
+    /**
+     * Cambia el contenido de la lista sin cerrar la receta que se está viendo. Al añadir otra página,
+     * la lista no se mueve de donde estaba y la receta es la misma: no hace falta volver a cargarla.
+     */
+    private void replaceItems(List<RecipeDtos.RecipeDto> items, boolean firstPage) {
+        RecipeDtos.RecipeDto shown = detailView.shownRecipe();
+        replacingItems = true;
+        context.getRecipeRepository().getCache().replaceAll(items);
+        replacingItems = false;
+        RecipeDtos.RecipeDto kept = RecipeListState.afterRefresh(items, shown, openedFromSearch);
+        if (kept != null) {
+            select(kept, firstPage);
+            if (firstPage) detailView.load(kept);
+        } else if (shown != null) {
+            detailView.showEmpty();
+        }
     }
 
     public void refresh() {
@@ -115,8 +157,7 @@ public class RecipeListView extends ScrollPane {
                     if (!java.util.Objects.equals(familyAtStart, context.getSession().getFamilyId())) {
                         return;
                     }
-                    context.getRecipeRepository().getCache().replaceAll(
-                            RecipeListState.firstPage(page.items()));
+                    replaceItems(RecipeListState.firstPage(page.items()), true);
                     state.onFirstPageLoaded(page.totalPages());
                     loadingRecipes = false;
                     stopSkeletonShimmer();
@@ -137,8 +178,10 @@ public class RecipeListView extends ScrollPane {
         VBox pane = new VBox(12);
         pane.setPadding(new Insets(8));
         for (int i = 0; i < 5; i++) {
-            Rectangle title = new Rectangle(200, 14, Color.web("#E0D0C0"));
-            Rectangle meta = new Rectangle(120, 10, Color.web("#E0D0C0"));
+            Rectangle title = new Rectangle(200, 14);
+            Rectangle meta = new Rectangle(120, 10);
+            title.getStyleClass().add("skeleton-bar");
+            meta.getStyleClass().add("skeleton-bar");
             HBox row = new HBox(8, title, meta);
             pane.getChildren().add(row);
         }
@@ -182,8 +225,8 @@ public class RecipeListView extends ScrollPane {
                     if (!java.util.Objects.equals(familyAtStart, context.getSession().getFamilyId())) {
                         return;
                     }
-                    context.getRecipeRepository().getCache().replaceAll(RecipeListState.appendPage(
-                            context.getRecipeRepository().getCache().getItems(), page.items()));
+                    replaceItems(RecipeListState.appendPage(
+                            context.getRecipeRepository().getCache().getItems(), page.items()), false);
                     state.onNextPageLoaded(nextPage, page.totalPages());
                     loadMoreBtn.setDisable(false);
                     updateRecipeCount();
@@ -202,7 +245,7 @@ public class RecipeListView extends ScrollPane {
         boolean show = state.shouldShowLoadMore(searchField.getText());
         loadMoreBtn.setVisible(show);
         loadMoreBtn.setManaged(show);
-        if (show) loadMoreBtn.setText("Cargar más  (página " + (state.currentPage() + 2) + " de " + "...)");
+        if (show) loadMoreBtn.setText(state.loadMoreText());
     }
 
     private void openNewRecipeForm() {
@@ -277,7 +320,7 @@ public class RecipeListView extends ScrollPane {
             StringBuilder sb = new StringBuilder();
             if (r.servings() != null) sb.append(r.servings()).append(" pers.  ");
             if (r.prepMinutes() != null) sb.append(r.prepMinutes()).append(" min");
-            if (r.difficulty() != null) sb.append("  ·  ").append(r.difficulty());
+            if (r.difficulty() != null) sb.append("  ·  ").append(UserText.difficulty(r.difficulty()));
             String creator = creatorLabel(r);
             if (creator != null) sb.append("  ·  Por ").append(creator);
             return sb.toString().trim();

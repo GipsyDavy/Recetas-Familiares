@@ -19,6 +19,7 @@ import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingLis
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions;
 import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions.ShoppingSuggestion;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
 import java.math.BigDecimal;
@@ -125,7 +126,7 @@ public class ShoppingListView extends VBox {
                 Platform.runLater(() -> {
                     if (stale(started)) return;
                     listView.getItems().setAll(lists);
-                    statusLabel.setText(lists.size() + " listas");
+                    statusLabel.setText(UserText.count(lists.size(), "lista", "listas"));
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText(loadErrorText(ex)));
@@ -483,7 +484,7 @@ public class ShoppingListView extends VBox {
                 parsed.set(ShoppingSuggestions.parseQuantity(quantity.getText()));
                 ShoppingListRepository.validateItemFields(name.getText(), parsed.get(), unit.getText(), note.getText());
             } catch (IllegalArgumentException ex) {
-                error.setText(ex.getMessage());
+                error.setText(UserText.error(ex));
                 event.consume();
             }
         });
@@ -593,7 +594,7 @@ public class ShoppingListView extends VBox {
 
     /** Mensaje claro sin detalles técnicos: sin red, dato inválido o fallo genérico. */
     private static String errorText(Throwable ex, String offlineText) {
-        if (ex instanceof IllegalArgumentException) return ex.getMessage();
+        if (ex instanceof IllegalArgumentException) return UserText.error(ex);
         if (ex instanceof ApiException api && api.getHttpStatus() == 0) return offlineText;
         if (ex instanceof ApiException api && api.getHttpStatus() == 403) return FORBIDDEN;
         return NOT_SAVED;
@@ -688,7 +689,7 @@ public class ShoppingListView extends VBox {
             Files.writeString(file.toPath(), text, StandardCharsets.UTF_8);
             statusLabel.setText("Lista exportada: " + file.getName() + " ✓");
         } catch (Exception ex) {
-            statusLabel.setText("Error al exportar: " + ex.getMessage());
+            statusLabel.setText("No se ha podido exportar. " + UserText.error(ex));
         }
     }
 
