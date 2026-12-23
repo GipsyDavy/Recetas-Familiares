@@ -745,7 +745,7 @@ tasks:
     name: "Lo nuevo en despensa, notas y compra se guarda en la familia en la que se empezó, y las cantidades con coma no se pierden"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "9da301aa54a8061dc8b33db3dd804f47ef8b984c"
     blockers_open: 0

@@ -20,10 +20,11 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
   se recorre, y solo se deja de exigir de quién es la marca) y H140 (solo cuentan las marcas quitadas que siguen pendientes).
 - **Ronda 1:** Codex pidió cambios sin hallar defectos que bloqueen: dos Bajas, ya corregidas (R150, el aviso del umbral; R151, la prueba de R140), y no buscó
   otras vías por las que algo pase de una familia a otra. Antigravity no llegó a revisar, por un error 404 del servicio. Su ronda 1 va con el código corregido.
-- **Búsqueda de otras vías, hecha por Claude Code leyendo el código de Android:** los productos, ingredientes, pasos, fotos, menús, valoraciones y favoritos se
+- **Búsqueda de otras vías, hecha por Claude Code leyendo el código de Android, y completada por Antigravity:** los productos, ingredientes, pasos, fotos, menús, valoraciones y favoritos se
   crean sobre una lista o receta, y los mensajes privados, en una conversación, que han de ser de la familia activa, aquí o en el servidor. Queda el chat de la familia, que toma la familia al enviar: si
   cambia sola (`refreshFamiliesFromServer`), el chat abierto no se cierra. El servidor corta la conexión de quien deja la familia y sin ella
-  no se envía, así que solo cabe en el instante entre las dos cosas. Es anterior, y va al sprint 6.1 (**C1**, Baja).
+  no se envía, así que solo cabe en el instante entre las dos cosas (**C1**, Baja). Y quedan invitar, cambiar roles o datos de miembros, expulsar,
+  abrir una conversación privada y la foto del grupo, que también toman la familia al enviar (**H151**, Media). Todo es anterior, y va al sprint 2.3c, antes de publicar Android.
 - **Visto y no corregido:** los formularios de despensa y notas no se desplazan. En una pantalla baja, el botón de guardar puede quedar fuera. Para el sprint 3.2.
 - **Validado sobre `c0de4b0`:** 413 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Se introdujeron a propósito 22 errores, uno a uno, en lo que cambia y en la comparación de R140, y todos hacen fallar las pruebas; dos no se detectaban al principio y se añadió su prueba. Sin probar en el emulador ni en un móvil real.
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
@@ -48,7 +49,10 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Siguiente paso:** ronda 2 de Codex y 1 de Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Revisión:** aprobada con reservas por [Codex](docs/operations/validation/fix-2026-12-23-familia-formulario/codex.md) (ronda 2; R160 y R161, Bajas, pruebas que van con el 2.3b) y por
+  [Antigravity](docs/operations/validation/fix-2026-12-23-familia-formulario/antigravity.md) (ronda 1; H150 a H153), sin bloqueantes. H150 y H152, sobre cómo
+  se muestran los avisos, van al 3.2; H151, al 2.3c; H153 está corregido en la hoja de ruta.
+- **Siguiente paso:** fusionar la PR con la CI en verde. Después, el sprint 2.3a, que despliega el servidor.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
