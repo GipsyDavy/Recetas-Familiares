@@ -20,6 +20,9 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   2.2: perderlo sería peor que volver a subirlo.
 - **R160 y R161:** las pruebas que pidió Codex en el 2.2b.
 - **Validado sobre `301a393`:** 438 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 38 casos probados; uno de ellos solo después de ampliar una prueba. Sin probar en el emulador ni en un móvil real.
+- **Ronda 1:** Codex pide cambios por cuatro bloqueantes: el diálogo podía enseñar un instante avisos de la familia anterior (**R180**, Alta), «Entendido» podía olvidar uno
+  que aún no se había pintado (**R181**, Alta) u otro posterior de lo mismo (**R182**, Alta), y el resultado dependía de cómo repartiera el servidor la descarga en
+  páginas (**R183**, Media). Antigravity aprueba con reservas (H170 a H174). Se corrigen los cuatro y, de paso, R184, R186, H170, H171, H172 y casi todo H173.
 - **Residuos de los avisos:** si, mientras se guarda un cambio propio, la misma persona mira esa sección en otro dispositivo, el cambio le puede salir como
   novedad (**R170**, Media). Una hora de visita adelantada que dejara el servidor anterior puede tapar novedades hasta que el reloj la pase (**R171**, Baja).
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
@@ -43,7 +46,7 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
   - Publicada con Room 6, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** corregir, validar y pedir la ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
