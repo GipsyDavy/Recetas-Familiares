@@ -948,10 +948,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: de dónde sale la familia en cada acción de miembros, foto, chat familiar y chat privado, respuestas que llegan tarde, y entrada en otra familia"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "aa38007362e8ccc999d205969525cb674b1657fa"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Alta (R223, al vaciar el chat familiar y cerrarlo antes de que responda el servidor, lo borrado vuelve a verse al reabrirlo) y una Baja de pruebas (R224). R223 está reproducida con una prueba. Con la autorización del usuario del 2026-12-23 para decidir cuando se agotan las rondas, Claude Code opta por corregirlas en una sucesora H, sin aceptar ningún riesgo"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: datos entre familias, qué ve la persona cuando su familia cambia sola, diálogos y chats abiertos, textos y proporción de la solución"
