@@ -318,6 +318,7 @@ public class RecipeListView extends HBox {
         if (shown.isEmpty()) startSkeletonShimmer();
         String family = context.getSession().getFamilyId();
         if (!Objects.equals(family, boardFamily)) {
+            if (boardFamily != null) closeRecipe();
             boardFamily = family;
             today.clear();
             today.render(List.of());
@@ -382,13 +383,17 @@ public class RecipeListView extends HBox {
 
     private void showFirstPage(List<RecipeDto> items) {
         RecipeDto open = detailView.shownRecipe();
+        // La que venía de otra página no falta porque la hayan borrado: sincronizar no se la quita a quien la lee
+        boolean fromLaterPage = open != null && context.getRecipeRepository().getCache().getItems().stream()
+                .skip(PAGE_SIZE).anyMatch(recipe -> open.id().equals(recipe.id()));
         context.getRecipeRepository().getCache().replaceAll(items);
         showFiltered();
-        RecipeDto kept = RecipeListState.afterRefresh(items, open, openedFromSearch);
+        RecipeDto kept = RecipeListState.afterRefresh(items, open, openedFromSearch || fromLaterPage);
+        openedFromSearch |= kept != null && fromLaterPage;
         if (kept != null) {
             detailView.load(kept);
             select(kept, true);
-        } else if (open != null) {
+        } else {
             closeRecipe();
         }
     }

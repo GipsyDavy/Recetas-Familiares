@@ -976,7 +976,7 @@ public class RecipeDetailView extends StackPane {
             try {
                 context.getRecipeRepository().delete(recipeId);
                 Platform.runLater(() -> {
-                    showEmpty();
+                    if (currentRecipe != null && recipeId.equals(currentRecipe.id())) showEmpty();
                     onRecipeChanged.run();
                 });
             } catch (Exception ex) {
