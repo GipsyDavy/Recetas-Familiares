@@ -10,6 +10,7 @@ import javafx.stage.FileChooser;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -123,7 +124,7 @@ public class WeeklyMenuView extends ScrollPane {
                         context.getMenuRepository().loadForWeek(weekStart);
                 Platform.runLater(() -> {
                     populateCells(items);
-                    statusLabel.setText(items.size() + " entradas esta semana");
+                    statusLabel.setText(UserText.count(items.size(), "entrada", "entradas") + " esta semana");
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("No se pudo cargar el menú."));
@@ -137,7 +138,7 @@ public class WeeklyMenuView extends ScrollPane {
      * "Recetas" dejaria todas las celdas sin miniatura. refresh() llama aqui en cada
      * apertura del menu para tener siempre una copia reciente de las recetas
      * disponible. El merge es no destructivo (mergeById), asi que repetir esta llamada
-     * no pisa una pagina mas grande que otra vista (p.ej. Recetas con "Cargar más")
+     * no pisa una página más grande que otra vista (p.ej. Recetas con "Cargar más")
      * haya dejado en la misma cache compartida.
      *
      * NUNCA llamar desde el JavaFX Application Thread: hace red. Un fallo aqui no debe
@@ -178,7 +179,7 @@ public class WeeklyMenuView extends ScrollPane {
                         .toList();
                 Platform.runLater(() -> {
                     populateMonthCells(monthStart, calendarStart, monthItems);
-                    statusLabel.setText(monthItems.size() + " entradas este mes");
+                    statusLabel.setText(UserText.count(monthItems.size(), "entrada", "entradas") + " este mes");
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("No se pudo cargar el menú."));
@@ -437,7 +438,7 @@ public class WeeklyMenuView extends ScrollPane {
                     context.getMenuRepository().assign(selected.id(), date, mealType);
                     Platform.runLater(this::refresh);
                 } catch (Exception ex) {
-                    Platform.runLater(() -> statusLabel.setText("Error al asignar: " + ex.getMessage()));
+                    Platform.runLater(() -> statusLabel.setText("No se ha podido añadir al menú. " + UserText.error(ex)));
                 }
             });
         });
@@ -460,7 +461,7 @@ public class WeeklyMenuView extends ScrollPane {
                             context.getMenuRepository().remove(item.id());
                             Platform.runLater(this::refresh);
                         } catch (Exception ex) {
-                            Platform.runLater(() -> statusLabel.setText("Error al eliminar: " + ex.getMessage()));
+                            Platform.runLater(() -> statusLabel.setText("No se ha podido quitar del menú. " + UserText.error(ex)));
                         }
                     });
                 });
@@ -483,7 +484,7 @@ public class WeeklyMenuView extends ScrollPane {
                 Files.writeString(file.toPath(), content, StandardCharsets.UTF_8);
                 Platform.runLater(() -> statusLabel.setText("Menú exportado: " + file.getName()));
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error al exportar: " + ex.getMessage()));
+                Platform.runLater(() -> statusLabel.setText("No se ha podido exportar. " + UserText.error(ex)));
             }
         });
     }

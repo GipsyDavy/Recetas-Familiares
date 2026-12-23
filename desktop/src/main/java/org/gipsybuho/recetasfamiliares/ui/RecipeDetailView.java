@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.ui;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
@@ -20,6 +21,7 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -42,7 +44,7 @@ public class RecipeDetailView extends VBox {
     private final VBox ratingsBox = new VBox(10);
     private final Label ratingsStatusLabel = new Label();
     private final Label statusLabel = new Label();
-    private final HBox actionBar = new HBox(10);
+    private final FlowPane actionBar = new FlowPane(10, 8);
     private final Button favBtn = new Button("♡  Favorito");
     private final Button addPhotoBtn = new Button("Añadir foto");
     private final Button copyFamilyBtn = new Button("Copiar a familia");
@@ -112,9 +114,8 @@ public class RecipeDetailView extends VBox {
         deleteBtn.getStyleClass().addAll("action-button-secondary", "delete-button");
         deleteBtn.setOnAction(e -> confirmDelete());
 
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        actionBar.getChildren().addAll(spacer, favBtn, addPhotoBtn, cookingBtn, webBtn, copyBtn, copyFamilyBtn, exportBtn, pdfBtn, editBtn, deleteBtn);
+        actionBar.setAlignment(Pos.CENTER_RIGHT);
+        actionBar.getChildren().addAll(favBtn, addPhotoBtn, cookingBtn, webBtn, copyBtn, copyFamilyBtn, exportBtn, pdfBtn, editBtn, deleteBtn);
         actionBar.setPadding(new Insets(12, 16, 8, 16));
         actionBar.setVisible(false);
         actionBar.setManaged(false);
@@ -199,6 +200,11 @@ public class RecipeDetailView extends VBox {
                 });
             }
         });
+    }
+
+    /** La receta que se está viendo, o null si ninguna. */
+    RecipeDtos.RecipeDto shownRecipe() {
+        return currentRecipe;
     }
 
     public void showEmpty() {
@@ -313,7 +319,6 @@ public class RecipeDetailView extends VBox {
                 // Se mantiene el hueco vacio; el usuario puede recargar la vista
             }
         });
-        imageView.setStyle("-fx-background-color: #FAF7F2; -fx-border-color: #C17D52; -fx-border-radius: 4;");
 
         MenuItem deleteItem = new MenuItem("Eliminar foto");
         deleteItem.setOnAction(e -> deletePhoto(photo));
@@ -358,7 +363,7 @@ public class RecipeDetailView extends VBox {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     addPhotoBtn.setDisable(false);
-                    photosStatusLabel.setText("Error al subir foto: " + ex.getMessage());
+                    photosStatusLabel.setText("No se ha podido subir la foto. " + UserText.error(ex));
                 });
             }
         });
@@ -375,7 +380,7 @@ public class RecipeDetailView extends VBox {
                 context.getRecipeRepository().deletePhoto(familyId(recipe), recipe.id(), photo.id());
                 Platform.runLater(this::loadAndRenderPhotos);
             } catch (Exception ex) {
-                Platform.runLater(() -> photosStatusLabel.setText("Error al eliminar foto: " + ex.getMessage()));
+                Platform.runLater(() -> photosStatusLabel.setText("No se ha podido eliminar la foto. " + UserText.error(ex)));
             }
         });
     }
@@ -582,7 +587,7 @@ public class RecipeDetailView extends VBox {
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    statusLabel.setText("Error al cambiar favorito: " + ex.getMessage());
+                    statusLabel.setText("No se ha podido cambiar el favorito. " + UserText.error(ex));
                     statusLabel.setVisible(true);
                     favBtn.setDisable(false);
                 });
@@ -653,7 +658,7 @@ public class RecipeDetailView extends VBox {
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    statusLabel.setText("Error al eliminar: " + ex.getMessage());
+                    statusLabel.setText("No se ha podido eliminar la receta. " + UserText.error(ex));
                     statusLabel.setVisible(true);
                 });
             }
@@ -674,7 +679,7 @@ public class RecipeDetailView extends VBox {
         int totalMin = (currentRecipe.prepMinutes() != null ? currentRecipe.prepMinutes() : 0)
                      + (currentRecipe.cookMinutes() != null ? currentRecipe.cookMinutes() : 0);
         if (totalMin > 0) meta.add(totalMin + " min");
-        if (currentRecipe.difficulty() != null) meta.add(currentRecipe.difficulty());
+        if (currentRecipe.difficulty() != null) meta.add(UserText.difficulty(currentRecipe.difficulty()));
         if (!meta.isEmpty()) sb.append(String.join("  ·  ", meta)).append("\n");
 
         if (currentRecipe.description() != null && !currentRecipe.description().isBlank()) {
@@ -810,7 +815,7 @@ public class RecipeDetailView extends VBox {
         int totalMin = (currentRecipe.prepMinutes() != null ? currentRecipe.prepMinutes() : 0)
                      + (currentRecipe.cookMinutes() != null ? currentRecipe.cookMinutes() : 0);
         if (totalMin > 0) meta.add(totalMin + " min");
-        if (currentRecipe.difficulty() != null) meta.add(currentRecipe.difficulty());
+        if (currentRecipe.difficulty() != null) meta.add(UserText.difficulty(currentRecipe.difficulty()));
         if (!meta.isEmpty()) sb.append(String.join("  ·  ", meta)).append("\n");
 
         if (currentRecipe.description() != null && !currentRecipe.description().isBlank()) {
@@ -854,7 +859,7 @@ public class RecipeDetailView extends VBox {
             statusLabel.setText("Receta exportada: " + file.getName() + " ✓");
             statusLabel.setVisible(true);
         } catch (Exception ex) {
-            statusLabel.setText("Error al exportar: " + ex.getMessage());
+            statusLabel.setText("No se ha podido exportar. " + UserText.error(ex));
             statusLabel.setVisible(true);
         }
     }
@@ -914,7 +919,7 @@ public class RecipeDetailView extends VBox {
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    statusLabel.setText("Error al exportar PDF: " + ex.getMessage());
+                    statusLabel.setText("No se ha podido exportar el PDF. " + UserText.error(ex));
                     statusLabel.setVisible(true);
                 });
             }
@@ -970,7 +975,7 @@ public class RecipeDetailView extends VBox {
         if (r.servings() != null) sb.append(r.servings()).append(" personas  ");
         if (r.prepMinutes() != null) sb.append("Prep: ").append(r.prepMinutes()).append(" min  ");
         if (r.cookMinutes() != null) sb.append("Cocción: ").append(r.cookMinutes()).append(" min  ");
-        if (r.difficulty() != null) sb.append(r.difficulty());
+        if (r.difficulty() != null) sb.append(UserText.difficulty(r.difficulty()));
         String creator = creatorLabel(r);
         if (creator != null) sb.append("  ·  Por ").append(creator);
         return sb.toString().trim();
