@@ -742,8 +742,8 @@ class ConcurrentEditSyncTest {
     private suspend fun createWithoutResponse(): FakeStockAndNotes {
         val server = FakeStockAndNotes()
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { server.everything() }
-        stock.create("Arroz", 2.0, null, null, null, null)
-        notes.create("Compra", "Leche", false)
+        stock.create("Arroz", 2.0, null, null, null, null, sessionStore.formOwner())
+        notes.create("Compra", "Leche", false, sessionStore.formOwner())
         whilePushing { server.receive(pushed.last()); throw IOException("respuesta perdida") }
         runCatching { sync.pushThenPull() }
         whilePushing { server.receive(pushed.last()) }
@@ -876,8 +876,8 @@ class ConcurrentEditSyncTest {
     /** Con espacios de más pasarían del límite del servidor, que rechazaría el lote entero. */
     @Test
     fun `despensa y notas se guardan sin espacios en los extremos`() = runTest {
-        stock.create(" Arroz ", 2.0, " ", null, null, " Integral ")
-        notes.create(" Compra ", " Leche ", false)
+        stock.create(" Arroz ", 2.0, " ", null, null, " Integral ", sessionStore.formOwner())
+        notes.create(" Compra ", " Leche ", false, sessionStore.formOwner())
         val item = database.stockDao().observeStock(FAMILY_ID).first().single()
         val note = database.familyNoteDao().observeNotes(FAMILY_ID).first().single()
         assertEquals(listOf("Arroz", null, "Integral"), listOf(item.name, item.unit, item.note))
@@ -1428,6 +1428,23 @@ class ConcurrentEditSyncTest {
 
         assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
         assertEquals(2L, database.favoriteRecipeDao().findRemoved("r-1", FAMILY_ID).single { it.id == marked }.syncVersion)
+    }
+
+    /** Marcar por REST lo que ya está marcado también suma una versión: quitarlo después deja justo la que esperaba la marca de aquí. */
+    @Test
+    fun `una marca que no llego no deshace que otra persona la quite despues con la misma version`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
+        repeat(2) { favorites.toggle("r-1") }
+        whilePushing { throw IOException("no llega") }
+        runCatching { sync.pushThenPull() }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(5L).copy(deleted = true)))
+        whilePushing { page() }
+
+        sync.pushThenPull()
+
+        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+        assertEquals(emptyList<Any>(), database.favoriteRecipeDao().findPendingCreate(FAMILY_ID))
     }
 
     /** Otra persona ya la había marcado: no queda nada que subir y, si después la quita, se queda quitada. */

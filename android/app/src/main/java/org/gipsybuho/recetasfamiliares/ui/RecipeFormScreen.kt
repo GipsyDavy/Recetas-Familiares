@@ -82,7 +82,7 @@ internal fun RecipeForm(
     var error       by remember { mutableStateOf<String?>(null) }
     var saving      by remember { mutableStateOf(false) }
     // Al abrirlo: si la familia activa cambia mientras se escribe, la receta no puede acabar en la otra
-    val owner       = remember { viewModel.newRecipeOwner() }
+    val owner       = remember { viewModel.formOwner() }
 
     val ingredients: SnapshotStateList<IngredientDraft> = remember(initialIngredients) {
         if (initialIngredients.isNotEmpty())

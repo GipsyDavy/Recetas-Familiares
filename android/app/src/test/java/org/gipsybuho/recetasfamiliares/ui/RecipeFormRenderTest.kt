@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.gipsybuho.recetasfamiliares.data.repository.RecipeOwner
+import org.gipsybuho.recetasfamiliares.data.repository.FormOwner
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +25,7 @@ class RecipeFormRenderTest {
     val compose = createComposeRule()
 
     private val viewModel = mockk<RecetasViewModel>(relaxed = true)
-    private val opened = RecipeOwner("fam-1", "user-1", 0)
+    private val opened = FormOwner("fam-1", "user-1", 0)
 
     /** El campo del título queda fuera de pantalla al llegar al botón: el motivo tiene que verse junto a él. */
     @Test
@@ -51,8 +51,11 @@ class RecipeFormRenderTest {
     /** La receta es de la familia en la que se empezó, aunque la activa cambie antes de guardar. */
     @Test
     fun `se guarda para la familia que estaba activa al abrirlo`() {
-        every { viewModel.newRecipeOwner() } returnsMany listOf(opened, RecipeOwner("fam-2", "user-1", 0))
+        var active = opened
+        every { viewModel.formOwner() } answers { active }
         showNewRecipe()
+        compose.waitForIdle()
+        active = FormOwner("fam-2", "user-1", 0)
         writeTitle()
 
         save()

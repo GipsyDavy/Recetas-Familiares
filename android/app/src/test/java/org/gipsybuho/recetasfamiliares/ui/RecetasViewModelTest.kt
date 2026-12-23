@@ -30,7 +30,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
-import org.gipsybuho.recetasfamiliares.data.repository.RecipeOwner
+import org.gipsybuho.recetasfamiliares.data.repository.FormOwner
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeRepository
 import org.gipsybuho.recetasfamiliares.data.repository.StockRepository
 import org.gipsybuho.recetasfamiliares.data.repository.UserRepository
@@ -305,7 +305,7 @@ class RecetasViewModelTest {
         val messages = mutableListOf<String>()
         backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
         val input = RecipeInput("Tarta")
-        val owner = RecipeOwner("fam-1", "user-1", 0)
+        val owner = FormOwner("fam-1", "user-1", 0)
         var closed = 0
 
         viewModel.createRecipe(input, owner, onSaved = { closed++ }, onError = { throw AssertionError(it) })
@@ -315,6 +315,22 @@ class RecetasViewModelTest {
         coVerify(exactly = 1) { recipeRepository.create(input, owner) }
         coVerify(exactly = 1) { syncRepository.syncUntilComplete() }
         assertEquals(listOf("Receta creada"), messages)
+    }
+
+    @Test
+    fun `un articulo y una nota se guardan para quien abrio el formulario`() = runTest(mainDispatcherRule.dispatcher) {
+        every { container.syncRepository } returns mockk(relaxed = true)
+        givenStockAndNotesAnswer(null)
+        val viewModel = buildViewModel()
+        val owner = FormOwner("otra-familia", "otra-persona", 7)
+
+        viewModel.createStockItem("Sal", null, null, null, null, null, owner) {}
+        advanceUntilIdle()
+        viewModel.createNote("Nota", "Texto", false, owner) {}
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { stockRepository.create("Sal", null, null, null, null, null, owner) }
+        coVerify(exactly = 1) { familyNoteRepository.create("Nota", "Texto", false, owner) }
     }
 
     /** Con red no puede quedarse esperando al worker: cerrar la sesión entretanto lo perdería. */
@@ -394,33 +410,33 @@ class RecetasViewModelTest {
     fun `dos toques seguidos en guardar crean un solo articulo`() = runTest(mainDispatcherRule.dispatcher) {
         every { container.syncRepository } returns mockk(relaxed = true)
         val written = kotlinx.coroutines.CompletableDeferred<String?>()
-        coEvery { stockRepository.create(any(), any(), any(), any(), any(), any()) } coAnswers { written.await() }
+        coEvery { stockRepository.create(any(), any(), any(), any(), any(), any(), any()) } coAnswers { written.await() }
         val viewModel = buildViewModel()
         var closed = 0
 
-        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null) { closed++ } }
+        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null, null) { closed++ } }
         advanceUntilIdle()
         written.complete(null)
         advanceUntilIdle()
         assertEquals(1, closed)
-        coVerify(exactly = 1) { stockRepository.create(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { stockRepository.create(any(), any(), any(), any(), any(), any(), any()) }
 
-        viewModel.createStockItem("Pan", null, null, null, null, null) { closed++ }
+        viewModel.createStockItem("Pan", null, null, null, null, null, null) { closed++ }
         advanceUntilIdle()
         assertEquals("el siguiente sí se guarda", 2, closed)
     }
 
     private fun givenStockAndNotesAnswer(problem: String?) {
-        coEvery { stockRepository.create(any(), any(), any(), any(), any(), any()) } returns problem
+        coEvery { stockRepository.create(any(), any(), any(), any(), any(), any(), any()) } returns problem
         coEvery { stockRepository.update(any(), any(), any(), any(), any(), any(), any()) } returns problem
-        coEvery { familyNoteRepository.create(any(), any(), any()) } returns problem
+        coEvery { familyNoteRepository.create(any(), any(), any(), any()) } returns problem
         coEvery { familyNoteRepository.update(any(), any(), any(), any()) } returns problem
     }
 
     private fun saveStockAndNotes(viewModel: RecetasViewModel, onSaved: () -> Unit) = listOf<Pair<String, () -> Unit>>(
-        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, onSaved) },
+        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, null, onSaved) },
         FORBIDDEN_STOCK to { viewModel.updateStockItem(mockk(relaxed = true), "Sal", null, null, null, null, null, onSaved) },
-        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, null, onSaved) },
         FORBIDDEN_NOTE to { viewModel.updateNote(mockk(relaxed = true), "Nota", "Texto", false, onSaved) }
     )
 

@@ -94,13 +94,16 @@ internal fun NotesScreen(
         Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(Spacing.xl)) {
             when {
-                showCreateForm -> NoteForm(
-                    initialTitle = "", initialBody = "", initialPinned = false,
-                    onSave = { title, body, pinned ->
-                        viewModel.createNote(title, body, pinned) { showCreateForm = false }
-                    },
-                    onCancel = { showCreateForm = false }
-                )
+                showCreateForm -> {
+                    val owner = remember { viewModel.formOwner() }
+                    NoteForm(
+                        initialTitle = "", initialBody = "", initialPinned = false,
+                        onSave = { title, body, pinned ->
+                            viewModel.createNote(title, body, pinned, owner) { showCreateForm = false }
+                        },
+                        onCancel = { showCreateForm = false }
+                    )
+                }
                 editingNote != null -> NoteForm(
                     initialTitle = editingNote!!.title, initialBody = editingNote!!.body,
                     initialPinned = editingNote!!.pinned,

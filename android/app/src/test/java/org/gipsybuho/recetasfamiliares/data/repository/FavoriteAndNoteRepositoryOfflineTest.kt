@@ -39,6 +39,8 @@ class FavoriteAndNoteRepositoryOfflineTest {
     fun setUp() {
         every { sessionStore.familyId } returns FAMILY_ID
         every { sessionStore.familyIdFlow } returns MutableStateFlow(FAMILY_ID)
+        every { sessionStore.userId } returns "user-1"
+        every { sessionStore.cacheGeneration } returns 0
         every { database.recipeDao() } returns recipeDao
         every { database.favoriteRecipeDao() } returns favoriteDao
         every { database.familyNoteDao() } returns noteDao
@@ -108,7 +110,7 @@ class FavoriteAndNoteRepositoryOfflineTest {
         val saved = slot<List<FamilyNoteEntity>>()
         coEvery { noteDao.upsertAll(capture(saved)) } just Runs
 
-        noteRepository.create("Comprar", "Pan y leche", pinned = true)
+        noteRepository.create("Comprar", "Pan y leche", pinned = true, OWNER)
 
         val note = saved.captured.single()
         assertEquals(FAMILY_ID, note.familyId)
@@ -161,14 +163,14 @@ class FavoriteAndNoteRepositoryOfflineTest {
     fun `una nota que el servidor no admite no se guarda y se dice`() = runTest {
         coEvery { noteDao.findByIds(listOf("n1")) } returns listOf(note("n1", syncVersion = 6L))
         val invalid = listOf<suspend () -> Any?>(
-            { noteRepository.create("Comprar", " ", pinned = false) },
-            { noteRepository.create(" ", "Pan", pinned = false) },
-            { noteRepository.create("a".repeat(181), "Pan", pinned = false) },
+            { noteRepository.create("Comprar", " ", pinned = false, OWNER) },
+            { noteRepository.create(" ", "Pan", pinned = false, OWNER) },
+            { noteRepository.create("a".repeat(181), "Pan", pinned = false, OWNER) },
             { noteRepository.update(note("n1", syncVersion = 6L), "Nota", "a".repeat(4001), pinned = false) }
         )
 
         assertEquals(List(invalid.size) { INVALID_NOTE }, invalid.map { it() })
-        assertEquals(null, noteRepository.create("a".repeat(180), "a".repeat(4000), pinned = false))
+        assertEquals(null, noteRepository.create("a".repeat(180), "a".repeat(4000), pinned = false, OWNER))
         coVerify(exactly = 1) { noteDao.upsertAll(any()) }
     }
 
@@ -182,6 +184,7 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
     private companion object {
         const val FAMILY_ID = "fam-1"
+        val OWNER = FormOwner(FAMILY_ID, "user-1", 0)
 
         fun favorite(id: String, recipeId: String, syncVersion: Long) = FavoriteRecipeEntity(
             id = id,

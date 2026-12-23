@@ -84,7 +84,8 @@ import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
 import org.gipsybuho.recetasfamiliares.data.repository.NOT_SAVED
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
-import org.gipsybuho.recetasfamiliares.data.repository.RecipeOwner
+import org.gipsybuho.recetasfamiliares.data.repository.FormOwner
+import org.gipsybuho.recetasfamiliares.data.repository.formOwner
 import org.gipsybuho.recetasfamiliares.sync.ExpiryNotificationWorker
 import org.gipsybuho.recetasfamiliares.sync.SyncWorker
 import java.util.concurrent.TimeUnit
@@ -967,10 +968,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun newRecipeOwner(): RecipeOwner? = container.recipeRepository.newRecipeOwner()
+    /** Hay que pedirlo al abrir el formulario: la familia activa puede cambiar antes de guardar. */
+    fun formOwner(): FormOwner? = container.sessionStore.formOwner()
 
-    /** [owner]: lo que dio [newRecipeOwner] al abrir el formulario. */
-    fun createRecipe(input: RecipeInput, owner: RecipeOwner?, onSaved: () -> Unit, onError: (String) -> Unit) =
+    /** [owner]: lo que dio [formOwner] al abrir el formulario. */
+    fun createRecipe(input: RecipeInput, owner: FormOwner?, onSaved: () -> Unit, onError: (String) -> Unit) =
         saveRecipe("Receta creada", onSaved, onError) { container.recipeRepository.create(input, owner) }
 
     fun updateRecipe(
@@ -1012,9 +1014,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun createStockItem(
         name: String, quantity: Double?, unit: String?,
-        lowStockThreshold: Double?, expiresAt: String?, note: String?, onSaved: () -> Unit
+        lowStockThreshold: Double?, expiresAt: String?, note: String?, owner: FormOwner?, onSaved: () -> Unit
     ) = save("Artículo añadido al stock", FORBIDDEN_STOCK, onSaved) {
-        container.stockRepository.create(name, quantity, unit, lowStockThreshold, expiresAt, note)
+        container.stockRepository.create(name, quantity, unit, lowStockThreshold, expiresAt, note, owner)
     }
 
     fun updateStockItem(
@@ -1064,8 +1066,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun createNote(title: String, body: String, pinned: Boolean, onSaved: () -> Unit) =
-        save("Nota creada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.create(title, body, pinned) }
+    fun createNote(title: String, body: String, pinned: Boolean, owner: FormOwner?, onSaved: () -> Unit) =
+        save("Nota creada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.create(title, body, pinned, owner) }
 
     fun updateNote(note: FamilyNoteEntity, title: String, body: String, pinned: Boolean, onSaved: () -> Unit) =
         save("Nota actualizada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.update(note, title, body, pinned) }

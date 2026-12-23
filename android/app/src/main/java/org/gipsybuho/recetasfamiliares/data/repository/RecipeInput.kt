@@ -23,8 +23,8 @@ data class IngredientInput(
 /** [from]: el paso que mostraba el formulario al abrirse, o null si se ha añadido en él. */
 data class StepInput(val instruction: String, val timerMinutes: Int?, val from: RecipeStepEntity? = null)
 
-/** Para quién se abrió el formulario de una receta nueva. */
-data class RecipeOwner(val familyId: String, val userId: String, val cacheGeneration: Int)
+/** Para quién se abrió un formulario de algo nuevo: una receta, una nota o un artículo de la despensa. */
+data class FormOwner(val familyId: String, val userId: String, val cacheGeneration: Int)
 
 /** No se ha guardado nada; [message] se enseña tal cual a la persona. */
 class RecipeNotSavedException(override val message: String) : Exception(message)
