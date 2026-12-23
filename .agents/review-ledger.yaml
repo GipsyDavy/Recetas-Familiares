@@ -867,7 +867,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: qué cambios descartados se avisan y cuáles no en cada camino de la descarga, migración de Room 5 a 6, avisos por familia y su olvido, y escritura por campos de ingredientes y pasos"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "301a39341a61a0054aa89a906f5859788c5acfd1"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué se le dice a la persona y cuándo, avisos falsos o que faltan, textos y accesibilidad del diálogo, datos que se guardan en el teléfono, vuelta atrás y proporción de la solución"
