@@ -37,9 +37,9 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - **R82 y H83:** los espacios que el formulario quita y el servidor conserva no cuentan como un cambio. Las notas se separan de su receta borrada
     antes de compararlas con el servidor, así no se suben otra vez.
   - **R83 y H82:** guardar el nombre de una lista sin cambiarlo no sube nada. Precisados los residuos de abajo.
-- **Validado sobre `f2431e4`:** 381 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De los 51 errores
-  introducidos a propósito en lo que cambia esta tarea, uno a uno, 50 hacen fallar las pruebas; el otro no cambia nada observable. Los 49 de la
-  anterior no se han repetido.
+- **Validado sobre `5d2a277`:** 393 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De los 65 errores
+  introducidos a propósito en lo que cambia esta tarea, uno a uno, 63 hacen fallar las pruebas; los otros dos no cambian nada observable. Los 49 de la
+  tarea anterior no se han repetido.
 - **Probado en el emulador:** API 33, contra el servidor y la base de pruebas, con el código de la ronda 1 (`02c28a5`). Un artículo creado con la respuesta perdida y cambiado
   después por otra persona: el servidor contesta 409 y queda lo de la otra persona en los dos lados. El mismo caso sin que nadie más lo toque, editado
   después en el móvil: queda la edición en los dos lados.
