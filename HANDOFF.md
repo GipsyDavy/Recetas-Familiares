@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-favoritos-cruzados`
+**Tarea activa:** `fix-2026-12-23-favoritos-remarcados`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-23
 
@@ -75,6 +75,8 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
     observables, >= por > en settledMarks, sí se nota ahí.
   - **Arreglo probado en la copia, sin aplicar aquí:** que settledMarks solo actúe si el favorito del servidor está quitado. Con él pasan 396 pruebas,
     incluida la de R130.
-- **Siguiente paso:** decide el usuario entre aceptar el riesgo o corregir en una tarea sucesora H.
+- **Decisión del usuario del 2026-12-23:** «Sí, corrige y envía», en respuesta a corregir R130 en una tarea nueva, con pruebas más largas, y, si sale bien,
+  enviarla a Codex y Antigravity. Esta tarea sustituye a `fix-2026-12-23-favoritos-cruzados`, con rondas nuevas.
+- **Siguiente paso:** corregir R130, H130 y R131, validar y pedir la ronda 1.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar las tres rondas de esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
