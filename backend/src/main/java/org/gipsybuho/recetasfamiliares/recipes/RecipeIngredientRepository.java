@@ -9,9 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RecipeIngredientRepository extends JpaRepository<RecipeIngredientEntity, String> {
 
-    List<RecipeIngredientEntity> findByRecipe_IdAndDeletedFalseOrderByPositionAsc(String recipeId);
+    List<RecipeIngredientEntity> findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(String recipeId);
 
-    List<RecipeIngredientEntity> findByRecipe_IdOrderByPositionAsc(String recipeId);
+    List<RecipeIngredientEntity> findByRecipe_IdOrderByPositionAscIdAsc(String recipeId);
 
     Optional<RecipeIngredientEntity> findByIdAndRecipe_Family_Id(String id, String familyId);
 

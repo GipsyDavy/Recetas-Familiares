@@ -584,7 +584,9 @@ data class FamilyActivityDto(
 )
 
 data class FamilyActivityPingDto(
-    val section: String
+    val section: String,
+    /** Quién hizo el cambio. Un servidor anterior no lo dice. */
+    val actorUserId: String? = null
 )
 
 // ── Version recomendada de cada cliente ───────────────────────────────────

@@ -1260,6 +1260,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun handleActivityPing(ping: FamilyActivityPingDto) {
+        if (ping.actorUserId != null && ping.actorUserId == myUserId) return // lo propio no es una novedad
         _sectionsWithUnseenActivity.update { it + ping.section }
     }
 

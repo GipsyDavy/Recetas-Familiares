@@ -554,11 +554,11 @@ public class SyncService {
     }
 
     private void softDeleteRecipeContents(String recipeId) {
-        ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+        ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .forEach(RecipeIngredientEntity::softDelete);
-        stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+        stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .forEach(RecipeStepEntity::softDelete);
-        photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId)
+        photoRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId)
                 .forEach(RecipePhotoEntity::softDelete);
     }
 
@@ -859,7 +859,7 @@ public class SyncService {
     }
 
     private void softDeleteShoppingListItems(String shoppingListId) {
-        shoppingListItemRepository.findByShoppingList_IdAndDeletedFalseOrderByPositionAsc(shoppingListId)
+        shoppingListItemRepository.findByShoppingList_IdAndDeletedFalseOrderByPositionAscIdAsc(shoppingListId)
                 .forEach(ShoppingListItemEntity::softDelete);
     }
 

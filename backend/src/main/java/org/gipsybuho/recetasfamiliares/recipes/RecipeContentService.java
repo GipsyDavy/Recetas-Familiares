@@ -38,8 +38,8 @@ public class RecipeContentService {
     ) {
         requireActiveRecipeForMember(familyId, recipeId, userId);
         List<RecipeIngredientEntity> ingredients = includeDeleted
-                ? ingredientRepository.findByRecipe_IdOrderByPositionAsc(recipeId)
-                : ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
+                ? ingredientRepository.findByRecipe_IdOrderByPositionAscIdAsc(recipeId)
+                : ingredientRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId);
         return ingredients
                 .stream()
                 .map(this::toIngredientResponse)
@@ -56,7 +56,7 @@ public class RecipeContentService {
         requireEditor(familyId, userId);
         RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
         List<RecipeIngredientEntity> existing = ingredientRepository
-                .findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
+                .findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId);
         existing.forEach(RecipeIngredientEntity::softDelete);
 
         List<RecipeIngredientEntity> replacements = createIngredients(recipe, request.items());
@@ -76,8 +76,8 @@ public class RecipeContentService {
     ) {
         requireActiveRecipeForMember(familyId, recipeId, userId);
         List<RecipeStepEntity> steps = includeDeleted
-                ? stepRepository.findByRecipe_IdOrderByPositionAsc(recipeId)
-                : stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
+                ? stepRepository.findByRecipe_IdOrderByPositionAscIdAsc(recipeId)
+                : stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId);
         return steps
                 .stream()
                 .map(this::toStepResponse)
@@ -93,7 +93,7 @@ public class RecipeContentService {
     ) {
         requireEditor(familyId, userId);
         RecipeEntity recipe = requireLockedRecipe(familyId, recipeId);
-        List<RecipeStepEntity> existing = stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAsc(recipeId);
+        List<RecipeStepEntity> existing = stepRepository.findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(recipeId);
         existing.forEach(RecipeStepEntity::softDelete);
 
         List<RecipeStepEntity> replacements = createSteps(recipe, request.items());

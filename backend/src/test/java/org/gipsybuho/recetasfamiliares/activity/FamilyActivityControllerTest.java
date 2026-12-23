@@ -1,9 +1,15 @@
 package org.gipsybuho.recetasfamiliares.activity;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -26,6 +33,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -54,6 +62,12 @@ class FamilyActivityControllerTest {
 
     @Autowired
     private FamilySectionActivityRepository activityRepository;
+
+    @Autowired
+    private UserSectionLastSeenRepository lastSeenRepository;
+
+    @MockitoSpyBean
+    private FamilyActivityRealtimePublisher realtimePublisher;
 
     @Test
     void allSectionsFalseWhenNoActivityYet() throws Exception {
@@ -128,6 +142,53 @@ class FamilyActivityControllerTest {
     }
 
     @Test
+    void deletingAStepStockOrNoteLightsItsSectionOnlyOnce() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-delete-owner"), "Familia Activity Delete");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-delete-guest"));
+        String recipe = UUID.randomUUID().toString();
+        String step = UUID.randomUUID().toString();
+        String stock = UUID.randomUUID().toString();
+        String note = UUID.randomUUID().toString();
+        push(owner, "recipes", "{'id':'%s','title':'Tarta','deleted':false}".formatted(recipe));
+        push(owner, "steps", "{'id':'%s','recipeId':'%s','position':1,'instruction':'Mezclar','deleted':false}".formatted(step, recipe));
+        push(owner, "stockItems", "{'id':'%s','name':'Leche','deleted':false}".formatted(stock));
+        push(owner, "familyNotes", "{'id':'%s','title':'Nota','body':'Cuerpo','pinned':false,'deleted':false}".formatted(note));
+        for (FamilySection section : FamilySection.values()) {
+            familyActivityService.markSeen(owner.familyId(), section, guest.userId());
+        }
+
+        String deleteStep = "{'id':'%s','recipeId':'%s','position':1,'deleted':true}".formatted(step, recipe);
+        String deleteStock = "{'id':'%s','deleted':true}".formatted(stock);
+        String deleteNote = "{'id':'%s','deleted':true}".formatted(note);
+        push(owner, "steps", deleteStep);
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+        push(owner, "stockItems", deleteStock);
+        assertUnseenAndMarkSeen(owner, guest, "stock");
+        push(owner, "familyNotes", deleteNote);
+        assertUnseenAndMarkSeen(owner, guest, "note");
+
+        push(owner, "steps", deleteStep);
+        push(owner, "stockItems", deleteStock);
+        push(owner, "familyNotes", deleteNote);
+        assertUnseen(owner, guest, null);
+    }
+
+    /** La señal lleva a quien hizo el cambio, para que su propia aplicación no lo anuncie como novedad. Si falla, lo subido vale. */
+    @Test
+    void theLiveNoticeSaysWhoMadeTheChangeAndItsFailureDoesNotSpoilThePush() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-live-owner"), "Familia Activity Live");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-live-guest"));
+        doThrow(new IllegalStateException("sin canal")).when(realtimePublisher).publish(any(), any(), any());
+        String recipe = UUID.randomUUID().toString();
+
+        push(owner, "recipes", "{'id':'%s','title':'Tarta','deleted':false}".formatted(recipe));
+
+        verify(realtimePublisher).publish(owner.familyId(), FamilySection.RECIPE, owner.userId());
+        assertEquals(1, versionOf("recipes", recipe));
+        assertUnseen(owner, guest, "recipe");
+    }
+
+    @Test
     void pushingNothingNewDoesNotLightAnySection() throws Exception {
         RegisteredUser owner = register(uniqueEmail("activity-same-owner"), "Familia Activity Same");
         RegisteredUser guest = addMember(owner, uniqueEmail("activity-same-guest"));
@@ -189,6 +250,80 @@ class FamilyActivityControllerTest {
                 .formatted(createRecipe, ingredient, recipe));
 
         assertUnseen(owner, guest, null);
+    }
+
+    /** Mientras se guarda, quien mira la sección aún no puede ver el cambio: mirarla no puede darlo por visto. */
+    @Test
+    void lookingWhileSomeoneSavesKeepsTheNews() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-look-owner"), "Familia Activity Look");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-look-guest"));
+
+        for (int round = 0; round < 2; round++) { // la primera actividad de la familia y las siguientes
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                familyActivityService.recordActivity(owner.familyId(), FamilySection.RECIPE, owner.userId());
+                CompletableFuture.runAsync(() ->
+                        familyActivityService.markSeen(owner.familyId(), FamilySection.RECIPE, guest.userId())).join();
+            });
+            assertUnseenAndMarkSeen(owner, guest, "recipe");
+            assertUnseen(owner, guest, null);
+        }
+    }
+
+    /** Dos dispositivos de la misma persona: el que llega tarde con una hora anterior no reaviva lo ya visto. */
+    @Test
+    void aLateVisitDoesNotUndoANewerOne() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-late-owner"), "Familia Activity Late");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-late-guest"));
+        familyActivityService.recordActivity(owner.familyId(), FamilySection.RECIPE, owner.userId());
+        familyActivityService.markSeen(owner.familyId(), FamilySection.RECIPE, guest.userId());
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                lastSeenRepository.markSeen(guest.userId(), owner.familyId(), FamilySection.RECIPE.name(), Instant.EPOCH));
+
+        assertFalse(familyActivityService.unseenSections(owner.familyId(), guest.userId()).get(FamilySection.RECIPE));
+    }
+
+    /** La subida de una persona y el cambio directo de otra esperan por la misma fila: los dos se guardan y los dos avisan. */
+    @Test
+    void aPushAndADirectChangeAtTheSameTimeAreBothKept() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-mixed-owner"), "Familia Activity Mixed");
+        RegisteredUser admin = addMember(owner, uniqueEmail("activity-mixed-admin"), "ADMIN");
+        RegisteredUser adminHere = new RegisteredUser(admin.accessToken(), owner.familyId(), admin.userId());
+        String pushed = UUID.randomUUID().toString();
+        String direct = UUID.randomUUID().toString();
+        push(owner, "recipes", "{'id':'%s','title':'Flan','deleted':false}".formatted(direct));
+        familyActivityService.markSeen(owner.familyId(), FamilySection.RECIPE, admin.userId());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<?>> changes = new TransactionTemplate(transactionManager).execute(status -> {
+                activityRepository.findLockedByFamilyIdAndSection(owner.familyId(), FamilySection.RECIPE);
+                List<Future<?>> started = List.of(
+                        executor.submit(() -> {
+                            push(owner, "recipes", "{'id':'%s','title':'Tarta','deleted':false}".formatted(pushed));
+                            return null;
+                        }),
+                        executor.submit(() -> {
+                            mockMvc.perform(put("/api/v1/families/{familyId}/recipes/{id}", owner.familyId(), direct)
+                                            .header("Authorization", "Bearer " + adminHere.accessToken())
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content("{\"title\": \"Flan de huevo\", \"difficulty\": \"EASY\"}"))
+                                    .andExpect(status().isOk());
+                            return null;
+                        }));
+                started.forEach(change -> assertThrows(TimeoutException.class, () -> change.get(700, TimeUnit.MILLISECONDS)));
+                return started;
+            });
+            for (Future<?> change : changes) {
+                change.get(20, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals("Tarta", titleOf(pushed));
+        assertEquals("Flan de huevo", titleOf(direct));
+        assertRecipeUnseen(owner, owner, admin);
     }
 
     /** Una subida y un cambio directo a la vez: ninguno de los dos puede quedarse sin saber lo del otro. */
@@ -281,6 +416,10 @@ class FamilyActivityControllerTest {
                 result.andExpect(jsonPath("$." + each).value(reader == guest && each.equals(section)));
             }
         }
+    }
+
+    private String titleOf(String recipe) {
+        return jdbcTemplate.queryForObject("SELECT title FROM recipes WHERE id = ?", String.class, recipe);
     }
 
     private long versionOf(String table, String id) {

@@ -45,6 +45,6 @@ public final class FamilyDtos {
     /** Matches backend FamilyActivityResponse: {recipe, note, stock} */
     public record FamilyActivityResponse(boolean recipe, boolean note, boolean stock) {}
 
-    /** Ping STOMP en /topic/families/{familyId}/activity: {"section": "RECIPE"|"NOTE"|"STOCK"} */
-    public record FamilyActivityPing(String section) {}
+    /** Ping STOMP en /topic/families/{familyId}/activity: {"section": "RECIPE"|"NOTE"|"STOCK", "actorUserId": quién hizo el cambio} */
+    public record FamilyActivityPing(String section, String actorUserId) {}
 }

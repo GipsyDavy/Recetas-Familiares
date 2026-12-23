@@ -12,9 +12,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface RecipePhotoRepository extends JpaRepository<RecipePhotoEntity, String> {
 
-    List<RecipePhotoEntity> findByRecipe_IdAndDeletedFalseOrderByPositionAsc(String recipeId);
+    List<RecipePhotoEntity> findByRecipe_IdAndDeletedFalseOrderByPositionAscIdAsc(String recipeId);
 
-    List<RecipePhotoEntity> findByRecipe_IdOrderByPositionAsc(String recipeId);
+    List<RecipePhotoEntity> findByRecipe_IdOrderByPositionAscIdAsc(String recipeId);
 
     Optional<RecipePhotoEntity> findByIdAndRecipe_IdAndRecipe_Family_IdAndDeletedFalse(
             String id,

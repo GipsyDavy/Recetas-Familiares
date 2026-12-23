@@ -22,6 +22,8 @@ import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
@@ -76,6 +78,28 @@ class SyncRepositoryRoomTest {
 
     @After
     fun tearDown() = database.close()
+
+    /** Dos personas añaden algo en la misma posición: todos los teléfonos lo muestran en el mismo orden que el servidor. */
+    @Test
+    fun `lo que comparte posicion tiene un orden fijo`() = runTest {
+        database.recipeDao().upsertAll(listOf(RecipeEntity("r-1", FAMILY_ID, "Sopa", null, 4, 0, 0, "EASY", T0, T0, 1, false)))
+        database.shoppingListDao().upsertAll(listOf(ShoppingListEntity("l-1", FAMILY_ID, "Compra", null, null, null, false, T0, T0, 1, false)))
+        val expected = listOf("a", "b", "c", "d")
+        expected.reversed().forEach { id ->
+            database.recipeIngredientDao().upsertAll(listOf(RecipeIngredientEntity(id, "r-1", 3, "Sal", null, null, null, T0, T0, 1, false)))
+            database.recipeStepDao().upsertAll(listOf(RecipeStepEntity(id, "r-1", 3, "Salar", null, T0, T0, 1, false)))
+            database.shoppingListItemDao().upsertAll(listOf(ShoppingListItemEntity(id, "l-1", 3, "Sal", null, null, false, null, T0, T0, 1, false)))
+            database.recipePhotoDao().upsertAll(listOf(RecipePhotoEntity(id, "r-1", 3, "/uploads/$id.jpg", null, null, null, null, T0, T0, 1, false)))
+        }
+
+        assertEquals(expected, database.recipeIngredientDao().observeIngredients("r-1", FAMILY_ID).first().map { it.id })
+        assertEquals(expected, database.recipeIngredientDao().findByRecipeIds(listOf("r-1")).map { it.id })
+        assertEquals(expected, database.recipeStepDao().observeSteps("r-1", FAMILY_ID).first().map { it.id })
+        assertEquals(expected, database.recipeStepDao().findByRecipeIds(listOf("r-1")).map { it.id })
+        assertEquals(expected, database.shoppingListItemDao().observeItems("l-1", FAMILY_ID).first().map { it.id })
+        assertEquals(expected, database.recipePhotoDao().observePhotos("r-1", FAMILY_ID).first().map { it.id })
+        assertEquals("a", database.recipePhotoDao().findFirstByRecipeId("r-1", FAMILY_ID)?.id)
+    }
 
     @Test
     fun `un 409 ajeno conserva lo editado sin red`() = runTest {
