@@ -69,6 +69,8 @@ public final class HelpContent {
 
         Map.entry("notes", new Topic("📝", "Notas familiares", List.of(
             "Para lo que no cabe en una receta: trucos, recuerdos, la letra de la abuela.",
+            "Elige una nota y escribe directamente en la hoja. Se guarda con Guardar o Ctrl+S, y si te vas sin hacerlo te pregunta.",
+            "Fija las que quieras tener a mano: se quedan escritas en la pizarra de la pantalla.",
             "Las notas se sincronizan entre todos los dispositivos de la familia.",
             "Búscalas con Ctrl+F junto con el resto de contenidos.",
             "No son privadas: las ve toda tu familia. Para algo entre dos personas, usa un chat privado."))),
@@ -151,7 +153,7 @@ public final class HelpContent {
             "La lista no se borra sola: se limpia cuando tú quieras.")),
 
         new Section("📝", "Notas y chat", List.of(
-            "Las notas familiares son para lo que no es una receta: trucos, recuerdos, cantidades de la abuela.",
+            "Las notas familiares son para lo que no es una receta: trucos, recuerdos, cantidades de la abuela. Las fijadas se ven en la pizarra.",
             "El chat familiar es la conversación de todo el grupo, en tiempo real.",
             "Los chats privados son conversaciones de dos personas. El resto de la familia no las ve.",
             "Los mensajes llegan al instante mientras haya conexión. Si se corta, se ponen al día al volver.",

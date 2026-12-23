@@ -7526,6 +7526,13 @@ DESPUES del `204`, en un comando aparte.
 - Sin hacer: buscar por ingrediente y filtrar por despensa (la caché de ingredientes del escritorio está incompleta tras reiniciar) y la nota media en las fichas
   (la da el servidor receta a receta). El menú lateral de cinco apartados va aparte, con nivel H. No saca versión ni despliega nada.
 
+## 2026-12-24 - Pizarra en el escritorio: notas (9.2)
+
+- Nivel M, solo escritorio. La nota se lee y se escribe en la misma hoja, al lado de las fichas; sin nota abierta, la pizarra enseña las fijadas.
+- Fallos anteriores corregidos: cambiar de nota perdía lo escrito sin avisar; si se cambiaba mientras se guardaba, lo siguiente podía ir a otra nota; una
+  recarga podía pisar un borrador; y solo se cargaban las cien primeras.
+- Compra y despensa ya están en `main` (PR 57).
+
 ## 2026-12-24 - Pizarra en el escritorio: compra y despensa (9.1 y 9.2)
 
 - Nivel M, solo escritorio. La lista de la compra se abre al lado, sobre papel, en vez de en una ventana. La despensa cambia la tabla por fichas, con ficha de
