@@ -18,9 +18,10 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 2.2b | Que lo nuevo en despensa y notas se guarde en la familia en la que se abrió el formulario, como ya hacen las recetas (R113), y que una cantidad con coma no borre la que hubiera (R121). **Antes de la próxima versión de Android** | Android | H |
 | 2.3a | Que un cambio propio no encienda el aviso de novedades de quien lo hace; que mirar una sección mientras otra persona guarda no apague su aviso (R43, R44, H42); y un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31) | Servidor, Android, escritorio | H |
 | 2.3b | Avisar cuando un conflicto descarta un cambio propio; no volver a subir lo que se descartó al borrar la receta (R33); y que cambiar un dato de un ingrediente no pise los demás (R112) | Android | H |
+| 2.3c | Que invitar, cambiar roles o datos de miembros, expulsar, abrir una conversación privada, la foto del grupo y el chat actúen siempre en la familia que se ve, aunque la activa cambie sola (H151, C1). **Antes de la próxima versión de Android** | Android | H |
 | 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube así recetas, despensa y notas | Servidor | H |
-| 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
-| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen) | Android | M |
+| 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar, y los formularios abiertos | Android | M |
+| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que los de despensa y notas se desplacen en pantallas bajas, digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | M |
 | 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. La **1.6.0** queda en espera | Escritorio | M |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
@@ -56,6 +57,11 @@ Notas:
   [Codex](operations/validation/fix-2026-12-23-favoritos-remarcados/codex.md) y
   [Antigravity](operations/validation/fix-2026-12-23-favoritos-remarcados/antigravity.md) del 2.2. Las pruebas que piden R140, R141 y H140 van con el
   2.2b. Sin sprint todavía: que algo creado y borrado enseguida pueda reaparecer si las dos subidas llegan al servidor en orden inverso (R142).
+- **R160, R161, H150 a H153 y C1** están en los informes de
+  [Codex](operations/validation/fix-2026-12-23-familia-formulario/codex.md) y
+  [Antigravity](operations/validation/fix-2026-12-23-familia-formulario/antigravity.md) del 2.2b. Las pruebas que piden R160 y R161 van con el 2.3b. C1 es el
+  chat de la familia: toma la familia al enviar, y el chat abierto no se cierra si la familia activa cambia sola. El servidor corta la conexión de quien
+  deja la familia, así que solo cabe en el instante entre las dos cosas.
 - **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3a, al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
 - **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).
