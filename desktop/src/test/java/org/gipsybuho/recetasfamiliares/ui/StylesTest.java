@@ -61,6 +61,22 @@ class StylesTest {
         assertEquals(List.of(), poor);
     }
 
+    /** Un color mal escrito no avisa al compilar: JavaFX se queja al pintar y deja el control sin él. */
+    @Test
+    void everyColorUsedInTheStylesIsDefined() throws IOException {
+        String css = withoutComments(RESOURCES.resolve("style.css"));
+        Set<String> used = new TreeSet<>();
+        Matcher values = Pattern.compile(":([^;{}]+);").matcher(css);
+        while (values.find()) {
+            Matcher name = Pattern.compile("recetas-[\\w-]+").matcher(values.group(1));
+            while (name.find()) used.add(name.group());
+        }
+        used.removeAll(colors(RESOURCES.resolve("style.css")).keySet());
+        Matcher derived = Pattern.compile("(recetas-[\\w-]+)\\s*:").matcher(css);
+        while (derived.find()) used.remove(derived.group(1));
+        assertEquals(Set.of(), used);
+    }
+
     /** Una clase sin regla deja el control con los colores claros de JavaFX en mitad de un tema oscuro. */
     @Test
     void everyStyleClassUsedByAScreenExists() throws IOException {

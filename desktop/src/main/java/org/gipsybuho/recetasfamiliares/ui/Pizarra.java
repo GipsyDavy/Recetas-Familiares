@@ -49,7 +49,9 @@ final class Pizarra {
         TIMER("M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"),
         SEARCH("M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"),
         PLUS("M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"),
-        MINUS("M19 13H5v-2h14v2z");
+        MINUS("M19 13H5v-2h14v2z"),
+        PREVIOUS("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"),
+        NEXT("M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z");
 
         private final String path;
 
@@ -189,6 +191,30 @@ final class Pizarra {
         };
         box.setMinHeight(10);
         box.setPrefHeight(10);
+        box.setMouseTransparent(true);
+        return box;
+    }
+
+    /** Recuadro a pulso en oro de tiza, a la medida de lo que rodea. */
+    static Region handBox() {
+        SVGPath line = new SVGPath();
+        line.setFill(null);
+        line.getStyleClass().addAll("chalk-stroke", "chalk-stroke-gold");
+        line.setManaged(false);
+        Region box = new Region() {
+            {
+                getChildren().add(line);
+                layoutBoundsProperty().addListener((obs, old, b) -> {
+                    double w = b.getWidth();
+                    double h = b.getHeight();
+                    line.setContent("M6 3C%s 1 %s 2 %s 3C%s %s %s %s %s %sC%s %s %s %s 7 %sC4 %s 3 %s 6 3Z".formatted(
+                            w * 0.33, w * 0.67, w - 6,
+                            w - 3, h * 0.35, w - 4, h * 0.66, w - 7, h - 3,
+                            w * 0.67, h - 1, w * 0.33, h - 2, h - 3,
+                            h * 0.66, h * 0.33));
+                });
+            }
+        };
         box.setMouseTransparent(true);
         return box;
     }

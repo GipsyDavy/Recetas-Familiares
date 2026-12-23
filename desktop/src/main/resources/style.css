@@ -995,70 +995,40 @@
     -fx-background-color: recetas-bg;
 }
 
-.menu-week-label {
-    -fx-font-size: 15px;
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-primary;
-}
+.menu-period { -fx-font-family: "Vollkorn"; -fx-font-size: 23px; -fx-font-weight: bold; -fx-text-fill: recetas-text-primary; }
 
-.menu-grid {
+/* Lo escrito en la semana */
+.board-day { -fx-font-family: "Vollkorn"; -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
+.board-day.board-now { -fx-text-fill: recetas-active; }
+.board-small { -fx-font-size: 13px; -fx-text-fill: recetas-sidebar-fg; }
+.board-plan { -fx-font-size: 17px; -fx-text-fill: recetas-sidebar-active; -fx-alignment: CENTER_LEFT; -fx-padding: 5 8 5 8; }
+.board-gap { -fx-stroke: recetas-sidebar-fg; -fx-stroke-width: 2; -fx-stroke-dash-array: 7 6; -fx-opacity: 0.7; }
+.board-plan:hover .board-gap, .board-plan:focused .board-gap { -fx-stroke: recetas-sidebar-active; -fx-opacity: 1; }
+.board-rule { -fx-border-color: transparent transparent recetas-sidebar-fg transparent; -fx-border-width: 0 0 1 0; -fx-opacity: 0.28; }
+
+/* Dos vistas de lo mismo: la elegida pasa a pizarra */
+.segment {
     -fx-background-color: transparent;
-}
-
-.menu-day-header {
-    -fx-font-size: 13px;
-    -fx-font-weight: bold;
+    -fx-border-color: recetas-text-second;
+    -fx-border-width: 1.5;
     -fx-text-fill: recetas-text-primary;
-    -fx-background-color: recetas-header-bg;
-    -fx-background-radius: 8;
-    -fx-padding: 6 8;
-    -fx-alignment: CENTER;
-}
-
-.menu-day-header-today {
-    -fx-background-color: recetas-primary;
-    -fx-text-fill: recetas-primary-fg;
-}
-
-.menu-meal-label {
-    -fx-font-size: 12px;
+    -fx-font-size: 14px;
     -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-second;
-    -fx-alignment: CENTER;
-    -fx-background-color: recetas-bg;
+    -fx-padding: 9 18 9 18;
+    -fx-cursor: hand;
 }
+.segment-first { -fx-background-radius: 20 0 0 20; -fx-border-radius: 20 0 0 20; -fx-border-width: 1.5 0 1.5 1.5; }
+.segment-last { -fx-background-radius: 0 20 20 0; -fx-border-radius: 0 20 20 0; }
+.segment:hover { -fx-background-color: recetas-surface-var; }
+.segment:selected { -fx-background-color: recetas-tag-chosen; -fx-text-fill: recetas-on-tag-chosen; }
+.segment:focus-visible { -fx-border-color: recetas-focus-border; }
 
-.menu-cell {
-    -fx-background-color: recetas-surface;
-    -fx-background-radius: 8;
-    -fx-border-color: recetas-surface-border;
-    -fx-border-radius: 8;
-    -fx-border-width: 1;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.04), 3, 0, 0, 1);
-}
-
-.menu-cell-filled {
-    -fx-background-color: recetas-surface-alt;
-    -fx-border-color: recetas-border;
-}
-
-.menu-cell-empty {
-    -fx-font-size: 16px;
-    -fx-text-fill: recetas-text-muted;
-    -fx-alignment: CENTER;
-}
-
-.menu-cell-title {
-    -fx-font-size: 12px;
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-primary;
-}
-
-.menu-cell-note {
-    -fx-font-size: 11px;
-    -fx-text-fill: recetas-text-second;
-    -fx-font-style: italic;
-}
+/* Elegir receta */
+.picker-list { -fx-background-radius: 10; -fx-border-radius: 10; }
+.picker-list .list-cell { -fx-background-color: transparent; -fx-padding: 10 14 10 14; }
+.picker-list .list-cell:filled:hover { -fx-background-color: recetas-surface-var; }
+.picker-list .list-cell:filled:selected { -fx-background-color: recetas-cell-selected; }
+.picker-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: recetas-text-primary; }
 
 /* ── Form dialog ─────────────────────────────────────────────────────────────── */
 .form-content {

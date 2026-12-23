@@ -3,13 +3,33 @@ package org.gipsybuho.recetasfamiliares.ui;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
-import javafx.scene.text.TextAlignment;
+import javafx.geometry.Side;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.Line;
 import javafx.stage.FileChooser;
-import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
-import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
+import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeDto;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.MenuDtos.MenuItemDto;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.Pizarra.Icon;
+import org.gipsybuho.recetasfamiliares.ui.state.MenuPlan;
+import org.gipsybuho.recetasfamiliares.ui.state.MenuPlan.Slot;
+import org.gipsybuho.recetasfamiliares.ui.state.RecipeBook;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
@@ -17,559 +37,494 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 
+/** La semana entera escrita en una pizarra, con hoy recuadrado en oro. El mes se ve igual, en pequeño. */
 public class WeeklyMenuView extends ScrollPane {
 
-    private static final String[] MEAL_LABELS  = {"Desayuno", "Comida", "Cena", "Merienda"};
-    private static final String[] MEAL_TYPES   = {"BREAKFAST", "LUNCH", "DINNER", "SNACK"};
-    private static final String[] DAY_NAMES    = {"Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"};
-
+    /** En el orden del día. */
+    private static final List<String> MEALS = List.of("BREAKFAST", "LUNCH", "SNACK", "DINNER");
+    private static final Locale SPANISH = Locale.forLanguageTag("es");
+    private static final DateTimeFormatter LONG_DAY = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", SPANISH);
+    private static final int MONTH_DISHES = 3;
     private static final int RECIPE_CACHE_PAGE_SIZE = 100;
 
     private final AppContext context;
     private final Runnable onSync;
-    private final VBox content = new VBox();
-    private final GridPane grid      = new GridPane();
-    private final Label weekLabel    = new Label();
-    private final Label statusLabel  = new Label();
-    private LocalDate weekStart      = currentMonday();
-    private boolean monthView        = false;
+    private final Consumer<RecipeDto> onOpenRecipe;
 
-    public WeeklyMenuView(AppContext context, Runnable onSync) {
+    private final VBox content = new VBox();
+    private final GridPane grid = new GridPane();
+    private final Label periodLabel = new Label();
+    private final Label statusLabel = new Label();
+    private final Button retryBtn = new Button("Reintentar");
+    private final Button todayBtn = new Button("Hoy");
+    private final Button previousBtn = Pizarra.iconButton(Icon.PREVIOUS, "Semana anterior", () -> move(-1));
+    private final Button nextBtn = Pizarra.iconButton(Icon.NEXT, "Semana siguiente", () -> move(1));
+    private final ToggleButton weekBtn = new ToggleButton("Semana");
+    private final ToggleButton monthBtn = new ToggleButton("Mes");
+
+    private LocalDate weekStart = currentMonday();
+    private YearMonth month = YearMonth.now();
+    private boolean monthView;
+    /** Sube con cada carga: la respuesta de una semana que ya no se mira no se pinta. */
+    private int round;
+    /** Lo que hay escrito ahora: otra familia u otras fechas empiezan con la pizarra limpia. */
+    private String written;
+
+    public WeeklyMenuView(AppContext context, Runnable onSync, Consumer<RecipeDto> onOpenRecipe) {
         this.context = context;
         this.onSync = onSync;
+        this.onOpenRecipe = onOpenRecipe;
         build();
     }
 
-    // ── Build ──────────────────────────────────────────────────────────────────
+    // ── Construcción ──────────────────────────────────────────────────────────
 
     private void build() {
         DesktopScroll.configurePage(this, content);
         content.getStyleClass().add("menu-view");
-        content.setSpacing(0);
-        content.setPadding(new Insets(24));
+        content.setSpacing(14);
+        content.setPadding(new Insets(24, 28, 28, 28));
         setContent(content);
 
-        Label header = new Label("Menú Semanal");
-        header.getStyleClass().add("view-header");
+        Label title = new Label("Menú semanal");
+        title.getStyleClass().add("book-title");
+        title.setMinWidth(Region.USE_PREF_SIZE);
+        HBox head = new HBox(10, title, spacer(), segments(), moreActions());
+        head.setAlignment(Pos.CENTER_LEFT);
 
-        Button prevBtn = new Button("← Anterior");
-        prevBtn.getStyleClass().add("action-button-secondary");
-        prevBtn.setOnAction(e -> { weekStart = weekStart.minusWeeks(1); refresh(); });
-
-        Button todayBtn = new Button("Hoy");
-        todayBtn.getStyleClass().add("action-button-secondary");
-        todayBtn.setOnAction(e -> { weekStart = currentMonday(); refresh(); });
-
-        Button nextBtn = new Button("Siguiente →");
-        nextBtn.getStyleClass().add("action-button-secondary");
-        nextBtn.setOnAction(e -> { weekStart = weekStart.plusWeeks(1); refresh(); });
-
-        Button viewToggleBtn = new Button("Vista mes");
-        viewToggleBtn.getStyleClass().add("action-button-secondary");
-        viewToggleBtn.setOnAction(e -> {
-            monthView = !monthView;
-            viewToggleBtn.setText(monthView ? "Vista semana" : "Vista mes");
+        periodLabel.getStyleClass().add("menu-period");
+        todayBtn.getStyleClass().add("text-button");
+        todayBtn.setOnAction(e -> {
+            weekStart = currentMonday();
+            month = YearMonth.now();
             refresh();
         });
-
-        weekLabel.getStyleClass().add("menu-week-label");
-        Region navSpacer = new Region();
-        HBox.setHgrow(navSpacer, Priority.ALWAYS);
-
-        Button syncBtn = new Button("Actualizar");
-        syncBtn.getStyleClass().add("action-button-secondary");
-        syncBtn.setOnAction(e -> onSync.run());
-
-        Button exportBtn = new Button("💾 Exportar");
-        exportBtn.getStyleClass().add("action-button-secondary");
-        exportBtn.setOnAction(e -> exportCurrentView());
-
-        FlowPane navBar = new FlowPane(10, 8, prevBtn, todayBtn, nextBtn, viewToggleBtn, syncBtn, exportBtn, navSpacer, weekLabel);
-        navBar.setAlignment(Pos.CENTER_LEFT);
-        navBar.setPadding(new Insets(12, 0, 16, 0));
-
-        grid.setHgap(8);
-        grid.setVgap(8);
-        grid.getStyleClass().add("menu-grid");
-        VBox.setVgrow(grid, Priority.ALWAYS);
+        todayBtn.managedProperty().bind(todayBtn.visibleProperty());
+        HBox period = new HBox(2, previousBtn, periodLabel, nextBtn, todayBtn);
+        period.setAlignment(Pos.CENTER_LEFT);
+        HBox.setMargin(periodLabel, new Insets(0, 6, 0, 6));
 
         statusLabel.getStyleClass().add("status-label");
-        statusLabel.setPadding(new Insets(8, 0, 0, 0));
+        statusLabel.setWrapText(true);
+        retryBtn.getStyleClass().add("text-button");
+        retryBtn.setOnAction(e -> refresh());
+        retryBtn.managedProperty().bind(retryBtn.visibleProperty());
+        retryBtn.setVisible(false);
+        HBox status = new HBox(8, statusLabel, retryBtn);
+        status.setAlignment(Pos.CENTER_LEFT);
+        FlowPane dates = new FlowPane(16, 4, period, status);
+        dates.setRowValignment(javafx.geometry.VPos.CENTER);
 
-        content.getChildren().addAll(header, navBar, grid, statusLabel);
+        grid.setPadding(new Insets(12, 18, 12, 18));
+        StackPane board = Pizarra.framedBoard(grid);
+        content.getChildren().addAll(head, dates, board);
     }
 
-    // ── Refresh ────────────────────────────────────────────────────────────────
+    private HBox segments() {
+        weekBtn.setOnAction(e -> show(false));
+        monthBtn.setOnAction(e -> show(true));
+        weekBtn.getStyleClass().setAll("segment", "segment-first");
+        monthBtn.getStyleClass().setAll("segment", "segment-last");
+        weekBtn.setSelected(true);
+        for (ToggleButton segment : List.of(weekBtn, monthBtn)) segment.setMinWidth(Region.USE_PREF_SIZE);
+        return new HBox(weekBtn, monthBtn);
+    }
+
+    private Button moreActions() {
+        MenuItem sync = new MenuItem("Traer los últimos cambios");
+        sync.setOnAction(e -> onSync.run());
+        MenuItem export = new MenuItem("Guardar la semana en un archivo de texto…");
+        export.setOnAction(e -> exportWeek());
+        ContextMenu menu = new ContextMenu(sync, export);
+        DialogStyler.apply(menu);
+        Button more = Pizarra.iconButton(Icon.MORE, "Más acciones", () -> { });
+        more.setOnAction(e -> menu.show(more, Side.BOTTOM, 0, 4));
+        return more;
+    }
+
+    private static Region spacer() {
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        return space;
+    }
+
+    // ── Fechas ────────────────────────────────────────────────────────────────
+
+    /** Cada vista abre por donde iba la otra. */
+    private void show(boolean asMonth) {
+        if (asMonth != monthView) {
+            monthView = asMonth;
+            if (asMonth) {
+                month = YearMonth.from(weekStart.plusDays(3)); // el mes con más días de esa semana
+            } else if (YearMonth.now().equals(month)) {
+                weekStart = currentMonday();
+            } else {
+                weekStart = month.atDay(1).with(DayOfWeek.MONDAY);
+            }
+            refresh();
+        }
+        weekBtn.setSelected(!monthView);
+        monthBtn.setSelected(monthView);
+    }
+
+    private void move(int step) {
+        if (monthView) month = month.plusMonths(step);
+        else weekStart = weekStart.plusWeeks(step);
+        refresh();
+    }
+
+    private void openWeekOf(LocalDate day) {
+        monthView = false;
+        weekStart = day.with(DayOfWeek.MONDAY);
+        weekBtn.setSelected(true);
+        monthBtn.setSelected(false);
+        refresh();
+    }
+
+    // ── Carga ─────────────────────────────────────────────────────────────────
 
     public void refresh() {
-        if (monthView) {
-            refreshMonth();
-            return;
+        int started = ++round;
+        boolean asMonth = monthView;
+        LocalDate monday = weekStart;
+        YearMonth shownMonth = month;
+        String family = context.getSession().getFamilyId();
+
+        periodLabel.setText(asMonth ? MenuPlan.monthLabel(shownMonth) : MenuPlan.weekLabel(monday));
+        todayBtn.setVisible(asMonth ? !YearMonth.now().equals(shownMonth) : !currentMonday().equals(monday));
+        Pizarra.name(previousBtn, asMonth ? "Mes anterior" : "Semana anterior");
+        Pizarra.name(nextBtn, asMonth ? "Mes siguiente" : "Semana siguiente");
+        say("Cargando…", false);
+        String asked = family + (asMonth ? shownMonth : monday);
+        if (!asked.equals(written)) { // al recargar lo mismo se deja lo escrito hasta que llegue lo nuevo
+            written = asked;
+            if (asMonth) writeMonth(shownMonth, null);
+            else writeWeek(monday, null);
         }
 
-        updateWeekLabel();
-        buildWeeklyStructure();
-        statusLabel.setText("Cargando...");
-
         Thread.ofVirtual().start(() -> {
+            loadRecipes(family);
             try {
-                loadRecipeCachePage();
-                List<SyncDtos.MenuDtos.MenuItemDto> items =
-                        context.getMenuRepository().loadForWeek(weekStart);
-                Platform.runLater(() -> {
-                    populateCells(items);
-                    statusLabel.setText(UserText.count(items.size(), "entrada", "entradas") + " esta semana");
+                List<MenuItemDto> items = new ArrayList<>();
+                for (LocalDate week : asMonth ? MenuPlan.mondaysOf(shownMonth) : List.of(monday)) {
+                    items.addAll(context.getMenuRepository().loadForWeek(week));
+                }
+                onScreen(started, family, () -> {
+                    if (asMonth) writeMonth(shownMonth, items);
+                    else writeWeek(monday, items);
+                    long dishes = items.stream()
+                            .filter(item -> !asMonth || item.plannedDate() != null && item.plannedDate().startsWith(shownMonth.toString()))
+                            .count();
+                    say(dishes == 0 ? "Sin nada planificado todavía" : UserText.count((int) dishes, "plato planificado", "platos planificados"),
+                            false);
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("No se pudo cargar el menú."));
+                onScreen(started, family, () -> say("No se ha podido cargar el menú. " + UserText.error(ex), true));
             }
         });
+    }
+
+    private void onScreen(int started, String family, Runnable action) {
+        Platform.runLater(() -> {
+            if (started == round && Objects.equals(family, context.getSession().getFamilyId())) action.run();
+        });
+    }
+
+    private void say(String text, boolean canRetry) {
+        statusLabel.setText(text);
+        retryBtn.setVisible(canRetry);
     }
 
     /**
-     * La cache de recetas y la de imagenes se vacian juntas en
-     * AppContext.clearFamilyScopedCaches(), asi que abrir el menu sin pasar antes por
-     * "Recetas" dejaria todas las celdas sin miniatura. refresh() llama aqui en cada
-     * apertura del menu para tener siempre una copia reciente de las recetas
-     * disponible. El merge es no destructivo (mergeById), asi que repetir esta llamada
-     * no pisa una página más grande que otra vista (p.ej. Recetas con "Cargar más")
-     * haya dejado en la misma cache compartida.
-     *
-     * NUNCA llamar desde el JavaFX Application Thread: hace red. Un fallo aqui no debe
-     * impedir que el menu se pinte, asi que la excepcion se traga: el usuario ve los
-     * titulos con placeholder, que es la degradacion prevista.
+     * Las recetas se piden aquí porque al abrir el menú sin haber pasado por el recetario no hay ninguna descargada: harían
+     * falta para poner el nombre vivo de cada plato y para abrirlo. Si falla, el menú se escribe igual con el título guardado.
+     * Hace red: nunca en el hilo de JavaFX.
      */
-    private void loadRecipeCachePage() {
-        String familyAtStart = context.getSession().getFamilyId();
+    private void loadRecipes(String family) {
         try {
-            var page = context.getRecipeRepository().loadPage(familyAtStart, 0, RECIPE_CACHE_PAGE_SIZE);
+            var page = context.getRecipeRepository().loadPage(family, 0, RECIPE_CACHE_PAGE_SIZE);
             Platform.runLater(() -> {
-                if (!java.util.Objects.equals(familyAtStart, context.getSession().getFamilyId())) {
-                    return;
-                }
-                context.getRecipeRepository().getCache().mergeById(
-                        page.items(), RecipeDtos.RecipeDto::id, RecipeDtos.RecipeDto::deleted);
+                if (!Objects.equals(family, context.getSession().getFamilyId())) return;
+                context.getRecipeRepository().getCache().mergeById(page.items(), RecipeDto::id, RecipeDto::deleted);
             });
         } catch (Exception ignored) {
-            // Sin miniaturas, pero el menu se pinta igual.
+            // Se lee con el título que se guardó al planificar
         }
     }
 
-    private void refreshMonth() {
-        LocalDate monthStart = LocalDate.now().withDayOfMonth(1);
-        LocalDate calendarStart = monthStart.with(DayOfWeek.MONDAY);
-        updateMonthLabel(monthStart);
-        buildMonthStructure(monthStart, calendarStart);
-        statusLabel.setText("Cargando...");
+    // ── La semana ─────────────────────────────────────────────────────────────
 
+    /** Con {@code items} a null aún no se sabe qué hay: ni platos ni huecos. */
+    private void writeWeek(LocalDate monday, List<MenuItemDto> items) {
+        startBoard(118, MEALS.size());
+        for (int m = 0; m < MEALS.size(); m++) {
+            Label meal = new Label(UserText.meal(MEALS.get(m)));
+            meal.getStyleClass().add("board-label");
+            GridPane.setMargin(meal, new Insets(4, 8, 8, 10));
+            grid.add(meal, m + 1, 0);
+        }
+        Map<Slot, List<MenuItemDto>> plan = MenuPlan.bySlot(items == null ? List.of() : items);
+        for (int d = 0; d < 7; d++) {
+            LocalDate day = monday.plusDays(d);
+            boolean today = day.equals(LocalDate.now());
+            grid.add(rowGround(today, d < 6), 0, d + 1, MEALS.size() + 1, 1);
+
+            Label name = new Label(capitalized(day.getDayOfWeek().getDisplayName(TextStyle.FULL, SPANISH)));
+            name.getStyleClass().add("board-day");
+            Label number = new Label(String.valueOf(day.getDayOfMonth()));
+            number.getStyleClass().add("board-muted");
+            if (today) for (Label label : List.of(name, number)) label.getStyleClass().add("board-now");
+            VBox date = new VBox(-2, name, number);
+            date.setAlignment(Pos.CENTER_LEFT);
+            date.setPadding(new Insets(10, 6, 10, 10));
+            date.setMinHeight(76);
+            grid.add(date, 0, d + 1);
+
+            for (int m = 0; items != null && m < MEALS.size(); m++) {
+                String meal = MEALS.get(m);
+                List<MenuItemDto> dishes = plan.getOrDefault(new Slot(day, meal), List.of());
+                VBox cell = new VBox(2);
+                cell.setAlignment(Pos.CENTER_LEFT);
+                cell.setPadding(new Insets(6, 0, 6, 0));
+                for (MenuItemDto dish : dishes) cell.getChildren().add(dishButton(dish, day, meal));
+                if (dishes.isEmpty()) cell.getChildren().add(gapButton(day, meal));
+                grid.add(cell, m + 1, d + 1);
+            }
+        }
+    }
+
+    private void startBoard(double firstColumn, int equalColumns) {
+        grid.getChildren().clear();
+        grid.getColumnConstraints().clear();
+        if (firstColumn > 0) {
+            ColumnConstraints first = new ColumnConstraints(firstColumn);
+            grid.getColumnConstraints().add(first);
+        }
+        for (int i = 0; i < equalColumns; i++) {
+            ColumnConstraints column = new ColumnConstraints(0, 100, Double.MAX_VALUE);
+            column.setHgrow(Priority.ALWAYS);
+            grid.getColumnConstraints().add(column);
+        }
+    }
+
+    /** Raya fina bajo cada día; hoy, recuadrado a pulso. */
+    private static Region rowGround(boolean today, boolean line) {
+        if (today) return Pizarra.handBox();
+        Region ground = new Region();
+        if (line) ground.getStyleClass().add("board-rule");
+        return ground;
+    }
+
+    private Node dishButton(MenuItemDto dish, LocalDate day, String meal) {
+        String title = RecipeBook.dishTitle(dish, recipes());
+        Button button = new Button(title);
+        button.getStyleClass().addAll("board-row", "board-plan");
+        button.setWrapText(true);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setAccessibleText(slotName(day, meal) + ": " + title);
+        button.setOnAction(e -> dishActions(dish, title, day, meal).show(button, Side.BOTTOM, 8, 0));
+        if (dish.note() == null || dish.note().isBlank() || dish.note().strip().equals(title)) return button;
+        Label note = new Label(dish.note().strip());
+        note.getStyleClass().add("board-small");
+        note.setWrapText(true);
+        note.setPadding(new Insets(0, 8, 2, 10));
+        return new VBox(-2, button, note);
+    }
+
+    private ContextMenu dishActions(MenuItemDto dish, String title, LocalDate day, String meal) {
+        ContextMenu menu = new ContextMenu();
+        RecipeDto recipe = recipes().stream().filter(r -> r.id().equals(dish.recipeId())).findFirst().orElse(null);
+        if (recipe != null) {
+            MenuItem open = new MenuItem("Abrir la receta");
+            open.setOnAction(e -> onOpenRecipe.accept(recipe));
+            menu.getItems().add(open);
+        }
+        MenuItem another = new MenuItem("Añadir otro plato");
+        another.setOnAction(e -> chooseDish(day, meal));
+        MenuItem remove = new MenuItem("Quitar del menú");
+        remove.setOnAction(e -> confirmRemove(dish, title, day, meal));
+        menu.getItems().addAll(another, remove);
+        DialogStyler.apply(menu);
+        return menu;
+    }
+
+    /** Hueco sin planificar: raya discontinua, como la que se deja en una pizarra para rellenar luego. */
+    private Button gapButton(LocalDate day, String meal) {
+        Line dash = new Line(0, 0, 46, 0);
+        dash.getStyleClass().add("board-gap");
+        Button button = new Button();
+        button.setGraphic(dash);
+        button.getStyleClass().addAll("board-row", "board-plan");
+        button.setAlignment(Pos.CENTER_LEFT);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setMinHeight(38);
+        Pizarra.name(button, slotName(day, meal) + ", sin planificar. Elegir receta");
+        button.getTooltip().setText("Elegir receta");
+        button.setOnAction(e -> chooseDish(day, meal));
+        return button;
+    }
+
+    // ── El mes ────────────────────────────────────────────────────────────────
+
+    private void writeMonth(YearMonth shownMonth, List<MenuItemDto> items) {
+        startBoard(0, 7);
+        for (int d = 0; d < 7; d++) {
+            Label name = new Label(capitalized(DayOfWeek.of(d + 1).getDisplayName(TextStyle.SHORT, SPANISH)));
+            name.getStyleClass().add("board-label");
+            GridPane.setMargin(name, new Insets(2, 6, 6, 10));
+            grid.add(name, d, 0);
+        }
+        Map<Slot, List<MenuItemDto>> plan = MenuPlan.bySlot(items == null ? List.of() : items);
+        int row = 1;
+        for (LocalDate monday : MenuPlan.mondaysOf(shownMonth)) {
+            for (int d = 0; d < 7; d++) {
+                LocalDate day = monday.plusDays(d);
+                if (YearMonth.from(day).equals(shownMonth)) grid.add(monthDay(day, plan), d, row);
+            }
+            row++;
+        }
+    }
+
+    private Node monthDay(LocalDate day, Map<Slot, List<MenuItemDto>> plan) {
+        boolean today = day.equals(LocalDate.now());
+        Label number = new Label(String.valueOf(day.getDayOfMonth()));
+        number.getStyleClass().add("board-day");
+        if (today) number.getStyleClass().add("board-now");
+        VBox text = new VBox(1, number);
+        List<String> titles = MEALS.stream().flatMap(meal -> plan.getOrDefault(new Slot(day, meal), List.of()).stream())
+                .map(dish -> RecipeBook.dishTitle(dish, recipes())).toList();
+        for (String title : titles.stream().limit(titles.size() == MONTH_DISHES + 1 ? MONTH_DISHES + 1 : MONTH_DISHES).toList()) {
+            Label dish = new Label(title);
+            dish.getStyleClass().add("board-small");
+            text.getChildren().add(dish);
+        }
+        if (titles.size() > MONTH_DISHES + 1) {
+            Label more = new Label("y " + (titles.size() - MONTH_DISHES) + " más");
+            more.getStyleClass().add("board-small");
+            text.getChildren().add(more);
+        }
+        text.setPadding(new Insets(5, 8, 8, 10));
+        text.setMinHeight(104);
+        text.setMouseTransparent(true);
+
+        Button button = new Button(); // cubre el día entero; lo escrito va encima
+        button.getStyleClass().add("board-row");
+        button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        button.setAccessibleText(day.format(LONG_DAY) + ": " + (titles.isEmpty() ? "sin planificar" : String.join(", ", titles))
+                + ". Abrir su semana");
+        button.setOnAction(e -> openWeekOf(day));
+        StackPane cell = new StackPane(rowGround(today, true), button, text);
+        StackPane.setAlignment(text, Pos.TOP_LEFT);
+        return cell;
+    }
+
+    // ── Cambios ───────────────────────────────────────────────────────────────
+
+    private void chooseDish(LocalDate day, String meal) {
+        String family = context.getSession().getFamilyId();
+        RecipePicker.choose(context, capitalized(slotName(day, meal))).ifPresent(recipe -> {
+            if (!Objects.equals(family, context.getSession().getFamilyId())) return;
+            change("Añadiendo…", "No se ha podido añadir al menú. ",
+                    () -> context.getMenuRepository().assign(recipe.id(), day, meal));
+        });
+    }
+
+    private void confirmRemove(MenuItemDto dish, String title, LocalDate day, String meal) {
+        ButtonType remove = new ButtonType("Quitar", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                "Se quita de " + slotName(day, meal) + ". La receta no se borra.", remove, ButtonType.CANCEL);
+        alert.setTitle("Quitar del menú");
+        alert.setHeaderText("¿Quitar «" + title + "» del menú?");
+        DialogStyler.apply(alert);
+        alert.showAndWait().filter(answer -> answer == remove).ifPresent(answer ->
+                change("Quitando…", "No se ha podido quitar del menú. ", () -> context.getMenuRepository().remove(dish.id())));
+    }
+
+    private interface Change {
+        void run() throws Exception;
+    }
+
+    private void change(String doing, String failed, Change change) {
+        String family = context.getSession().getFamilyId();
+        say(doing, false);
         Thread.ofVirtual().start(() -> {
             try {
-                List<SyncDtos.MenuDtos.MenuItemDto> items = new ArrayList<>();
-                for (int w = 0; w < 5; w++) {
-                    items.addAll(context.getMenuRepository().loadForWeek(calendarStart.plusWeeks(w)));
-                }
-                List<SyncDtos.MenuDtos.MenuItemDto> monthItems = items.stream()
-                        .filter(item -> isInMonth(item, monthStart))
-                        .toList();
+                change.run();
                 Platform.runLater(() -> {
-                    populateMonthCells(monthStart, calendarStart, monthItems);
-                    statusLabel.setText(UserText.count(monthItems.size(), "entrada", "entradas") + " este mes");
+                    if (Objects.equals(family, context.getSession().getFamilyId())) refresh();
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("No se pudo cargar el menú."));
-            }
-        });
-    }
-
-    // ── Grid structure ─────────────────────────────────────────────────────────
-
-    private void buildWeeklyStructure() {
-        grid.getChildren().clear();
-        grid.getColumnConstraints().clear();
-        grid.getRowConstraints().clear();
-
-        ColumnConstraints labelCol = new ColumnConstraints(92);
-        labelCol.setHgrow(Priority.NEVER);
-        grid.getColumnConstraints().add(labelCol);
-        for (int i = 0; i < 7; i++) {
-            ColumnConstraints dayCol = new ColumnConstraints();
-            dayCol.setHgrow(Priority.ALWAYS);
-            dayCol.setFillWidth(true);
-            grid.getColumnConstraints().add(dayCol);
-        }
-
-        RowConstraints headerRow = new RowConstraints(48);
-        headerRow.setVgrow(Priority.NEVER);
-        grid.getRowConstraints().add(headerRow);
-        for (int r = 0; r < 4; r++) {
-            RowConstraints mealRow = new RowConstraints(80);
-            mealRow.setVgrow(Priority.ALWAYS);
-            grid.getRowConstraints().add(mealRow);
-        }
-
-        // Corner cell
-        grid.add(new Label(""), 0, 0);
-
-        // Day headers (row 0, cols 1-7)
-        DateTimeFormatter dayFmt = DateTimeFormatter.ofPattern("d/MM");
-        for (int d = 0; d < 7; d++) {
-            LocalDate day = weekStart.plusDays(d);
-            Label dayLabel = new Label(DAY_NAMES[d] + "\n" + day.format(dayFmt));
-            dayLabel.getStyleClass().add("menu-day-header");
-            dayLabel.setTextAlignment(TextAlignment.CENTER);
-            dayLabel.setAlignment(Pos.CENTER);
-            dayLabel.setMaxWidth(Double.MAX_VALUE);
-            dayLabel.setMaxHeight(Double.MAX_VALUE);
-            if (day.equals(LocalDate.now())) {
-                dayLabel.getStyleClass().add("menu-day-header-today");
-            }
-            grid.add(dayLabel, d + 1, 0);
-        }
-
-        // Meal row labels (col 0, rows 1-4)
-        for (int m = 0; m < 4; m++) {
-            Label mealLabel = new Label(MEAL_LABELS[m]);
-            mealLabel.getStyleClass().add("menu-meal-label");
-            mealLabel.setAlignment(Pos.CENTER);
-            mealLabel.setMaxHeight(Double.MAX_VALUE);
-            grid.add(mealLabel, 0, m + 1);
-        }
-
-        // Empty cells for all 7×4 slots
-        for (int m = 0; m < 4; m++) {
-            for (int d = 0; d < 7; d++) {
-                LocalDate day = weekStart.plusDays(d);
-                String mealType = MEAL_TYPES[m];
-                grid.add(emptyCell(day, mealType), d + 1, m + 1);
-            }
-        }
-    }
-
-    private void buildMonthStructure(LocalDate monthStart, LocalDate calendarStart) {
-        grid.getChildren().clear();
-        grid.getColumnConstraints().clear();
-        grid.getRowConstraints().clear();
-
-        for (int i = 0; i < 7; i++) {
-            ColumnConstraints dayCol = new ColumnConstraints();
-            dayCol.setHgrow(Priority.ALWAYS);
-            dayCol.setFillWidth(true);
-            grid.getColumnConstraints().add(dayCol);
-        }
-
-        for (int r = 0; r < 6; r++) {
-            RowConstraints row = new RowConstraints(r == 0 ? 42 : 108);
-            row.setVgrow(r == 0 ? Priority.NEVER : Priority.ALWAYS);
-            grid.getRowConstraints().add(row);
-        }
-
-        for (int d = 0; d < 7; d++) {
-            Label dayLabel = new Label(DAY_NAMES[d]);
-            dayLabel.getStyleClass().add("menu-day-header");
-            dayLabel.setAlignment(Pos.CENTER);
-            dayLabel.setMaxWidth(Double.MAX_VALUE);
-            dayLabel.setMaxHeight(Double.MAX_VALUE);
-            grid.add(dayLabel, d, 0);
-        }
-
-        for (int r = 0; r < 5; r++) {
-            for (int d = 0; d < 7; d++) {
-                LocalDate day = calendarStart.plusDays((long) r * 7 + d);
-                grid.add(monthCell(day, monthStart), d, r + 1);
-            }
-        }
-    }
-
-    // ── Cell population ────────────────────────────────────────────────────────
-
-    private void populateCells(List<SyncDtos.MenuDtos.MenuItemDto> items) {
-        for (SyncDtos.MenuDtos.MenuItemDto item : items) {
-            if (item.plannedDate() == null || item.mealType() == null) continue;
-
-            LocalDate date;
-            try { date = LocalDate.parse(item.plannedDate()); }
-            catch (Exception ignored) { continue; }
-
-            long dayOffset = ChronoUnit.DAYS.between(weekStart, date);
-            if (dayOffset < 0 || dayOffset > 6) continue;
-
-            int col = (int) dayOffset + 1;
-            int row = mealTypeToRow(item.mealType());
-            if (row < 0) continue;
-
-            // Replace the placeholder at this slot
-            final int fc = col, fr = row;
-            grid.getChildren().removeIf(node -> {
-                Integer c = GridPane.getColumnIndex(node);
-                Integer r = GridPane.getRowIndex(node);
-                return fc == (c != null ? c : 0) && fr == (r != null ? r : 0);
-            });
-            grid.add(filledCell(item), col, row);
-        }
-    }
-
-    private void populateMonthCells(LocalDate monthStart, LocalDate calendarStart, List<SyncDtos.MenuDtos.MenuItemDto> items) {
-        for (SyncDtos.MenuDtos.MenuItemDto item : items) {
-            if (item.plannedDate() == null) continue;
-
-            LocalDate date;
-            try { date = LocalDate.parse(item.plannedDate()); }
-            catch (Exception ignored) { continue; }
-
-            long dayOffset = ChronoUnit.DAYS.between(calendarStart, date);
-            if (dayOffset < 0 || dayOffset >= 35) continue;
-
-            int col = (int) (dayOffset % 7);
-            int row = (int) (dayOffset / 7) + 1;
-            VBox cell = monthCellAt(col, row);
-            if (cell == null) continue;
-
-            String title = item.recipeTitle() != null ? item.recipeTitle() : "Sin título";
-            Label titleLabel = new Label(title);
-            titleLabel.getStyleClass().add("menu-cell-title");
-            titleLabel.setWrapText(true);
-            titleLabel.setMaxWidth(Double.MAX_VALUE);
-            cell.getChildren().add(titleLabel);
-        }
-    }
-
-    // ── Cell builders ──────────────────────────────────────────────────────────
-
-    private VBox emptyCell(LocalDate date, String mealType) {
-        VBox cell = new VBox();
-        cell.getStyleClass().add("menu-cell");
-        cell.setAlignment(Pos.CENTER);
-        cell.setMaxWidth(Double.MAX_VALUE);
-        cell.setMaxHeight(Double.MAX_VALUE);
-        Label dash = new Label("—");
-        dash.getStyleClass().add("menu-cell-empty");
-        cell.getChildren().add(dash);
-        cell.setOnMouseClicked(e -> showRecipePicker(date, mealType));
-        return cell;
-    }
-
-    private VBox filledCell(SyncDtos.MenuDtos.MenuItemDto item) {
-        VBox cell = new VBox(4);
-        cell.getStyleClass().addAll("menu-cell", "menu-cell-filled");
-        cell.setMaxWidth(Double.MAX_VALUE);
-        cell.setMaxHeight(Double.MAX_VALUE);
-        cell.setPadding(new Insets(8));
-
-        String title = item.recipeTitle() != null ? item.recipeTitle() : "Sin título";
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("menu-cell-title");
-        titleLabel.setWrapText(true);
-        titleLabel.setMaxWidth(Double.MAX_VALUE);
-
-        RecipeThumbnail thumb = new RecipeThumbnail(context, RecipeThumbnail.MENU_SIZE);
-        thumb.show(context.getRecipeRepository().coverUrlFor(item.recipeId()), title);
-        HBox titleRow = new HBox(8, thumb, titleLabel);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(titleLabel, Priority.ALWAYS);
-        cell.getChildren().add(titleRow);
-
-        if (item.note() != null && !item.note().isBlank()) {
-            Label noteLabel = new Label(item.note());
-            noteLabel.getStyleClass().add("menu-cell-note");
-            noteLabel.setWrapText(true);
-            noteLabel.setMaxWidth(Double.MAX_VALUE);
-            cell.getChildren().add(noteLabel);
-        }
-
-        cell.setOnMouseClicked(e -> confirmRemove(item));
-        return cell;
-    }
-
-    private VBox monthCell(LocalDate day, LocalDate monthStart) {
-        VBox cell = new VBox(4);
-        cell.getStyleClass().add("menu-cell");
-        cell.setMaxWidth(Double.MAX_VALUE);
-        cell.setMaxHeight(Double.MAX_VALUE);
-        cell.setPadding(new Insets(8));
-
-        Label dayLabel = new Label(String.valueOf(day.getDayOfMonth()));
-        dayLabel.getStyleClass().add("menu-cell-note");
-        if (day.equals(LocalDate.now())) {
-            dayLabel.getStyleClass().add("menu-cell-title");
-        }
-        cell.getChildren().add(dayLabel);
-
-        if (!day.getMonth().equals(monthStart.getMonth())) {
-            cell.setOpacity(0.45);
-        }
-
-        return cell;
-    }
-
-    // ── CRUD actions ───────────────────────────────────────────────────────────
-
-    private void showRecipePicker(LocalDate date, String mealType) {
-        List<RecipeDtos.RecipeDto> recipes = List.copyOf(context.getRecipeRepository().getCache().getItems());
-        if (recipes.isEmpty()) {
-            Alert alert = new Alert(Alert.AlertType.INFORMATION,
-                    "No hay recetas en caché. Sincroniza primero.", ButtonType.OK);
-            DialogStyler.apply(alert);
-            alert.showAndWait();
-            return;
-        }
-
-        List<String> titles = recipes.stream().map(RecipeDtos.RecipeDto::title).toList();
-        ChoiceDialog<String> dialog = new ChoiceDialog<>(titles.get(0), titles);
-        dialog.setTitle("Asignar receta");
-        dialog.setHeaderText(mealLabel(mealType) + " — " +
-                date.format(DateTimeFormatter.ofPattern("EEEE d/MM", Locale.forLanguageTag("es"))));
-        dialog.setContentText("Receta:");
-        DialogStyler.apply(dialog);
-
-        dialog.showAndWait().ifPresent(selectedTitle -> {
-            RecipeDtos.RecipeDto selected = recipes.stream()
-                    .filter(r -> selectedTitle.equals(r.title()))
-                    .findFirst().orElse(null);
-            if (selected == null) return;
-            statusLabel.setText("Asignando...");
-            Thread.ofVirtual().start(() -> {
-                try {
-                    context.getMenuRepository().assign(selected.id(), date, mealType);
-                    Platform.runLater(this::refresh);
-                } catch (Exception ex) {
-                    Platform.runLater(() -> statusLabel.setText("No se ha podido añadir al menú. " + UserText.error(ex)));
-                }
-            });
-        });
-    }
-
-    private void confirmRemove(SyncDtos.MenuDtos.MenuItemDto item) {
-        String title = item.recipeTitle() != null ? item.recipeTitle() : "esta entrada";
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
-                "¿Eliminar \"" + title + "\" del menú?",
-                ButtonType.YES, ButtonType.NO);
-        alert.setTitle("Confirmar eliminación");
-        alert.setHeaderText(null);
-        DialogStyler.apply(alert);
-        alert.showAndWait()
-                .filter(b -> b == ButtonType.YES)
-                .ifPresent(b -> {
-                    statusLabel.setText("Eliminando...");
-                    Thread.ofVirtual().start(() -> {
-                        try {
-                            context.getMenuRepository().remove(item.id());
-                            Platform.runLater(this::refresh);
-                        } catch (Exception ex) {
-                            Platform.runLater(() -> statusLabel.setText("No se ha podido quitar del menú. " + UserText.error(ex)));
-                        }
-                    });
+                Platform.runLater(() -> {
+                    if (Objects.equals(family, context.getSession().getFamilyId())) say(failed + UserText.error(ex), false);
                 });
+            }
+        });
     }
 
-    private void exportCurrentView() {
+    // ── Guardar en un archivo ─────────────────────────────────────────────────
+
+    private void exportWeek() {
+        LocalDate monday = weekStart;
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Exportar menú semanal");
-        chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Texto (*.txt)", "*.txt"));
-        chooser.setInitialFileName("menu_semanal_" + weekStart + ".txt");
+        chooser.setTitle("Guardar el menú de la semana");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Texto (*.txt)", "*.txt"));
+        chooser.setInitialFileName("menu_semanal_" + monday + ".txt");
         File file = chooser.showSaveDialog(getScene().getWindow());
         if (file == null) return;
+        List<RecipeDto> recipes = List.copyOf(recipes());
 
         Thread.ofVirtual().start(() -> {
             try {
-                List<SyncDtos.MenuDtos.MenuItemDto> items =
-                        context.getMenuRepository().loadForWeek(weekStart);
-                String content = buildExportText(items);
-                Files.writeString(file.toPath(), content, StandardCharsets.UTF_8);
-                Platform.runLater(() -> statusLabel.setText("Menú exportado: " + file.getName()));
+                String text = weekAsText(monday, context.getMenuRepository().loadForWeek(monday), recipes);
+                Files.writeString(file.toPath(), text, StandardCharsets.UTF_8);
+                Platform.runLater(() -> say("Menú guardado en " + file.getName(), false));
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("No se ha podido exportar. " + UserText.error(ex)));
+                Platform.runLater(() -> say("No se ha podido guardar el menú. " + UserText.error(ex), false));
             }
         });
     }
 
-    private String buildExportText(List<SyncDtos.MenuDtos.MenuItemDto> items) {
-        StringBuilder sb = new StringBuilder();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault());
-        sb.append("Menú Semanal — ")
-                .append(weekStart.format(fmt)).append(" - ")
-                .append(weekStart.plusDays(6).format(fmt)).append("\n");
-        sb.append("=".repeat(50)).append("\n\n");
-
+    private static String weekAsText(LocalDate monday, List<MenuItemDto> items, List<RecipeDto> recipes) {
+        Map<Slot, List<MenuItemDto>> plan = MenuPlan.bySlot(items);
+        StringBuilder text = new StringBuilder("Menú semanal: ").append(MenuPlan.weekLabel(monday)).append("\n")
+                .append("=".repeat(50)).append("\n\n");
         for (int d = 0; d < 7; d++) {
-            LocalDate day = weekStart.plusDays(d);
-            List<SyncDtos.MenuDtos.MenuItemDto> dayItems = items.stream()
-                    .filter(item -> day.toString().equals(item.plannedDate()))
-                    .toList();
-            if (dayItems.isEmpty()) continue;
-
-            sb.append(DAY_NAMES[d]).append(" ").append(day.format(fmt)).append(":\n");
-            for (String type : MEAL_TYPES) {
-                dayItems.stream()
-                        .filter(item -> type.equals(item.mealType()))
-                        .forEach(item -> {
-                            String label = mealLabel(type);
-                            sb.append("  ").append(label).append(": ")
-                                    .append(item.recipeTitle() != null ? item.recipeTitle() : "(sin nombre)")
-                                    .append("\n");
-                        });
+            LocalDate day = monday.plusDays(d);
+            StringBuilder meals = new StringBuilder();
+            for (String meal : MEALS) {
+                for (MenuItemDto dish : plan.getOrDefault(new Slot(day, meal), List.of())) {
+                    meals.append("  ").append(UserText.meal(meal)).append(": ").append(RecipeBook.dishTitle(dish, recipes)).append("\n");
+                }
             }
-            sb.append("\n");
+            if (!meals.isEmpty()) text.append(capitalized(day.format(LONG_DAY))).append(":\n").append(meals).append("\n");
         }
-        return sb.toString();
+        return text.toString();
     }
 
-    // ── Helpers ────────────────────────────────────────────────────────────────
+    // ── Ayudas ────────────────────────────────────────────────────────────────
 
-    private int mealTypeToRow(String mealType) {
-        for (int i = 0; i < MEAL_TYPES.length; i++) {
-            if (MEAL_TYPES[i].equals(mealType)) return i + 1;
-        }
-        return -1;
+    private List<RecipeDto> recipes() {
+        return context.getRecipeRepository().getCache().getItems();
     }
 
-    private String mealLabel(String mealType) {
-        for (int i = 0; i < MEAL_TYPES.length; i++) {
-            if (MEAL_TYPES[i].equals(mealType)) return MEAL_LABELS[i];
-        }
-        return mealType;
+    /** «la comida del lunes 14 de diciembre». */
+    private static String slotName(LocalDate day, String meal) {
+        String name = UserText.meal(meal).toLowerCase(SPANISH);
+        return (meal.equals("BREAKFAST") ? "el " : "la ") + name + " del " + day.format(LONG_DAY);
     }
 
-    private void updateWeekLabel() {
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("d MMM yyyy",
-                Locale.forLanguageTag("es"));
-        LocalDate weekEnd = weekStart.plusDays(6);
-        weekLabel.setText(weekStart.format(fmt) + " – " + weekEnd.format(fmt));
-    }
-
-    private void updateMonthLabel(LocalDate monthStart) {
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MMMM yyyy",
-                Locale.forLanguageTag("es"));
-        weekLabel.setText(monthStart.format(fmt));
-    }
-
-    private boolean isInMonth(SyncDtos.MenuDtos.MenuItemDto item, LocalDate monthStart) {
-        if (item.plannedDate() == null) return false;
-        try {
-            LocalDate date = LocalDate.parse(item.plannedDate());
-            return !date.isBefore(monthStart) && date.isBefore(monthStart.plusMonths(1));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private VBox monthCellAt(int col, int row) {
-        for (javafx.scene.Node node : grid.getChildren()) {
-            Integer nodeCol = GridPane.getColumnIndex(node);
-            Integer nodeRow = GridPane.getRowIndex(node);
-            int c = nodeCol != null ? nodeCol : 0;
-            int r = nodeRow != null ? nodeRow : 0;
-            if (c == col && r == row && node instanceof VBox cell) {
-                return cell;
-            }
-        }
-        return null;
+    private static String capitalized(String text) {
+        return text.isEmpty() ? text : text.substring(0, 1).toUpperCase(SPANISH) + text.substring(1);
     }
 
     private static LocalDate currentMonday() {

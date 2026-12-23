@@ -31,8 +31,6 @@ public final class RecipeThumbnail extends StackPane {
     public static final double CARD_SIZE = 84;
     /** Tamaño usado en listados: inicio y búsqueda global. */
     public static final double LIST_SIZE = 56;
-    /** Tamaño usado en las celdas del menú semanal, más compactas que un listado. */
-    public static final double MENU_SIZE = 40;
 
     private static final double FADE_MILLIS = 150;
 

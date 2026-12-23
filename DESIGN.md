@@ -191,6 +191,12 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - **Vollkorn** lleva las cifras alineadas de serie: JavaFX no sabe pedirlas y el archivo se ha retocado (la licencia OFL lo permite).
 - Una sola acción principal, «Cocinar»; favorita y editar a un clic, y el resto en «···».
 
+### Semana y mes del escritorio
+- La semana entera en una pizarra enmarcada: un día por fila y las cuatro comidas a la vista, porque en el ordenador caben. Hoy, recuadrado a
+  pulso en oro (`Pizarra.handBox()`).
+- Un hueco es una raya discontinua que se puede pulsar. Mientras carga no se pintan huecos: parecería que no hay nada planificado.
+- Dos vistas de lo mismo (Semana y Mes) en un botón partido; la elegida pasa a pizarra.
+
 ### Por construir
 Cada pieza se hace en la primera pantalla que la usa:
 

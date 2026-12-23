@@ -7525,3 +7525,10 @@ DESPUES del `204`, en un comando aparte.
 - Dos fallos anteriores corregidos: tras reiniciar no se volvían a pedir los favoritos, y las pantallas podían dejar de enterarse de los cambios de la caché.
 - Sin hacer: buscar por ingrediente y filtrar por despensa (la caché de ingredientes del escritorio está incompleta tras reiniciar) y la nota media en las fichas
   (la da el servidor receta a receta). El menú lateral de cinco apartados va aparte, con nivel H. No saca versión ni despliega nada.
+
+## 2026-12-24 - Pizarra en el escritorio: menú semanal (9.2)
+
+- Nivel M, solo escritorio. La semana y el mes, en pizarra enmarcada y con tiza. Al pulsar un plato se puede abrir la receta, añadir otro o quitarlo; al pulsar un
+  hueco se busca entre todas las recetas (antes, solo entre las primeras cien y sin buscador).
+- Fallos anteriores corregidos: con dos platos en la misma comida solo se veía uno; el mes era siempre el actual y le podían faltar días; y al cambiar deprisa de
+  semana podía quedar la respuesta de otra.
