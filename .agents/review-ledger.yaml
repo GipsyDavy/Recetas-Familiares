@@ -523,9 +523,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "7839dc62d5949b859a548689db4702e594095aea"
-    blockers_open: 3
-    validated_commit: "cf94c8fff459f27c1b461b5db111c81b737fa13d"
-    evidence_sha256: "05c5cd55b26813d9057e1b3b89dfa323952b26e24a540059dcc701e7d5b8f0e1"
+    blockers_open: 0
+    validated_commit: "0ee8af22d4c46f140222cc9bc5219d3220d2dbe8"
+    evidence_sha256: "f9467c6184a380c6b01f4bd987f7e4a560f931768d6082f943f6f89c52343c78"
     owned_paths:
       - "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilyActivityService.java"
       - "backend/src/main/java/org/gipsybuho/recetasfamiliares/activity/FamilySectionActivityRepository.java"
@@ -538,15 +538,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Aviso de novedades desde SyncService.push: cuándo se enciende y cuándo no, reenvíos y borrados, transacción y publicación tras confirmar, bloqueos y subidas simultáneas, permisos por familia, coste y pruebas"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "cf94c8fff459f27c1b461b5db111c81b737fa13d"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué avisos ve cada persona de la familia, también quien sube en segundo plano con novedades de otros por ver, efecto en las aplicaciones ya publicadas, privacidad entre familias y despliegue"
-        status: "REVISADA"
-        round: 1
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "cf94c8fff459f27c1b461b5db111c81b737fa13d"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
