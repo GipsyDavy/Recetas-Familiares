@@ -64,6 +64,10 @@ class RecipeSaveTest {
         every { sessionStore.setLastSyncTime(FAMILY_ID, any(), any()) } answers { cursor = secondArg() }
         coEvery { api.pushSync(FAMILY_ID, any()) } answers { server.push(secondArg()) }
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { server.pull(secondArg()) }
+        buildRepositories()
+    }
+
+    private fun buildRepositories() {
         val transactor = RoomTransactor(database)
         sync = SyncRepository(api, database, sessionStore, transactor)
         recipes = RecipeRepository(api, database, sessionStore, object : Transactor {
@@ -75,7 +79,16 @@ class RecipeSaveTest {
     }
 
     @After
-    fun tearDown() = database.close()
+    fun tearDown() {
+        database.close()
+        ApplicationProvider.getApplicationContext<android.content.Context>().deleteDatabase("cierre.db")
+    }
+
+    private fun reopenDatabaseFile() {
+        database.close()
+        database = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), RecetasDatabase::class.java, "cierre.db").build()
+        buildRepositories()
+    }
 
     // Crear
 
@@ -171,15 +184,16 @@ class RecipeSaveTest {
         assertEquals("nada queda pendiente", false, sync.hasPending())
     }
 
-    /** Lo mismo si la aplicación se cerró entre medias: el recuerdo de lo enviado no puede vivir solo en memoria. */
+    /** Lo mismo si la aplicación se cerró entre medias: la base se cierra y se vuelve a abrir desde el archivo. */
     @Test
     fun `lo editado tras una respuesta perdida no se pierde aunque se cierre la aplicacion`() = runTest {
+        reopenDatabaseFile()
         givenSyncedRecipe()
         openForm().save { it.copy(title = "Tarta de manzana") }
         server.loseNextResponse = true
         runCatching { sync.pushThenPull() }
 
-        sync = SyncRepository(api, database, sessionStore, RoomTransactor(database))
+        reopenDatabaseFile()
         openForm().save { it.copy(title = "Tarta de pera") }
         repeat(2) { sync.pushThenPull() }
 

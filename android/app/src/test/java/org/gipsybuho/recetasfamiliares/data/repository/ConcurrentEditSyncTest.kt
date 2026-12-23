@@ -6,8 +6,10 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
@@ -15,12 +17,14 @@ import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.SentChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FavoriteRecipeDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.PageDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
@@ -69,11 +73,8 @@ class ConcurrentEditSyncTest {
         sync = SyncRepository(api, database, sessionStore, transactor)
         stock = StockRepository(api, database, sessionStore, transactor)
         recipes = RecipeRepository(api, database, sessionStore, transactor)
-        notes = FamilyNoteRepository(api, database, sessionStore, transactor)
+        notes = FamilyNoteRepository(database, sessionStore, transactor)
         favorites = FavoriteRepository(database, sessionStore, transactor)
-        coEvery { api.createStockItem(any(), any()) } throws IOException("sin red")
-        coEvery { api.updateStockItem(any(), any(), any()) } throws IOException("sin red")
-        coEvery { api.updateNote(any(), any(), any()) } throws IOException("sin red")
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page()
     }
 
@@ -321,15 +322,20 @@ class ConcurrentEditSyncTest {
         assertEquals(listOf(5.0 to 6L), database.stockDao().findByIds(listOf("s-1")).map { it.quantity to it.syncVersion })
     }
 
-    /** Despensa y notas se editan con una llamada propia, y también puede llegar al servidor sin que llegue su respuesta. */
+    /** Despensa y notas: el servidor ya tiene la primera edición, y de la segunda tampoco se supo qué contestó. */
     @Test
-    fun `lo editado con red sin respuesta y borrado despues no reaparece`() = runTest {
+    fun `lo editado dos veces sin respuesta y borrado despues no reaparece`() = runTest {
         database.stockDao().upsertAll(listOf(stockItem(syncVersion = 3L)))
         database.familyNoteDao().upsertAll(listOf(note(syncVersion = 3L)))
-        editStock(stockItem(syncVersion = 3L), 5.0)
-        notes.update(note(syncVersion = 3L), "Nota", "Primera", false)
+        whilePushing { throw IOException("respuesta perdida") }
+        for ((quantity, body) in listOf(5.0 to "Primera", 7.0 to "Segunda")) {
+            editStock(stockItem(syncVersion = 3L), quantity)
+            notes.update(note(syncVersion = 3L), "Nota", body, false)
+            runCatching { sync.pushThenPull() }
+        }
         stock.delete(stockItem(syncVersion = 3L))
         notes.delete(note(syncVersion = 3L))
+        pushed.clear()
         whilePushing {
             if (pushed.size == 1) throw FakeRecipeServer.http(409)
             page(stockItems = listOf(stockDto(5.0, 5L, deleted = true)), familyNotes = listOf(noteDto("Primera", 5L).copy(deleted = true)))
@@ -344,18 +350,133 @@ class ConcurrentEditSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
-    /** Si el servidor contestó que no, esa edición no llegó: no hay nada propio que reconocer. */
+    /** También si quien sincroniza se cancela mientras el servidor contesta que no: lo que se sabe rechazado se olvida igual. */
     @Test
-    fun `una edicion con red rechazada no se apunta como enviada`() = runTest {
-        database.stockDao().upsertAll(listOf(stockItem(syncVersion = 3L)))
-        database.familyNoteDao().upsertAll(listOf(note(syncVersion = 3L)))
-        coEvery { api.updateStockItem(any(), any(), any()) } throws FakeRecipeServer.http(403)
-        coEvery { api.updateNote(any(), any(), any()) } throws FakeRecipeServer.http(403)
+    fun `un envio rechazado se olvida aunque se cancele entretanto`() = runTest {
+        for (code in listOf(409, 400, 403)) {
+            val item = pendingItem()
+            val earlier = SentChangeEntity("i-1", 3L, "de otro envío", FAMILY_ID)
+            database.sentChangeDao().insertAll(listOf(earlier))
+            lateinit var upload: Job
+            whilePushing {
+                shopping.checkItem(item, false)
+                upload.cancel()
+                throw FakeRecipeServer.http(code)
+            }
 
-        editStock(stockItem(syncVersion = 3L), 5.0)
-        notes.update(note(syncVersion = 3L), "Nota", "Primera", false)
+            upload = launch { sync.pushThenPull() }
+            upload.join()
+
+            assertEquals("$code", listOf(earlier), database.sentChangeDao().findAll(FAMILY_ID))
+        }
+    }
+
+    /** Apuntarlo sin llegar a enviarlo haría pasar por propio lo que otra persona escribiera después. */
+    @Test
+    fun `si se cancela antes de enviar no queda apuntado nada que no se envio`() = runTest {
+        pendingItem()
+        lateinit var upload: Job
+        val transactor = object : Transactor {
+            override suspend fun <T> run(block: suspend () -> T): T = RoomTransactor(database).run(block).also {
+                if (database.sentChangeDao().findAll(FAMILY_ID).isNotEmpty()) upload.cancel()
+            }
+        }
+        whilePushing { throw FakeRecipeServer.http(400) }
+
+        upload = launch { SyncRepository(api, database, sessionStore, transactor).pushThenPull() }
+        upload.join()
 
         assertEquals(emptyList<Any>(), database.sentChangeDao().findAll(FAMILY_ID))
+    }
+
+    /** Mismo título y mismo texto, pero en otra receta o en ninguna: lo cambió otra persona. */
+    @Test
+    fun `una nota que otra persona pasa a otra receta no se confunde con la enviada`() = runTest {
+        for (recipeId in listOf("r-2", null)) {
+            database.familyNoteDao().upsertAll(listOf(note(body = "Primera", syncVersion = -3L).copy(recipeId = "r-1")))
+            whilePushing { throw IOException("respuesta perdida") }
+            runCatching { sync.pushThenPull() }
+            notes.update(note(syncVersion = -3L), "Nota", "Segunda", false)
+            whilePushing { throw FakeRecipeServer.http(409) }
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(familyNotes = listOf(noteDto("Primera", 4L).copy(recipeId = recipeId)))
+
+            sync.pushThenPull()
+
+            val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+            assertEquals(Triple("Primera", recipeId, 4L), Triple(shown.body, shown.recipeId, shown.syncVersion))
+        }
+    }
+
+    /** Editar una nota no la separa de su receta. */
+    @Test
+    fun `una nota editada sube con su receta`() = runTest {
+        database.familyNoteDao().upsertAll(listOf(note(syncVersion = 3L).copy(recipeId = "r-1")))
+        notes.update(note(syncVersion = 3L), "Nota", "Segunda", false)
+        whilePushing { page(familyNotes = listOf(noteDto("Segunda", 4L).copy(recipeId = "r-1"))) }
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("Segunda" to "r-1"), pushed.single().familyNotes.orEmpty().map { it.body to it.recipeId })
+    }
+
+    /** El servidor rechaza el lote entero si una nota es de una receta borrada, la borrara quien la borrara. */
+    @Test
+    fun `una nota de una receta borrada sube sin ella`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(body = "Segunda", syncVersion = -3L).copy(recipeId = "r-1")))
+        whilePushing {
+            if (pushed.last().familyNotes.orEmpty().any { it.recipeId != null }) throw FakeRecipeServer.http(400)
+            page(familyNotes = listOf(noteDto("Segunda", 4L)))
+        }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(recipes = listOf(recipeDto("Tarta", 4L).copy(deleted = true))) andThen page()
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("Segunda" to null), pushed.last().familyNotes.orEmpty().map { it.body to it.recipeId })
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** Al tirar para actualizar, la lista pudo salir del servidor antes de lo que ya se confirmó aquí. */
+    @Test
+    fun `actualizar la pantalla no devuelve una version anterior`() = runTest {
+        database.stockDao().upsertAll(listOf(stockItem(quantity = 7.0, syncVersion = 5L).copy(deleted = true)))
+        database.recipeDao().upsertAll(listOf(recipe("Nueva", syncVersion = 5L)))
+        coEvery { api.stockItems(FAMILY_ID, any(), any()) } returns PageDto(listOf(stockDto(1.0, 4L)), 0, 30, 1L, 1)
+        coEvery { api.recipes(FAMILY_ID, any(), any()) } returns PageDto(listOf(recipeDto("Vieja", 4L)), 0, 30, 1L, 1)
+
+        stock.refresh()
+        recipes.refresh()
+
+        assertEquals(emptyList<StockItemEntity>(), database.stockDao().observeStock(FAMILY_ID).first())
+        assertEquals(listOf("Nueva" to 5L), database.recipeDao().observeRecipes(FAMILY_ID).first().map { it.title to it.syncVersion })
+    }
+
+    @Test
+    fun `actualizar la pantalla trae lo nuevo y las copias de la app anterior`() = runTest {
+        for (known in listOf(4L, 3L, LEGACY_SYNC_VERSION)) {
+            database.stockDao().upsertAll(listOf(stockItem(syncVersion = known)))
+            coEvery { api.stockItems(FAMILY_ID, any(), any()) } returns PageDto(listOf(stockDto(9.0, 4L)), 0, 30, 1L, 1)
+
+            stock.refresh()
+
+            assertEquals(listOf(9.0 to 4L), database.stockDao().observeStock(FAMILY_ID).first().map { it.quantity to it.syncVersion })
+        }
+    }
+
+    @Test
+    fun `actualizar la pantalla no pisa lo que espera para subir`() = runTest {
+        for (pending in listOf(-3L, 0L, UNRESOLVED_SYNC_VERSION)) {
+            database.stockDao().upsertAll(listOf(stockItem(quantity = 7.0, syncVersion = pending)))
+            database.recipeDao().upsertAll(listOf(recipe("Mía", syncVersion = pending)))
+            coEvery { api.stockItems(FAMILY_ID, any(), any()) } returns PageDto(listOf(stockDto(1.0, 4L)), 0, 30, 1L, 1)
+            coEvery { api.recipes(FAMILY_ID, any(), any()) } returns PageDto(listOf(recipeDto("Suya", 4L)), 0, 30, 1L, 1)
+
+            stock.refresh()
+            recipes.refresh()
+
+            assertEquals(listOf(7.0 to pending), database.stockDao().observeStock(FAMILY_ID).first().map { it.quantity to it.syncVersion })
+            assertEquals(listOf("Mía" to pending), database.recipeDao().observeRecipes(FAMILY_ID).first().map { it.title to it.syncVersion })
+        }
     }
 
     private val shopping get() = ShoppingListRepository(database, sessionStore, RoomTransactor(database))
@@ -379,7 +500,7 @@ class ConcurrentEditSyncTest {
 
         editStock(onScreen, 7.0)
 
-        assertEquals(emptyList<String>(), database.stockDao().findPendingIds(FAMILY_ID))
+        assertEquals(emptyList<StockItemEntity>(), database.stockDao().findPendingCreate(FAMILY_ID))
         assertEquals(emptyList<StockItemEntity>(), database.stockDao().observeStock(FAMILY_ID).first())
     }
 
@@ -492,8 +613,7 @@ class ConcurrentEditSyncTest {
     fun `una respuesta de la subida no pisa una version mas nueva`() = runTest {
         database.stockDao().upsertAll(listOf(stockItem(quantity = 5.0, syncVersion = -3L)))
         whilePushing {
-            coEvery { api.updateStockItem(any(), any(), any()) } returns stockDto(7.0, 5L)
-            editStock(stockItem(syncVersion = -3L), 7.0)
+            database.stockDao().upsertAll(listOf(stockItem(quantity = 7.0, syncVersion = 5L)))
             page(stockItems = listOf(stockDto(5.0, 4L)))
         }
 
@@ -620,6 +740,17 @@ class ConcurrentEditSyncTest {
         assertEquals(listOf("f-1" to 5L), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID).map { it.id to it.syncVersion })
     }
 
+    /** Lo mismo con el reloj del móvil adelantado: si se sabe la versión, la hora no cuenta. */
+    @Test
+    fun `un reloj adelantado no quita el favorito que otra persona volvio a marcar`() = runTest {
+        remarkedAndRemovedWhilePushing()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(5L).copy(updatedAt = T1)))
+
+        sync.pullOnce()
+
+        assertEquals(listOf("f-1" to 5L), database.favoriteRecipeDao().findAllByRecipeId("r-1", FAMILY_ID).map { it.id to it.syncVersion })
+    }
+
     /** El servidor tiene f-1 quitado en la versión 2; aquí se marca de nuevo y se quita con la subida en camino. */
     private suspend fun remarkedAndRemovedWhilePushing() {
         database.recipeDao().upsertAll(listOf(recipe(syncVersion = 1L)))
@@ -630,6 +761,22 @@ class ConcurrentEditSyncTest {
             throw IOException("respuesta perdida")
         }
         runCatching { sync.pushThenPull() }
+    }
+
+    /** Aquí no se sabía que el servidor lo tuvo quitado, así que no hay versión con la que reconocerlo: decide la hora. */
+    @Test
+    fun `quitar un favorito que el servidor recupero sin que se supiera lo quita tambien alli`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 1L)))
+        favorites.toggle("r-1")
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        favorites.toggle("r-1")
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(3L).copy(updatedAt = T1)))
+
+        sync.pullOnce()
+
+        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+        assertEquals(true, "f-1" to -3L in database.favoriteRecipeDao().findPendingDelete(FAMILY_ID).map { it.id to it.syncVersion })
     }
 
     /** Quien lo marcó después de que aquí se quitara no lo quitó nadie: se queda. */

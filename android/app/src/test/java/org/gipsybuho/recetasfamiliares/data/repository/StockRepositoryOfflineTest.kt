@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.data.repository
 
+import io.mockk.Called
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -7,8 +8,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -18,7 +18,6 @@ import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -44,13 +43,11 @@ class StockRepositoryOfflineTest {
         coEvery { stockDao.upsertAll(any()) } just Runs
         val database = mockk<org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase>()
         every { database.stockDao() } returns stockDao
-        every { database.sentChangeDao() } returns mockk(relaxed = true)
         repository = StockRepository(api, database, sessionStore, PassThroughTransactor)
     }
 
     @Test
     fun `create offline guarda localmente con syncVersion 0`() = runTest {
-        coEvery { api.createStockItem(any(), any()) } throws IOException("sin red")
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
@@ -64,7 +61,6 @@ class StockRepositoryOfflineTest {
 
     @Test
     fun `update offline marca dirty conservando la version base del servidor`() = runTest {
-        coEvery { api.updateStockItem(any(), any(), any()) } throws IOException("sin red")
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
@@ -77,7 +73,6 @@ class StockRepositoryOfflineTest {
 
     @Test
     fun `update offline repetido mantiene la version dirty existente`() = runTest {
-        coEvery { api.updateStockItem(any(), any(), any()) } throws IOException("sin red")
         val saved = slot<List<StockItemEntity>>()
         coEvery { stockDao.upsertAll(capture(saved)) } just Runs
 
@@ -112,16 +107,43 @@ class StockRepositoryOfflineTest {
         assertEquals(-4L, item.syncVersion)
     }
 
+    /** Una edición enviada aparte, sin versión, perdía lo que se cambiara o borrara mientras contestaba el servidor. */
     @Test
-    fun `CancellationException se propaga sin fallback offline`() = runTest {
-        coEvery { api.createStockItem(any(), any()) } throws CancellationException("cancelado")
+    fun `crear y editar no llaman al servidor`() = runTest {
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 5L))
 
-        try {
-            repository.create("Harina", 1.0, "kg", null, null, null)
-            fail("Debe propagar CancellationException")
-        } catch (_: CancellationException) {
-            // esperado
-        }
+        repository.create("Harina", 1.0, "kg", null, null, null)
+        repository.update(stockItem("s1", syncVersion = 5L), "Sal", 2.0, "kg", null, null, null)
+
+        coVerify(exactly = 2) { stockDao.upsertAll(any()) }
+        verify { api wasNot Called }
+    }
+
+    /** El servidor lo rechazaría, y con ello todo lo demás que espera para subir. */
+    @Test
+    fun `lo que el servidor no admite no se guarda y se dice`() = runTest {
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 5L))
+        val long = "a".repeat(256)
+        val invalid = listOf<suspend () -> Any?>(
+            { repository.create(" ", null, null, null, null, null) },
+            { repository.create("a".repeat(181), null, null, null, null, null) },
+            { repository.create("Sal", -1.0, null, null, null, null) },
+            { repository.create("Sal", null, "a".repeat(41), null, null, null) },
+            { repository.create("Sal", null, null, Double.NaN, null, null) },
+            { repository.create("Sal", null, null, null, null, long) },
+            { repository.update(stockItem("s1", syncVersion = 5L), "Sal", 99999999.0, null, null, null, null) }
+        )
+
+        assertEquals(List(invalid.size) { INVALID_STOCK }, invalid.map { it() })
+        assertEquals(null, repository.create("a".repeat(180), 9999999.999, "a".repeat(40), 0.0, "2027-01-31", "a".repeat(255)))
+        coVerify(exactly = 1) { stockDao.upsertAll(any()) }
+    }
+
+    @Test
+    fun `editar algo que otra persona ha borrado lo dice`() = runTest {
+        coEvery { stockDao.findByIds(listOf("s1")) } returns listOf(stockItem("s1", syncVersion = 6L).copy(deleted = true))
+
+        assertEquals(DELETED_MEANWHILE, repository.update(stockItem("s1", syncVersion = 5L), "Sal", 2.0, null, null, null, null))
         coVerify(exactly = 0) { stockDao.upsertAll(any()) }
     }
 

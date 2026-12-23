@@ -89,6 +89,7 @@ class SyncRepositoryTest {
         coEvery { stockDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { favoriteDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { noteDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { noteDao.detachFromDeletedRecipes(any()) } just Runs
         coEvery { ingredientDao.forgetUnsentOfRecipe(any()) } just Runs
         coEvery { ingredientDao.markDeletedWithRecipe(any()) } just Runs
         coEvery { stepDao.forgetUnsentOfRecipe(any()) } just Runs

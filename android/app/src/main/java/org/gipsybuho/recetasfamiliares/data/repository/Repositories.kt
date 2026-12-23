@@ -33,7 +33,6 @@ import org.gipsybuho.recetasfamiliares.data.local.SyncRow
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateNoteRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
@@ -41,11 +40,8 @@ import java.time.Instant
 import java.util.UUID
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateFamilyRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateFamilyMemberRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateNoteRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateMemberRoleRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PresenceResponseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FavoriteRecipeDto
@@ -133,6 +129,10 @@ private val MAX_SHOPPING_QUANTITY = java.math.BigDecimal("9999999.999")
 private const val NOT_SAVED_RECIPE = "No se ha podido guardar la receta. Prueba de nuevo."
 private const val OTHER_FAMILY_RECIPE = "Ya no estás en la familia en la que empezaste esta receta, así que no se ha guardado. " +
     "Cancela y vuelve a crearla en la familia actual."
+internal const val NOT_SAVED = "No se ha podido guardar. Prueba de nuevo."
+internal const val INVALID_STOCK = "No se ha guardado. Revisa que los textos no sean demasiado largos y que las cantidades no sean negativas."
+internal const val INVALID_NOTE = "No se ha guardado. La nota necesita un título de hasta 180 caracteres y un texto de hasta 4.000."
+internal const val DELETED_MEANWHILE = "No se ha guardado: alguien de tu familia lo ha borrado."
 private const val DELETED_RECIPE = "Alguien de tu familia ha borrado esta receta, así que no se han guardado los cambios."
 
 /** Version base a enviar en push: permite al backend detectar conflictos reales. */
@@ -143,11 +143,14 @@ private fun pushBaseVersion(syncVersion: Long): Long? = when {
     else -> null
 }
 
-/** Evita que un pull remoto pise cambios locales pendientes de sincronizar. */
-private fun <T> Iterable<T>.withoutPendingIds(
-    pendingIds: Set<String>,
-    idSelector: (T) -> String
-): List<T> = filterNot { idSelector(it) in pendingIds }
+/**
+ * Lo que trae una lista pedida aparte de la sincronización, sin lo que aquí espera para subir ni lo que ya se conoce en una
+ * versión posterior: la lista pudo salir del servidor antes de un cambio que ya está confirmado aquí.
+ */
+private fun <E : SyncRow> List<E>.unlessNewerHere(known: List<E>): List<E> {
+    val versions = known.associate { it.id to it.syncVersion }
+    return filter { row -> versions[row.id].let { it == null || it == LEGACY_SYNC_VERSION || it in 1..row.syncVersion } }
+}
 
 /**
  * Resumen de lo que la persona puede cambiar en una fila, igual aquí que en lo que devuelve el servidor, que quita los
@@ -159,7 +162,7 @@ private fun SyncRow.contentDigest(): String {
         is RecipeIngredientEntity -> listOf(position, name, quantity, unit, note)
         is RecipeStepEntity -> listOf(position, instruction, timerMinutes)
         is StockItemEntity -> listOf(name, quantity, unit, lowStockThreshold, expiresAt, note)
-        is FamilyNoteEntity -> listOf(title, body, pinned)
+        is FamilyNoteEntity -> listOf(recipeId, title, body, pinned)
         is ShoppingListEntity -> listOf(name, plannedFrom, plannedTo, note, completed)
         is ShoppingListItemEntity -> listOf(position, name, quantity, unit, checked, note)
         else -> emptyList()
@@ -180,7 +183,7 @@ private fun SyncRow.asSentChange(familyId: String): SentChangeEntity? =
     pushBaseVersion(syncVersion)?.let { SentChangeEntity(id, it + 1, contentDigest(), familyId) }
 
 /** El servidor contestó que no, así que no guardó nada. Con un corte o un fallo suyo no se sabe. */
-private fun Exception.isRejection(): Boolean = this is HttpException && code() in 400..499
+private fun HttpException.isRejection(): Boolean = code() in 400..499
 
 /** Filas que escribe un pull; [conflict] si conservó algo que el servidor también cambió. */
 private class PulledRows<E>(val rows: List<E>, val conflict: Boolean)
@@ -528,20 +531,20 @@ class RecipeRepository(
         val page = api.recipes(familyId, page = 0, size = 30)
         // Respuesta tardia de otra familia no debe pisar la paginacion activa.
         if (sessionStore.familyId == familyId) _totalPages = page.totalPages.coerceAtLeast(1)
-        saveUnlessPending(familyId, page.items)
+        saveUnlessNewer(page.items)
     }
 
-    /** En una transacción: lo que se cambie sin red entre leer lo pendiente y guardar no se pisa. */
-    private suspend fun saveUnlessPending(familyId: String, recipes: List<RecipeDto>) = transactor.run {
-        val pendingIds = database.recipeDao().findPendingIds(familyId).toSet()
-        database.recipeDao().upsertAll(recipes.withoutPendingIds(pendingIds) { it.id }.map { it.toEntity() })
+    /** En una transacción: lo que se cambie entre leer lo que hay y guardar no se pisa. */
+    private suspend fun saveUnlessNewer(recipes: List<RecipeDto>) = transactor.run {
+        val rows = recipes.map { it.toEntity() }
+        database.recipeDao().upsertAll(rows.unlessNewerHere(database.recipeDao().findByIds(rows.map { it.id })))
     }
 
     suspend fun loadPage(pageNum: Int) {
         val familyId = sessionStore.familyId ?: return
         val page = api.recipes(familyId, page = pageNum, size = 30)
         if (sessionStore.familyId == familyId) _totalPages = page.totalPages.coerceAtLeast(1)
-        saveUnlessPending(familyId, page.items)
+        saveUnlessNewer(page.items)
     }
 
     /** De quién será la receta que se empieza a escribir ahora. */
@@ -663,62 +666,48 @@ class StockRepository(
 
     suspend fun refresh() {
         val familyId = sessionStore.familyId ?: return
-        val page = api.stockItems(familyId)
-        transactor.run {
-            val pendingIds = stockDao.findPendingIds(familyId).toSet()
-            stockDao.upsertAll(page.items.withoutPendingIds(pendingIds) { it.id }.map { it.toEntity() })
-        }
+        val rows = api.stockItems(familyId).items.map { it.toEntity() }
+        transactor.run { stockDao.upsertAll(rows.unlessNewerHere(stockDao.findByIds(rows.map { it.id }))) }
     }
 
     private suspend fun liveItem(id: String, familyId: String): StockItemEntity? =
         stockDao.findByIds(listOf(id)).firstOrNull { it.familyId == familyId && !it.deleted }
 
+    /** Se guarda aquí y la sincronización lo sube con la versión de la que parte. Devuelve por qué no se ha guardado, o null. */
     suspend fun create(
         name: String, quantity: Double?, unit: String?,
         lowStockThreshold: Double?, expiresAt: String?, note: String?
-    ) {
-        val familyId = sessionStore.familyId ?: return
-        try {
-            val dto = api.createStockItem(
-                familyId, CreateStockItemRequestDto(name, quantity, unit, lowStockThreshold, expiresAt, note)
-            )
-            stockDao.upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // Offline: save locally with syncVersion=0 for SyncWorker to push later
-            val now = Instant.now().toString()
-            stockDao.upsertAll(listOf(
-                StockItemEntity(UUID.randomUUID().toString(), familyId, name, quantity, unit,
-                    lowStockThreshold, expiresAt, note, now, now, 0L, false)
-            ))
-        }
+    ): String? {
+        val familyId = sessionStore.familyId ?: return NOT_SAVED
+        if (!isValid(name, quantity, unit, lowStockThreshold, note)) return INVALID_STOCK
+        val now = Instant.now().toString()
+        stockDao.upsertAll(listOf(
+            StockItemEntity(UUID.randomUUID().toString(), familyId, name, quantity, unit,
+                lowStockThreshold, expiresAt, note, now, now, 0L, false)
+        ))
+        return null
     }
 
+    /** Ver [create]. */
     suspend fun update(
         item: StockItemEntity, name: String, quantity: Double?, unit: String?,
         lowStockThreshold: Double?, expiresAt: String?, note: String?
-    ) {
-        val familyId = sessionStore.familyId ?: return
-        if (item.familyId != familyId) return
-        try {
-            val dto = api.updateStockItem(
-                familyId, item.id, UpdateStockItemRequestDto(name, quantity, unit, lowStockThreshold, expiresAt, note)
-            )
-            stockDao.upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // Offline: apply update locally, SyncWorker will push on next sync
-            transactor.run {
-                val current = liveItem(item.id, familyId) ?: return@run
-                val edited = current.copy(name = name, quantity = quantity, unit = unit,
-                    lowStockThreshold = lowStockThreshold, expiresAt = expiresAt, note = note,
-                    updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
-                stockDao.upsertAll(listOf(edited))
-                // Pudo llegar al servidor sin que llegara su respuesta, igual que una subida
-                if (!e.isRejection()) database.sentChangeDao().insertAll(listOfNotNull(edited.asSentChange(familyId)))
-            }
+    ): String? {
+        val familyId = sessionStore.familyId ?: return NOT_SAVED
+        if (item.familyId != familyId) return NOT_SAVED
+        if (!isValid(name, quantity, unit, lowStockThreshold, note)) return INVALID_STOCK
+        return transactor.run {
+            val current = liveItem(item.id, familyId) ?: return@run DELETED_MEANWHILE
+            stockDao.upsertAll(listOf(current.copy(name = name, quantity = quantity, unit = unit,
+                lowStockThreshold = lowStockThreshold, expiresAt = expiresAt, note = note,
+                updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))))
+            null
         }
     }
+
+    /** Los límites son los de un producto de la compra. */
+    private fun isValid(name: String, quantity: Double?, unit: String?, lowStockThreshold: Double?, note: String?): Boolean =
+        validShoppingName(name) != null && validItemFields(unit, note, quantity) && validItemFields(null, null, lowStockThreshold)
 
     /** Queda como borrado pendiente, también lo que nunca se confirmó: ver RecipeRepository.delete. */
     suspend fun delete(item: StockItemEntity) {
@@ -886,16 +875,17 @@ class SyncRepository(
 
     /**
      * Al marcar una receta, el servidor puede guardar el favorito con otro identificador, y aquí no se sabe si la respuesta
-     * se perdió. Si ya no está marcada, lo que hay que quitar es el del servidor: el que dejó esa subida, aunque llegara
-     * después de quitarlo aquí, o uno anterior a quitarlo.
+     * se perdió. Si ya no está marcada, lo que hay que quitar es el del servidor: el que dejó esa subida, que se reconoce por la
+     * versión aunque llegara después de quitarlo aquí. Solo si no se sabe qué versión daría se compara la hora.
      */
     private suspend fun unmarkedAfterwards(
         remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>, sent: List<SentChangeEntity>
     ): FavoriteRecipeEntity {
         val unmarked = !remote.deleted && remote.syncVersion > 0 && pending.any { local ->
+            val expected = sent.filter { it.id == local.id }
             local.deleted && local.syncVersion == 0L && local.recipeId == remote.recipeId &&
-                (sent.any { it.id == local.id && it.resultVersion == remote.syncVersion } ||
-                    Instant.parse(local.updatedAt) > Instant.parse(remote.updatedAt))
+                if (expected.isNotEmpty()) expected.any { it.resultVersion == remote.syncVersion }
+                else Instant.parse(local.updatedAt) > Instant.parse(remote.updatedAt)
         } && database.favoriteRecipeDao().findAllByRecipeId(remote.recipeId, remote.familyId).isEmpty()
         return if (unmarked) remote.copy(deleted = true, syncVersion = dirtyVersion(remote.syncVersion)) else remote
     }
@@ -1025,6 +1015,8 @@ class SyncRepository(
      * activo con su receta o su lista ya borrada.
      */
     private suspend fun readPendingBatch(familyId: String): PendingBatch = transactor.run {
+        // El servidor rechaza el lote entero si una nota es de una receta borrada
+        database.familyNoteDao().detachFromDeletedRecipes(familyId)
         PendingBatch(
             recipes = with(database.recipeDao()) { findPendingCreate(familyId) to findPendingDelete(familyId) },
             ingredients = database.recipeIngredientDao().findPending(familyId),
@@ -1149,24 +1141,30 @@ class SyncRepository(
 
         val pushRequest = pushRequestFor(batch)
 
-        val remembered = rememberSent(familyId, session, batch) ?: return
-
         currentCoroutineContext().ensureActive()
         try {
-            // Desde que se envía hasta guardar la respuesta no se corta, aunque WorkManager cancele: el
-            // servidor ya tendría una versión nueva y lo que se editara después perdería contra ella.
-            withContext(NonCancellable) {
-                val response = api.pushSync(familyId, pushRequest)
+            // Desde que se apunta lo que se envía hasta guardar la respuesta no se corta, aunque WorkManager cancele: el
+            // servidor ya tendría una versión nueva y lo que se editara después perdería contra ella, o quedaría
+            // apuntado algo que no llegó a enviarse o que el servidor rechazó.
+            val sent = withContext(NonCancellable) {
+                val remembered = rememberSent(familyId, session, batch) ?: return@withContext false
+                val response = try {
+                    api.pushSync(familyId, pushRequest)
+                } catch (e: HttpException) {
+                    // De este envío ya se sabe que no llegó a guardarse; de los anteriores sin respuesta, no
+                    if (e.isRejection()) transactor.run { if (acceptsAcks(session)) database.sentChangeDao().forget(remembered) }
+                    throw e
+                }
                 applyAcks(familyId, session, batch, response)
+                true
             }
+            if (!sent) return
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // NonCancellable no avisa al terminar de que cancelaron el trabajo entretanto
             currentCoroutineContext().ensureActive()
             if (e !is HttpException) throw e
-            // De este envío ya se sabe que no llegó a guardarse; de los anteriores sin respuesta, no
-            if (e.isRejection()) transactor.run { database.sentChangeDao().forget(remembered) }
             if (e.code() == 409) {
                 // Conflicto de lote completo: lo pendiente que nadie más tocó se vuelve a subir ya, o
                 // esperaría a la siguiente sincronización. Una sola vez: si vuelve a chocar, espera.
@@ -1536,7 +1534,6 @@ class FavoriteRepository(
 }
 
 class FamilyNoteRepository(
-    private val api: RecetasApi,
     private val database: RecetasDatabase,
     private val sessionStore: SessionStore,
     private val transactor: Transactor
@@ -1544,41 +1541,33 @@ class FamilyNoteRepository(
     val notes: Flow<List<FamilyNoteEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.familyNoteDao().observeNotes(familyId) }
 
-    suspend fun create(title: String, body: String, pinned: Boolean) {
-        val familyId = sessionStore.familyId ?: return
-        try {
-            val dto = api.createNote(familyId, CreateNoteRequestDto(title, body, pinned))
-            database.familyNoteDao().upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // Offline: save locally with syncVersion=0 for SyncWorker to push later
-            val now = Instant.now().toString()
-            database.familyNoteDao().upsertAll(listOf(
-                FamilyNoteEntity(UUID.randomUUID().toString(), familyId, null, null,
-                    title, body, pinned, now, now, 0L, false)
-            ))
+    /** Ver StockRepository.create. */
+    suspend fun create(title: String, body: String, pinned: Boolean): String? {
+        val familyId = sessionStore.familyId ?: return NOT_SAVED
+        if (!isValid(title, body)) return INVALID_NOTE
+        val now = Instant.now().toString()
+        database.familyNoteDao().upsertAll(listOf(
+            FamilyNoteEntity(UUID.randomUUID().toString(), familyId, null, null,
+                title, body, pinned, now, now, 0L, false)
+        ))
+        return null
+    }
+
+    suspend fun update(note: FamilyNoteEntity, title: String, body: String, pinned: Boolean): String? {
+        val familyId = sessionStore.familyId ?: return NOT_SAVED
+        if (note.familyId != familyId) return NOT_SAVED
+        if (!isValid(title, body)) return INVALID_NOTE
+        return transactor.run {
+            val current = liveNote(note.id, familyId) ?: return@run DELETED_MEANWHILE
+            database.familyNoteDao().upsertAll(listOf(current.copy(title = title, body = body, pinned = pinned,
+                updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))))
+            null
         }
     }
 
-    suspend fun update(note: FamilyNoteEntity, title: String, body: String, pinned: Boolean) {
-        val familyId = sessionStore.familyId ?: return
-        if (note.familyId != familyId) return
-        try {
-            val dto = api.updateNote(familyId, note.id, UpdateNoteRequestDto(title, body, pinned))
-            database.familyNoteDao().upsertAll(listOf(dto.toEntity()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // Offline: apply update locally, SyncWorker will push on next sync
-            transactor.run {
-                val current = liveNote(note.id, familyId) ?: return@run
-                val edited = current.copy(title = title, body = body, pinned = pinned,
-                    updatedAt = Instant.now().toString(), syncVersion = dirtyVersion(current.syncVersion))
-                database.familyNoteDao().upsertAll(listOf(edited))
-                // Ver StockRepository.update
-                if (!e.isRejection()) database.sentChangeDao().insertAll(listOfNotNull(edited.asSentChange(familyId)))
-            }
-        }
-    }
+    /** Límites del servidor. */
+    private fun isValid(title: String, body: String): Boolean =
+        validShoppingName(title) != null && body.trim().length in 1..4000
 
     private suspend fun liveNote(id: String, familyId: String): FamilyNoteEntity? =
         database.familyNoteDao().findByIds(listOf(id)).firstOrNull { it.familyId == familyId && !it.deleted }

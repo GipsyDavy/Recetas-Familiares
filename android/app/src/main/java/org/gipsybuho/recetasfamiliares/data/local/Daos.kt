@@ -26,9 +26,6 @@ interface RecipeDao {
     @Query("SELECT * FROM recipes WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<RecipeEntity>
 
-    @Query("SELECT id FROM recipes WHERE familyId = :familyId AND syncVersion <= 0")
-    suspend fun findPendingIds(familyId: String): List<String>
-
     @Query("SELECT * FROM recipes WHERE id = :id AND familyId = :familyId AND deleted = 0 LIMIT 1")
     suspend fun findByIdForFamily(id: String, familyId: String): RecipeEntity?
 
@@ -141,9 +138,6 @@ interface StockDao {
 
     @Query("SELECT * FROM stock_items WHERE familyId = :familyId AND syncVersion <= 0 AND deleted = 1")
     suspend fun findPendingDelete(familyId: String): List<StockItemEntity>
-
-    @Query("SELECT id FROM stock_items WHERE familyId = :familyId AND syncVersion <= 0")
-    suspend fun findPendingIds(familyId: String): List<String>
 
     /** Estado local actual de lo que se subió: ver reconcileAcks. */
     @Query("SELECT * FROM stock_items WHERE id IN (:ids)")
@@ -327,6 +321,12 @@ interface FamilyNoteDao {
     /** Borrados de algo que nunca llegó al servidor: no contesta por ellos y volverían a subir siempre. */
     @Query("DELETE FROM family_notes WHERE id IN (:ids) AND deleted = 1 AND syncVersion = 0")
     suspend fun forgetUnsentDeletes(ids: List<String>)
+
+    @Query("""
+        UPDATE family_notes SET recipeId = NULL, recipeTitle = NULL
+        WHERE familyId = :familyId AND syncVersion <= 0 AND recipeId IN (SELECT id FROM recipes WHERE deleted = 1)
+    """)
+    suspend fun detachFromDeletedRecipes(familyId: String)
 
     @Upsert
     suspend fun upsertAll(notes: List<FamilyNoteEntity>)

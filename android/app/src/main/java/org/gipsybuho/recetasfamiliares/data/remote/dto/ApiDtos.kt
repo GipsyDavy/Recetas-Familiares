@@ -469,31 +469,6 @@ data class SyncRecipePhotoPushItemDto(
     val deleted: Boolean = false
 )
 
-data class UpdateNoteRequestDto(
-    val title: String,
-    val body: String,
-    val pinned: Boolean = false,
-    val recipeId: String? = null
-)
-
-data class CreateStockItemRequestDto(
-    val name: String,
-    val quantity: Double?,
-    val unit: String?,
-    val lowStockThreshold: Double?,
-    val expiresAt: String?,
-    val note: String?
-)
-
-data class UpdateStockItemRequestDto(
-    val name: String,
-    val quantity: Double?,
-    val unit: String?,
-    val lowStockThreshold: Double?,
-    val expiresAt: String?,
-    val note: String?
-)
-
 // ── Chat familiar (fase 1) ──────────────────────────────────────────────────────
 
 data class ChatAttachmentDto(

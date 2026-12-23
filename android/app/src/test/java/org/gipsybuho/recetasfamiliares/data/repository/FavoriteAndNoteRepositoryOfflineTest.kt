@@ -7,7 +7,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
-import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -19,7 +18,6 @@ import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
-import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,7 +26,6 @@ import org.junit.Test
 
 class FavoriteAndNoteRepositoryOfflineTest {
 
-    private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
     private val sessionStore = mockk<SessionStore>()
     private val recipeDao = mockk<RecipeDao>()
@@ -45,7 +42,6 @@ class FavoriteAndNoteRepositoryOfflineTest {
         every { database.recipeDao() } returns recipeDao
         every { database.favoriteRecipeDao() } returns favoriteDao
         every { database.familyNoteDao() } returns noteDao
-        every { database.sentChangeDao() } returns mockk(relaxed = true)
         every { favoriteDao.observeFavorites(FAMILY_ID) } returns emptyFlow()
         every { noteDao.observeNotes(FAMILY_ID) } returns emptyFlow()
 
@@ -53,7 +49,7 @@ class FavoriteAndNoteRepositoryOfflineTest {
         coEvery { noteDao.upsertAll(any()) } just Runs
 
         favoriteRepository = FavoriteRepository(database, sessionStore, PassThroughTransactor)
-        noteRepository = FamilyNoteRepository(api, database, sessionStore, PassThroughTransactor)
+        noteRepository = FamilyNoteRepository(database, sessionStore, PassThroughTransactor)
     }
 
     @Test
@@ -109,7 +105,6 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
     @Test
     fun `create note offline guarda nota pendiente con syncVersion 0`() = runTest {
-        coEvery { api.createNote(any(), any()) } throws IOException("sin red")
         val saved = slot<List<FamilyNoteEntity>>()
         coEvery { noteDao.upsertAll(capture(saved)) } just Runs
 
@@ -126,7 +121,6 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
     @Test
     fun `update note offline conserva version base en negativo`() = runTest {
-        coEvery { api.updateNote(any(), any(), any()) } throws IOException("sin red")
         val saved = slot<List<FamilyNoteEntity>>()
         coEvery { noteDao.upsertAll(capture(saved)) } just Runs
 
@@ -160,6 +154,30 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
         assertTrue(saved.captured.single().deleted)
         assertEquals(-8L, saved.captured.single().syncVersion)
+    }
+
+    /** Una nota solo con título se guardaba aquí y bloqueaba la subida de todo lo demás. */
+    @Test
+    fun `una nota que el servidor no admite no se guarda y se dice`() = runTest {
+        coEvery { noteDao.findByIds(listOf("n1")) } returns listOf(note("n1", syncVersion = 6L))
+        val invalid = listOf<suspend () -> Any?>(
+            { noteRepository.create("Comprar", " ", pinned = false) },
+            { noteRepository.create(" ", "Pan", pinned = false) },
+            { noteRepository.create("a".repeat(181), "Pan", pinned = false) },
+            { noteRepository.update(note("n1", syncVersion = 6L), "Nota", "a".repeat(4001), pinned = false) }
+        )
+
+        assertEquals(List(invalid.size) { INVALID_NOTE }, invalid.map { it() })
+        assertEquals(null, noteRepository.create("a".repeat(180), "a".repeat(4000), pinned = false))
+        coVerify(exactly = 1) { noteDao.upsertAll(any()) }
+    }
+
+    @Test
+    fun `editar una nota que otra persona ha borrado lo dice`() = runTest {
+        coEvery { noteDao.findByIds(listOf("n1")) } returns listOf(note("n1", syncVersion = 7L).copy(deleted = true))
+
+        assertEquals(DELETED_MEANWHILE, noteRepository.update(note("n1", syncVersion = 6L), "Nota", "Texto", pinned = false))
+        coVerify(exactly = 0) { noteDao.upsertAll(any()) }
     }
 
     private companion object {

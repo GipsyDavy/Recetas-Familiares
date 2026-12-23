@@ -59,6 +59,7 @@ class RecetasViewModelTest {
     private val database = mockk<RecetasDatabase>(relaxed = true)
     private val recipeRepository = mockk<RecipeRepository>(relaxed = true)
     private val stockRepository = mockk<StockRepository>(relaxed = true)
+    private val familyNoteRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.FamilyNoteRepository>(relaxed = true)
     private val authRepository = mockk<AuthRepository>(relaxed = true)
     private val userRepository = mockk<UserRepository>(relaxed = true)
     private val photoDao = mockk<RecipePhotoDao>(relaxed = true)
@@ -76,6 +77,7 @@ class RecetasViewModelTest {
         every { container.database } returns database
         every { container.recipeRepository } returns recipeRepository
         every { container.stockRepository } returns stockRepository
+        every { container.familyNoteRepository } returns familyNoteRepository
         every { container.authRepository } returns authRepository
 
         every { sessionStore.familyIdFlow } returns familyIdFlow
@@ -342,6 +344,85 @@ class RecetasViewModelTest {
             assertEquals(message, messages.last())
         }
     }
+
+    @Test
+    fun `guardar en despensa y notas sube enseguida y el rechazo se explica`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        coEvery { syncRepository.syncUntilComplete() } throws retrofit2.HttpException(
+            retrofit2.Response.error<Unit>(403, okhttp3.ResponseBody.Companion.run { "".toResponseBody(null) })
+        )
+        givenStockAndNotesAnswer(null)
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        var closed = 0
+
+        saveStockAndNotes(viewModel) { closed++ }.forEachIndexed { index, (message, action) ->
+            messages.clear()
+            action()
+            advanceUntilIdle()
+            runCurrent()
+            coVerify(exactly = index + 1) { syncRepository.syncUntilComplete() }
+            assertEquals(message, messages.last())
+            assertEquals(index + 1, closed)
+        }
+    }
+
+    /** Si no, se perdería lo escrito. */
+    @Test
+    fun `si despensa o notas no se guardan el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {
+        val syncRepository = mockk<org.gipsybuho.recetasfamiliares.data.repository.SyncRepository>(relaxed = true)
+        every { container.syncRepository } returns syncRepository
+        givenStockAndNotesAnswer("No vale")
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        saveStockAndNotes(viewModel) { throw AssertionError("se cerró") }.forEach { (_, action) ->
+            messages.clear()
+            action()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(listOf("No vale"), messages)
+        }
+        coVerify(exactly = 0) { syncRepository.syncUntilComplete() }
+    }
+
+    /** El formulario sigue en pantalla hasta que se guarda. */
+    @Test
+    fun `dos toques seguidos en guardar crean un solo articulo`() = runTest(mainDispatcherRule.dispatcher) {
+        every { container.syncRepository } returns mockk(relaxed = true)
+        val written = kotlinx.coroutines.CompletableDeferred<String?>()
+        coEvery { stockRepository.create(any(), any(), any(), any(), any(), any()) } coAnswers { written.await() }
+        val viewModel = buildViewModel()
+        var closed = 0
+
+        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null) { closed++ } }
+        advanceUntilIdle()
+        written.complete(null)
+        advanceUntilIdle()
+        assertEquals(1, closed)
+        coVerify(exactly = 1) { stockRepository.create(any(), any(), any(), any(), any(), any()) }
+
+        viewModel.createStockItem("Pan", null, null, null, null, null) { closed++ }
+        advanceUntilIdle()
+        assertEquals("el siguiente sí se guarda", 2, closed)
+    }
+
+    private fun givenStockAndNotesAnswer(problem: String?) {
+        coEvery { stockRepository.create(any(), any(), any(), any(), any(), any()) } returns problem
+        coEvery { stockRepository.update(any(), any(), any(), any(), any(), any(), any()) } returns problem
+        coEvery { familyNoteRepository.create(any(), any(), any()) } returns problem
+        coEvery { familyNoteRepository.update(any(), any(), any(), any()) } returns problem
+    }
+
+    private fun saveStockAndNotes(viewModel: RecetasViewModel, onSaved: () -> Unit) = listOf<Pair<String, () -> Unit>>(
+        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, onSaved) },
+        FORBIDDEN_STOCK to { viewModel.updateStockItem(mockk(relaxed = true), "Sal", null, null, null, null, null, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.updateNote(mockk(relaxed = true), "Nota", "Texto", false, onSaved) }
+    )
 
     @Test
     fun `si la receta no se guarda el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {

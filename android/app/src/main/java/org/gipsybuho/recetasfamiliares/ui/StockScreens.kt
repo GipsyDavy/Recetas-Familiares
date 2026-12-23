@@ -93,7 +93,6 @@ internal fun StockList(
     var selectedItem by remember { mutableStateOf<StockItemEntity?>(null) }
     var editingItem by remember { mutableStateOf<StockItemEntity?>(null) }
     var showCreateForm by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var sortByExpiry by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -112,16 +111,14 @@ internal fun StockList(
                     showCreateForm -> StockForm(
                         initial = null,
                         onSave = { name, qty, unit, threshold, expires, note ->
-                            viewModel.createStockItem(name, qty, unit, threshold, expires, note) { error = it }
-                            showCreateForm = false
+                            viewModel.createStockItem(name, qty, unit, threshold, expires, note) { showCreateForm = false }
                         },
                         onCancel = { showCreateForm = false }
                     )
                     editingItem != null -> StockForm(
                         initial = editingItem,
                         onSave = { name, qty, unit, threshold, expires, note ->
-                            viewModel.updateStockItem(editingItem!!, name, qty, unit, threshold, expires, note) { error = it }
-                            editingItem = null; selectedItem = null
+                            viewModel.updateStockItem(editingItem!!, name, qty, unit, threshold, expires, note) { editingItem = null; selectedItem = null }
                         },
                         onCancel = { editingItem = null }
                     )
@@ -156,10 +153,6 @@ internal fun StockList(
                                     }
                                 }
                             }
-                        }
-                        error?.let {
-                            Spacer(Modifier.height(Spacing.xs))
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.height(Spacing.md))
                         OutlinedTextField(
@@ -222,7 +215,7 @@ internal fun StockList(
                                                 }
                                             }
                                         ) {
-                                            StockItemCard(item, onClick = { selectedItem = item; error = null })
+                                            StockItemCard(item, onClick = { selectedItem = item })
                                         }
                                     }
                                 }
@@ -233,7 +226,7 @@ internal fun StockList(
             }
             if (!showCreateForm && editingItem == null && selectedItem == null) {
                 FloatingActionButton(
-                    onClick = { showCreateForm = true; error = null },
+                    onClick = { showCreateForm = true },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xl)
                 ) { Icon(Icons.Filled.Add, contentDescription = "Nuevo item de stock") }
             }
