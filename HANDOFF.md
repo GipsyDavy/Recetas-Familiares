@@ -61,6 +61,12 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
     ese borrado.
   - **R92** es anterior a esta tarea: una lista que llega tarde puede volver a llenar Room tras cerrar la sesión (sprint 6.2). **H91**, dos textos de
     la hoja de ruta, se corrige al cerrar.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity, la última. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
+- **Ronda 3, sobre `5d2a277`:** Codex (R100 y R101) pide cambios. Antigravity (H100 a H102) aprueba con reservas. Los dos describen los mismos casos de
+  favoritos y difieren en la gravedad: Alta y Baja. Rondas agotadas; no se ha aceptado ningún riesgo.
+  - **R100 y H100:** si la descarga previa ya trae el favorito activo, la marca de aquí se envía sin apuntar su versión. Si se pierde la respuesta y otra
+    persona lo quita, el reintento lo vuelve a marcar.
+  - **R101 y H101:** una marca hecha entre la comprobación previa y la lectura del lote sube sin descargar antes. Si no llega, puede descartarse.
+  - **H102:** si el borrado de una receta se rechaza en la misma página que una nota ya subida, la nota sube otra vez sin cambios.
+- **Siguiente paso:** decide el usuario entre aceptar el riesgo o corregir en una tarea sucesora H.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar esta corrección y enviar la ronda 3. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
