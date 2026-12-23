@@ -27,7 +27,11 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   - **R213, R214, H201 y H204:** con el chat cerrado no se abre el menú de compartir, no avisa un fallo de carga y no queda nada cargando. La conversación
     privada se vacía al cerrarla.
   - **R216 y H200:** el aviso de que la familia ha cambiado espera a la pantalla principal. **R215 y H203:** al volver se sigue en la misma pestaña.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 2 sobre `237802e`:** Codex pide cambios (R217 a R222) y Antigravity aprueba con reservas (H206 a H209). Bloquean:
+  - **R217 y H207:** con dos personas de la misma familia en el mismo teléfono, la bandeja que pidió la primera aparece a la segunda.
+  - **R218 y H208:** si se vacía un chat y se reabre, el historial pedido antes de vaciar puede devolver los mensajes.
+  - **R219 y H206:** un mensaje atrasado de una conexión cerrada, o de una versión anterior, puede deshacer una edición o un borrado.
+- **Siguiente paso:** corregir los tres y, a la vez, R220 y R221. Después, la ronda 3, que es la última.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
