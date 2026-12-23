@@ -605,9 +605,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
-    blockers_open: 3
-    validated_commit: "02c28a5d68498ec4418a0dc8a0c0b8c451cd26ab"
-    evidence_sha256: "65f17a5d9fa0e858a00a35a6ea21795e957a6ed1a7b03f5077e0b37211bc4f3f"
+    blockers_open: 0
+    validated_commit: "f2431e45a37d61ceee431659ce4f0f265d66dab4"
+    evidence_sha256: "75c46dbcd9bc13d0564613bd0cfeb9f50b471b5be1d92b41730a6be2d4550ee3"
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
@@ -633,15 +633,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la sincronización de Android, con foco en la corrección de R70 a R74 de fix-2026-12-23-cambios-perdidos-sync: altas sin confirmar, notas de recetas borradas, favoritos con varias marcas, formularios abiertos, conflictos 409, transacciones, migración 4 a 5 y pruebas"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "02c28a5d68498ec4418a0dc8a0c0b8c451cd26ab"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve y qué conserva cada persona al crear, marcar, editar y borrar con red, sin ella o con la respuesta perdida; actualización desde la 1.5.0, privacidad de lo guardado, residuos declarados y proporción de la solución"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "02c28a5d68498ec4418a0dc8a0c0b8c451cd26ab"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
