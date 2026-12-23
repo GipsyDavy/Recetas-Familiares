@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -275,26 +276,26 @@ public class SyncService {
         UserEntity pushUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         lockPushedRows(familyId, request);
-        Instant startedAt = Instant.now();
+        Set<FamilySection> changed = EnumSet.noneOf(FamilySection.class);
 
         List<RecipeEntity> pushedRecipes = new ArrayList<>();
         for (SyncRecipePushItem item : request.recipes()) {
-            upsertRecipe(family, pushUser, item).ifPresent(pushedRecipes::add);
+            upsertRecipe(family, pushUser, item, changed).ifPresent(pushedRecipes::add);
         }
 
         List<RecipeIngredientResponse> ingredients = new ArrayList<>();
         for (SyncIngredientPushItem item : request.ingredients()) {
-            upsertIngredient(familyId, item).ifPresent(ingredient -> ingredients.add(toIngredientResponse(ingredient)));
+            upsertIngredient(familyId, item, changed).ifPresent(ingredient -> ingredients.add(toIngredientResponse(ingredient)));
         }
 
         List<RecipeStepResponse> steps = new ArrayList<>();
         for (SyncStepPushItem item : request.steps()) {
-            upsertStep(familyId, item).ifPresent(step -> steps.add(toStepResponse(step)));
+            upsertStep(familyId, item, changed).ifPresent(step -> steps.add(toStepResponse(step)));
         }
 
         List<StockItemResponse> stockItems = new ArrayList<>();
         for (SyncStockItemPushItem item : optionalStockItems(request)) {
-            upsertStockItem(family, item).ifPresent(stockItem -> stockItems.add(toStockItemResponse(stockItem)));
+            upsertStockItem(family, item, changed).ifPresent(stockItem -> stockItems.add(toStockItemResponse(stockItem)));
         }
 
         List<MenuItemResponse> menuItems = new ArrayList<>();
@@ -323,7 +324,7 @@ public class SyncService {
 
         List<FamilyNoteResponse> familyNotes = new ArrayList<>();
         for (SyncFamilyNotePushItem item : optionalFamilyNotes(request)) {
-            upsertFamilyNote(family, item).ifPresent(note -> familyNotes.add(toFamilyNoteResponse(note)));
+            upsertFamilyNote(family, item, changed).ifPresent(note -> familyNotes.add(toFamilyNoteResponse(note)));
         }
 
         List<RecipePhotoResponse> recipePhotos = new ArrayList<>();
@@ -333,17 +334,8 @@ public class SyncService {
         // Tras su contenido, que cambia la fecha y la portada de la receta: el ACK lleva el estado final.
         List<RecipeResponse> recipes = pushedRecipes.stream().map(this::toRecipeResponse).toList();
 
-        if (anyChanged(recipes, RecipeResponse::updatedAt, startedAt)
-                || anyChanged(ingredients, RecipeIngredientResponse::updatedAt, startedAt)
-                || anyChanged(steps, RecipeStepResponse::updatedAt, startedAt)) {
-            familyActivityService.recordActivity(familyId, FamilySection.RECIPE, userId);
-        }
-        if (anyChanged(stockItems, StockItemResponse::updatedAt, startedAt)) {
-            familyActivityService.recordActivity(familyId, FamilySection.STOCK, userId);
-        }
-        if (anyChanged(familyNotes, FamilyNoteResponse::updatedAt, startedAt)) {
-            familyActivityService.recordActivity(familyId, FamilySection.NOTE, userId);
-        }
+        // Solo lo que se ha escrito: el ACK incluye también lo que ya estaba así, como un alta reenviada de algo borrado.
+        changed.forEach(section -> familyActivityService.recordActivity(familyId, section, userId));
 
         return new SyncPullResponse(
                 Instant.now(),
@@ -358,11 +350,6 @@ public class SyncService {
                 familyNotes,
                 recipePhotos
         );
-    }
-
-    /** El ACK incluye también lo que ya estaba así, como un alta reenviada de algo borrado: eso no es una novedad. */
-    private static <R> boolean anyChanged(List<R> acks, Function<R, Instant> updatedAt, Instant startedAt) {
-        return acks.stream().anyMatch(ack -> !updatedAt.apply(ack).isBefore(startedAt));
     }
 
     /**
@@ -400,7 +387,8 @@ public class SyncService {
         }
     }
 
-    private Optional<RecipeEntity> upsertRecipe(FamilyEntity family, UserEntity pushUser, SyncRecipePushItem item) {
+    private Optional<RecipeEntity> upsertRecipe(
+            FamilyEntity family, UserEntity pushUser, SyncRecipePushItem item, Set<FamilySection> changed) {
         Optional<RecipeEntity> existing = recipeRepository.findByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(recipe -> requireNoConflict(recipe.getSyncVersion(), item.baseSyncVersion(), "Recipe conflict"));
         if (existing.isEmpty() && item.deleted()) {
@@ -412,6 +400,9 @@ public class SyncService {
         if (existing.isPresent() && item.deleted()) {
             RecipeEntity recipe = existing.get();
             softDeleteRecipeContents(recipe.getId());
+            if (!recipe.isDeleted()) {
+                changed.add(FamilySection.RECIPE);
+            }
             recipe.softDelete();
             return Optional.of(recipeRepository.save(recipe));
         }
@@ -427,6 +418,7 @@ public class SyncService {
                 item.cookMinutes(),
                 item.difficulty()
         ));
+        changed.add(FamilySection.RECIPE);
         recipe.applySync(
                 trimRequired(item.title(), "Recipe title is required"),
                 trimToNull(item.description()),
@@ -439,7 +431,8 @@ public class SyncService {
         return Optional.of(recipeRepository.save(recipe));
     }
 
-    private Optional<RecipeIngredientEntity> upsertIngredient(String familyId, SyncIngredientPushItem item) {
+    private Optional<RecipeIngredientEntity> upsertIngredient(
+            String familyId, SyncIngredientPushItem item, Set<FamilySection> changed) {
         Optional<RecipeIngredientEntity> existing = ingredientRepository.findByIdAndRecipe_Family_Id(item.id(), familyId);
         existing.ifPresent(ingredient -> requireNoConflict(
                 ingredient.getSyncVersion(),
@@ -455,6 +448,9 @@ public class SyncService {
         if (existing.isPresent() && item.deleted()) {
             RecipeIngredientEntity ingredient = existing.get();
             requireSameRecipe(ingredient.getRecipeId(), item.recipeId());
+            if (!ingredient.isDeleted()) {
+                changed.add(FamilySection.RECIPE);
+            }
             ingredient.softDelete();
             touchRecipe(familyId, item.recipeId(), "Recipe not found for ingredient");
             return Optional.of(ingredientRepository.save(ingredient));
@@ -475,6 +471,7 @@ public class SyncService {
                 trimToNull(item.unit()),
                 trimToNull(item.note())
         ));
+        changed.add(FamilySection.RECIPE);
         ingredient.applySync(
                 item.position(),
                 trimRequired(item.name(), "Ingredient name is required"),
@@ -488,7 +485,7 @@ public class SyncService {
         return Optional.of(ingredientRepository.save(ingredient));
     }
 
-    private Optional<RecipeStepEntity> upsertStep(String familyId, SyncStepPushItem item) {
+    private Optional<RecipeStepEntity> upsertStep(String familyId, SyncStepPushItem item, Set<FamilySection> changed) {
         Optional<RecipeStepEntity> existing = stepRepository.findByIdAndRecipe_Family_Id(item.id(), familyId);
         existing.ifPresent(step -> requireNoConflict(step.getSyncVersion(), item.baseSyncVersion(), "Recipe step conflict"));
         if (existing.isEmpty() && item.deleted()) {
@@ -500,6 +497,9 @@ public class SyncService {
         if (existing.isPresent() && item.deleted()) {
             RecipeStepEntity step = existing.get();
             requireSameRecipe(step.getRecipeId(), item.recipeId());
+            if (!step.isDeleted()) {
+                changed.add(FamilySection.RECIPE);
+            }
             step.softDelete();
             touchRecipe(familyId, item.recipeId(), "Recipe not found for step");
             return Optional.of(stepRepository.save(step));
@@ -518,6 +518,7 @@ public class SyncService {
                 trimRequired(item.instruction(), "Step instruction is required"),
                 item.timerMinutes()
         ));
+        changed.add(FamilySection.RECIPE);
         step.applySync(
                 item.position(),
                 trimRequired(item.instruction(), "Step instruction is required"),
@@ -646,7 +647,8 @@ public class SyncService {
         );
     }
 
-    private Optional<StockItemEntity> upsertStockItem(FamilyEntity family, SyncStockItemPushItem item) {
+    private Optional<StockItemEntity> upsertStockItem(
+            FamilyEntity family, SyncStockItemPushItem item, Set<FamilySection> changed) {
         Optional<StockItemEntity> existing = stockItemRepository.findByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(stockItem -> requireNoConflict(
                 stockItem.getSyncVersion(),
@@ -661,6 +663,9 @@ public class SyncService {
         }
         if (existing.isPresent() && item.deleted()) {
             StockItemEntity stockItem = existing.get();
+            if (!stockItem.isDeleted()) {
+                changed.add(FamilySection.STOCK);
+            }
             stockItem.softDelete();
             return Optional.of(stockItemRepository.save(stockItem));
         }
@@ -675,6 +680,7 @@ public class SyncService {
                 item.expiresAt(),
                 trimToNull(item.note())
         ));
+        changed.add(FamilySection.STOCK);
         stockItem.update(
                 trimRequired(item.name(), "Stock item name is required"),
                 item.quantity(),
@@ -975,7 +981,8 @@ public class SyncService {
         );
     }
 
-    private Optional<FamilyNoteEntity> upsertFamilyNote(FamilyEntity family, SyncFamilyNotePushItem item) {
+    private Optional<FamilyNoteEntity> upsertFamilyNote(
+            FamilyEntity family, SyncFamilyNotePushItem item, Set<FamilySection> changed) {
         Optional<FamilyNoteEntity> existing = familyNoteRepository.findByIdAndFamily_Id(item.id(), family.getId());
         existing.ifPresent(note -> requireNoConflict(note.getSyncVersion(), item.baseSyncVersion(), "Family note conflict"));
         if (existing.isEmpty() && item.deleted()) {
@@ -986,6 +993,9 @@ public class SyncService {
         }
         if (existing.isPresent() && item.deleted()) {
             FamilyNoteEntity note = existing.get();
+            if (!note.isDeleted()) {
+                changed.add(FamilySection.NOTE);
+            }
             note.softDelete();
             return Optional.of(familyNoteRepository.save(note));
         }
@@ -999,6 +1009,7 @@ public class SyncService {
                 trimRequired(item.body(), "Family note body is required"),
                 item.pinned()
         ));
+        changed.add(FamilySection.NOTE);
         note.update(
                 recipe,
                 trimRequired(item.title(), "Family note title is required"),
