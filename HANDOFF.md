@@ -28,9 +28,7 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - **R101 y H101:** la descarga previa se decide con el lote que se va a subir, leído en una transacción, y después se vuelve a leer. Una marca hecha
     entre la comprobación y la lectura podía perderse si el envío no llegaba.
   - **H102:** una nota pendiente se compara con su receta y, si no coincide, sin ella. No sube otra vez si se rechaza el borrado de su receta.
-- **Validado sobre `5d2a277`:** 393 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De los 65 errores
-  introducidos a propósito en lo que cambia esta tarea, uno a uno, 63 hacen fallar las pruebas; los otros dos no cambian nada observable. Los 49 de la
-  tarea anterior no se han repetido.
+- **Validado sobre `57f2e1c`:** 393 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. De 40 errores introducidos a propósito en lo que cambia esta tarea y lo que lo rodea, uno a uno, 36 hacen fallar las pruebas; los otros cuatro no cambian nada observable. Casi todos se probaron antes de quitar una condición sobrante de alreadyMarked, y después se repitieron los que dependían de ella.
 - **Probado en el emulador:** API 33, contra el servidor y la base de pruebas, con el código de la ronda 1 (`02c28a5`). Un artículo creado con la respuesta perdida y cambiado
   después por otra persona: el servidor contesta 409 y queda lo de la otra persona en los dos lados. El mismo caso sin que nadie más lo toque, editado
   después en el móvil: queda la edición en los dos lados.
@@ -49,6 +47,6 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
