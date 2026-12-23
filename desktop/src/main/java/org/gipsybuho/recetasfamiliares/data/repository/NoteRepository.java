@@ -6,6 +6,7 @@ import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.cache.SimpleCache;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class NoteRepository {
@@ -34,18 +35,17 @@ public class NoteRepository {
 
     public List<SyncDtos.NoteDtos.FamilyNoteDto> loadAll() throws ApiException {
         String familyId = session.getFamilyId();
-        // El backend limita size a 100 (@Max); 200 provocaba un 400 silencioso.
-        String path = "api/v1/families/" + familyId + "/notes?page=0&size=100";
-        SyncDtos.NoteDtos.NotePageResponse page =
-                api.get(path, SyncDtos.NoteDtos.NotePageResponse.class);
-        if (page.items() == null) return List.of();
-        return page.items().stream().filter(n -> !n.deleted()).toList();
-    }
-
-    public SyncDtos.NoteDtos.NotePageResponse loadPage(int page, int size) throws ApiException {
-        String familyId = session.getFamilyId();
-        String path = "api/v1/families/" + familyId + "/notes?page=" + page + "&size=" + size;
-        return api.get(path, SyncDtos.NoteDtos.NotePageResponse.class);
+        List<SyncDtos.NoteDtos.FamilyNoteDto> all = new ArrayList<>();
+        SyncDtos.NoteDtos.NotePageResponse page;
+        int number = 0;
+        do {
+            // El backend limita size a 100 (@Max); 200 provocaba un 400 silencioso.
+            page = api.get("api/v1/families/" + familyId + "/notes?page=" + number + "&size=100",
+                    SyncDtos.NoteDtos.NotePageResponse.class);
+            if (page.items() != null) all.addAll(page.items());
+            number++;
+        } while (number < page.totalPages());
+        return all.stream().filter(n -> !n.deleted()).toList();
     }
 
     public SyncDtos.NoteDtos.FamilyNoteDto create(String title, String body, boolean pinned) throws ApiException {

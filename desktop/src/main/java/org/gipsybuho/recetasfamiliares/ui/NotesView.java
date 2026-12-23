@@ -1,52 +1,66 @@
 package org.gipsybuho.recetasfamiliares.ui;
 
 import javafx.animation.FadeTransition;
-import javafx.animation.KeyFrame;
-import javafx.animation.KeyValue;
-import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
-import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
+import javafx.scene.transform.Shear;
 import javafx.util.Duration;
-import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.NoteDtos.FamilyNoteDto;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.SoundEffect;
+import org.gipsybuho.recetasfamiliares.ui.Pizarra.Icon;
+import org.gipsybuho.recetasfamiliares.ui.state.NoteBook;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
-public class NotesView extends ScrollPane {
+/** Las notas de la familia: las fichas a la izquierda y, al lado, la hoja donde se leen y se escriben. */
+public class NotesView extends HBox {
+
+    private static final int BOARD_NOTES = 4;
 
     private final AppContext context;
     private final Runnable onSync;
-    private final VBox content = new VBox();
+    private final ObservableList<FamilyNoteDto> shown = FXCollections.observableArrayList();
+    private final ListView<FamilyNoteDto> listView = new ListView<>(shown);
+    private final TextField searchField = new TextField();
+    private final Button boardBtn = new Button("Fijadas");
     private final Label statusLabel = new Label();
-    private final ObservableList<SyncDtos.NoteDtos.FamilyNoteDto> allNotes = FXCollections.observableArrayList();
-    private final FilteredList<SyncDtos.NoteDtos.FamilyNoteDto> filteredNotes = new FilteredList<>(allNotes);
-    private final ListView<SyncDtos.NoteDtos.FamilyNoteDto> listView = new ListView<>();
-    private final TextField filterField = new TextField();
-    private final Button loadMoreBtn = new Button("Cargar más notas");
-    private int currentPage = 0;
-    private boolean hasMore = false;
-    private static final int PAGE_SIZE = 30;
+    private final StackPane sidePane = new StackPane();
 
-    // Right-panel controls
     private final TextField titleField = new TextField();
     private final TextArea bodyArea = new TextArea();
-    private final CheckBox pinnedCheck = new CheckBox("Fijar nota");
+    private final ToggleButton pinnedTag = Pizarra.filterTag("Fijada", Icon.PIN);
+    private final Label recipeLabel = new Label();
     private final Button saveBtn = new Button("Guardar");
-    private final Button deleteBtn = new Button("Eliminar");
-    private final Label detailStatus = new Label();
+    private final Button moreBtn = Pizarra.iconButton(Icon.MORE, "Más acciones", () -> { });
+    private final Label sheetStatus = new Label();
+    private final Node sheet = buildSheet();
 
-    private SyncDtos.NoteDtos.FamilyNoteDto editing = null; // null = new note
-    private String openedId; // abierta desde la búsqueda, hasta que llega la lista
+    private List<FamilyNoteDto> notes = List.of();
+    /** La nota de la hoja; null si es nueva. Solo cuenta con {@link #sheetOpen}. */
+    private FamilyNoteDto editing;
+    private boolean sheetOpen;
+    /** Sube cada vez que cambia la hoja: lo que llega de un guardado anterior ya no es de la nota que se ve. */
+    private int sheetRound;
+    private boolean saving;
+    /** Guardados y borrados hechos aquí: una lista pedida antes ya no vale. */
+    private int changes;
+    /** Mientras se rehace la lista, la selección se pierde sin que nadie haya elegido otra nota. */
+    private boolean replacingItems;
+    private boolean loading;
+    private boolean loadFailed;
+    private String shownFamily;
 
     public NotesView(AppContext context, Runnable onSync) {
         this.context = context;
@@ -54,401 +68,544 @@ public class NotesView extends ScrollPane {
         build();
     }
 
-    // ── Build ──────────────────────────────────────────────────────────────────
+    // ── Montaje ───────────────────────────────────────────────────────────────
 
     private void build() {
-        DesktopScroll.configurePage(this, content);
-        content.getStyleClass().add("stock-view");
-        content.setSpacing(0);
-        content.setPadding(new Insets(24));
-        setContent(content);
+        getStyleClass().add("stock-view");
 
-        Label header = new Label("Notas familiares");
-        header.getStyleClass().add("view-header");
+        Label header = new Label("Notas");
+        header.getStyleClass().add("book-title");
+        header.setMinWidth(Region.USE_PREF_SIZE);
+        boardBtn.getStyleClass().add("text-button");
+        boardBtn.setMinWidth(Region.USE_PREF_SIZE);
+        boardBtn.setAccessibleText("Volver a la pizarra de notas fijadas");
+        boardBtn.setOnAction(e -> leaveSheet(this::closeSheet));
+        Button refreshBtn = Pizarra.iconButton(Icon.REFRESH, "Traer los últimos cambios", onSync);
+        Button newBtn = Pizarra.iconButton(Icon.PLUS, "Nueva nota (Ctrl+N)", this::startNew);
+        newBtn.getStyleClass().add("icon-button-primary");
+        HBox head = new HBox(2, header, spacer(), boardBtn, refreshBtn, newBtn);
+        head.setAlignment(Pos.CENTER_LEFT);
 
-        Button refreshBtn = new Button("Actualizar");
-        refreshBtn.getStyleClass().add("action-button-secondary");
-        refreshBtn.setOnAction(e -> onSync.run());
+        searchField.setPromptText("Buscar en las notas");
+        searchField.getStyleClass().addAll("search-field", "book-search");
+        searchField.textProperty().addListener((obs, old, query) -> showFiltered());
+        StackPane searchIcon = Pizarra.icon(Icon.SEARCH, 22, "icon-muted");
+        searchIcon.setMouseTransparent(true);
+        StackPane.setMargin(searchIcon, new Insets(0, 0, 0, 14));
+        StackPane search = new StackPane(searchField, searchIcon);
+        search.setAlignment(Pos.CENTER_LEFT);
 
-        Button newBtn = new Button("Nueva nota");
-        newBtn.getStyleClass().add("action-button-primary");
-        newBtn.setOnAction(e -> startNew());
+        statusLabel.getStyleClass().add("status-label");
+        statusLabel.setWrapText(true);
 
-        HBox toolbar = new HBox(12, refreshBtn, newBtn);
-        toolbar.setAlignment(Pos.CENTER_LEFT);
-        toolbar.setPadding(new Insets(8, 0, 16, 0));
-
-        // ── List (left) ───────────────────────────────────────────────────────
-
-        filterField.setPromptText("Buscar notas...");
-        filterField.getStyleClass().add("search-field");
-        filterField.textProperty().addListener((obs, old, val) -> {
-            filteredNotes.setPredicate(val == null || val.isBlank() ? null :
-                n -> (n.title() != null && n.title().toLowerCase().contains(val.toLowerCase()))
-                  || (n.body()  != null && n.body() .toLowerCase().contains(val.toLowerCase())));
-            updateLoadMoreBtn();
-        });
-
-        loadMoreBtn.getStyleClass().add("action-button-secondary");
-        loadMoreBtn.setMaxWidth(Double.MAX_VALUE);
-        loadMoreBtn.setVisible(false);
-        loadMoreBtn.setManaged(false);
-        loadMoreBtn.setOnAction(e -> loadNextPage());
-
-        listView.setItems(filteredNotes);
-        listView.getStyleClass().add("notes-list");
-        listView.setPlaceholder(buildEmptyState(
-                "📝",
-                "Sin notas familiares",
-                "Escribe recuerdos, anécdotas y secretos culinarios de vuestra familia"
-        ));
+        listView.getStyleClass().add("recipe-list");
         listView.setCellFactory(lv -> new NoteCell());
-        listView.getSelectionModel().selectedItemProperty().addListener((obs, old, sel) -> {
-            if (sel != null) loadForEdit(sel);
+        listView.getSelectionModel().selectedItemProperty().addListener((obs, old, note) -> {
+            if (replacingItems || note == null || isOpen(note)) return;
+            // Fuera del aviso de la selección: si se decide seguir escribiendo, hay que deshacerla
+            Platform.runLater(() -> leaveSheet(() -> show(note)));
         });
+        listView.setOnKeyPressed(e -> {
+            if (e.getCode() != KeyCode.DELETE && e.getCode() != KeyCode.BACK_SPACE) return;
+            confirmDelete();
+            e.consume();
+        });
+        addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (!e.isControlDown() || e.isAltDown()) return; // AltGr llega como Ctrl+Alt
+            if (e.getCode() == KeyCode.S && sheetOpen) save(() -> { });
+            else if (e.getCode() == KeyCode.N) startNew();
+            else return;
+            e.consume();
+        });
+        VBox.setVgrow(listView, Priority.ALWAYS);
+        VBox.setMargin(listView, new Insets(0, -8, 0, -8)); // las fichas llevan dentro el hueco de su sombra
 
-        // ── Detail / edit form (right) ─────────────────────────────────────────
+        VBox column = new VBox(14, head, search, statusLabel, listView);
+        column.getStyleClass().add("book-column");
+        column.setPadding(new Insets(24, 22, 16, 22));
+        column.minWidthProperty().bind(widthProperty().multiply(0.4).map(w -> Math.clamp(w.doubleValue(), 345, 452)));
+        column.maxWidthProperty().bind(column.minWidthProperty());
+        HBox.setHgrow(sidePane, Priority.ALWAYS);
+        sidePane.setMinWidth(0);
+        getChildren().addAll(column, sidePane);
+        closeSheet();
+        showFiltered();
+    }
 
+    private Node buildSheet() {
         titleField.setPromptText("Título");
-        titleField.getStyleClass().add("recipe-title-small");
-        titleField.setMaxWidth(Double.MAX_VALUE);
+        titleField.setAccessibleText("Título de la nota");
+        titleField.getStyleClass().add("note-title");
+        HBox.setHgrow(titleField, Priority.ALWAYS);
+        MenuItem delete = new MenuItem("Eliminar la nota…");
+        delete.getStyleClass().add("danger-item");
+        delete.setOnAction(e -> confirmDelete());
+        ContextMenu actions = new ContextMenu(delete);
+        DialogStyler.apply(actions);
+        moreBtn.getStyleClass().add("square-button");
+        moreBtn.managedProperty().bind(moreBtn.visibleProperty());
+        moreBtn.setOnAction(e -> actions.show(moreBtn, Side.BOTTOM, 0, 4));
+        HBox head = new HBox(10, titleField, moreBtn);
+        head.setAlignment(Pos.CENTER_LEFT);
 
-        bodyArea.setPromptText("Escribe tu nota aquí…");
+        recipeLabel.getStyleClass().add("recipe-meta");
+        recipeLabel.managedProperty().bind(recipeLabel.visibleProperty());
+
+        bodyArea.setPromptText("Un truco, un recuerdo, la cantidad que no viene en ninguna receta…");
+        bodyArea.setAccessibleText("Texto de la nota");
         bodyArea.setWrapText(true);
-        bodyArea.setPrefRowCount(10);
+        bodyArea.getStyleClass().add("note-body");
         VBox.setVgrow(bodyArea, Priority.ALWAYS);
 
         saveBtn.getStyleClass().add("action-button-primary");
-        saveBtn.setOnAction(e -> saveNote());
+        saveBtn.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip tip = new Tooltip("Guardar (Ctrl+S)");
+        tip.setShowDelay(Duration.millis(400));
+        saveBtn.setTooltip(tip);
+        saveBtn.setOnAction(e -> save(() -> { }));
+        sheetStatus.getStyleClass().add("status-label");
+        sheetStatus.setWrapText(true);
+        HBox foot = new HBox(12, pinnedTag, sheetStatus, spacer(), saveBtn);
+        foot.setAlignment(Pos.CENTER_LEFT);
 
-        deleteBtn.getStyleClass().addAll("action-button-secondary", "delete-button");
-        deleteBtn.setOnAction(e -> deleteNote());
-        deleteBtn.setVisible(false);
-        deleteBtn.setManaged(false);
+        titleField.textProperty().addListener((obs, old, now) -> written());
+        bodyArea.textProperty().addListener((obs, old, now) -> written());
+        pinnedTag.selectedProperty().addListener((obs, old, now) -> written());
 
-        detailStatus.getStyleClass().add("status-label");
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox actionRow = new HBox(10, pinnedCheck, spacer, deleteBtn, saveBtn);
-        actionRow.setAlignment(Pos.CENTER_LEFT);
-        actionRow.setPadding(new Insets(8, 0, 0, 0));
-
-        VBox detailPane = new VBox(10, titleField, bodyArea, actionRow, detailStatus);
-        detailPane.setPadding(new Insets(0, 0, 0, 16));
-        detailPane.setPrefWidth(500);
-        VBox.setVgrow(detailPane, Priority.ALWAYS);
-        setDetailEnabled(false);
-
-        VBox listPane = new VBox(8, filterField, listView, loadMoreBtn);
-        VBox.setVgrow(listView, Priority.ALWAYS);
-        SplitPane split = new SplitPane(listPane, detailPane);
-        split.setOrientation(Orientation.HORIZONTAL);
-        split.setDividerPositions(0.38);
-        VBox.setVgrow(split, Priority.ALWAYS);
-
-        statusLabel.getStyleClass().add("status-label");
-        statusLabel.setPadding(new Insets(8, 0, 0, 0));
-
-        content.getChildren().addAll(header, toolbar, split, statusLabel);
+        VBox page = new VBox(12, head, recipeLabel, bodyArea, foot);
+        page.getStyleClass().add("recipe-paper");
+        page.setPadding(new Insets(24, 22, 24, 22));
+        return page;
     }
 
-    // ── Public API ─────────────────────────────────────────────────────────────
-
-    public void refresh() {
-        currentPage = 0;
-        hasMore = false;
-        updateLoadMoreBtn();
-        statusLabel.setText("Cargando...");
-        String familyAtStart = context.getSession().getFamilyId();
-        Thread.ofVirtual().start(() -> {
-            try {
-                var page = context.getNoteRepository().loadPage(0, PAGE_SIZE);
-                List<SyncDtos.NoteDtos.FamilyNoteDto> notes =
-                        page.items() == null ? List.of()
-                        : page.items().stream().filter(n -> !n.deleted()).toList();
-                Platform.runLater(() -> {
-                    if (!java.util.Objects.equals(familyAtStart, context.getSession().getFamilyId())) {
-                        return;
-                    }
-                    allNotes.setAll(notes);
-                    context.getNoteRepository().updateCache(notes);
-                    hasMore = page.totalPages() > 1;
-                    statusLabel.setText(UserText.count(notes.size(), "nota", "notas"));
-                    updateLoadMoreBtn();
-                    selectOpened();
-                });
-            } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("No se han podido cargar las notas. " + UserText.error(ex)));
-            }
-        });
+    private static Region spacer() {
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        return space;
     }
 
-    private void loadNextPage() {
-        loadMoreBtn.setDisable(true);
-        int nextPage = currentPage + 1;
-        String familyAtStart = context.getSession().getFamilyId();
-        Thread.ofVirtual().start(() -> {
-            try {
-                var page = context.getNoteRepository().loadPage(nextPage, PAGE_SIZE);
-                List<SyncDtos.NoteDtos.FamilyNoteDto> newNotes =
-                        page.items() == null ? List.of()
-                        : page.items().stream().filter(n -> !n.deleted()).toList();
-                Platform.runLater(() -> {
-                    if (!java.util.Objects.equals(familyAtStart, context.getSession().getFamilyId())) {
-                        return;
-                    }
-                    var appended = new ArrayList<>(allNotes);
-                    appended.addAll(newNotes);
-                    allNotes.setAll(appended);
-                    context.getNoteRepository().updateCache(allNotes);
-                    currentPage = nextPage;
-                    hasMore = nextPage < page.totalPages() - 1;
-                    loadMoreBtn.setDisable(false);
-                    statusLabel.setText(UserText.count(allNotes.size(), "nota", "notas"));
-                    updateLoadMoreBtn();
-                });
-            } catch (Exception ex) {
-                Platform.runLater(() -> {
-                    loadMoreBtn.setDisable(false);
-                    statusLabel.setText("Error al cargar más notas.");
-                });
-            }
-        });
+    // ── Lista ─────────────────────────────────────────────────────────────────
+
+    private void showFiltered() {
+        List<FamilyNoteDto> next = NoteBook.matching(notes, searchField.getText());
+        if (!shown.equals(next)) {
+            replacingItems = true;
+            shown.setAll(next);
+            replacingItems = false;
+            select(false);
+        }
+        listView.setPlaceholder(emptyState());
     }
 
-    private void updateLoadMoreBtn() {
-        boolean show = hasMore && (filterField.getText() == null || filterField.getText().isBlank());
-        loadMoreBtn.setVisible(show);
-        loadMoreBtn.setManaged(show);
+    private void setNotes(List<FamilyNoteDto> next) {
+        notes = next;
+        showFiltered();
+        if (!sheetOpen) sidePane.getChildren().setAll(board());
     }
 
-    /** Abre la nota elegida en la búsqueda, aunque no esté en la página cargada. */
-    public void open(SyncDtos.NoteDtos.FamilyNoteDto note) {
-        filterField.clear();
+    private void showCount() {
+        statusLabel.setText(UserText.count(notes.size(), "nota", "notas"));
+    }
+
+    private Region emptyState() {
+        if (loading) return new Region();
+        if (loadFailed) return message("No se han podido cargar las notas", "Comprueba la conexión y prueba otra vez.", "Reintentar", this::refresh);
+        String query = searchField.getText();
+        if (query != null && !query.isBlank()) return message("Sin resultados para «" + query.strip() + "»", "Prueba con otra palabra.", null, null);
+        return message("Sin notas todavía", "Escribe recuerdos, anécdotas y secretos culinarios de vuestra familia.", "Escribir la primera", this::startNew);
+    }
+
+    private static Region message(String title, String text, String actionText, Runnable action) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("empty-state-title");
+        heading.setWrapText(true);
+        Label body = new Label(text);
+        body.getStyleClass().add("recipe-meta");
+        body.setWrapText(true);
+        VBox box = new VBox(10, heading, body);
+        box.setPadding(new Insets(24, 16, 24, 16));
+        if (action != null) {
+            Button button = new Button(actionText);
+            button.getStyleClass().add("action-button-primary");
+            button.setOnAction(e -> action.run());
+            box.getChildren().add(button);
+        }
+        return box;
+    }
+
+    private void select(boolean scroll) {
+        replacingItems = true;
         listView.getSelectionModel().clearSelection();
-        loadForEdit(note);
-        openedId = note.id();
+        for (int i = 0; sheetOpen && editing != null && i < shown.size(); i++) {
+            if (!editing.id().equals(shown.get(i).id())) continue;
+            listView.getSelectionModel().select(i);
+            if (scroll) listView.scrollTo(i);
+            break;
+        }
+        replacingItems = false;
     }
 
-    /** Al llegar la lista, marca la nota abierta y la pone al día, salvo que ya se esté escribiendo en ella. */
-    private void selectOpened() {
-        String id = openedId;
-        openedId = null;
-        if (id == null || editing == null || !id.equals(editing.id()) || formChanged()) return;
-        allNotes.stream().filter(note -> id.equals(note.id())).findFirst().ifPresent(note -> {
-            listView.getSelectionModel().select(note);
-            listView.scrollTo(note);
+    // ── La hoja ───────────────────────────────────────────────────────────────
+
+    /** Abre la nota elegida en la búsqueda, aunque todavía no haya llegado la lista. */
+    public void open(FamilyNoteDto note) {
+        leaveSheet(() -> {
+            searchField.clear();
+            show(note);
+            select(true);
         });
     }
 
-    private boolean formChanged() {
-        return !titleField.getText().equals(editing.title() != null ? editing.title() : "")
-                || !bodyArea.getText().equals(editing.body() != null ? editing.body() : "")
-                || pinnedCheck.isSelected() != editing.pinned();
+    private boolean isOpen(FamilyNoteDto note) {
+        return sheetOpen && editing != null && editing.id().equals(note.id());
     }
 
-    // ── Form helpers ───────────────────────────────────────────────────────────
+    private boolean unsaved() {
+        return sheetOpen && NoteBook.changed(editing, titleField.getText(), bodyArea.getText(), pinnedTag.isSelected());
+    }
+
+    private void written() {
+        pinnedTag.setText(pinnedTag.isSelected() ? "Fijada" : "Fijar");
+        saveBtn.setDisable(saving || !unsaved());
+        if (!saving) sheetStatus.setText(unsaved() ? "Sin guardar" : "");
+    }
 
     private void startNew() {
-        listView.getSelectionModel().clearSelection();
-        editing = null;
-        titleField.clear();
-        bodyArea.clear();
-        pinnedCheck.setSelected(false);
-        detailStatus.setText("");
-        deleteBtn.setVisible(false);
-        deleteBtn.setManaged(false);
-        setDetailEnabled(true);
-        titleField.requestFocus();
+        leaveSheet(() -> {
+            show(null);
+            titleField.requestFocus();
+        });
     }
 
-    private void loadForEdit(SyncDtos.NoteDtos.FamilyNoteDto note) {
+    /** {@code note} a null es una hoja nueva. */
+    private void show(FamilyNoteDto note) {
+        sheetRound++;
+        saving = false;
         editing = note;
-        titleField.setText(note.title() != null ? note.title() : "");
-        bodyArea.setText(note.body() != null ? note.body() : "");
-        pinnedCheck.setSelected(note.pinned());
-        detailStatus.setText("");
-        deleteBtn.setVisible(true);
-        deleteBtn.setManaged(true);
-        setDetailEnabled(true);
+        sheetOpen = true;
+        titleField.setText(note == null || note.title() == null ? "" : note.title());
+        bodyArea.setText(note == null || note.body() == null ? "" : note.body());
+        bodyArea.setScrollTop(0);
+        pinnedTag.setSelected(note != null && note.pinned());
+        String recipe = note == null ? null : note.recipeTitle();
+        recipeLabel.setText(recipe == null ? "" : "De la receta «" + recipe + "»");
+        recipeLabel.setVisible(recipe != null);
+        moreBtn.setVisible(note != null);
+        written();
+        sidePane.getChildren().setAll(sheet);
+        boardBtn.setVisible(true);
+        select(false);
     }
 
-    private void setDetailEnabled(boolean enabled) {
-        titleField.setDisable(!enabled);
-        bodyArea.setDisable(!enabled);
-        pinnedCheck.setDisable(!enabled);
-        saveBtn.setDisable(!enabled);
+    private void closeSheet() {
+        sheetRound++;
+        saving = false;
+        editing = null;
+        sheetOpen = false;
+        select(false);
+        sidePane.getChildren().setAll(board());
+        boardBtn.setVisible(false);
     }
 
-    private void saveNote() {
+    /** Antes de quitar de la vista lo escrito sin guardar, pregunta. */
+    private void leaveSheet(Runnable then) {
+        if (!unsaved()) {
+            then.run();
+            return;
+        }
+        ButtonType keep = new ButtonType("Seguir escribiendo", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType discard = new ButtonType("Descartar", ButtonBar.ButtonData.OTHER);
+        ButtonType store = new ButtonType("Guardar", ButtonBar.ButtonData.OK_DONE);
+        String name = titleField.getText().isBlank() ? "La nota" : "«" + titleField.getText().strip() + "»";
+        Alert ask = new Alert(Alert.AlertType.CONFIRMATION, name + " tiene cambios sin guardar.", keep, discard, store);
+        ask.setTitle("Cambios sin guardar");
+        ask.setHeaderText("¿Guardar lo escrito?");
+        ask.initOwner(getScene().getWindow());
+        DialogStyler.apply(ask);
+        ButtonType answer = ask.showAndWait().orElse(keep);
+        if (answer == store) {
+            select(false);
+            save(then);
+        } else if (answer == discard) {
+            then.run();
+        } else {
+            select(false);
+        }
+    }
+
+    // ── Pizarra de notas fijadas ──────────────────────────────────────────────
+
+    private Node board() {
+        Label title = new Label("Para no olvidar");
+        title.getStyleClass().add("board-title");
+        title.setWrapText(true);
+        title.setMinHeight(Region.USE_PREF_SIZE);
+        title.getTransforms().add(new Shear(-0.18, 0, 0, 40)); // Vollkorn va sin su cursiva: se inclina, como en «Hoy»
+        VBox.setMargin(title, new Insets(0, 0, 10, 4));
+        VBox writing = new VBox(title);
+        List<FamilyNoteDto> pinned = notes.stream().filter(FamilyNoteDto::pinned).toList();
+        for (FamilyNoteDto note : pinned.stream().limit(BOARD_NOTES).toList()) {
+            Label name = new Label(note.title());
+            name.getStyleClass().add("board-dish");
+            name.setWrapText(true);
+            VBox line = new VBox(2, name);
+            if (note.body() != null && !note.body().isBlank()) {
+                Label body = new Label(note.body().strip());
+                body.getStyleClass().add("board-text");
+                body.setWrapText(true);
+                body.setMaxHeight(76);
+                line.getChildren().add(body);
+            }
+            line.setPadding(new Insets(8, 4, 8, 4));
+            line.setMouseTransparent(true);
+            Button button = new Button(); // cubre la nota entera; lo escrito va encima
+            button.getStyleClass().add("board-row");
+            button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            button.setAccessibleText("Abrir la nota «" + note.title() + "»");
+            button.setOnAction(e -> {
+                show(note);
+                select(true);
+            });
+            writing.getChildren().add(new StackPane(button, line));
+        }
+        if (pinned.size() > BOARD_NOTES) {
+            Label more = new Label("y " + (pinned.size() - BOARD_NOTES) + " más en la lista");
+            more.getStyleClass().add("board-muted");
+            VBox.setMargin(more, new Insets(4, 0, 0, 4));
+            writing.getChildren().add(more);
+        }
+        if (pinned.isEmpty()) {
+            Label hint = new Label("Fija una nota y la verás aquí, escrita con tiza.");
+            hint.getStyleClass().add("board-text");
+            hint.setWrapText(true);
+            VBox.setMargin(hint, new Insets(0, 0, 0, 4));
+            writing.getChildren().add(hint);
+        }
+        writing.setPadding(new Insets(24, 28, 28, 28));
+        VBox page = new VBox(Pizarra.framedBoard(writing));
+        page.setPadding(new Insets(24, 28, 28, 28));
+        ScrollPane scroll = new ScrollPane(page);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("bare-scroll");
+        return scroll;
+    }
+
+    // ── Guardar y eliminar ────────────────────────────────────────────────────
+
+    private void save(Runnable then) {
+        if (saving || !unsaved()) return;
         String title = titleField.getText().trim();
         if (title.isBlank()) {
-            detailStatus.setText("El título no puede estar vacío.");
+            sheetStatus.setText("Ponle un título para guardarla.");
+            titleField.requestFocus();
             return;
         }
         String body = bodyArea.getText().trim();
-        boolean pinned = pinnedCheck.isSelected();
-
+        boolean pinned = pinnedTag.isSelected();
+        FamilyNoteDto target = editing;
+        int round = sheetRound;
+        String family = context.getSession().getFamilyId();
+        saving = true;
         saveBtn.setDisable(true);
-        detailStatus.setText("Guardando...");
-
-        final SyncDtos.NoteDtos.FamilyNoteDto target = editing;
+        sheetStatus.setText("Guardando…");
         Thread.ofVirtual().start(() -> {
             try {
-                SyncDtos.NoteDtos.FamilyNoteDto saved;
-                if (target == null) {
-                    saved = context.getNoteRepository().create(title, body, pinned);
-                } else {
-                    saved = context.getNoteRepository().update(target.id(), title, body, pinned);
-                }
-                final SyncDtos.NoteDtos.FamilyNoteDto finalSaved = saved;
+                FamilyNoteDto stored = target == null ? context.getNoteRepository().create(title, body, pinned)
+                        : context.getNoteRepository().update(target.id(), title, body, pinned);
                 Platform.runLater(() -> {
-                    // Replace or add in list
-                    if (target == null) {
-                        allNotes.add(0, finalSaved);
-                    } else {
-                        int idx = allNotes.indexOf(target);
-                        if (idx >= 0) allNotes.set(idx, finalSaved);
+                    if (!Objects.equals(family, context.getSession().getFamilyId())) return;
+                    changes++;
+                    context.getNoteRepository().updateFromSync(List.of(stored));
+                    SoundPlayer.play(SoundEffect.SUCCESS);
+                    boolean known = notes.stream().anyMatch(note -> note.id().equals(stored.id()));
+                    List<FamilyNoteDto> next = new java.util.ArrayList<>(
+                            notes.stream().map(note -> note.id().equals(stored.id()) ? stored : note).toList());
+                    if (!known) next.addFirst(stored);
+                    if (round != sheetRound) { // ya se está en otra nota: su hoja no se toca
+                        setNotes(next);
+                        return;
                     }
-                    editing = finalSaved;
-                    deleteBtn.setVisible(true);
-                    deleteBtn.setManaged(true);
-                    saveBtn.setDisable(false);
-                    detailStatus.setText("Guardada");
-                    statusLabel.setText(UserText.count(allNotes.size(), "nota", "notas"));
+                    saving = false;
+                    editing = stored;
+                    // Si se ha seguido escribiendo mientras se guardaba, eso queda y sigue sin guardar
+                    if (titleField.getText().trim().equals(title)) titleField.setText(Objects.requireNonNullElse(stored.title(), ""));
+                    if (bodyArea.getText().trim().equals(body) && !bodyArea.getText().equals(Objects.requireNonNullElse(stored.body(), ""))) {
+                        int caret = bodyArea.getCaretPosition();
+                        bodyArea.setText(Objects.requireNonNullElse(stored.body(), ""));
+                        bodyArea.positionCaret(Math.min(caret, bodyArea.getLength()));
+                    }
+                    if (pinnedTag.isSelected() == pinned) pinnedTag.setSelected(stored.pinned());
+                    moreBtn.setVisible(true);
+                    setNotes(next);
+                    select(false);
+                    showCount();
+                    written();
+                    if (unsaved()) return;
+                    sheetStatus.setText("Guardada");
+                    then.run();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    saveBtn.setDisable(false);
-                    detailStatus.setText("No se ha podido guardar. " + UserText.error(ex));
+                    if (round != sheetRound) return;
+                    saving = false;
+                    written();
+                    sheetStatus.setText("No se ha podido guardar. " + UserText.error(ex));
                 });
             }
         });
     }
 
-    private void deleteNote() {
-        if (editing == null) return;
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+    private void confirmDelete() {
+        FamilyNoteDto note = editing;
+        if (!sheetOpen || note == null) return;
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "«" + note.title() + "» se eliminará de las notas de la familia.", ButtonType.CANCEL, ButtonType.OK);
         confirm.setTitle("Eliminar nota");
-        confirm.setHeaderText("¿Eliminar \"" + editing.title() + "\"?");
-        confirm.setContentText("Esta acción no se puede deshacer.");
-        confirm.getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
+        confirm.setHeaderText("¿Eliminar la nota?");
+        ((Button) confirm.getDialogPane().lookupButton(ButtonType.OK)).setText("Eliminar");
+        ((Button) confirm.getDialogPane().lookupButton(ButtonType.CANCEL)).setText("Cancelar");
+        confirm.initOwner(getScene().getWindow());
         DialogStyler.apply(confirm);
-        SyncDtos.NoteDtos.FamilyNoteDto note = editing;
-        confirm.showAndWait().ifPresent(type -> {
-            if (type == ButtonType.OK) animateDelete(note, () -> doDelete(note));
-        });
+        if (confirm.showAndWait().filter(b -> b == ButtonType.OK).isPresent()) delete(note);
     }
 
-    private void animateDelete(SyncDtos.NoteDtos.FamilyNoteDto note, Runnable afterAnimation) {
-        ListCell<?> cell = findCell(note);
-        Node target = cell != null ? cell : listView;
-        if (MotionPreferences.isReducedMotion()) {
-            target.setOpacity(1.0);
-            afterAnimation.run();
-            return;
-        }
-
-        FadeTransition fade = new FadeTransition(Duration.millis(150), target);
-        fade.setFromValue(1.0);
-        fade.setToValue(0.0);
-        fade.setOnFinished(e -> {
-            if (cell == null) {
-                listView.setOpacity(1.0);
-                afterAnimation.run();
-                return;
-            }
-            double height = cell.getHeight() > 0 ? cell.getHeight() : cell.getPrefHeight();
-            cell.setMinHeight(0);
-            Timeline collapse = new Timeline(
-                    new KeyFrame(Duration.ZERO, new KeyValue(cell.prefHeightProperty(), height)),
-                    new KeyFrame(Duration.millis(150), new KeyValue(cell.prefHeightProperty(), 0))
-            );
-            collapse.setOnFinished(ev -> afterAnimation.run());
-            collapse.play();
-        });
-        fade.play();
-    }
-
-    private ListCell<?> findCell(SyncDtos.NoteDtos.FamilyNoteDto note) {
-        for (Node node : listView.lookupAll(".list-cell")) {
-            if (node instanceof ListCell<?> cell && cell.getItem() == note) {
-                return cell;
-            }
-        }
-        return null;
-    }
-
-    private void doDelete(SyncDtos.NoteDtos.FamilyNoteDto note) {
-        deleteBtn.setDisable(true);
+    private void delete(FamilyNoteDto note) {
+        String family = context.getSession().getFamilyId();
+        statusLabel.setText("Eliminando…");
         Thread.ofVirtual().start(() -> {
             try {
                 context.getNoteRepository().delete(note.id());
                 Platform.runLater(() -> {
-                    allNotes.remove(note);
-                    editing = null;
-                    titleField.clear();
-                    bodyArea.clear();
-                    pinnedCheck.setSelected(false);
-                    deleteBtn.setVisible(false);
-                    deleteBtn.setManaged(false);
-                    deleteBtn.setDisable(false);
-                    setDetailEnabled(false);
-                    statusLabel.setText(UserText.count(allNotes.size(), "nota", "notas"));
+                    if (!Objects.equals(family, context.getSession().getFamilyId())) return;
+                    changes++;
+                    var cached = context.getNoteRepository().getCache().getItems();
+                    context.getNoteRepository().updateCache(cached.stream().filter(other -> !other.id().equals(note.id())).toList());
+                    SoundPlayer.play(SoundEffect.DELETE);
+                    if (isOpen(note)) closeSheet();
+                    fadeOut(note, () -> {
+                        setNotes(notes.stream().filter(other -> !other.id().equals(note.id())).toList());
+                        statusLabel.setText("«" + note.title() + "» eliminada");
+                    });
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    deleteBtn.setDisable(false);
-                    detailStatus.setText("No se ha podido eliminar. " + UserText.error(ex));
+                    if (Objects.equals(family, context.getSession().getFamilyId())) {
+                        statusLabel.setText("No se ha podido eliminar. " + UserText.error(ex));
+                    }
                 });
             }
         });
     }
 
-    private Node buildEmptyState(String emoji, String title, String subtitle) {
-        Label emojiLabel = new Label(emoji);
-        emojiLabel.setStyle("-fx-font-size: 48px;");
-
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("empty-state-title");
-
-        Label subtitleLabel = new Label(subtitle);
-        subtitleLabel.getStyleClass().add("empty-state-subtitle");
-        subtitleLabel.setWrapText(true);
-        subtitleLabel.setMaxWidth(320);
-        subtitleLabel.setAlignment(Pos.CENTER);
-
-        VBox box = new VBox(12, emojiLabel, titleLabel, subtitleLabel);
-        box.setAlignment(Pos.CENTER);
-        box.setPadding(new Insets(40));
-        return box;
+    private void fadeOut(FamilyNoteDto note, Runnable then) {
+        Node cell = listView.lookupAll(".list-cell").stream()
+                .filter(node -> node instanceof ListCell<?> c && c.getItem() instanceof FamilyNoteDto other && other.id().equals(note.id()))
+                .findFirst().orElse(null);
+        if (cell == null || MotionPreferences.isReducedMotion()) {
+            then.run();
+            return;
+        }
+        FadeTransition fade = new FadeTransition(Duration.millis(150), cell);
+        fade.setToValue(0);
+        fade.setOnFinished(e -> {
+            then.run();
+            cell.setOpacity(1); // la lista reutiliza la celda para otra nota
+        });
+        fade.play();
     }
 
-    // ── Cell ───────────────────────────────────────────────────────────────────
+    // ── Carga ─────────────────────────────────────────────────────────────────
 
-    private static class NoteCell extends ListCell<SyncDtos.NoteDtos.FamilyNoteDto> {
-        @Override
-        protected void updateItem(SyncDtos.NoteDtos.FamilyNoteDto item, boolean empty) {
-            super.updateItem(item, empty);
-            if (empty || item == null) {
-                setText(null);
-                setGraphic(null);
-            } else {
-                String titleText = (item.pinned() ? "📌 " : "") + (item.title() != null ? item.title() : "");
-                Label title = new Label(titleText);
-                title.getStyleClass().add("recipe-title-small");
-
-                String preview = item.body() != null ? item.body().replace('\n', ' ') : "";
-                if (preview.length() > 60) preview = preview.substring(0, 60) + "…";
-                Label sub = new Label(preview);
-                sub.getStyleClass().add("recipe-meta");
-
-                VBox box = new VBox(2, title, sub);
-                box.setPadding(new Insets(6, 8, 6, 8));
-                setGraphic(box);
-                setText(null);
+    public void refresh() {
+        String family = context.getSession().getFamilyId();
+        if (!Objects.equals(family, shownFamily)) { // otra familia: nada de lo anterior sigue a la vista
+            shownFamily = family;
+            notes = List.of();
+            showFiltered();
+            closeSheet();
+        }
+        int asked = changes;
+        loading = true;
+        loadFailed = false;
+        statusLabel.setText("Cargando…");
+        listView.setPlaceholder(emptyState());
+        Thread.ofVirtual().start(() -> {
+            try {
+                List<FamilyNoteDto> loaded = context.getNoteRepository().loadAll();
+                Platform.runLater(() -> {
+                    if (!Objects.equals(family, context.getSession().getFamilyId())) return;
+                    if (asked != changes) { // lo recién guardado o borrado no está en lo que ha llegado
+                        refresh();
+                        return;
+                    }
+                    loading = false;
+                    context.getNoteRepository().updateCache(loaded);
+                    setNotes(loaded);
+                    showCount();
+                    updateSheet();
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> {
+                    if (!Objects.equals(family, context.getSession().getFamilyId())) return;
+                    loading = false;
+                    loadFailed = true;
+                    listView.setPlaceholder(emptyState());
+                    statusLabel.setText("No se han podido cargar las notas.");
+                });
             }
+        });
+    }
+
+    /** Pone al día la nota abierta, salvo que se esté escribiendo en ella. */
+    private void updateSheet() {
+        if (!sheetOpen || editing == null || saving || unsaved()) return;
+        FamilyNoteDto now = notes.stream().filter(this::isOpen).findFirst().orElse(null);
+        if (now == null) closeSheet();
+        else if (!now.equals(editing)) show(now);
+        else select(false);
+    }
+
+    // ── Ficha ─────────────────────────────────────────────────────────────────
+
+    private static class NoteCell extends ListCell<FamilyNoteDto> {
+        @Override
+        protected void updateItem(FamilyNoteDto item, boolean empty) {
+            super.updateItem(item, empty);
+            setText(null);
+            if (empty || item == null) {
+                setGraphic(null);
+                return;
+            }
+            Label title = new Label(item.title());
+            title.getStyleClass().add("recipe-cell-title");
+            title.setWrapText(true);
+            HBox.setHgrow(title, Priority.ALWAYS);
+            title.setMaxWidth(Double.MAX_VALUE);
+            HBox head = new HBox(8, title);
+            if (item.pinned()) {
+                Node pin = Pizarra.icon(Icon.PIN, 18, "icon-muted");
+                pin.setAccessibleText("Fijada");
+                head.getChildren().add(pin);
+            }
+            VBox card = new VBox(2, head);
+            String preview = item.body() == null ? "" : item.body().strip().replaceAll("\\s+", " ");
+            if (!preview.isEmpty()) {
+                Label body = new Label(preview);
+                body.getStyleClass().add("recipe-cell-meta");
+                body.setWrapText(true);
+                body.setMaxHeight(38); // dos líneas
+                card.getChildren().add(body);
+            }
+            if (item.recipeTitle() != null) {
+                Label recipe = new Label(item.recipeTitle());
+                recipe.getStyleClass().addAll("recipe-cell-meta", "note-recipe");
+                card.getChildren().add(recipe);
+            }
+            card.setPrefWidth(0); // el texto se parte en vez de ensanchar la ficha
+            card.getStyleClass().add("recipe-cell");
+            card.setPadding(new Insets(12, 14, 12, 14));
+            setGraphic(card);
         }
     }
 }

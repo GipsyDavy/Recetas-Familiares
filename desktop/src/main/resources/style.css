@@ -578,6 +578,14 @@
     -fx-text-fill: recetas-text-primary;
 }
 
+/* Se escribe directamente sobre la hoja: sin caja, solo la raya del título */
+.note-title, .note-body, .note-body .scroll-pane, .note-body .viewport, .note-body .content { -fx-background-color: transparent; -fx-background-insets: 0; }
+.note-title { -fx-font-family: "Vollkorn"; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: recetas-text-primary; -fx-prompt-text-fill: recetas-text-second; -fx-border-color: recetas-surface-border; -fx-border-width: 0 0 2 0; -fx-padding: 0 0 4 0; }
+.note-body { -fx-font-size: 17px; -fx-text-fill: recetas-text-primary; -fx-prompt-text-fill: recetas-text-second; -fx-border-color: transparent; -fx-border-width: 0 0 2 0; -fx-padding: 0; }
+.note-body .content { -fx-padding: 6 0 6 0; }
+.note-title:focused, .note-body:focused { -fx-border-color: recetas-focus-border; }
+.recipe-cell-meta.note-recipe { -fx-text-fill: recetas-primary; -fx-font-weight: bold; }
+
 /* Lo que caduca ya o se acaba */
 .recipe-cell-meta.pantry-warning, .ingredient-quantity.pantry-warning { -fx-text-fill: recetas-error; -fx-font-weight: bold; }
 
@@ -623,7 +631,6 @@
     -fx-border-radius: 12;
 }
 
-.notes-list,
 .scroll-pane {
     -fx-background-color: transparent;
 }

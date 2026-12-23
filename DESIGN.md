@@ -204,6 +204,11 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - **Despensa:** sin producto abierto se ve la pizarra «Que no se pierda», con lo que caduca en siete días y lo que se acaba.
 - El rojo queda para lo que caduca en tres días o menos y para «Queda poco». Siempre va con palabras, nunca solo el color.
 
+### Notas del escritorio
+- Se escribe directamente sobre la hoja: título y texto sin caja, con una raya debajo que toma el color de foco.
+- Sin nota abierta se ve la pizarra «Para no olvidar», con las fijadas. Lo fijado lleva una chincheta en su ficha.
+- Antes de quitar de la vista algo sin guardar se pregunta: guardar, descartar o seguir escribiendo.
+
 ### Por construir
 Cada pieza se hace en la primera pantalla que la usa:
 
