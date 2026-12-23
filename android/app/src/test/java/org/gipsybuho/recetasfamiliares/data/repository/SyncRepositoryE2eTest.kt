@@ -134,7 +134,8 @@ class SyncRepositoryE2eTest {
             favoriteRecipes = listOf(favoriteDto("fav-new", syncVersion = 13L)),
             familyNotes = listOf(noteDto("note-edited", title = "Nota servidor", syncVersion = 14L))
         )
-        coEvery { api.pullSync(FAMILY_ID, null, 200) } returns emptyPull(serverTime = "T-PULL")
+        coEvery { api.pullSync(FAMILY_ID, null, 200) } returns emptyPull(serverTime = "T-ANTES")
+        coEvery { api.pullSync(FAMILY_ID, "T-ANTES", 200) } returns emptyPull(serverTime = "T-PULL")
 
         repository.pushThenPull()
 
@@ -182,7 +183,8 @@ class SyncRepositoryE2eTest {
 
         val pushed = slot<SyncPushRequestDto>()
         coEvery { api.pushSync(FAMILY_ID, capture(pushed)) } returns emptyPull(serverTime = "T-PUSH")
-        coEvery { api.pullSync(FAMILY_ID, null, 200) } returns emptyPull(serverTime = "T-PULL")
+        coEvery { api.pullSync(FAMILY_ID, null, 200) } returns emptyPull(serverTime = "T-ANTES")
+        coEvery { api.pullSync(FAMILY_ID, "T-ANTES", 200) } returns emptyPull(serverTime = "T-PULL")
 
         repository.pushThenPull()
 

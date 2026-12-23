@@ -693,7 +693,8 @@ class SyncRepositoryTest {
 
         runCatching { repository.pushThenPull() }
 
-        assertEquals(List(14) { true }, seen)
+        // La primera solo mira si hay una receta recién marcada, que obliga a descargar antes
+        assertEquals(listOf(false) + List(14) { true }, seen)
     }
 
     /** El servidor borra en cascada: confirmado el borrado de la lista, sus productos dejan de estar pendientes. */

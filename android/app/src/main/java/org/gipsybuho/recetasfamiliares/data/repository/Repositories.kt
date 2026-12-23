@@ -892,14 +892,22 @@ class SyncRepository(
                 merged(response.stockItems.orEmpty().map { it.toEntity() }, pendingStock) { row, version -> row.copy(syncVersion = version) })
             database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
             if (applyPulledShopping(familyId, response, recovering = !protectPending, sentFromHere)) skipped = true
+            val pulledFavorites = response.favoriteRecipes.orEmpty().map { it.toEntity() }
+            val settledMarks = pulledFavorites.flatMap { settledMarks(it, pendingFavorites, sent) }
             database.favoriteRecipeDao().upsertAll(
-                merged(response.favoriteRecipes.orEmpty().map { it.toEntity() }, pendingFavorites) { row, version -> row.copy(syncVersion = version) }
-                    .map { unmarkedAfterwards(it, pendingFavorites, sent) })
+                merged(pulledFavorites, pendingFavorites) { row, version -> row.copy(syncVersion = version) }
+                    .map { unmarkedAfterwards(it, pendingFavorites, sent) } +
+                    // Como los da por descartados el servidor cuando recupera otro
+                    settledMarks.map { it.copy(deleted = true, syncVersion = 1L) })
             // Separadas antes de comparar: el servidor ya les quitó la receta al borrarla
             database.familyNoteDao().detachFromDeletedRecipes(familyId)
-            val pendingNotes = with(database.familyNoteDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }
+            val pendingNotes = with(database.familyNoteDao()) { findPendingCreate(familyId) + findPendingDelete(familyId) }.associateBy { it.id }
+            val deletedRecipes = pendingRecipes.filter { it.deleted }.map { it.id }.toSet()
+            // Se comparan como se enviaron, pero la que siga pendiente conserva aquí su receta
             database.familyNoteDao().upsertAll(
-                merged(response.familyNotes.orEmpty().map { it.toEntity() }, pendingNotes) { row, version -> row.copy(syncVersion = version) })
+                merged(response.familyNotes.orEmpty().map { it.toEntity() }, pendingNotes.values.map { it.toSend(deletedRecipes) }) { row, version ->
+                    pendingNotes.getValue(row.id).copy(syncVersion = version)
+                })
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
             if (sent.isNotEmpty()) database.sentChangeDao().forgetSettled(familyId)
             skipped
@@ -922,6 +930,18 @@ class SyncRepository(
         val unmarked = !remote.deleted && remote.syncVersion > 0 && removedAfterwards &&
             database.favoriteRecipeDao().findAllByRecipeId(remote.recipeId, remote.familyId).isEmpty()
         return if (unmarked) remote.copy(deleted = true, syncVersion = dirtyVersion(remote.syncVersion)) else remote
+    }
+
+    /**
+     * Marcas de aquí que no hay que repetir: se enviaron sin saber si llegaron, y el favorito del servidor ya tiene la versión
+     * que dejaban o una posterior. Si está quitado, lo quitó otra persona después.
+     */
+    private fun settledMarks(
+        remote: FavoriteRecipeEntity, pending: List<FavoriteRecipeEntity>, sent: List<SentChangeEntity>
+    ): List<FavoriteRecipeEntity> = pending.filter { mark ->
+        val expected = sent.filter { it.id == mark.id }.maxOfOrNull { it.resultVersion }
+        !mark.deleted && mark.recipeId == remote.recipeId && mark.id != remote.id &&
+            expected != null && remote.syncVersion >= expected
     }
 
     /** Si el contenido de una fila del servidor es el de un cambio enviado desde aquí cuya respuesta no llegó. */
@@ -1063,10 +1083,14 @@ class SyncRepository(
             shoppingItems = with(database.shoppingListItemDao()) { findPendingUpsert(familyId) to findPendingDelete(familyId) },
             favorites = with(database.favoriteRecipeDao()) { findPendingCreate(familyId) to findPendingDelete(familyId) },
             notes = database.familyNoteDao().findPendingCreate(familyId)
-                .map { if (it.recipeId in deletedIds) it.copy(recipeId = null, recipeTitle = null) else it } to
+                .map { it.toSend(deletedIds) } to
                 database.familyNoteDao().findPendingDelete(familyId)
         )
     }
+
+    /** Una nota de una receta que se está borrando se envía sin ella. */
+    private fun FamilyNoteEntity.toSend(deletedRecipes: Set<String>): FamilyNoteEntity =
+        if (recipeId in deletedRecipes) copy(recipeId = null, recipeTitle = null) else this
 
     private fun pushRequestFor(batch: PendingBatch): SyncPushRequestDto {
         val (pendingRecipes, pendingRecipeDel) = batch.recipes
@@ -1169,6 +1193,11 @@ class SyncRepository(
      */
     private suspend fun pushThenPullLocked(familyId: String, session: SyncSession, retry: PendingBatch? = null) {
         if (retry == null && !resolveLegacyCopies(familyId, session)) return
+
+        // Antes de marcar una receta hay que saber en qué versión está su favorito: es lo que dice después si la marca llegó.
+        // Sin el tope de páginas, que cortaría siempre antes de subir.
+        val marks = retry == null && database.favoriteRecipeDao().findPendingCreate(familyId).isNotEmpty()
+        if (marks && !pullOnce(familyId, session, protectPending = true, maxPages = MAX_FULL_PULL_PAGES)) return
 
         val batch = retry ?: readPendingBatch(familyId)
         if (batch.isEmpty()) {

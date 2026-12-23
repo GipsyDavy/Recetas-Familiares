@@ -501,6 +501,88 @@ class ConcurrentEditSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
+    /** La nota y el borrado de su receta llegan en páginas distintas. */
+    @Test
+    fun `una nota ya subida no se repite si llega antes que el borrado de su receta`() = runTest {
+        for (repeated in listOf(false, true)) for (syncVersion in listOf(-3L, 0L)) {
+            pushed.clear()
+            cursor = T0
+            val stored = if (syncVersion == 0L) 1L else 4L
+            database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+            database.familyNoteDao().upsertAll(listOf(note(body = "Segunda", syncVersion = syncVersion).copy(recipeId = "r-1", recipeTitle = "Tarta")))
+            recipes.delete(recipe(syncVersion = 3L))
+            whilePushing { throw IOException("respuesta perdida") }
+            runCatching { sync.pushThenPull() }
+            whilePushing { throw FakeRecipeServer.http(409) }
+            val note = noteDto("Segunda", stored)
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+                page(familyNotes = listOf(note)).copy(hasMore = true, nextSince = T1) andThen
+                page(recipes = listOf(recipeDto("Tarta", 4L).copy(deleted = true)), familyNotes = if (repeated) listOf(note) else emptyList()) andThen page()
+
+            sync.pushThenPull()
+
+            val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+            assertEquals(Triple("Segunda", null, stored), Triple(shown.body, shown.recipeId, shown.syncVersion))
+            assertEquals(2, pushed.size)
+            assertEquals(false, sync.hasPending())
+        }
+    }
+
+    @Test
+    fun `una nota ya subida no se repite si llega despues que el borrado de su receta`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(body = "Segunda", syncVersion = -3L).copy(recipeId = "r-1", recipeTitle = "Tarta")))
+        recipes.delete(recipe(syncVersion = 3L))
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        whilePushing { throw FakeRecipeServer.http(409) }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+            page(recipes = listOf(recipeDto("Tarta", 4L).copy(deleted = true))).copy(hasMore = true, nextSince = T1) andThen
+            page(familyNotes = listOf(noteDto("Segunda", 4L))) andThen page()
+
+        sync.pushThenPull()
+
+        val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+        assertEquals(Triple("Segunda", null, 4L), Triple(shown.body, shown.recipeId, shown.syncVersion))
+        assertEquals(2, pushed.size)
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** Con mucho por descargar, marcar una receta espera a tenerlo todo, pero sube en la misma sincronización. */
+    @Test
+    fun `una marca nueva sube aunque falten muchas paginas por descargar`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        favorites.toggle("r-1")
+        val marked = shownFavorites().single().first
+        var pages = 0
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers {
+            if (++pages <= 60) page().copy(hasMore = true, nextSince = T1) else page()
+        }
+        whilePushing { page(favoriteRecipes = listOf(favoriteDto(1L).copy(id = marked))) }
+
+        sync.pushThenPull()
+
+        assertEquals(1, pushed.size)
+        assertEquals(listOf(marked to 1L), shownFavorites())
+    }
+
+    /** Lo que se escribió después de enviarla sigue pendiente, con su receta hasta que se sepa si se borró. */
+    @Test
+    fun `una nota editada tras enviarla conserva su receta hasta que llega el borrado`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.familyNoteDao().upsertAll(listOf(note(body = "Segunda", syncVersion = -3L).copy(recipeId = "r-1", recipeTitle = "Tarta")))
+        recipes.delete(recipe(syncVersion = 3L))
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        notes.update(database.familyNoteDao().findByIds(listOf("n-1")).single(), "Nota", "Tercera", false)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(familyNotes = listOf(noteDto("Segunda", 4L)))
+
+        sync.pullOnce()
+
+        val shown = database.familyNoteDao().findByIds(listOf("n-1")).single()
+        assertEquals(Triple("Tercera", "r-1", -4L), Triple(shown.body, shown.recipeId, shown.syncVersion))
+    }
+
     /** Con la nota abierta, la receta desaparece antes de guardarla: el servidor rechazaría el lote entero. */
     @Test
     fun `una nota guardada sobre una receta que ya no esta sube sin ella`() = runTest {
@@ -1207,6 +1289,112 @@ class ConcurrentEditSyncTest {
             assertEquals(listOf("f-1" to 3L), shownFavorites())
             assertEquals(false, sync.hasPending())
         }
+    }
+
+    /**
+     * Otra persona lo había quitado dos veces y aquí solo se conocía la primera. La marca de aquí no llegó: aunque el servidor
+     * vaya por delante de lo que se conocía, no la ha quitado nadie y tiene que subir.
+     */
+    @Test
+    fun `una marca que no llego se repite aunque aqui se conociera un favorito viejo`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        // Y otra marca de aquí que el servidor ya había descartado: no dice en qué versión está el favorito
+        val discarded = favorite(syncVersion = 1L).copy(id = "f-0", deleted = true)
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true), discarded))
+        favorites.toggle("r-1")
+        val marked = shownFavorites().single().first
+        var server = favoriteDto(4L).copy(deleted = true)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { page(favoriteRecipes = listOf(server)) }
+        whilePushing { throw IOException("no llegó") }
+        runCatching { sync.pushThenPull() }
+        whilePushing {
+            server = favoriteDto(5L)
+            page(favoriteRecipes = listOf(server, favoriteDto(1L).copy(id = marked, deleted = true)))
+        }
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("f-1" to 5L), shownFavorites())
+        assertEquals(listOf(marked, marked), pushed.flatMap { it.favoriteRecipes.orEmpty() }.map { it.id })
+        assertEquals(false, sync.hasPending())
+    }
+
+    @Test
+    fun `una marca que llego y nadie ha tocado no se repite`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+        favorites.toggle("r-1")
+        whilePushing {
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(3L)))
+            throw IOException("respuesta perdida")
+        }
+        runCatching { sync.pushThenPull() }
+
+        sync.pushThenPull()
+
+        assertEquals("No se envía otra vez", 1, pushed.size)
+        assertEquals(listOf("f-1" to 3L), shownFavorites())
+        assertEquals(false, sync.hasPending())
+    }
+
+    @Test
+    fun `el favorito de otra receta no da por subida una marca`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+        favorites.toggle("r-1")
+        whilePushing { throw IOException("no llegó") }
+        runCatching { sync.pushThenPull() }
+        val marked = shownFavorites().single().first
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(9L).copy(id = "f-2", recipeId = "r-2")))
+
+        runCatching { sync.pushThenPull() }
+
+        assertEquals(listOf(marked, marked), pushed.flatMap { it.favoriteRecipes.orEmpty() }.map { it.id })
+        assertEquals(marked, shownFavorites().single { it.first != "f-2" }.first)
+    }
+
+    /** El servidor guardó la marca con el identificador de aquí, y otra persona la quitó y la volvió a poner. */
+    @Test
+    fun `una marca guardada con su identificador no se descarta`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 1L).copy(deleted = true)))
+        favorites.toggle("r-1")
+        val marked = shownFavorites().single().first
+        whilePushing {
+            // Una sola vez, como en una descarga incremental
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returnsMany
+                listOf(page(favoriteRecipes = listOf(favoriteDto(3L).copy(id = marked))), page())
+            throw IOException("respuesta perdida")
+        }
+        runCatching { sync.pushThenPull() }
+        whilePushing { page() }
+
+        sync.pushThenPull()
+
+        assertEquals(listOf(marked to 3L), shownFavorites())
+    }
+
+    /** La marca llegó y otra persona quitó el favorito. Si aquí se quita y se vuelve a marcar sabiéndolo, es otra marca. */
+    @Test
+    fun `una marca nueva sube aunque otra persona quitara la anterior`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+        favorites.toggle("r-1")
+        whilePushing { throw IOException("respuesta perdida") }
+        runCatching { sync.pushThenPull() }
+        repeat(2) { favorites.toggle("r-1") }
+        val marked = shownFavorites().single().first
+        var server = favoriteDto(4L).copy(deleted = true)
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } answers { page(favoriteRecipes = listOf(server)) }
+        whilePushing {
+            server = favoriteDto(5L)
+            page(favoriteRecipes = listOf(server, favoriteDto(1L).copy(id = marked, deleted = true)))
+        }
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("f-1" to 5L), shownFavorites())
+        assertEquals(false, sync.hasPending())
     }
 
     /** Quien lo marcó después de que aquí se quitara no lo quitó nadie: se queda. */

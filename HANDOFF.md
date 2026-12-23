@@ -46,15 +46,21 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
 - **Residuos:**
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
+  - Si dos personas marcan por primera vez la misma receta entre la descarga previa y la subida, se pierde la respuesta y la otra la quita, puede
+    volver a quedar marcada.
   - La 1.5.0 no apunta lo que envía. Si allí se perdió la respuesta de una edición, o de un alta enviada más de una vez, lo que se cambie después sobre
     esa misma fila pierde contra lo que ya había llegado, aunque nadie más la tocara.
   - Cerrar la sesión o cambiar de familia sin red, o antes de que acabe la subida, sigue dejando atrás lo pendiente (sprint 6.2).
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Ronda 2 sobre `f2431e4`:** Codex (R90 a R92) pide cambios. Antigravity (H90 y H91) aprueba con reservas.
-  - **R90 y H90:** repetir una marca cuya respuesta se perdió puede recuperar un favorito que otra persona quitó después.
-  - **R91:** una nota ya subida se envía otra vez si llega en una página anterior a la del borrado de su receta.
-- **Siguiente paso:** corregir los dos y pedir la ronda 3, la última.
-- **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
-  desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
+- **Ronda 2, sobre `f2431e4`:** Codex (R90 a R92) pide cambios. Antigravity (H90 y H91) aprueba con reservas. Corregido:
+  - **R90 y H90:** una marca cuya respuesta se perdió no se repite si el favorito del servidor ya tiene la versión que ella dejaba o una posterior.
+    Para saberlo, antes de subir una marca nueva se descarga. Repetirla recuperaba el favorito que otra persona había quitado después.
+  - **R91:** una nota ya subida se compara como se envió, sin su receta en borrado, y no sube otra vez aunque llegue en una página anterior a la de
+    ese borrado.
+  - **R92** es anterior a esta tarea: una lista que llega tarde puede volver a llenar Room tras cerrar la sesión (sprint 6.2). **H91**, dos textos de
+    la hoja de ruta, se corrige al cerrar.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity, la última. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
+- **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
+  validar esta corrección y enviar la ronda 3. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
