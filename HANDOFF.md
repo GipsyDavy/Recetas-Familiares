@@ -20,6 +20,8 @@ Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-e
 - **Pruebas que pidieron los revisores del 2.4:** la subida de una persona y el cambio directo de otra a la vez (R45), y los borrados y el fallo del aviso en vivo (H44).
 - **Sin migración de la base** y sin cambios en Room. Para volver atrás basta desplegar la versión anterior.
 - **Validado sobre `6160e48`:** 301 pruebas del servidor, 178 del escritorio (1 omitida) y 415 de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 19 casos probados (9 en Android, 2 en el escritorio y 8 en el servidor); se probaron antes de unir la rama con la PR #48. Sin probar en el emulador ni en un móvil real.
+- **Residuos de los avisos:** si, mientras se guarda un cambio propio, la misma persona mira esa sección en otro dispositivo, el cambio le puede salir como
+  novedad (**R170**, Media). Una hora de visita adelantada que dejara el servidor anterior puede tapar novedades hasta que el reloj la pase (**R171**, Baja).
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
@@ -38,11 +40,14 @@ Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-e
   - La 1.5.0 no apunta lo que envía. Si allí se perdió la respuesta de una edición, o de un alta enviada más de una vez, lo que se cambie después sobre
     esa misma fila pierde contra lo que ya había llegado, aunque nadie más la tocara.
   - Cerrar la sesión o cambiar de familia sin red, o antes de que acabe la subida, sigue dejando atrás lo pendiente (sprint 6.2).
-  - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
+  - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3b).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Revisión:** aprobada con reservas en la ronda 1 por [Codex](docs/operations/validation/fix-2026-12-23-avisos-y-orden/codex.md) (R170 a R175) y por
+  [Antigravity](docs/operations/validation/fix-2026-12-23-avisos-y-orden/antigravity.md) (H160 a H162), sin bloqueantes. El destino de cada reserva está en la
+  hoja de ruta. H162 está corregido.
+- **Siguiente paso:** fusionar la PR con la CI en verde y comprobar `/api/v1/health`, porque despliega el servidor. Después, el sprint 2.3b.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

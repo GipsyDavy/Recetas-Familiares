@@ -787,7 +787,7 @@ tasks:
     name: "Lo propio no sale como novedad, mirar mientras otra persona guarda no apaga su aviso, y lo que comparte posición tiene un orden fijo"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "742a6c292b14f57c040bb109984bbceb89964a76"
     blockers_open: 0
