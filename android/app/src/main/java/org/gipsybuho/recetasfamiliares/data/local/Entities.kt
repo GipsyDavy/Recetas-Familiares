@@ -175,7 +175,9 @@ data class DiscardedChangeEntity(
     val familyId: String,
     val kind: DiscardedKind,
     val name: String,
-    val change: DiscardedChange
+    val change: DiscardedChange,
+    /** Distinta cada vez: darse por enterado de un aviso no se lleva otro posterior de lo mismo. */
+    val occurrence: String
 )
 
 @Entity(tableName = "recipe_photos")

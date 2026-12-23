@@ -135,7 +135,7 @@ class AppContainer(context: Context) {
         /** Avisos de cambios descartados: ver DiscardedChangeEntity. */
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS discarded_changes (id TEXT NOT NULL, familyId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, `change` TEXT NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS discarded_changes (id TEXT NOT NULL, familyId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, `change` TEXT NOT NULL, occurrence TEXT NOT NULL, PRIMARY KEY(id))")
             }
         }
 

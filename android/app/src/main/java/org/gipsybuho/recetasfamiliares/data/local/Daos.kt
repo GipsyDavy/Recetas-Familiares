@@ -411,12 +411,12 @@ interface DiscardedChangeDao {
     @Upsert
     suspend fun upsertAll(changes: List<DiscardedChangeEntity>)
 
-    @Query("DELETE FROM discarded_changes WHERE id = :id AND `change` = :change")
-    suspend fun forget(id: String, change: DiscardedChange)
+    @Query("SELECT * FROM discarded_changes WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<DiscardedChangeEntity>
 
-    /** Solo los que se han visto tal como están: puede haber llegado entretanto otro de lo mismo. */
-    @Transaction
-    suspend fun forget(seen: List<DiscardedChangeEntity>) = seen.forEach { forget(it.id, it.change) }
+    /** Por la vez que se avisó y no por lo avisado: puede haber llegado entretanto otro de lo mismo. */
+    @Query("DELETE FROM discarded_changes WHERE occurrence IN (:occurrences)")
+    suspend fun forget(occurrences: List<String>)
 }
 
 /** Cambios enviados cuya respuesta no ha llegado: ver [SentChangeEntity]. */

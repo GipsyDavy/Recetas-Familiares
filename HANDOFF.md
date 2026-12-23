@@ -10,9 +10,10 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 [AGENTS.md §1](AGENTS.md). Es el sprint 2.3b de la [hoja de ruta](docs/roadmap.md). Solo Android: fusionarlo no despliega nada.
 
 - **Anterior:** los sprints 2.1, 2.2, 2.2b, 2.3a y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos.
-- **Aviso de cambios descartados:** si dos personas cambian lo mismo, sigue ganando la que llegó antes al servidor, pero ahora la otra lo sabe. Al entrar en la
-  aplicación, un diálogo dice qué receta, artículo de la despensa, nota, lista o producto no se guardó, o no se borró, y no se cierra hasta tocar «Entendido».
-  Si las dos hicieron lo mismo, o borraron lo mismo, no hay aviso. Un ingrediente o un paso se cuenta como un cambio de su receta. Los favoritos no avisan.
+- **Aviso de cambios descartados:** si dos personas cambian lo mismo, sigue ganando la que llegó antes al servidor, pero ahora la otra lo sabe. En cuanto se
+  sabe, un diálogo dice, sobre la pantalla que haya, qué receta, artículo de la despensa, nota, lista o producto no se guardó, o no se borró. «Entendido» lo olvida; «Más tarde»
+  lo quita de en medio y vuelve a salir al abrir la aplicación. Los que llegan mientras se lee salen después.
+  Si las dos hicieron lo mismo, o borraron lo mismo, no hay aviso, y tampoco si se había quitado algo de una receta o lista que otra persona borra. Un ingrediente o un paso se cuenta como un cambio de su receta. Los favoritos no avisan.
 - **Dónde se guarda:** en la tabla nueva `discarded_changes` (Room 6, migración 5 a 6 que solo la crea), porque suele saberse con la aplicación cerrada. Cada aviso es de
   una familia y lleva el nombre de lo que cambió, no el contenido que se perdió: hay que volver a escribirlo.
 - **R112** (Media): cambiar un dato de un ingrediente o de un paso solo escribe ese dato. La cantidad y su unidad van juntas.
@@ -23,7 +24,12 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
 - **Ronda 1:** Codex pide cambios por cuatro bloqueantes: el diálogo podía enseñar un instante avisos de la familia anterior (**R180**, Alta), «Entendido» podía olvidar uno
   que aún no se había pintado (**R181**, Alta) u otro posterior de lo mismo (**R182**, Alta), y el resultado dependía de cómo repartiera el servidor la descarga en
   páginas (**R183**, Media). Antigravity aprueba con reservas (H170 a H174). Se corrigen los cuatro y, de paso, R184, R186, H170, H171, H172 y casi todo H173.
-- **Residuos de los avisos:** si, mientras se guarda un cambio propio, la misma persona mira esa sección en otro dispositivo, el cambio le puede salir como
+- **Residuos de estos avisos:**
+  - Un cambio hecho con la 1.4 o anterior y nunca subido no tiene versión de partida y puede perder sin aviso (**R185**, Media).
+  - Si algo creado aquí llegó sin que se supiera, otra persona borró su lista o su receta, y el borrado llega en una página anterior, se avisa sin que se haya perdido nada.
+  - Si la descarga se corta entre dos páginas, un producto o ingrediente puede avisarse aparte de su lista o su receta.
+  - El aviso de un producto no dice en qué lista estaba (**H173**, Baja).
+- **Residuos de los avisos del 2.3a:** si, mientras se guarda un cambio propio, la misma persona mira esa sección en otro dispositivo, el cambio le puede salir como
   novedad (**R170**, Media). Una hora de visita adelantada que dejara el servidor anterior puede tapar novedades hasta que el reloj la pase (**R171**, Baja).
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.

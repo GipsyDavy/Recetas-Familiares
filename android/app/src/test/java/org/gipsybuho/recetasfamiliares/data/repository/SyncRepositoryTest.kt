@@ -84,7 +84,7 @@ class SyncRepositoryTest {
 
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
-        every { database.discardedChangeDao() } returns mockk(relaxUnitFun = true)
+        every { database.discardedChangeDao() } returns mockk(relaxUnitFun = true) { coEvery { findByIds(any()) } returns emptyList() }
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findUnconfirmed(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.forgetUnsentDeletes(any()) } just Runs

@@ -466,14 +466,14 @@ class RecipeSaveTest {
         server.rename("r-1", "Tarta de Lola")
         sync.pushThenPull()
         assertEquals(listOf("Tarta de Lola" to DiscardedChange.EDIT), discarded())
-        database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first())
+        database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first().map { it.occurrence })
 
         openForm().save(lostIngredient)
         server.changeIngredient("i-1", "Harina de fuerza")
         sync.pushThenPull()
 
         assertEquals("lo del ingrediente se cuenta como de su receta", listOf("Tarta de Lola" to DiscardedChange.EDIT), discarded())
-        database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first())
+        database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first().map { it.occurrence })
 
         openForm().save { form -> form.copy(steps = form.steps.map { it.copy(instruction = it.instruction + " bien") }) }
         server.changeStep("s-1", "Mezclar despacio")
@@ -482,19 +482,24 @@ class RecipeSaveTest {
         assertEquals("y lo del paso", listOf("Tarta de Lola" to DiscardedChange.EDIT), discarded())
     }
 
+    /** Quitar algo de ella no se cuenta: ya no está, que es lo que se quería. */
     @Test
     fun `se avisa si otra persona borro la receta que se estaba cambiando`() = runTest {
-        val changes = listOf<(RecipeInput) -> RecipeInput>(
-            { it.copy(title = "Bizcocho") }, { it.copy(ingredients = it.ingredients.take(1)) }, { it.copy(steps = it.steps.take(1)) }
+        val changes = listOf<Pair<(RecipeInput) -> RecipeInput, Boolean>>(
+            { it: RecipeInput -> it.copy(title = "Bizcocho") } to true,
+            { it: RecipeInput -> it.copy(ingredients = it.ingredients.map { i -> i.copy(name = "${i.name} fina") }) } to true,
+            { it: RecipeInput -> it.copy(steps = it.steps.map { s -> s.copy(timerMinutes = 7) }) } to true,
+            { it: RecipeInput -> it.copy(ingredients = it.ingredients.take(1)) } to false,
+            { it: RecipeInput -> it.copy(steps = it.steps.take(1)) } to false
         )
-        for (change in changes) {
+        for ((change, lost) in changes) {
             givenSyncedRecipe()
             openForm().save(change)
             server.removeRecipe("r-1")
 
             repeat(2) { sync.pushThenPull() }
 
-            assertEquals(listOf(DiscardedChange.EDIT_OF_DELETED), discarded().map { it.second })
+            assertEquals(if (lost) listOf(DiscardedChange.EDIT_OF_DELETED) else emptyList(), discarded().map { it.second })
             clearEverything()
         }
     }

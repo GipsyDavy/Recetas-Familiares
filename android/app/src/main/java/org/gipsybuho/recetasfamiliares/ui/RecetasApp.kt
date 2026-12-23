@@ -447,10 +447,7 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     }
 
     // Antes de los chats: se ve esté la pantalla que esté
-    val discardedChanges by viewModel.discardedChanges.collectAsState()
-    if (discardedChanges.isNotEmpty()) {
-        DiscardedChangesDialog(discardedChanges) { viewModel.acknowledgeDiscarded(discardedChanges) }
-    }
+    DiscardedChanges(viewModel)
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })

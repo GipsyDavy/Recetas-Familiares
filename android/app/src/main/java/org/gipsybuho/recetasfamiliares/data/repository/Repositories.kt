@@ -228,6 +228,10 @@ private fun discardedBy(local: SyncRow, remote: SyncRow): DiscardedChange? = whe
     else -> DiscardedChange.EDIT.takeIf { local.contentDigest() != remote.contentDigest() }
 }
 
+/** Si con el borrado de su receta o de su lista se pierde esto de aquí. [arrived]: lo que el servidor ya tenía. */
+private fun SyncRow.isLostWithParent(arrived: List<SyncRow>): Boolean =
+    syncVersion <= 0 && !deleted && !(syncVersion == 0L && createdAt == updatedAt && arrived.any { it.id == id })
+
 /**
  * Qué hace el pull con cada fila que llega, frente a lo pendiente en Room:
  *  - sin pendiente local, se aplica lo del servidor;
@@ -825,7 +829,7 @@ class SyncRepository(
     val discardedChanges: Flow<List<DiscardedChangeEntity>>
         get() = sessionStore.familyScopedListFlow { familyId -> database.discardedChangeDao().observe(familyId) }
 
-    suspend fun forgetDiscarded(seen: List<DiscardedChangeEntity>) = database.discardedChangeDao().forget(seen)
+    suspend fun forgetDiscarded(seen: List<DiscardedChangeEntity>) = database.discardedChangeDao().forget(seen.map { it.occurrence })
 
     private fun isCurrent(session: SyncSession): Boolean = currentSession() == session
 
@@ -851,6 +855,7 @@ class SyncRepository(
         var since = from
         var pages = 0
         var skippedPending = false
+        val restored = mutableSetOf<String>()
         // La descarga puede durar más que el margen que el servidor resta a serverTime: la hora de una
         // página posterior dejaría atrás lo que se confirmó después de leer las primeras.
         var firstServerTime: String? = null
@@ -859,7 +864,7 @@ class SyncRepository(
             // Guard de sesion: cambiar de familia con un sync en vuelo es
             // legitimo (cursor por familia), pero tras logout o cambio de
             // usuario este pull no debe repoblar Room ni tocar el cursor.
-            if (applyPullPage(familyId, session, response, protectPending) ?: return false) skippedPending = true
+            if (applyPullPage(familyId, session, response, protectPending, restored) ?: return false) skippedPending = true
             onPage(response)
             val serverTime = firstServerTime ?: response.serverTime.also { firstServerTime = it }
             val nextSince = response.nextSince
@@ -900,9 +905,12 @@ class SyncRepository(
         }
     }
 
-    /** Devuelve si conservó alguna fila pendiente que el servidor también cambió, o null si la sesión ya no es la misma. */
+    /**
+     * Devuelve si conservó alguna fila pendiente que el servidor también cambió, o null si la sesión ya no es la misma.
+     * [restored]: lo que se borró aquí y sigue estando, de las páginas anteriores de esta descarga. Su contenido no se avisa aparte.
+     */
     private suspend fun applyPullPage(
-        familyId: String, session: SyncSession, response: SyncPullDto, protectPending: Boolean
+        familyId: String, session: SyncSession, response: SyncPullDto, protectPending: Boolean, restored: MutableSet<String>
     ): Boolean? =
         // Los pendientes se leen en la misma transacción que se escribe: una edición de la
         // pantalla entre medias no puede quedar pisada por la versión del servidor.
@@ -914,7 +922,7 @@ class SyncRepository(
             val sentFromHere = sentFromHere(sent)
             val notices = linkedMapOf<String, DiscardedChangeEntity>()
             fun notice(id: String, kind: DiscardedKind, name: String, change: DiscardedChange) {
-                notices.putIfAbsent(id, DiscardedChangeEntity(id, familyId, kind, name, change))
+                notices.putIfAbsent(id, DiscardedChangeEntity(id, familyId, kind, name, change, occurrence = UUID.randomUUID().toString()))
             }
             fun <E : SyncRow> merged(
                 pulled: List<E>, pending: List<E>, withVersion: (E, Long) -> E, onDiscarded: (E, DiscardedChange) -> Unit = { _, _ -> }
@@ -935,28 +943,33 @@ class SyncRepository(
                 notice(row.id, DiscardedKind.RECIPE, row.title, change)
             }
             database.recipeDao().upsertAll(recipes)
-            // Un ingrediente o un paso se cuenta como un cambio de su receta
+            // Un ingrediente o un paso se cuenta como un cambio de su receta, que puede llegar en otra página
+            val pulledIngredients = response.ingredients.orEmpty().map { it.toEntity() }
+            val pulledSteps = response.steps.orEmpty().map { it.toEntity() }
             val changedInside = mutableSetOf<String>()
             database.recipeIngredientDao().upsertAll(
-                merged(response.ingredients.orEmpty().map { it.toEntity() }, pendingIngredients, { row, version -> row.copy(syncVersion = version) }) { row, _ -> changedInside += row.recipeId })
+                merged(pulledIngredients, pendingIngredients, { row, version -> row.copy(syncVersion = version) }) { row, _ -> changedInside += row.recipeId })
             database.recipeStepDao().upsertAll(
-                merged(response.steps.orEmpty().map { it.toEntity() }, pendingSteps, { row, version -> row.copy(syncVersion = version) }) { row, _ -> changedInside += row.recipeId })
+                merged(pulledSteps, pendingSteps, { row, version -> row.copy(syncVersion = version) }) { row, _ -> changedInside += row.recipeId })
             recipes.filter { it.deleted && it.syncVersion > 0 }.forEach { recipe ->
                 // Quien también la borró aquí no pierde nada
                 val deletedHere = pendingRecipes.any { it.id == recipe.id && it.deleted }
-                if (!deletedHere && (pendingIngredients.any { it.recipeId == recipe.id } || pendingSteps.any { it.recipeId == recipe.id })) {
+                val lostInside = pendingIngredients.any { it.recipeId == recipe.id && it.isLostWithParent(pulledIngredients) } ||
+                    pendingSteps.any { it.recipeId == recipe.id && it.isLostWithParent(pulledSteps) } ||
+                    database.discardedChangeDao().findByIds(listOf(recipe.id)).any { it.change == DiscardedChange.EDIT }
+                if (!deletedHere && lostInside) {
                     notice(recipe.id, DiscardedKind.RECIPE, recipe.title, DiscardedChange.EDIT_OF_DELETED)
                 }
                 settleContentOfDeletedRecipe(recipe.id)
             }
-            if (changedInside.isNotEmpty()) database.recipeDao().findByIds(changedInside.toList()).filter { !it.deleted }
+            if (changedInside.isNotEmpty()) database.recipeDao().findByIds(changedInside.toList()).filter { !it.deleted && it.id !in restored }
                 .forEach { notice(it.id, DiscardedKind.RECIPE, it.title, DiscardedChange.EDIT) }
             database.stockDao().upsertAll(
                 merged(response.stockItems.orEmpty().map { it.toEntity() }, pendingStock, { row, version -> row.copy(syncVersion = version) }) { row, change ->
                     notice(row.id, DiscardedKind.STOCK, row.name, change)
                 })
             database.menuItemDao().upsertAll(response.menuItems.orEmpty().map { it.toEntity() })
-            if (applyPulledShopping(familyId, response, recovering = !protectPending, sentFromHere, ::notice)) skipped = true
+            if (applyPulledShopping(familyId, response, recovering = !protectPending, sentFromHere, restored, ::notice)) skipped = true
             val pulledFavorites = response.favoriteRecipes.orEmpty().map { it.toEntity() }
             // Un favorito quitado aquí sin confirmar no cuenta como marcado, aunque el servidor lo traiga: la retirada puede
             // haber salido y estar aún procesándose allí.
@@ -982,6 +995,7 @@ class SyncRepository(
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
             if (sent.isNotEmpty()) database.sentChangeDao().forgetSettled(familyId)
             if (notices.isNotEmpty()) database.discardedChangeDao().upsertAll(notices.values.toList())
+            restored += notices.values.filter { it.change == DiscardedChange.DELETE }.map { it.id }
             skipped
         }
 
@@ -1069,11 +1083,17 @@ class SyncRepository(
 
     /** Devuelve si conservó algún pendiente en conflicto. Corre dentro de la transacción del pull. */
     private suspend fun applyPulledShopping(
-        familyId: String, response: SyncPullDto, recovering: Boolean, sentFromHere: (SyncRow) -> Boolean,
+        familyId: String, response: SyncPullDto, recovering: Boolean, sentFromHere: (SyncRow) -> Boolean, restored: Set<String>,
         notice: (id: String, kind: DiscardedKind, name: String, change: DiscardedChange) -> Unit
     ): Boolean {
         val listDao = database.shoppingListDao()
         val itemDao = database.shoppingListItemDao()
+        val noticeDao = database.discardedChangeDao()
+        val pulledItems = response.shoppingListItems.orEmpty().map { it.toEntity() }
+        // Lo que se borró aquí con su lista no se avisa aparte, llegue la lista en esta página o en otra
+        val listsOfItems = pulledItems.map { it.shoppingListId }.distinct()
+        val deletedHere = if (listsOfItems.isEmpty()) emptySet() else
+            restored + listDao.findByIds(listsOfItems).filter { it.deleted }.map { it.id }
         val pulledLists = response.shoppingLists.orEmpty()
         val knownLists = if (pulledLists.isEmpty()) emptyList() else listDao.findByIds(pulledLists.map { it.id }).filter { it.familyId == familyId }
         val pendingLists = knownLists.filter { it.syncVersion <= 0 }
@@ -1084,20 +1104,25 @@ class SyncRepository(
         lists.discarded.forEach { (list, change) -> notice(list.id, DiscardedKind.SHOPPING_LIST, list.name, change) }
         // Otro dispositivo borró la lista y el servidor borró en cascada sus productos.
         lists.rows.filter { it.deleted && it.syncVersion > 0 }.forEach { list ->
-            if (knownLists.any { it.id == list.id && !it.deleted } && itemDao.findByList(list.id).any { it.syncVersion <= 0 }) {
+            val items = itemDao.findByList(list.id)
+            // Sus productos pudieron llegar antes, borrados con ella: cuentan como la lista
+            val noticed = if (items.isEmpty()) emptyList() else
+                noticeDao.findByIds(items.map { it.id }).filter { it.change == DiscardedChange.EDIT_OF_DELETED }
+            noticeDao.forget(noticed.map { it.occurrence })
+            if (knownLists.any { it.id == list.id && !it.deleted } && (noticed.isNotEmpty() || items.any { it.isLostWithParent(pulledItems) })) {
                 notice(list.id, DiscardedKind.SHOPPING_LIST, list.name, DiscardedChange.EDIT_OF_DELETED)
             }
             settleItemsOfDeletedList(list.id)
         }
 
-        val pulledItems = response.shoppingListItems.orEmpty()
         val pendingItems = if (pulledItems.isEmpty()) emptyList() else itemDao.findByIds(pulledItems.map { it.id })
             .filter { it.syncVersion <= 0 }
         val items = mergePulled(
-            pulledItems.map { it.toEntity() }, pendingItems, recovering, { row, version -> row.copy(syncVersion = version) }, sentFromHere
+            pulledItems, pendingItems, recovering, { row, version -> row.copy(syncVersion = version) }, sentFromHere
         )
         itemDao.upsertAll(items.rows)
-        items.discarded.forEach { (item, change) -> notice(item.id, DiscardedKind.SHOPPING_ITEM, item.name, change) }
+        items.discarded.filter { (item, _) -> item.shoppingListId !in deletedHere }
+            .forEach { (item, change) -> notice(item.id, DiscardedKind.SHOPPING_ITEM, item.name, change) }
         return lists.conflict || items.conflict
     }
 

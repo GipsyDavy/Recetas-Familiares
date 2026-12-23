@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
@@ -14,16 +15,23 @@ import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.DELETE
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT_OF_DELETED
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.NOTE
+import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.RECIPE
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.SHOPPING_ITEM
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.SHOPPING_LIST
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.STOCK
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
@@ -93,7 +101,7 @@ class DiscardedChangeTest {
 
         assertEquals(
             listOf(Triple(STOCK, "Leche", DELETE), Triple(SHOPPING_LIST, "Compra de Lola", DELETE), Triple(NOTE, "Nota", DELETE)),
-            discarded().filter { it.first != SHOPPING_ITEM }
+            discarded()
         )
     }
 
@@ -140,7 +148,7 @@ class DiscardedChangeTest {
             sync.pushThenPull()
             assertEquals(expected, discarded())
             assertEquals(false, sync.hasPending())
-            database.discardedChangeDao().forget(database.discardedChangeDao().observe(FAMILY_ID).first())
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
         }
     }
 
@@ -187,9 +195,202 @@ class DiscardedChangeTest {
         rejecting(page(stock = listOf(stockDto(deleted = true).copy(syncVersion = 5L))))
         sync.pushThenPull()
 
-        database.discardedChangeDao().forget(seen)
+        sync.forgetDiscarded(seen)
 
         assertEquals(listOf(Triple(STOCK, "Leche", EDIT_OF_DELETED)), discarded())
+    }
+
+    /** Lo mismo otra vez, con el anterior en pantalla: es otro cambio perdido y aún no se ha visto. */
+    @Test
+    fun `otro aviso igual del mismo articulo no se da por visto`() = runTest {
+        pending()
+        conflictingWith(deleted = false)
+        val seen = database.discardedChangeDao().observe(FAMILY_ID).first()
+        database.stockDao().upsertAll(listOf(stock().copy(syncVersion = -4L)))
+        rejecting(page(stock = listOf(stockDto(deleted = false).copy(syncVersion = 5L))))
+        sync.pushThenPull()
+
+        sync.forgetDiscarded(seen)
+
+        assertEquals(listOf(Triple(STOCK, "Leche", EDIT)), discarded())
+    }
+
+    /** El servidor reparte la descarga en páginas y una lista puede llegar antes o después que sus productos. */
+    @Test
+    fun `da igual en que orden lleguen una lista borrada y sus productos`() = runTest {
+        val lists = page(lists = listOf(listDto(deleted = true)))
+        val items = page(items = listOf(itemDto(deleted = true)))
+        for (order in listOf(listOf(lists.copy(shoppingListItems = items.shoppingListItems)), listOf(lists, items), listOf(items, lists))) {
+            for (deletedHere in listOf(false, true)) {
+                database.shoppingListDao().upsertAll(listOf(list(syncVersion = if (deletedHere) -3L else 3L).copy(deleted = deletedHere)))
+                database.shoppingListItemDao().upsertAll(listOf(item()))
+                rejecting(order)
+                sync.pushThenPull()
+
+                val expected = if (deletedHere) emptyList() else listOf(Triple(SHOPPING_LIST, "Compra", EDIT_OF_DELETED))
+                assertEquals("$deletedHere ${order.map { it.shoppingLists }}", expected, discarded())
+                sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+            }
+        }
+    }
+
+    @Test
+    fun `si pierden una lista y su producto se avisa de los dos lleguen como lleguen`() = runTest {
+        val lists = page(lists = listOf(listDto(deleted = false)))
+        val items = page(items = listOf(itemDto(deleted = false)))
+        for (order in listOf(listOf(lists, items), listOf(items, lists))) {
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L)))
+            database.shoppingListItemDao().upsertAll(listOf(item()))
+            rejecting(order)
+            sync.pushThenPull()
+
+            assertEquals(setOf(Triple(SHOPPING_LIST, "Compra de Lola", EDIT), Triple(SHOPPING_ITEM, "Pan", EDIT)), discarded().toSet())
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
+    }
+
+    /** Perdió contra otra versión, no por el borrado de la lista, que llega después. */
+    @Test
+    fun `borrar la lista no cambia el aviso de un producto que ya habia perdido`() = runTest {
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+        database.shoppingListItemDao().upsertAll(listOf(item()))
+        rejecting(page(items = listOf(itemDto(deleted = false))))
+        sync.pushThenPull()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(lists = listOf(listDto(deleted = true)))
+        sync.pullOnce()
+
+        assertEquals(listOf(Triple(SHOPPING_ITEM, "Pan", EDIT)), discarded())
+    }
+
+    @Test
+    fun `si la lista que se borro aqui sigue estando sus productos no se cuentan aparte`() = runTest {
+        val lists = page(lists = listOf(listDto(deleted = false)))
+        val items = page(items = listOf(itemDto(deleted = false)))
+        for (order in listOf(listOf(lists, items), listOf(items, lists))) {
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L).copy(deleted = true)))
+            database.shoppingListItemDao().upsertAll(listOf(item()))
+            rejecting(order)
+            sync.pushThenPull()
+
+            assertEquals(listOf(Triple(SHOPPING_LIST, "Compra de Lola", DELETE)), discarded())
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
+    }
+
+    @Test
+    fun `da igual en que orden lleguen una receta borrada y su contenido`() = runTest {
+        val recipes = page().copy(recipes = listOf(recipeDto(deleted = true)))
+        val content = page().copy(
+            ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Harina", null, null, null, T0, T1, 4L, true)),
+            steps = listOf(RecipeStepDto("p-1", "r-1", 1, "Mezclar", null, T0, T1, 4L, true))
+        )
+        for (order in listOf(listOf(recipes.copy(ingredients = content.ingredients, steps = content.steps)), listOf(recipes, content), listOf(content, recipes))) {
+            for (deletedHere in listOf(false, true)) {
+                database.recipeDao().upsertAll(listOf(recipe(if (deletedHere) -3L else 3L, deletedHere)))
+                database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L)))
+                database.recipeStepDao().upsertAll(listOf(RecipeStepEntity("p-1", "r-1", 1, "Batir", null, T0, T1, -3L, false)))
+                rejecting(order)
+                sync.pushThenPull()
+
+                assertEquals("$deletedHere", if (deletedHere) emptyList() else listOf(Triple(RECIPE, "Tarta", EDIT_OF_DELETED)), discarded())
+                sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+            }
+        }
+    }
+
+    /** La descarga interrumpida se repite, y lo ya avisado no es otro cambio perdido. */
+    @Test
+    fun `repetir la descarga no repite el aviso`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(-3L)))
+        repeat(2) {
+            rejecting(page().copy(recipes = listOf(recipeDto(deleted = true))))
+            sync.pushThenPull()
+        }
+        val seen = database.discardedChangeDao().observe(FAMILY_ID).first()
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page().copy(recipes = listOf(recipeDto(deleted = true)))
+        sync.pullOnce()
+
+        assertEquals(1, seen.size)
+        assertEquals(seen, database.discardedChangeDao().observe(FAMILY_ID).first())
+    }
+
+    @Test
+    fun `si la receta que se borro aqui sigue estando su contenido no cambia el aviso`() = runTest {
+        val recipes = page().copy(recipes = listOf(recipeDto(deleted = false)))
+        val content = page().copy(ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Azúcar", null, null, null, T0, T1, 4L, false)))
+        for (order in listOf(listOf(recipes, content), listOf(content, recipes))) {
+            database.recipeDao().upsertAll(listOf(recipe(-3L, deleted = true)))
+            database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L)))
+            rejecting(order)
+            sync.pushThenPull()
+
+            assertEquals(listOf(Triple(RECIPE, "Tarta", DELETE)), discarded())
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
+    }
+
+    /** El aviso de que no se borró sigue sin leer cuando se pierde otro cambio, esta vez dentro. */
+    @Test
+    fun `un aviso sin leer de que no se borro no tapa lo que se pierde despues`() = runTest {
+        val content = page(items = listOf(itemDto(deleted = false)))
+            .copy(ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Azúcar", null, null, null, T0, T1, 4L, false)))
+        database.recipeDao().upsertAll(listOf(recipe(-3L, deleted = true)))
+        database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L).copy(deleted = true)))
+        rejecting(page(lists = listOf(listDto(deleted = false))).copy(recipes = listOf(recipeDto(deleted = false))))
+        sync.pushThenPull()
+        assertEquals(listOf(Triple(RECIPE, "Tarta", DELETE), Triple(SHOPPING_LIST, "Compra de Lola", DELETE)), discarded())
+
+        database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L)))
+        database.shoppingListItemDao().upsertAll(listOf(item()))
+        rejecting(content)
+        sync.pushThenPull()
+
+        assertEquals(
+            listOf(Triple(RECIPE, "Tarta", EDIT), Triple(SHOPPING_LIST, "Compra de Lola", DELETE), Triple(SHOPPING_ITEM, "Pan", EDIT)),
+            discarded()
+        )
+    }
+
+    /** Lo creado aquí llegó sin que se supiera, y se fue con la lista o la receta. Si no llegó, o se cambió después, sí se pierde. */
+    @Test
+    fun `de lo creado en algo que otra persona borra solo se avisa si se pierde`() = runTest {
+        val created = 0L
+        for ((updatedAt, arrived, deleted, lost) in listOf(
+            Created(T0, arrived = true, deleted = false, lost = false), Created(T0, arrived = false, deleted = false, lost = true),
+            Created(T1, arrived = true, deleted = false, lost = true), Created(T1, arrived = true, deleted = true, lost = false)
+        )) {
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+            database.shoppingListItemDao().upsertAll(listOf(item().copy(updatedAt = updatedAt, syncVersion = created, deleted = deleted)))
+            database.recipeDao().upsertAll(listOf(recipe(3L)))
+            database.recipeIngredientDao().upsertAll(listOf(ingredient(created).copy(updatedAt = updatedAt, deleted = deleted)))
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(
+                lists = listOf(listDto(deleted = true)), items = listOf(itemDto(deleted = true)).filter { arrived }
+            ).copy(
+                recipes = listOf(recipeDto(deleted = true)),
+                ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Harina", null, null, null, T0, T1, 4L, true)).filter { arrived }
+            )
+            sync.pullOnce()
+
+            assertEquals(
+                "$updatedAt $arrived $deleted",
+                if (lost) listOf(Triple(RECIPE, "Tarta", EDIT_OF_DELETED), Triple(SHOPPING_LIST, "Compra", EDIT_OF_DELETED)) else emptyList(),
+                discarded()
+            )
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
+    }
+
+    /** Sin el aviso no se pierde el cambio: la página entera se deshace y se volverá a pedir. */
+    @Test
+    fun `si el aviso no se puede guardar tampoco se aplica la descarga`() = runTest {
+        pending()
+        database.openHelper.writableDatabase.execSQL("CREATE TRIGGER falla BEFORE INSERT ON discarded_changes BEGIN SELECT RAISE(ABORT, 'lleno'); END")
+
+        runCatching { conflictingWith(deleted = false) }
+
+        assertEquals(listOf(stock()), database.stockDao().findPendingCreate(FAMILY_ID))
+        assertEquals(emptyList<Any>(), discarded())
+        verify(exactly = 0) { sessionStore.setLastSyncTime(any(), any(), any()) }
     }
 
     /** La base de la versión 5 se abre con la tabla nueva y conserva lo que tenía. */
@@ -228,22 +429,33 @@ class DiscardedChangeTest {
     private suspend fun conflictingWith(deleted: Boolean) {
         rejecting(page(
             stock = listOf(stockDto(deleted)), lists = listOf(listDto(deleted)),
-            items = listOf(ShoppingListItemDto("i-1", "l-1", 1, "Pan", 6.0, null, false, null, T0, T1, 4L, deleted)),
+            items = listOf(itemDto(deleted)),
             notes = listOf(FamilyNoteDto("n-1", FAMILY_ID, null, null, "Nota", "De Lola", false, T0, T1, 4L, deleted))
         ))
         sync.pushThenPull()
     }
 
-    private fun rejecting(changes: SyncPullDto) {
+    private fun rejecting(changes: SyncPullDto) = rejecting(listOf(changes))
+
+    private fun rejecting(pages: List<SyncPullDto>) {
         coEvery { api.pushSync(FAMILY_ID, any()) } throws FakeRecipeServer.http(409)
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns changes
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returnsMany
+            pages.mapIndexed { i, page -> if (i < pages.lastIndex) page.copy(hasMore = true, nextSince = T1) else page }
     }
+
+    private data class Created(val updatedAt: String, val arrived: Boolean, val deleted: Boolean, val lost: Boolean)
+
+    private fun recipe(syncVersion: Long, deleted: Boolean = false) =
+        RecipeEntity("r-1", FAMILY_ID, "Tarta", null, null, null, null, null, T0, T1, syncVersion, deleted)
+    private fun recipeDto(deleted: Boolean) = RecipeDto("r-1", FAMILY_ID, "Tarta", "De Lola", null, null, null, null, T0, T1, 4L, deleted)
+    private fun ingredient(syncVersion: Long) = RecipeIngredientEntity("g-1", "r-1", 1, "Harina integral", null, null, null, T0, T1, syncVersion, false)
 
     private fun stock(quantity: Double = 1.0) = StockItemEntity("s-1", FAMILY_ID, "Leche", quantity, null, null, null, null, T0, T1, -3L, false)
     private fun stockDto(deleted: Boolean) = StockItemDto("s-1", FAMILY_ID, "Leche", 9.0, null, null, null, null, T0, T1, 4L, deleted)
     private fun list(syncVersion: Long) = ShoppingListEntity("l-1", FAMILY_ID, "Compra", null, null, null, false, T0, T1, syncVersion, false)
     private fun listDto(deleted: Boolean) =
         ShoppingListDto("l-1", FAMILY_ID, if (deleted) "Compra" else "Compra de Lola", null, null, null, false, T0, T1, 4L, deleted)
+    private fun itemDto(deleted: Boolean) = ShoppingListItemDto("i-1", "l-1", 1, "Pan", 6.0, null, false, null, T0, T1, 4L, deleted)
     private fun item() = ShoppingListItemEntity("i-1", "l-1", 1, "Pan", null, null, true, null, T0, T1, -3L, false)
 
     private fun page(

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "73e43e14c32c9ee18419524c245dc32f",
+    "identityHash": "2aa60c923ead32189c7f18096cf1e1a6",
     "entities": [
       {
         "tableName": "recipes",
@@ -798,7 +798,7 @@
       },
       {
         "tableName": "discarded_changes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `familyId` TEXT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL, `change` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `familyId` TEXT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL, `change` TEXT NOT NULL, `occurrence` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -829,6 +829,12 @@
             "columnName": "change",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "occurrence",
+            "columnName": "occurrence",
+            "affinity": "TEXT",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -841,7 +847,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '73e43e14c32c9ee18419524c245dc32f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2aa60c923ead32189c7f18096cf1e1a6')"
     ]
   }
 }

@@ -466,7 +466,7 @@ class RecetasViewModelTest {
         every { container.syncRepository } returns syncRepository
         fun discarded(id: String) = org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity(
             id, "family-1", org.gipsybuho.recetasfamiliares.data.local.DiscardedKind.NOTE, "Nota",
-            org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT
+            org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT, "vez-1"
         )
         val stored = MutableStateFlow(listOf(discarded("n-1")))
         every { syncRepository.discardedChanges } returns stored
