@@ -1,194 +1,234 @@
-Commit: f5101bac7fbbc014d928d5ce7ed707a0dbf83eab
-Evidencia-SHA256: b2928b562ab0faca4426916507ade1ab4374adb44ddba32eb35523f2707c22b2
+Commit: 237802e887871c18718ab307e46615aaf3a2a590
+Evidencia-SHA256: 6318375619ea92340279aeaf45f731594b41ca688de0a2c4356ffe4551db15ce
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea** `fix-2026-12-23-familia-miembros-chat` · Ronda 1 de 3.
+**Tarea** `fix-2026-12-23-familia-miembros-chat` · Ronda 2 de 3.
 
-La propagación explícita de la familia a los repositorios corrige buena parte de H151 y C1. Sin embargo, quedan respuestas tardías capaces de modificar el estado de otra familia o sesión. También hay una regresión en los indicadores de carga.
+La corrección mejora sustancialmente la gestión de las aperturas, el cierre de sesión y los indicadores de carga. Quedan tres casos que impiden aprobar. El más importante permite mostrar conversaciones privadas de la cuenta anterior cuando ambas cuentas pertenecen a la misma familia.
+
+Los escenarios siguientes se deducen del código revisado. No los he reproducido ejecutando Android.
 
 ## Hallazgos que impiden aprobar
 
-### R210 — Alta — El WebSocket anterior todavía puede modificar el estado de la familia nueva
+### R217 — Alta — La bandeja privada puede mostrar conversaciones de la cuenta anterior
 
-**Ubicación:** `RecetasViewModel.kt:1313-1327,1397,1405-1406,1588-1590,1596-1597` y `ChatSocket.kt:96-103,118-121,172-189`.
+**Ubicación:** `RecetasViewModel.kt:259-262,577,1374-1393`, `ConversationsScreen.kt:51-57,98-104,147-155`, `FamilyInViewTest.kt:360-371,464-484`.
 
-**Origen:** Parcialmente anterior. La protección incorporada en esta tarea es incompleta.
+**Origen:** Anterior a la tarea. La protección incorporada en esta tarea es incompleta.
 
-**Escenario concreto.** Se cambia de A a B. El socket de A se desconecta, pero todavía tiene una devolución de llamada pendiente.
+**Escenario concreto**
 
-- Una actualización de presencia de A sustituye `_onlineUserIds` de B.
-- Un aviso privado de A incrementa los contadores de B.
-- Un fallo tardío del socket anterior puede marcar como desconectado el chat nuevo.
-- Los mensajes sí tienen una comprobación nueva, pero se comprueba la identidad antes de actualizar el flujo desde el hilo de OkHttp. Entre ambas operaciones puede cambiar la familia.
+1. La persona A solicita sus conversaciones privadas dentro de la familia F.
+2. La petición queda pendiente.
+3. A cierra sesión. `sessionEnded()` vacía correctamente la bandeja.
+4. Entra la persona B, que también pertenece a F.
+5. B abre sus conversaciones.
+6. Llega la respuesta pendiente de A.
 
-`disconnect()` no garantiza que hayan terminado todas las devoluciones de llamada. `@Volatile` tampoco convierte la comprobación y la escritura en una operación indivisible.
+La condición de `loadConversations()` es:
 
-**Propuesta mínima.** Identificar cada apertura de socket, invalidarla antes de desconectar y procesar sus devoluciones en el hilo principal, comprobando allí que la apertura sigue vigente. Aplicarlo también al socket de avisos, presencia, conexión y mensajes privados.
+```kotlin
+if (isActive(family)) _conversations.value = it
+```
 
-Añadir pruebas que entreguen eventos del socket anterior después del cambio y del cierre.
+`isActive()` únicamente compara el identificador familiar. Como ambas personas pertenecen a F, la respuesta de A se acepta.
 
-### R211 — Alta — Una respuesta de familias puede reactivar datos después del logout
+La consecuencia es relevante para la privacidad. `PrivateConversationDto` contiene el interlocutor y `lastMessagePreview`. `ConversationsScreen.kt:147-155` presenta ese texto. He comprobado además que `PrivateChatService.java:430-444` construye la previsualización con el cuerpo del último mensaje.
 
-**Ubicación:** `RecetasViewModel.kt:243-253,446-468,474-486`.
+Por tanto, B puede ver contenido de conversaciones privadas de A aunque nunca haya participado en ellas. No hace falta que el servidor permita abrir posteriormente la conversación.
 
-**Origen:** El problema de aceptar la respuesta anterior ya existía. Esta tarea amplía sus consecuencias al introducir `enterFamily()` en el cambio automático.
+`createOrGetConversation()` utiliza la misma comprobación insuficiente antes de ejecutar `onResult`.
 
-**Escenario concreto.**
+**Propuesta mínima**
 
-1. `loadFamilyInfo()` inicia la consulta de familias de la sesión A.
-2. La persona cierra sesión. Se limpia la sesión y el estado familiar.
-3. Termina la consulta anterior.
-4. `currentFamilyId` es ahora `null`, por lo que se selecciona la primera familia devuelta.
-5. `enterFamily()` vuelve a establecer la familia y arranca las cargas de datos.
+- Capturar `account()` antes de iniciar ambas operaciones.
+- Exigir que coincidan cuenta y familia antes de publicar la lista, ejecutar `onResult` o comunicar un fallo de carga.
+- Añadir una prueba con dos usuarios distintos de la misma familia y una respuesta diferida de la primera cuenta que llegue después de cargarse la bandeja de la segunda.
+- Comprobar expresamente que no aparece la previsualización privada anterior.
 
-También puede suceder después de iniciar sesión con otra cuenta, si la respuesta anterior llega suficientemente tarde.
+La prueba de la línea 360 cambia de familia. La de la línea 464 cambia de cuenta y de familia, y solo comprueba las consultas de cuenta y familias. Ninguna cubre este escenario.
 
-La comprobación de `_isLoggedIn` en `startChatBadge()` solo protege el arranque de ese socket. No protege la escritura de `_families`, `_familyInfo` ni `setActiveFamily()`.
+### R218 — Alta — Una carga anterior al vaciado puede recuperar mensajes ya borrados para la persona
 
-**Propuesta mínima.** Vincular la consulta a la sesión que la inició y descartar su resultado antes de cualquier escritura si esa sesión ha terminado o se ha sustituido. Invalidar también las aperturas de ambos chats directamente al cerrar sesión.
+**Ubicación:** `RecetasViewModel.kt:1418-1431,1451-1467,1552-1563,1620-1633,1733-1744,1748-1759,1855-1863`, `FamilyInViewTest.kt:612-642`.
 
-Añadir una prueba con `CompletableDeferred`, logout y entrega posterior de la lista antigua.
+**Origen:** El solapamiento entre carga y vaciado ya era posible. La recarga añadida en esta ronda introduce otra combinación de respuestas pendientes dentro de la misma apertura.
 
-### R212 — Alta — La identidad del chat no distingue dos aperturas sucesivas
+**Escenario concreto**
 
-**Ubicación:** `RecetasViewModel.kt:1265,1377-1392,1405-1406,1425-1431,1570-1584,1596-1597,1698-1701,1711-1714`.
+1. Se solicita vaciar el chat.
+2. Se cierra y se vuelve a abrir antes de que termine el vaciado.
+3. La nueva apertura solicita su historial H1. El servidor obtiene todavía los mensajes anteriores al vaciado, pero la respuesta se retrasa.
+4. Termina el vaciado.
+5. `clearChat()` detecta que se ha reabierto y llama a `loadRecentChat(current)`. Se inicia H2.
+6. H2 devuelve el historial posterior al vaciado.
+7. Finalmente llega H1.
 
-**Origen:** El riesgo de respuestas antiguas era anterior. Las comprobaciones nuevas no cubren la reapertura del mismo chat.
+Ambas cargas pertenecen al mismo objeto `current`. En consecuencia, H1 supera esta comprobación:
 
-**Escenario concreto.** Se abre el chat de A, se inicia una carga, se cierra y se vuelve a abrir A. La segunda carga termina primero. Después llega la primera.
+```kotlin
+if (familyChat !== chat) return@launch
+```
 
-La condición `chatFamilyId == family` vuelve a cumplirse y el historial antiguo puede sustituir al nuevo, incluidos sus cursores. En privado sucede lo mismo porque `OpenPrivateChat` es una `data class` cuya igualdad compara familia y conversación.
+La respuesta antigua vuelve a incorporar mensajes anteriores al vaciado y puede sustituir los cursores y `hasMore` válidos.
 
-El caso también afecta a un recorrido A → B → A y a una limpieza pendiente que termine después de reabrir el chat.
+La misma secuencia existe en privado. También una paginación iniciada antes del vaciado puede reincorporar mensajes antiguos si continúa perteneciendo a la apertura actual.
 
-**Propuesta mínima.** Crear una identidad distinta para cada apertura. Comparar esa identidad en todas las respuestas que modifiquen mensajes, paginación o carga. En privado puede emplearse identidad referencial de una instancia nueva por apertura.
+La operación del servidor es individual, como muestran `ChatService.java:241` y `PrivateChatService.java:257`. Recuperar esos mensajes contradice el resultado que acaba de confirmar la aplicación a la persona.
 
-Probar la entrega en orden inverso de dos cargas de la misma conversación.
+**Propuesta mínima**
 
-### R213 — Alta — Las exportaciones tardías siguen abriendo el selector de compartir
+Incorporar una generación de historial por apertura, independiente de la identidad del chat.
 
-**Ubicación:** `RecetasViewModel.kt:1531-1536,1721-1744`, `ChatScreen.kt:183,643-648` y `PrivateChatScreen.kt:185`.
+- Invalidar las cargas anteriores cuando se confirma el vaciado.
+- Comprobar la generación antes de aplicar historial, paginación, consulta periódica, cursores e indicadores.
+- Hacer que la recarga posterior al vaciado sea la vigente.
+- Añadir pruebas que entreguen H2 antes de H1, tanto en familiar como en privado.
 
-**Origen:** Anterior, pendiente de resolver en las operaciones de chat modificadas.
+La prueba actual completa las cargas iniciales de ambas aperturas antes de confirmar el vaciado. Demuestra que se solicita y utiliza una recarga, pero no demuestra que esa recarga prevalezca frente a H1 pendiente.
 
-**Escenario concreto.** Se solicita exportar una conversación privada de A, se cierra, se cambia de familia o se cierra sesión y finalmente llega la respuesta.
+### R219 — Alta — Un mensaje tardío del socket anterior puede sobrescribir una edición o un borrado más reciente
 
-`onExported` y `onReady` se ejecutan sin comprobar que siga vigente la apertura original. La interfaz llama directamente a `shareChatText`, que abre un selector del sistema con el contenido anterior en `Intent.EXTRA_TEXT`.
+**Ubicación:** `RecetasViewModel.kt:1277-1283,1411-1415,1435-1438,1578-1585,1611-1616,1637-1640,1869-1876`, `FamilyInViewTest.kt:374-405,546-592`.
 
-No se produce un envío automático, pero sí se vuelve a ofrecer contenido privado después de abandonar su contexto.
+**Origen:** Parcialmente anterior. La corrección de esta ronda conserva una excepción demasiado amplia al distinguir mensajes confirmados de otras respuestas.
 
-**Propuesta mínima.** Comprobar la identidad de apertura y sesión inmediatamente antes de invocar el callback de exportación. Descartar el resultado si se ha cerrado o sustituido el chat.
+**Escenario concreto**
 
-### R214 — Media — Los indicadores de carga pueden permanecer activados después del cierre
+1. El socket de la primera apertura recibe el mensaje M en su versión inicial.
+2. Su devolución de llamada queda pendiente.
+3. Se cierra y se reabre el mismo chat.
+4. El historial nuevo ya contiene M editado o borrado.
+5. Se procesa la devolución pendiente del socket anterior.
 
-**Ubicación:** `RecetasViewModel.kt:1382-1392,1409-1414,1421-1431,1574-1584,1600-1607`.
+El paso al hilo principal mediante `onMain` es correcto. Sin embargo, para los mensajes se utiliza:
 
-**Origen:** Regresión introducida en esta tarea.
+```kotlin
+onMessage = { msg -> onMain { showInChat(chat, msg) } }
+```
 
-**Escenario concreto.** Se abre un chat, comienza la petición y se cierra antes de recibir respuesta.
+`showInChat()` compara únicamente la familia. En privado, `showPrivate()` compara familia y conversación.
 
-El cierre invalida `chatFamilyId` o `privateChat`, pero no restablece `_chatLoading` o `_privateChatLoading`. Cuando llega la respuesta, la nueva comprobación evita que se desactive la carga.
+Al volver a abrir el mismo chat, ambas comprobaciones se cumplen. Además, `mergeChat()` y `mergePrivateMessages()` sustituyen el elemento por identificador sin comprobar si el entrante es anterior al existente:
 
-El estado queda en `true` hasta que otra apertura consiga terminar su propia carga. En privado también afecta a la paginación pendiente.
+```kotlin
+incoming.forEach { byId[it.id] = it }
+```
 
-No he demostrado un indicador visible permanente durante la siguiente apertura, porque una carga nueva correcta puede restablecerlo. El estado incorrecto tras el cierre sí se deduce directamente del código.
+Así puede reaparecer el contenido anterior a una edición o un borrado. Los DTO disponen de `syncVersion` y `updatedAt`, pero estas fusiones no los consultan.
 
-**Propuesta mínima.** Restablecer los respectivos indicadores en `closeChat()` y `closePrivateChat()`. Limpiar también los cursores privados y `hasMore` al cambiar de conversación, para no conservar la paginación anterior si falla la carga nueva.
+Trasladar la ejecución al hilo principal resuelve la concurrencia entre comprobación y escritura. No garantiza el orden de las versiones recibidas por conexiones distintas.
 
-Ampliar las pruebas existentes con aserciones inmediatamente después del cierre y después de entregar la respuesta tardía.
+**Propuesta mínima**
+
+- Exigir identidad referencial de apertura para los mensajes procedentes del socket, igual que para conexión y presencia.
+- Mantener la excepción para las confirmaciones HTTP de operaciones propias al reabrir el mismo chat, siempre dentro de la misma cuenta.
+- Evitar que una confirmación o respuesta antigua sustituya una versión más reciente del mismo mensaje, utilizando el criterio de versión establecido por el contrato.
+- Probar una edición y un borrado seguidos de la entrega tardía de la versión anterior desde el socket cerrado.
+
+La prueba de la línea 374 cambia de familia y de conversación. La de la línea 546 demuestra correctamente que se conserva un envío propio confirmado tras reabrir. Falta combinar la reapertura del mismo chat con un mensaje anterior que comparta identificador con una versión más reciente.
 
 ## Hallazgos que pueden ir a una tarea posterior
 
-### R215 — Media — La restauración de la foto tras la muerte del proceso no está demostrada de extremo a extremo
+### R220 — Media — La generación de caché no distingue necesariamente dos sesiones de la misma persona
 
-**Ubicación:** `ProfileScreen.kt:363-369,404`, `RecetasApp.kt:379,684` y `FamilyInViewTest.kt:137-150`.
+**Ubicación:** `RecetasViewModel.kt:148-150,248-262,287-295,450-467`, `SessionStore.kt:121-147`, `Repositories.kt:433-453`.
 
-**Origen:** La conservación de la familia es nueva. La navegación mediante `remember` ya existía.
+**Origen:** Limitación de la protección introducida en esta ronda.
 
-`rememberSaveable` conserva correctamente el identificador de la familia para la que se abrió el selector. Sin embargo, `MainShell` mantiene la pestaña mediante `remember`, con `RECIPES` como valor inicial.
+`account()` utiliza la persona y `cacheGeneration`. La generación distingue correctamente el cierre explícito acompañado de vaciado y el cambio de usuario.
 
-Si Android termina el proceso mientras está abierto el selector, al recrear la actividad puede no componerse Perfil y, por tanto, no registrarse inmediatamente su launcher.
+Sin embargo, `SessionStore.clear()` no incrementa la generación. El propio comentario de `SessionStore.kt:121-124` explica que se conserva cuando caduca la sesión. Al volver a entrar la misma persona en el mismo servidor, `AuthRepository.login()` tampoco tiene necesariamente que incrementarla.
 
-La prueba nueva invoca directamente `uploadFamilyAvatar(A, ...)`. Demuestra que el ViewModel utiliza A y evita sustituir la información de B. No demuestra la restauración del selector ni la entrega del resultado tras recrear la actividad.
+Una consulta anterior a la caducidad puede, por tanto, superar la comparación después de volver a entrar esa misma persona. Por ejemplo, una lista antigua de familias podría sustituir una lista más reciente y provocar una entrada automática incorrecta.
 
-**Propuesta mínima.** Restaurar la pestaña o mantener el launcher en un nivel de composición estable. Añadir una prueba de recreación y entrega del resultado pendiente.
+No he identificado aquí una exposición entre personas distintas. Por eso lo considero aplazable una vez corregido R217.
 
-Es aplazable respecto al aislamiento familiar porque no he encontrado en esta ruta una sustitución automática de A por B. Debe limitarse la afirmación de que la recuperación completa ya está verificada.
+**Propuesta mínima.** Mantener un contador de sesión en el ViewModel que avance en `sessionEnded()` y utilizarlo para las respuestas vinculadas a la sesión. Conservar la semántica actual de la generación de Room.
 
-### R216 — Media — El aviso del cambio automático puede perderse al cerrar un chat
+### R221 — Media — El aviso de cambio automático puede quedar detrás del aviso indefinido de actualización
 
-**Ubicación:** `RecetasViewModel.kt:455-459`, `RecetasApp.kt:384-387,406-413,454-465` y `FamilyInViewTest.kt:153-177`.
+**Ubicación:** `RecetasApp.kt:406,418-425,433-452`, `FamilyChangeScreenTest.kt:136-149`.
 
-**Origen:** Interacción nueva entre el aviso de `enterFamily()` y el tratamiento anterior de los mensajes.
+**Origen:** Interacción nueva entre `familyNotice` y el aviso de actualización existente.
 
-Si cambia automáticamente la familia mientras hay un chat abierto, se emite el aviso al cambiar el estado familiar. El colector principal descarta los mensajes mientras considera abierto el chat. La propia pantalla del chat está a punto de desaparecer.
+El cambio a estado persistente corrige el problema principal de R216. El aviso ya no depende de que el colector principal acepte un evento mientras desaparece el chat.
 
-Existe una ventana en la que el aviso puede consumirse sin permanecer visible después de volver a la pantalla principal.
+Queda un caso concreto. Si el aviso de actualización ya está visible con `SnackbarDuration.Indefinite`, el aviso de cambio familiar solicita el mismo `SnackbarHostState` y espera a que termine el anterior.
 
-La prueba comprueba la emisión en el flujo, pero no su presentación después del cambio.
+La persona puede seguir utilizando la aplicación dentro de la nueva familia sin recibir la explicación hasta que descarte el aviso de actualización.
 
-**Propuesta mínima.** Conservar el aviso de cambio automático hasta que pueda mostrarlo la pantalla principal. Verificarlo mediante una prueba de interfaz con el chat abierto.
+No se pierde inmediatamente el estado de `familyNotice`, lo que reduce la gravedad respecto a la ronda anterior.
 
-## Comprobaciones favorables
+**Propuesta mínima.** Dar prioridad al aviso de cambio familiar cuando exista una actualización pendiente, aplazando la presentación de esta. Añadir una prueba de interfaz con ambos avisos simultáneos.
 
-- Las operaciones de invitar, cambiar rol, editar y expulsar reciben explícitamente la familia desde Perfil hasta la API.
-- La subida de la foto conserva la familia seleccionada antes de abrir la galería.
-- Los repositorios de chat reciben la familia explícitamente en historial, envío, imágenes, edición, borrado, limpieza y exportación.
-- `enterFamily()` reúne la entrada elegida y la automática, incluyendo el cierre del chat privado que faltaba anteriormente.
-- Las respuestas HTTP de historial y envío de A quedan descartadas en los casos probados de cambio a B y de cambio a otra conversación.
-- Los diálogos y las aperturas de chat utilizan la familia como clave de composición.
+### R222 — Baja — El cierre de la bandeja sin cambiar de familia no invalida su aviso de error
 
-## Evaluación de las pruebas
+**Ubicación:** `RecetasViewModel.kt:1374-1380`, `ConversationsScreen.kt:55-57`, `FamilyInViewTest.kt:697-715`.
 
-| Comprobación | Evidencia |
+**Origen:** Comportamiento anterior, parcialmente corregido en esta ronda.
+
+Si se abre la bandeja privada, se inicia una carga, se vuelve a la pantalla principal y falla la petición, `isActive(family)` sigue siendo verdadero mientras se conserve la familia.
+
+El aviso de error puede mostrarse fuera de la bandeja que originó la consulta.
+
+La prueba de la línea 697 cambia también la familia a B antes de entregar los errores. Por ello no demuestra la ausencia de avisos al cerrar únicamente la bandeja.
+
+**Propuesta mínima.** Vincular el aviso a la vigencia de la apertura de la bandeja o cancelar su carga de interfaz al salir. Mantener el tratamiento deliberadamente distinto de los fallos de envío.
+
+## Estado de los hallazgos de la ronda 1
+
+| Hallazgo | Evaluación de la ronda 2 |
 |---|---|
-| Operaciones de miembros dirigidas a A mientras está activa B | Cubierta |
-| Lista de miembros de B protegida frente a cambios de A | Cubierta |
-| Cierre de diálogos al cambiar de familia | Cubierta |
-| Entrada automática con otra familia disponible | Cubierta |
-| Historial y envío HTTP tardíos entre familias o conversaciones distintas | Cubierta |
-| Familia transmitida a la subida de foto | Cubierta mediante doble de repositorio |
-| Eventos tardíos del WebSocket anterior | No cubierta |
-| Logout con consultas pendientes | No cubierta |
-| Reapertura del mismo chat con respuestas desordenadas | No cubierta |
-| Restablecimiento de indicadores de carga al cerrar | No cubierta |
-| Exportación tardía tras cerrar o cambiar de sesión | No cubierta |
-| Recuperación real del selector tras muerte del proceso | No cubierta |
+| R210 | Parcial. Correctos el hilo principal, la identidad de los contadores, la conexión y la presencia. Pendiente R219. |
+| R211 | Parcial. Correctas las comprobaciones añadidas a familias y cuenta frente al cambio de persona. Pendientes R217 y la reserva R220. |
+| R212 | Parcial. Las aperturas sucesivas se distinguen correctamente para las cargas ordinarias. Pendientes R218 y R219. |
+| R213 | Resuelto para las exportaciones tardías de ambos chats. |
+| R214 | Resuelto para el cierre y la limpieza del estado privado. El solapamiento descrito en R218 requiere protección adicional. |
+| R215 | Resuelta la restauración de la pestaña. Sigue sin demostrarse el recorrido completo del selector de Android, ahora correctamente declarado. |
+| R216 | Resuelto el escenario principal de pérdida del aviso al cerrar el chat. Reserva R221. |
 
-En `FamilyInViewTest.kt:59-65`, el doble de socket conserva el callback de conexión, pero no los de mensajes, presencia o avisos. Por tanto, las pruebas nuevas no demuestran el descarte de esos eventos tardíos.
-
-En `FamilyChangeScreenTest.kt:108-127`, se comprueba el cierre del chat familiar y de la bandeja privada. No se llega a abrir una conversación privada concreta.
+**H205.1** puede permanecer en el sprint 6.2 conforme al alcance declarado. No lo contabilizo como regresión de esta tarea ni como impedimento adicional para aprobarla.
 
 ## Validación ejecutada
 
-- Revisado el rango `af379d1c5302352dc71bf832a549ed9886f5e8c3..f5101bac7fbbc014d928d5ce7ed707a0dbf83eab`.
-- Confirmada la coincidencia del parche Android facilitado con el diff del rango.
-- Comprobadas las 11 rutas Android declaradas en la evidencia.
-- Verificada la coincidencia de la huella SHA-256 de `evidencia.json`, la evidencia versionada y el registro.
-- `git diff --check` terminó con código 0.
-- Contrastados los resultados de `tests.txt`. Las 42 suites suman **474 pruebas, 0 omitidas, 0 fallos y 0 errores**.
-- Revisado `scan.txt`. Semgrep registra cero hallazgos y TruffleHog tres resultados no verificados en ejemplos, sin bloqueantes según el informe.
-- Consultadas las colas de revisión con Node 24.24.0.
-- Revisión estática de los aspectos aplicables de OWASP relativos al aislamiento de datos, sesión y gestión de estados excepcionales.
+- Comprobación del registro de la tarea, nivel H, segunda ronda y commit validado.
+- Revisión del rango completo de Android y de la corrección respecto a `f5101ba`.
+- Comparación de los dos parches aportados con los diffs correspondientes de Git. Ambos coinciden en contenido.
+- Comprobación de que los once archivos Android modificados corresponden al ámbito declarado.
+- Verificación del SHA-256 de `evidencia.json` y del archivo de evidencia registrado. Ambos coinciden con la huella solicitada.
+- Comprobación de que el commit posterior `dd1a914` solo modifica coordinación, relevo y evidencia.
+- `git diff --check` sobre el rango Android, código de salida 0.
+- Consulta de las tres colas de revisión con Node `v24.24.0`.
+- Revisión estática de los caminos de sesión, peticiones, sockets, fusiones de mensajes, vaciado, restauración y avisos.
+- Contraste de las pruebas nuevas con los escenarios que pretenden demostrar.
+- Comprobación aritmética de `tests.txt`. Sus 42 clases suman 490 pruebas, incluidas 26 de `FamilyInViewTest` y 6 de `FamilyChangeScreenTest`.
+
+El escaneo aportado declara cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog, sin bloqueantes.
 
 ## Validación no ejecutada o incompleta
 
-- `--authorship` no pudo finalizar. El entorno de solo lectura rechazó la creación del directorio temporal `recetas-merge-tree` con `EPERM`.
-- No ejecuté Gradle, Maven, compilaciones ni pruebas Android, conforme al encargo.
-- No repetí Semgrep ni TruffleHog.
-- No pude verificar independientemente los 40 errores introducidos deliberadamente. Los resultados detallados de esas mutaciones no constan en las entradas facilitadas.
-- Sin pruebas en emulador, dispositivo físico, compilación release ni muerte real del proceso.
-- Sin verificación OWASP automatizada adicional. No se declara un PASS.
-- Sin modificaciones de archivos, commits ni subagentes.
+- No he ejecutado Gradle ni Maven, conforme a la instrucción recibida.
+- No he compilado APK de depuración ni release.
+- No he ejecutado pruebas en emulador ni dispositivo físico.
+- No he repetido Semgrep, TruffleHog ni las pruebas de mutación. Los 31 errores detectados constan como resultado comunicado, sin reproducción independiente en esta revisión.
+- El validador `--authorship` se intentó ejecutar, pero terminó con `EPERM` al crear su directorio temporal `recetas-merge-tree-*`. No puedo declararlo superado.
+- No he ejecutado `owasp-compliance-checker`, que no figura entre las herramientas disponibles. He aplicado revisión estática con `owasp-security` al ámbito solicitado. No declaro un PASS general de OWASP.
 
-## Cierre
+No he modificado archivos, realizado commits ni lanzado subagentes.
 
-**Impiden aprobar R210, R211, R212, R213 y R214.** R215 y R216 pueden registrarse para una tarea posterior con las limitaciones señaladas.
+## Decisión de revisión
 
-Recomiendo corregir los cinco primeros mediante una identificación común de cada apertura y sesión, invalidación explícita al cerrar y pruebas deterministas de respuestas tardías.
+**Impiden aprobar R217, R218 y R219.** Los tres afectan directamente a la privacidad o a la coherencia del historial que pretende garantizar esta tarea.
 
-Queda pendiente la revisión independiente de Google Antigravity y, tras las correcciones y la renovación de la evidencia, la ronda 2 de Codex.
+R220, R221 y R222 pueden registrarse para una tarea posterior.
+
+Para la tercera ronda considero suficiente corregir los tres impedimentos, incorporar las pruebas de regresión indicadas y renovar la evidencia sobre el nuevo commit. No considero necesario ampliar este sprint a una reestructuración general de sesiones o chats.
+
+**Revisiones pendientes según el registro consultado:** Codex y Google Antigravity, ronda 2. Este informe queda emitido en la respuesta, pendiente de registro por el agente coordinador.
+
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
