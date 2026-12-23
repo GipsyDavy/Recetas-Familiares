@@ -869,10 +869,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: qué cambios descartados se avisan y cuáles no en cada camino de la descarga, migración de Room 5 a 6, avisos por familia y su olvido, y escritura por campos de ingredientes y pasos"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "c2ba0f182bea0143eae215a375e07585b655f959"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Alta (R195, la consulta de avisos de una lista con mucho historial supera el tope de parámetros de SQLite y la descarga no vuelve a funcionar) y una Media (R196). Reproducidas con pruebas. Con la autorización del usuario del 2026-12-23 para decidir cuando se agotan las rondas, Claude Code opta por corregirlas en una sucesora H, sin aceptar ningún riesgo"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué se le dice a la persona y cuándo, avisos falsos o que faltan, textos y accesibilidad del diálogo, datos que se guardan en el teléfono, vuelta atrás y proporción de la solución"
