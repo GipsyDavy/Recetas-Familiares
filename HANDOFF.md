@@ -17,7 +17,8 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   aparece en el chat de otra familia, en otra conversación ni en un chat ya cerrado.
 - **Si la familia cambia sola** (la persona ya no está en la que veía), se entra en la que queda igual que al elegirla: se cierran los chats y los diálogos sobre
   gente de la anterior, se cargan los datos de la nueva y un mensaje lo dice en la pantalla principal.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `237802e`:** 490 pruebas de Android, 0 fallos, 0 omitidas. APK de depuración correcto y escaneo sin bloqueantes. 31 errores metidos a propósito en
+  lo corregido, todos detectados. Los 40 de la ronda 1 no se han repetido. Sin probar en el emulador, en un móvil real ni en compilación release.
 - **Residuos:** si la persona se queda sin ninguna familia con un chat abierto, el chat no se cierra solo (H205.1, sprint 6.2). Es anterior a esta tarea.
 - **Ronda 1 sobre `f5101ba`:** Codex (R210 a R216) y Antigravity (H200 a H205) piden cambios. Corregido:
   - **R212:** cada vez que se abre un chat cuenta como una apertura distinta. Lo que se pidió en la anterior no se toma por lo de la nueva.
@@ -26,7 +27,7 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   - **R213, R214, H201 y H204:** con el chat cerrado no se abre el menú de compartir, no avisa un fallo de carga y no queda nada cargando. La conversación
     privada se vacía al cerrarla.
   - **R216 y H200:** el aviso de que la familia ha cambiado espera a la pantalla principal. **R215 y H203:** al volver se sigue en la misma pestaña.
-- **Siguiente paso:** validar y pedir la ronda 2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
