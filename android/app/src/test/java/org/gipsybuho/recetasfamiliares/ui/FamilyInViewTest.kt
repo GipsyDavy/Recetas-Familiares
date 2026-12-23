@@ -643,6 +643,43 @@ class FamilyInViewTest {
     }
 
     @Test
+    fun `si se vacia el chat y se cierra antes de que acabe no vuelve al reabrirlo`() = test {
+        val clears = List(2) { CompletableDeferred<Unit>() }
+        val reload = CompletableDeferred<Unit>()
+        coEvery { api.clearChat(A) } coAnswers { clears[0].await() }
+        coEvery { api.clearPrivateConversation(A, "c-1") } coAnswers { clears[1].await() }
+        coEvery { api.chatMessages(A, any(), any()) } returns ChatHistoryDto(listOf(message("m-1", A)), true, "m-1") coAndThen
+            { reload.await(); throw java.io.IOException("sin red") }
+        coEvery { api.privateMessages(A, "c-1", any(), any()) } returns PrivateMessageHistoryDto(listOf(privateMessage("p-1", "c-1")), true, "p-1") coAndThen
+            { reload.await(); throw java.io.IOException("sin red") }
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        assertEquals(listOf("m-1"), viewModel.chatMessages.value.map { it.id })
+        viewModel.clearChat()
+        viewModel.clearPrivateChat()
+        viewModel.closeChat()
+        viewModel.closePrivateChat()
+        clears.forEach { it.complete(Unit) }
+        runCurrent()
+
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        fun check(loading: Boolean) {
+            assertEquals(emptyList<ChatMessageDto>(), viewModel.chatMessages.value)
+            assertEquals(emptyList<PrivateMessageDto>(), viewModel.privateMessages.value)
+            assertEquals(false, viewModel.chatHasMoreOlder.value || viewModel.privateChatHasMoreOlder.value)
+            assertEquals(listOf(loading, loading), listOf(viewModel.chatLoading.value, viewModel.privateChatLoading.value))
+        }
+        check(loading = true)
+        reload.complete(Unit)
+        runCurrent()
+
+        check(loading = false)
+    }
+
+    @Test
     fun `no se comparte la conversacion de un chat que ya se ha cerrado`() = test {
         val export = CompletableDeferred<ChatExportDto>()
         val privateExport = CompletableDeferred<PrivateMessageExportDto>()
@@ -780,7 +817,12 @@ class FamilyInViewTest {
     }
 
     @Test
-    fun `lo que se pidio antes de vaciar el chat no lo vuelve a llenar`() = test {
+    fun `lo que se pidio antes de vaciar el chat no lo vuelve a llenar`() = clearWhileLoading(oldFirst = true)
+
+    @Test
+    fun `ni aunque llegue despues de lo nuevo`() = clearWhileLoading(oldFirst = false)
+
+    private fun clearWhileLoading(oldFirst: Boolean) = test {
         val clears = List(2) { CompletableDeferred<Unit>() }
         val old = List(2) { CompletableDeferred<Unit>() }
         val new = List(2) { CompletableDeferred<Unit>() }
@@ -798,12 +840,16 @@ class FamilyInViewTest {
         clears.forEach { it.complete(Unit) }
         runCurrent()
 
-        old.forEach { it.complete(Unit) } // antes que las nuevas: tampoco se cuela como recién llegado
-        runCurrent()
-        assertEquals(emptyList<ChatMessageDto>(), viewModel.chatMessages.value)
-        assertEquals(emptyList<PrivateMessageDto>(), viewModel.privateMessages.value)
-        assertTrue("Sigue cargando lo nuevo", viewModel.chatLoading.value && viewModel.privateChatLoading.value)
+        if (oldFirst) { // tampoco se cuela como recién llegado
+            old.forEach { it.complete(Unit) }
+            runCurrent()
+            assertEquals(emptyList<ChatMessageDto>(), viewModel.chatMessages.value)
+            assertEquals(emptyList<PrivateMessageDto>(), viewModel.privateMessages.value)
+            assertTrue("Sigue cargando lo nuevo", viewModel.chatLoading.value && viewModel.privateChatLoading.value)
+        }
         new.forEach { it.complete(Unit) }
+        runCurrent()
+        old.forEach { it.complete(Unit) }
         runCurrent()
 
         assertEquals(listOf("m-2"), viewModel.chatMessages.value.map { it.id })

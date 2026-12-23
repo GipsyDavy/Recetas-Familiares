@@ -1674,6 +1674,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         chatPollingJob = null
         _chatConnected.value = false
         _chatLoading.value = false
+        // Como en el privado: guardados, volverían a verse al reabrir si entretanto se ha vaciado el chat
+        _chatMessages.value = emptyList()
+        _chatHasMoreOlder.value = false
+        chatOldestCursor = null
     }
 
     fun sendChat(body: String, onSent: () -> Unit = {}) {
