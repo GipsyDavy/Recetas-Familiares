@@ -79,7 +79,6 @@ internal fun NotesScreen(
     var selectedNote by remember { mutableStateOf<FamilyNoteEntity?>(null) }
     var editingNote by remember { mutableStateOf<FamilyNoteEntity?>(null) }
     var showCreateForm by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val haptic         = LocalHapticFeedback.current
@@ -98,8 +97,7 @@ internal fun NotesScreen(
                 showCreateForm -> NoteForm(
                     initialTitle = "", initialBody = "", initialPinned = false,
                     onSave = { title, body, pinned ->
-                        viewModel.createNote(title, body, pinned) { error = it }
-                        showCreateForm = false
+                        viewModel.createNote(title, body, pinned) { showCreateForm = false }
                     },
                     onCancel = { showCreateForm = false }
                 )
@@ -107,8 +105,7 @@ internal fun NotesScreen(
                     initialTitle = editingNote!!.title, initialBody = editingNote!!.body,
                     initialPinned = editingNote!!.pinned,
                     onSave = { title, body, pinned ->
-                        viewModel.updateNote(editingNote!!, title, body, pinned) { error = it }
-                        editingNote = null; selectedNote = null
+                        viewModel.updateNote(editingNote!!, title, body, pinned) { editingNote = null; selectedNote = null }
                     },
                     onCancel = { editingNote = null }
                 )
@@ -133,10 +130,6 @@ internal fun NotesScreen(
                                 Icon(Icons.Filled.Add, contentDescription = "Nueva nota")
                             }
                         }
-                    }
-                    error?.let {
-                        Spacer(Modifier.height(Spacing.md))
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Spacer(Modifier.height(Spacing.md))
                     OutlinedTextField(
@@ -199,7 +192,7 @@ internal fun NotesScreen(
                                             }
                                         }
                                     ) {
-                                        NoteCard(note, onClick = { selectedNote = note; error = null })
+                                        NoteCard(note, onClick = { selectedNote = note })
                                     }
                                 }
                             }
@@ -210,7 +203,7 @@ internal fun NotesScreen(
         }
         if (!showCreateForm && editingNote == null && selectedNote == null) {
             FloatingActionButton(
-                onClick = { showCreateForm = true; error = null },
+                onClick = { showCreateForm = true },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xl)
             ) { Icon(Icons.Filled.Add, contentDescription = "Nueva nota") }
         }

@@ -6,7 +6,7 @@ Orden aprobado por el usuario el 2026-12-22. Prioridad: Android y escritorio. iO
 generarlo. El estado del trabajo en curso está en `HANDOFF.md`; este apartado solo fija el orden y el alcance.
 
 Cada fila se cierra por separado. El nivel (L, M o H) se confirma al abrirla según `AGENTS.md`. Subir, fusionar, desplegar y
-publicar necesitan una orden del usuario. El 2026-12-22 la dio para seguir en su ausencia, hasta que avise de que vuelve, y pidió
+publicar necesitan una orden del usuario. El 2026-12-22 la dio para seguir en su ausencia, y el 2026-12-23 la repitió, hasta que avise de que vuelve. Pidió
 no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él lo indique. La firma sigue siendo suya.
 
 | Sprint | Alcance | Plataforma | Nivel previsto |
@@ -14,11 +14,13 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 0 | Cerrar `fix-2026-12-22-subida-y-sesion`, sucesora de `fix-2026-12-22-subida-al-reconectar`: revisión, PR y fusión | Android, escritorio | H |
 | 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | H |
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
-| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas); y retirar del teléfono lo que quedó de una receta borrada, que hoy sigue saliendo en las sugerencias de la compra (R35, H37) | Android | H |
-| 2.3 | Avisar cuando un conflicto descarta un cambio propio; un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31); y no volver a subir lo que se descartó al borrar la receta (R33); que un cambio propio no encienda el aviso de novedades de quien lo hace; y que mirar una sección mientras otra persona guarda no apague su aviso (R43, R44, H42) | Servidor, Android, escritorio | H |
-| 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube recetas así | Servidor | H |
+| 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas); y retirar del teléfono lo que quedó de una receta borrada, que salía en las sugerencias de la compra (R35, H37). Despensa y notas pasan a guardarse primero en el teléfono, como recetas y compra | Android | H |
+| 2.2b | Que lo nuevo en despensa y notas se guarde en la familia en la que se abrió el formulario, como ya hacen las recetas (R113), y que una cantidad con coma no borre la que hubiera (R121). **Antes de la próxima versión de Android** | Android | H |
+| 2.3a | Que un cambio propio no encienda el aviso de novedades de quien lo hace; que mirar una sección mientras otra persona guarda no apague su aviso (R43, R44, H42); y un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31) | Servidor, Android, escritorio | H |
+| 2.3b | Avisar cuando un conflicto descarta un cambio propio; no volver a subir lo que se descartó al borrar la receta (R33); y que cambiar un dato de un ingrediente no pise los demás (R112) | Android | H |
+| 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube así recetas, despensa y notas | Servidor | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
-| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (el de recetas ya lo hace desde el 2.1) | Android | M |
+| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen) | Android | M |
 | 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. La **1.6.0** queda en espera | Escritorio | M |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
@@ -48,9 +50,13 @@ Notas:
   formulario a quien no puede editar (H31), los textos y el formato de las cantidades (H33) y el aviso al editar tras cambiar de familia (H35).
 - **R40, R43 a R45 y H42 a H44** están en los informes de
   [Codex](operations/validation/fix-2026-12-23-aviso-novedades-sync/codex.md) y
-  [Antigravity](operations/validation/fix-2026-12-23-aviso-novedades-sync/antigravity.md) del 2.4. Las pruebas que piden R45 y H44 van con el 2.3. Sin sprint todavía: un
+  [Antigravity](operations/validation/fix-2026-12-23-aviso-novedades-sync/antigravity.md) del 2.4. Las pruebas que piden R45 y H44 van con el 2.3a. Sin sprint todavía: un
   alta idéntica reenviada vuelve a avisar (R40), y copiar una receta a otra familia no avisa en ella.
-- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3, al 2.4, al 6.2 y a cualquier otro que toque el
+- **R112, R113, R121 y R140 a R142, con H140 y H141,** están en los informes de
+  [Codex](operations/validation/fix-2026-12-23-favoritos-remarcados/codex.md) y
+  [Antigravity](operations/validation/fix-2026-12-23-favoritos-remarcados/antigravity.md) del 2.2. Las pruebas que piden R140, R141 y H140 van con el
+  2.2b. Sin sprint todavía: que algo creado y borrado enseguida pueda reaparecer si las dos subidas llegan al servidor en orden inverso (R142).
+- **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3a, al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
 - **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).
 - **Orden alternativo** ofrecido al usuario: pasar los sprints 5 y 6 detrás del 9. El 2 no se mueve, porque evita perder datos.

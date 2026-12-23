@@ -85,9 +85,24 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { ingredientDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { ingredientDao.findUnconfirmed(FAMILY_ID) } returns emptyList()
+        coEvery { recipeDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { stockDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { favoriteDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { noteDao.forgetUnsentDeletes(any()) } just Runs
+        coEvery { noteDao.detachFromDeletedRecipes(any()) } just Runs
+        coEvery { ingredientDao.forgetUnsentOfRecipe(any()) } just Runs
+        coEvery { ingredientDao.markDeletedWithRecipe(any()) } just Runs
+        coEvery { stepDao.forgetUnsentOfRecipe(any()) } just Runs
+        coEvery { stepDao.markDeletedWithRecipe(any()) } just Runs
+        every { database.sentChangeDao() } returns mockk(relaxUnitFun = true) {
+            coEvery { findAll(any()) } returns emptyList()
+            coEvery { insertAll(any()) } returns emptyList()
+        }
         coEvery { ingredientDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.forgetUnsentDeletes(any()) } just Runs
         coEvery { stepDao.findPending(FAMILY_ID) } returns emptyList()
+        coEvery { stepDao.findUnconfirmed(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { shoppingListItemDao.findPendingIds(FAMILY_ID) } returns emptyList()
@@ -108,6 +123,7 @@ class SyncRepositoryTest {
         coEvery { shoppingListItemDao.findByIds(any()) } returns emptyList()
         coEvery { favoriteDao.findByIds(any()) } returns emptyList()
         coEvery { favoriteDao.findAllByRecipeId(any(), any()) } returns emptyList()
+        coEvery { favoriteDao.findRemoved(any(), any()) } returns emptyList()
         coEvery { noteDao.findByIds(any()) } returns emptyList()
         coEvery { recipeDao.upsertAll(any()) } just Runs
         coEvery { ingredientDao.upsertAll(any()) } just Runs
@@ -248,7 +264,9 @@ class SyncRepositoryTest {
             recipeEntity("r-deleted", syncVersion = -2L, deleted = true)
         )
         coEvery { ingredientDao.findPending(any()) } returns emptyList()
+        coEvery { ingredientDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stepDao.findPending(any()) } returns emptyList()
+        coEvery { stepDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns emptyList()
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns emptyList()
@@ -266,7 +284,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val byId = pushed.captured.recipes.associateBy { it.id }
-        assertNull("creado offline no tiene version base", byId.getValue("r-new").baseSyncVersion)
+        assertEquals("lo creado aqui choca si el servidor ya lo tiene", 0L, byId.getValue("r-new").baseSyncVersion)
         assertEquals(3L, byId.getValue("r-edited").baseSyncVersion)
         assertEquals(false, byId.getValue("r-edited").deleted)
         assertEquals(2L, byId.getValue("r-deleted").baseSyncVersion)
@@ -297,7 +315,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val stockById = pushed.captured.stockItems!!.associateBy { it.id }
-        assertNull(stockById.getValue("s-new").baseSyncVersion)
+        assertEquals(0L, stockById.getValue("s-new").baseSyncVersion)
         assertEquals(false, stockById.getValue("s-new").deleted)
         assertEquals(8L, stockById.getValue("s-deleted").baseSyncVersion)
         assertEquals(true, stockById.getValue("s-deleted").deleted)
@@ -315,7 +333,7 @@ class SyncRepositoryTest {
         assertEquals(true, shoppingItem.checked)
 
         val favoritesById = pushed.captured.favoriteRecipes!!.associateBy { it.id }
-        assertNull(favoritesById.getValue("f-new").baseSyncVersion)
+        assertEquals(0L, favoritesById.getValue("f-new").baseSyncVersion)
         assertEquals("r-fav", favoritesById.getValue("f-new").recipeId)
         assertEquals(false, favoritesById.getValue("f-new").deleted)
         assertEquals(6L, favoritesById.getValue("f-deleted").baseSyncVersion)
@@ -354,7 +372,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val byId = pushed.captured.shoppingLists!!.associateBy { it.id }
-        assertNull(byId.getValue("l-new").baseSyncVersion)
+        assertEquals(0L, byId.getValue("l-new").baseSyncVersion)
         assertEquals(5L, byId.getValue("l-renamed").baseSyncVersion)
         assertEquals("Fiesta", byId.getValue("l-renamed").name)
         assertEquals("Semana", byId.getValue("l-new").name)
@@ -376,7 +394,7 @@ class SyncRepositoryTest {
         repository.pushThenPull()
 
         val byId = pushed.captured.shoppingListItems!!.associateBy { it.id }
-        assertNull(byId.getValue("i-new").baseSyncVersion)
+        assertEquals(0L, byId.getValue("i-new").baseSyncVersion)
         assertEquals(2L, byId.getValue("i-edited").baseSyncVersion)
         val deleted = byId.getValue("i-deleted")
         assertEquals(true, deleted.deleted)
@@ -509,7 +527,9 @@ class SyncRepositoryTest {
         stubNoOtherPending()
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } returns listOf(recipeEntity("r-mine", -2L), recipeEntity("r-clash", -2L))
         coEvery { ingredientDao.findPending(any()) } returns emptyList()
+        coEvery { ingredientDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stepDao.findPending(any()) } returns emptyList()
+        coEvery { stepDao.findUnconfirmed(any()) } returns emptyList()
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } returns listOf(stockEntity("s-mine", -2L, deleted = true))
         coEvery { favoriteDao.findPendingDelete(FAMILY_ID) } returns listOf(favoriteEntity("f-mine", -2L, deleted = true))
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } returns listOf(noteEntity("n-mine", -2L))
@@ -655,7 +675,9 @@ class SyncRepositoryTest {
         coEvery { recipeDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; listOf(recipeEntity("r-1", 0L)) }
         coEvery { recipeDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { ingredientDao.findPending(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { ingredientDao.findUnconfirmed(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stepDao.findPending(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
+        coEvery { stepDao.findUnconfirmed(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stockDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { stockDao.findPendingDelete(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
         coEvery { noteDao.findPendingCreate(FAMILY_ID) } answers { seen += transactor.inTransaction; emptyList() }
@@ -737,7 +759,8 @@ class SyncRepositoryTest {
     fun `el ACK de una lista borrada mientras subia queda como borrado pendiente`() = runTest {
         stubNoOtherPending()
         coEvery { shoppingListDao.findPendingUpsert(FAMILY_ID) } returns listOf(shoppingListEntity("l-new", 0L))
-        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns emptyList()
+        coEvery { shoppingListDao.findByIds(listOf("l-new")) } returns
+            listOf(shoppingListEntity("l-new", 0L).copy(deleted = true, updatedAt = "2026-01-02T00:00:00Z"))
         coEvery { api.pushSync(FAMILY_ID, any()) } returns
             emptyPull(serverTime = "T-PUSH", shoppingLists = listOf(shoppingListDto("l-new")))
         val upserts = mutableListOf<List<ShoppingListEntity>>()
@@ -842,7 +865,7 @@ class SyncRepositoryTest {
 
     /** Quizá llegó al servidor con el ACK perdido: se manda el borrado y, si el servidor no lo tenía, se borra del todo. */
     @Test
-    fun `un borrado sin version base que el servidor no tenia se borra del todo`() = runTest {
+    fun `un borrado de algo que el servidor no tenia se borra del todo`() = runTest {
         stubNoOtherPending()
         val sentList = shoppingListEntity("l-gone", 0L, deleted = true)
         val sentItem = shoppingItemEntity("i-gone", 0L).copy(deleted = true)
@@ -858,7 +881,7 @@ class SyncRepositoryTest {
 
         repository.pushThenPull()
 
-        assertNull(pushed.captured.shoppingLists!!.single().baseSyncVersion)
+        assertEquals(0L, pushed.captured.shoppingLists!!.single().baseSyncVersion)
         assertEquals(true, pushed.captured.shoppingLists!!.single().deleted)
         coVerify { shoppingListDao.deleteById("l-gone") }
         coVerify { shoppingListItemDao.deleteByListId("l-gone") }

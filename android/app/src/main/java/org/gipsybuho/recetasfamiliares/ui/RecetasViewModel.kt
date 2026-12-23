@@ -82,6 +82,7 @@ import java.util.Locale
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeInput
+import org.gipsybuho.recetasfamiliares.data.repository.NOT_SAVED
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeNotSavedException
 import org.gipsybuho.recetasfamiliares.data.repository.RecipeOwner
 import org.gipsybuho.recetasfamiliares.sync.ExpiryNotificationWorker
@@ -95,10 +96,17 @@ internal const val INVALID_SHOPPING_ITEM =
     "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
 internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
 internal const val INVALID_RECIPE_NUMBER = "Las porciones y los minutos deben ser números enteros, por ejemplo 4"
-internal const val NOT_SAVED_SHOPPING = "No se ha podido guardar. Prueba de nuevo."
+internal const val NOT_SAVED_SHOPPING = NOT_SAVED
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
 internal const val FORBIDDEN_RECIPE =
     "Solo quien administra la familia puede cambiar las recetas. Lo que has guardado se queda solo en este móvil."
+internal const val FORBIDDEN_FAVORITE = "Solo quien administra la familia puede cambiar los favoritos"
+internal const val FORBIDDEN_STOCK =
+    "Solo quien administra la familia puede cambiar la despensa. Lo que has guardado se queda solo en este móvil."
+internal const val FORBIDDEN_NOTE =
+    "Solo quien administra la familia puede cambiar las notas. Lo que has guardado se queda solo en este móvil."
+internal const val FORBIDDEN_DELETE =
+    "Solo quien administra la familia puede borrar. Lo que has quitado sigue estando para los demás."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
@@ -776,7 +784,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleFavorite(recipeId: String) {
         viewModelScope.launch {
-            runCatching { container.favoriteRepository.toggle(recipeId) }
+            runCatching { container.favoriteRepository.toggle(recipeId) }.onSuccess { syncSoon(FORBIDDEN_FAVORITE) }
         }
     }
 
@@ -995,63 +1003,80 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteRecipe(recipe: RecipeEntity) {
         viewModelScope.launch {
             runCatching { container.recipeRepository.delete(recipe) }
-                .onSuccess { _userMessage.emit("Receta eliminada") }
+                .onSuccess {
+                    syncSoon(FORBIDDEN_DELETE)
+                    _userMessage.emit("Receta eliminada")
+                }
         }
     }
 
     fun createStockItem(
         name: String, quantity: Double?, unit: String?,
-        lowStockThreshold: Double?, expiresAt: String?, note: String?,
-        onError: (String) -> Unit
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                container.stockRepository.create(name, quantity, unit, lowStockThreshold, expiresAt, note)
-            }.onSuccess { _userMessage.emit("Artículo añadido al stock") }
-             .onFailure { onError(it.message ?: "Error al crear item de stock") }
-        }
+        lowStockThreshold: Double?, expiresAt: String?, note: String?, onSaved: () -> Unit
+    ) = save("Artículo añadido al stock", FORBIDDEN_STOCK, onSaved) {
+        container.stockRepository.create(name, quantity, unit, lowStockThreshold, expiresAt, note)
     }
 
     fun updateStockItem(
         item: StockItemEntity, name: String, quantity: Double?, unit: String?,
-        lowStockThreshold: Double?, expiresAt: String?, note: String?,
-        onError: (String) -> Unit
-    ) {
+        lowStockThreshold: Double?, expiresAt: String?, note: String?, onSaved: () -> Unit
+    ) = save("Artículo de stock actualizado", FORBIDDEN_STOCK, onSaved) {
+        container.stockRepository.update(item, name, quantity, unit, lowStockThreshold, expiresAt, note)
+    }
+
+    private var saving = false
+
+    /**
+     * Guarda en el teléfono y sube enseguida. [write] devuelve por qué no se ha guardado: entonces se dice y no se llama a
+     * [onSaved], para que el formulario conserve lo escrito.
+     */
+    private fun save(doneMessage: String, forbiddenMessage: String, onSaved: () -> Unit, write: suspend () -> String?) {
+        // Un segundo toque mientras se guarda crearía otro igual
+        if (saving) return
+        saving = true
         viewModelScope.launch {
-            runCatching {
-                container.stockRepository.update(item, name, quantity, unit, lowStockThreshold, expiresAt, note)
-            }.onSuccess { _userMessage.emit("Artículo de stock actualizado") }
-             .onFailure { onError(it.message ?: "Error al actualizar item de stock") }
+            val problem = try {
+                write()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NOT_SAVED
+            } finally {
+                saving = false
+            }
+            if (problem != null) {
+                _userMessage.emit(problem)
+                return@launch
+            }
+            onSaved()
+            syncSoon(forbiddenMessage)
+            _userMessage.emit(doneMessage)
         }
     }
 
     fun deleteStockItem(item: StockItemEntity) {
         viewModelScope.launch {
             runCatching { container.stockRepository.delete(item) }
-                .onSuccess { _userMessage.emit("Artículo de stock eliminado") }
+                .onSuccess {
+                    syncSoon(FORBIDDEN_DELETE)
+                    _userMessage.emit("Artículo de stock eliminado")
+                }
         }
     }
 
-    fun createNote(title: String, body: String, pinned: Boolean, onError: (String) -> Unit) {
-        viewModelScope.launch {
-            runCatching { container.familyNoteRepository.create(title, body, pinned) }
-                .onSuccess { _userMessage.emit("Nota creada") }
-                .onFailure { onError(it.message ?: "Error al crear nota") }
-        }
-    }
+    fun createNote(title: String, body: String, pinned: Boolean, onSaved: () -> Unit) =
+        save("Nota creada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.create(title, body, pinned) }
 
-    fun updateNote(note: FamilyNoteEntity, title: String, body: String, pinned: Boolean, onError: (String) -> Unit) {
-        viewModelScope.launch {
-            runCatching { container.familyNoteRepository.update(note, title, body, pinned) }
-                .onSuccess { _userMessage.emit("Nota actualizada") }
-                .onFailure { onError(it.message ?: "Error al actualizar nota") }
-        }
-    }
+    fun updateNote(note: FamilyNoteEntity, title: String, body: String, pinned: Boolean, onSaved: () -> Unit) =
+        save("Nota actualizada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.update(note, title, body, pinned) }
 
     fun deleteNote(note: FamilyNoteEntity) {
         viewModelScope.launch {
             runCatching { container.familyNoteRepository.delete(note) }
-                .onSuccess { _userMessage.emit("Nota eliminada") }
+                .onSuccess {
+                    syncSoon(FORBIDDEN_DELETE)
+                    _userMessage.emit("Nota eliminada")
+                }
         }
     }
 

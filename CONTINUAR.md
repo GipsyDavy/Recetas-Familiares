@@ -7470,3 +7470,11 @@ DESPUES del `204`, en un comando aparte.
 - Tarea fix-2026-12-23-aviso-novedades-sync, solo servidor. Lo que sube la sincronización en recetas, despensa y notas enciende el aviso en el
   resto de la familia, y dos cambios a la vez no ocultan el del otro. Al fusionarla en main se despliega en producción.
 - Después van los sprints 2.2 y 2.3. No se ha publicado ninguna versión de Android con el 2.1.
+
+## 2026-12-23 - Sprint 2.2: Android no pierde cambios al sincronizar
+
+- Tarea fix-2026-12-23-favoritos-remarcados, cuarta de una cadena en la que las tres anteriores agotaron sus tres rondas de revisión. Solo Android,
+  con la versión 5 de la base del teléfono. Marcar, quitar, crear, editar y borrar se guardan primero en el teléfono, también en despensa y notas.
+  Si una subida llega y su respuesta se pierde, lo que se edita después se conserva, y lo creado aquí no pisa lo que otra persona cambió después.
+- Después van el 2.2b (familia del formulario y cantidades con coma), el 2.3a (avisos y orden, con servidor) y el 2.3b (aviso de cambios
+  descartados). No se ha publicado ninguna versión de Android con el 2.1 ni con el 2.2, y no debe publicarse sin el 2.2b.

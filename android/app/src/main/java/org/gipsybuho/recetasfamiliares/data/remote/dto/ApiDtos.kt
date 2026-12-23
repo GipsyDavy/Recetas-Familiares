@@ -303,15 +303,6 @@ data class UserRecipeRankingDto(
 
 // ── Mutation request DTOs ─────────────────────────────────────────────────────
 
-data class CreateNoteRequestDto(
-    val title: String,
-    val body: String,
-    val pinned: Boolean = false,
-    val recipeId: String? = null
-)
-
-data class AddFavoriteRequestDto(val recipeId: String)
-
 data class UpdateShoppingListItemRequestDto(
     val position: Int,
     val name: String,
@@ -469,31 +460,6 @@ data class SyncRecipePhotoPushItemDto(
     val contentType: String? = null,
     val sizeBytes: Long? = null,
     val deleted: Boolean = false
-)
-
-data class UpdateNoteRequestDto(
-    val title: String,
-    val body: String,
-    val pinned: Boolean = false,
-    val recipeId: String? = null
-)
-
-data class CreateStockItemRequestDto(
-    val name: String,
-    val quantity: Double?,
-    val unit: String?,
-    val lowStockThreshold: Double?,
-    val expiresAt: String?,
-    val note: String?
-)
-
-data class UpdateStockItemRequestDto(
-    val name: String,
-    val quantity: Double?,
-    val unit: String?,
-    val lowStockThreshold: Double?,
-    val expiresAt: String?,
-    val note: String?
 )
 
 // ── Chat familiar (fase 1) ──────────────────────────────────────────────────────

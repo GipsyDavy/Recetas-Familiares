@@ -1,6 +1,5 @@
 package org.gipsybuho.recetasfamiliares.data.remote
 
-import org.gipsybuho.recetasfamiliares.data.remote.dto.AddFavoriteRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.InviteMemberRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AssignMenuItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.MenuItemDto
@@ -13,8 +12,6 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.EditChatMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SendChatMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateFamilyRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateNoteRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeIngredientDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeStepDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateFamilyMemberRequestDto
@@ -41,7 +38,6 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateNoteRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateUserRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
@@ -50,7 +46,6 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemReq
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
-import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateStockItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EditPrivateMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
@@ -144,12 +139,6 @@ interface RecetasApi {
         @Path("recipeId") recipeId: String
     ): RecipeDto
 
-    @DELETE("api/v1/families/{familyId}/recipes/{recipeId}")
-    suspend fun deleteRecipe(
-        @Path("familyId") familyId: String,
-        @Path("recipeId") recipeId: String
-    )
-
     @GET("api/v1/families/{familyId}/stock-items")
     suspend fun stockItems(
         @Path("familyId") familyId: String,
@@ -169,18 +158,6 @@ interface RecetasApi {
         @Path("familyId") familyId: String,
         @Body request: SyncPushRequestDto
     ): SyncPullDto
-
-    @POST("api/v1/families/{familyId}/favorite-recipes")
-    suspend fun addFavorite(
-        @Path("familyId") familyId: String,
-        @Body request: AddFavoriteRequestDto
-    ): FavoriteRecipeDto
-
-    @DELETE("api/v1/families/{familyId}/favorite-recipes/{favoriteId}")
-    suspend fun removeFavorite(
-        @Path("familyId") familyId: String,
-        @Path("favoriteId") favoriteId: String
-    )
 
     @PUT("api/v1/families/{familyId}/shopping-lists/{listId}/items/{itemId}")
     suspend fun updateShoppingListItem(
@@ -221,44 +198,6 @@ interface RecetasApi {
         @Path("familyId") familyId: String,
         @Path("listId") listId: String,
         @Path("itemId") itemId: String
-    )
-
-    @POST("api/v1/families/{familyId}/stock-items")
-    suspend fun createStockItem(
-        @Path("familyId") familyId: String,
-        @Body request: CreateStockItemRequestDto
-    ): StockItemDto
-
-    @PUT("api/v1/families/{familyId}/stock-items/{itemId}")
-    suspend fun updateStockItem(
-        @Path("familyId") familyId: String,
-        @Path("itemId") itemId: String,
-        @Body request: UpdateStockItemRequestDto
-    ): StockItemDto
-
-    @DELETE("api/v1/families/{familyId}/stock-items/{itemId}")
-    suspend fun deleteStockItem(
-        @Path("familyId") familyId: String,
-        @Path("itemId") itemId: String
-    )
-
-    @POST("api/v1/families/{familyId}/notes")
-    suspend fun createNote(
-        @Path("familyId") familyId: String,
-        @Body request: CreateNoteRequestDto
-    ): FamilyNoteDto
-
-    @PUT("api/v1/families/{familyId}/notes/{noteId}")
-    suspend fun updateNote(
-        @Path("familyId") familyId: String,
-        @Path("noteId") noteId: String,
-        @Body request: UpdateNoteRequestDto
-    ): FamilyNoteDto
-
-    @DELETE("api/v1/families/{familyId}/notes/{noteId}")
-    suspend fun deleteNote(
-        @Path("familyId") familyId: String,
-        @Path("noteId") noteId: String
     )
 
     @GET("api/v1/families/{familyId}/recipes/{recipeId}/photos")

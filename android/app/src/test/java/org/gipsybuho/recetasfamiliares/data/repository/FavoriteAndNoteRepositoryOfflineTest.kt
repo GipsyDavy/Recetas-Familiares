@@ -7,7 +7,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
-import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -19,7 +18,6 @@ import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
-import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,7 +26,6 @@ import org.junit.Test
 
 class FavoriteAndNoteRepositoryOfflineTest {
 
-    private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
     private val sessionStore = mockk<SessionStore>()
     private val recipeDao = mockk<RecipeDao>()
@@ -49,19 +46,16 @@ class FavoriteAndNoteRepositoryOfflineTest {
         every { noteDao.observeNotes(FAMILY_ID) } returns emptyFlow()
 
         coEvery { favoriteDao.upsertAll(any()) } just Runs
-        coEvery { favoriteDao.deleteById(any()) } just Runs
         coEvery { noteDao.upsertAll(any()) } just Runs
-        coEvery { noteDao.deleteById(any()) } just Runs
 
-        favoriteRepository = FavoriteRepository(api, database, sessionStore, PassThroughTransactor)
-        noteRepository = FamilyNoteRepository(api, database, sessionStore, PassThroughTransactor)
+        favoriteRepository = FavoriteRepository(database, sessionStore, PassThroughTransactor)
+        noteRepository = FamilyNoteRepository(database, sessionStore, PassThroughTransactor)
     }
 
     @Test
     fun `toggle favorite offline crea favorito pendiente con syncVersion 0`() = runTest {
         coEvery { favoriteDao.findAllByRecipeId("r1", FAMILY_ID) } returns emptyList()
         coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns recipe("r1")
-        coEvery { api.addFavorite(any(), any()) } throws IOException("sin red")
         val saved = slot<List<FavoriteRecipeEntity>>()
         coEvery { favoriteDao.upsertAll(capture(saved)) } just Runs
 
@@ -74,23 +68,32 @@ class FavoriteAndNoteRepositoryOfflineTest {
         assertFalse(favorite.deleted)
     }
 
+    /** El servidor rechazaría siempre el favorito de una receta que ya no existe. */
     @Test
-    fun `toggle favorite creado offline elimina localmente sin llamar API`() = runTest {
-        coEvery { favoriteDao.findAllByRecipeId("r1", FAMILY_ID) } returns listOf(favorite("f1", "r1", syncVersion = 0L))
-        coEvery { favoriteDao.findByIds(listOf("f1")) } returns listOf(favorite("f1", "r1", syncVersion = 0L))
+    fun `toggle favorite de una receta borrada no guarda nada`() = runTest {
+        coEvery { favoriteDao.findAllByRecipeId("r1", FAMILY_ID) } returns emptyList()
+        coEvery { recipeDao.findByIdForFamily("r1", FAMILY_ID) } returns null
 
         favoriteRepository.toggle("r1")
 
-        coVerify(exactly = 1) { favoriteDao.deleteById("f1") }
-        coVerify(exactly = 0) { api.removeFavorite(any(), any()) }
         coVerify(exactly = 0) { favoriteDao.upsertAll(any()) }
+    }
+
+    /** Pudo llegar al servidor con la respuesta perdida: el borrado también se sube. */
+    @Test
+    fun `toggle favorite sin confirmar queda como borrado pendiente`() = runTest {
+        coEvery { favoriteDao.findAllByRecipeId("r1", FAMILY_ID) } returns listOf(favorite("f1", "r1", syncVersion = 0L))
+        val saved = slot<List<FavoriteRecipeEntity>>()
+        coEvery { favoriteDao.upsertAll(capture(saved)) } just Runs
+
+        favoriteRepository.toggle("r1")
+
+        assertEquals(true to 0L, saved.captured.single().let { it.deleted to it.syncVersion })
     }
 
     @Test
     fun `toggle favorite sincronizado offline marca deleted con version dirty`() = runTest {
         coEvery { favoriteDao.findAllByRecipeId("r1", FAMILY_ID) } returns listOf(favorite("f1", "r1", syncVersion = 4L))
-        coEvery { favoriteDao.findByIds(listOf("f1")) } returns listOf(favorite("f1", "r1", syncVersion = 4L))
-        coEvery { api.removeFavorite(any(), any()) } throws IOException("sin red")
         val saved = slot<List<FavoriteRecipeEntity>>()
         coEvery { favoriteDao.upsertAll(capture(saved)) } just Runs
 
@@ -102,7 +105,6 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
     @Test
     fun `create note offline guarda nota pendiente con syncVersion 0`() = runTest {
-        coEvery { api.createNote(any(), any()) } throws IOException("sin red")
         val saved = slot<List<FamilyNoteEntity>>()
         coEvery { noteDao.upsertAll(capture(saved)) } just Runs
 
@@ -119,7 +121,6 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
     @Test
     fun `update note offline conserva version base en negativo`() = runTest {
-        coEvery { api.updateNote(any(), any(), any()) } throws IOException("sin red")
         val saved = slot<List<FamilyNoteEntity>>()
         coEvery { noteDao.upsertAll(capture(saved)) } just Runs
 
@@ -133,17 +134,18 @@ class FavoriteAndNoteRepositoryOfflineTest {
     }
 
     @Test
-    fun `delete note creada offline elimina localmente sin llamar API`() = runTest {
+    fun `delete note sin confirmar queda como borrado pendiente`() = runTest {
         coEvery { noteDao.findByIds(listOf("n1")) } returns listOf(note("n1", syncVersion = 0L))
+        val saved = slot<List<FamilyNoteEntity>>()
+        coEvery { noteDao.upsertAll(capture(saved)) } just Runs
+
         noteRepository.delete(note("n1", syncVersion = 0L))
 
-        coVerify(exactly = 1) { noteDao.deleteById("n1") }
-        coVerify(exactly = 0) { api.deleteNote(any(), any()) }
+        assertEquals(true to 0L, saved.captured.single().let { it.deleted to it.syncVersion })
     }
 
     @Test
     fun `delete note sincronizada offline marca tombstone dirty`() = runTest {
-        coEvery { api.deleteNote(any(), any()) } throws IOException("sin red")
         val saved = slot<List<FamilyNoteEntity>>()
         coEvery { noteDao.upsertAll(capture(saved)) } just Runs
 
@@ -152,6 +154,30 @@ class FavoriteAndNoteRepositoryOfflineTest {
 
         assertTrue(saved.captured.single().deleted)
         assertEquals(-8L, saved.captured.single().syncVersion)
+    }
+
+    /** Una nota solo con título se guardaba aquí y bloqueaba la subida de todo lo demás. */
+    @Test
+    fun `una nota que el servidor no admite no se guarda y se dice`() = runTest {
+        coEvery { noteDao.findByIds(listOf("n1")) } returns listOf(note("n1", syncVersion = 6L))
+        val invalid = listOf<suspend () -> Any?>(
+            { noteRepository.create("Comprar", " ", pinned = false) },
+            { noteRepository.create(" ", "Pan", pinned = false) },
+            { noteRepository.create("a".repeat(181), "Pan", pinned = false) },
+            { noteRepository.update(note("n1", syncVersion = 6L), "Nota", "a".repeat(4001), pinned = false) }
+        )
+
+        assertEquals(List(invalid.size) { INVALID_NOTE }, invalid.map { it() })
+        assertEquals(null, noteRepository.create("a".repeat(180), "a".repeat(4000), pinned = false))
+        coVerify(exactly = 1) { noteDao.upsertAll(any()) }
+    }
+
+    @Test
+    fun `editar una nota que otra persona ha borrado lo dice`() = runTest {
+        coEvery { noteDao.findByIds(listOf("n1")) } returns listOf(note("n1", syncVersion = 7L).copy(deleted = true))
+
+        assertEquals(DELETED_MEANWHILE, noteRepository.update(note("n1", syncVersion = 6L), "Nota", "Texto", pinned = false))
+        coVerify(exactly = 0) { noteDao.upsertAll(any()) }
     }
 
     private companion object {
