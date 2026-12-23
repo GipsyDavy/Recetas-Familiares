@@ -1,294 +1,398 @@
-Commit: abc9da676c957c09bb99de10a695b0dafca4f92f
-Evidencia-SHA256: 11ba96c6430514274b8c0aac0c6c1cbd68bf2e6424ef40535c6e8f51b4f5b052
+Commit: c2ba0f182bea0143eae215a375e07585b655f959
+Evidencia-SHA256: eef4aa53c070f99d1e58c584104388cf385596a36cf477587a85c42a94bbb832
 Veredicto: CAMBIOS_REQUERIDOS
 
-> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-23-cambios-descartados` · Ronda 2 de 3.
+**Tarea** `fix-2026-12-23-cambios-descartados` · Ronda 3 de 3.
 
-**Impiden aprobar R190 y R191.** Las correcciones resuelven los escenarios principales de la ronda anterior, pero introducen dos caminos en los que puede desaparecer un aviso legítimo. Ambos se pueden corregir dentro de Android.
+**R190 y R191 están resueltos en los escenarios denunciados. También R194 y H181.** La revisión del rango completo identifica un problema adicional que puede bloquear persistentemente la sincronización de una familia. Es R195 y constituye el motivo del veredicto.
 
 ## 1. Hallazgos
 
-### R190 — Alta — Un cambio nuevo realizado entre páginas puede perderse sin aviso
+### R195 — Alta — El borrado de una lista con suficiente historial puede bloquear la sincronización
 
-**Impide aprobar. Introducido por la corrección de R183.**
+**Impide aprobar. Introducido en esta tarea durante la corrección de la ronda 1, en `abc9da6`. Sigue presente en la ronda 3.**
 
-Ubicación en `data/repository/Repositories.kt:858,965-966,998,1094-1096,1124-1125`.
+**Ubicación**
 
-El conjunto `restored` conserva los identificadores de las recetas y listas cuyo borrado local fue rechazado durante la descarga. Las páginas posteriores utilizan ese conjunto para suprimir los avisos de su contenido.
+- `data/repository/Repositories.kt:1129-1138`
+- `data/local/Daos.kt:256-257,414-419`
+- `data/repository/Repositories.kt:854`
+- `ui/RecetasViewModel.kt:943-945`
 
-El problema es que identifica al padre durante toda la descarga, sin distinguir cuándo se hizo el cambio del hijo.
+Al recibir el borrado de una lista, el código recupera todos sus productos y busca los avisos correspondientes mediante esta consulta:
 
-**Escenario concreto**
+```kotlin
+noticeDao.findByIds(items.map { it.id })
+```
 
-1. Se borra localmente una lista que otra persona ha modificado.
-2. El servidor rechaza la subida con un 409.
-3. La primera página de recuperación devuelve la lista activa. Room la recupera y se registra `DELETE`.
-4. La persona pulsa «Entendido» o «Más tarde».
-5. Mientras llega otra página, marca un producto de esa lista que todavía conserva localmente la versión 3.
-6. La siguiente página devuelve la versión 4 del producto, con un cambio diferente realizado por otra persona.
-7. `mergePulled` sustituye el producto pendiente porque está recuperando el conflicto.
-8. `items.discarded` contiene el descarte, pero el filtro de la línea 1124 lo elimina porque la lista pertenece a `restored`.
+El DAO utiliza:
 
-La marca recién realizada desaparece sin aviso. El aviso anterior de que la lista no se borró tampoco informa de esta pérdida.
+```kotlin
+@Query("SELECT * FROM discarded_changes WHERE id IN (:ids)")
+```
 
-Existe el mismo problema para ingredientes y pasos en las líneas 965-966.
+`findByList` incluye los productos borrados anteriormente. Por tanto, el tamaño de la consulta depende del historial completo de la lista, aunque la descarga actual contenga una sola fila.
 
-La escritura entre páginas es posible porque cada página tiene su propia transacción y las operaciones del formulario y de los productos no están bloqueadas durante las llamadas HTTP.
-
-**Propuesta mínima**
-
-Limitar la supresión al contenido pendiente que pertenecía al borrado rechazado. Conservar durante la descarga la identidad y el estado de esas filas en el momento de recuperar el padre. Si una fila se modifica después, debe volver a ser elegible para aviso.
-
-Añadir pruebas de recuperación paginada que introduzcan una escritura local entre las dos respuestas, tanto para una lista como para una receta. Comprobar también el caso sin escritura posterior, que debe seguir produciendo únicamente `DELETE`.
-
-### R191 — Alta — El borrado posterior de una lista puede eliminar avisos pendientes de otra sincronización
-
-**Impide aprobar. Introducido por la corrección de R183.**
-
-Ubicación en `data/repository/Repositories.kt:1106-1115,1461,1529-1535` y `data/local/Daos.kt:256-257,414-419`.
-
-Al recibir una lista borrada, se recuperan todos sus productos, incluidos los que ya estaban borrados. Después se buscan sus avisos `EDIT_OF_DELETED` y se eliminan por `occurrence`.
-
-La eliminación ocurre antes de comprobar si corresponde generar un aviso sustitutivo de la lista. Tampoco se comprueba que esos avisos procedan de la descarga actual.
+Room expande la colección en parámetros individuales. La [documentación oficial de Room](https://developer.android.com/reference/androidx/room/Query) advierte del límite de 999 parámetros en las implementaciones SQLite sujetas a ese límite.
 
 **Escenario concreto**
 
-1. Se modifica localmente el producto «Pan».
-2. Otra persona borra únicamente ese producto.
-3. La sincronización genera el aviso `EDIT_OF_DELETED` de «Pan».
-4. Se pulsa «Más tarde». El aviso sigue pendiente en Room.
-5. Posteriormente, la propia persona borra la lista.
-6. El servidor acepta el borrado. El ACK deja la lista borrada y conserva el producto confirmado como borrado.
-7. El siguiente pull recibe la lista borrada.
-8. `findByList` encuentra «Pan» y `noticeDao.forget` elimina su aviso pendiente.
-9. `knownLists.any { it.id == list.id && !it.deleted }` es falso, por lo que tampoco se genera un aviso de lista.
+1. Una familia reutiliza una lista de la compra durante meses.
+2. Entre productos incorporados y posteriormente retirados, Room conserva 1.000 filas asociadas a esa lista. Pueden quedar muy pocos productos visibles.
+3. Otra persona borra la lista.
+4. Android descarga el borrado.
+5. `findByList` devuelve las 1.000 filas.
+6. `noticeDao.findByIds` construye una consulta con 1.000 parámetros.
+7. En un dispositivo con el límite de 999, SQLite rechaza la consulta con `too many SQL variables`.
+8. La transacción se deshace y el cursor no alcanza el final de la descarga.
+9. El siguiente intento vuelve a encontrar la misma lista y el mismo historial.
 
-El aviso aplazado desaparece sin que la persona haya pulsado «Entendido».
+El fallo puede producirse incluso sin ningún aviso pendiente. El filtro por `occurrence` se ejecuta después de la consulta problemática.
 
-La prueba `borrar la lista no cambia el aviso de un producto que ya habia perdido` cubre un aviso anterior de tipo `EDIT`. El filtro problemático selecciona precisamente el otro tipo, `EDIT_OF_DELETED`.
+La consecuencia es que una lista concreta puede impedir que se apliquen también los cambios posteriores de recetas, despensa y notas de esa familia.
+
+Existe además el mismo riesgo en `forget(occurrences)` cuando se acumulan suficientes avisos sin confirmar. En ese caso afecta a «Entendido».
+
+**Comprobación ejecutada**
+
+He reproducido en SQLite en memoria la expansión de la consulta con el límite de parámetros fijado explícitamente en 999.
+
+| Parámetros | Resultado |
+|---:|---|
+| 999 | Consulta correcta |
+| 1.000 | `too many SQL variables` |
+
+La herramienta SQLite disponible tenía originalmente un límite de 32.766. La reproducción demuestra el fallo bajo el límite indicado. No constituye una ejecución en Android ni demuestra que todos los dispositivos compatibles tengan ese límite.
 
 **Propuesta mínima**
 
-Consolidar únicamente las incidencias de productos generadas por la descarga que se está reconciliando y que pertenecen al borrado de la lista. Conservar sus `occurrence` durante esa descarga y evitar eliminar indiscriminadamente los avisos históricos del mismo tipo.
+- Dividir las consultas `findByIds` de avisos en grupos de, por ejemplo, 900 identificadores.
+- Dividir también `forget` en grupos equivalentes.
+- Mantener todos los grupos dentro de la misma transacción de Room. Para «Entendido», envolver la operación completa en una transacción.
+- Conservar el filtrado por `occurrence` de esta ronda.
+- Añadir una regresión con una lista que tenga más de 999 productos históricos, incluyendo productos borrados, y comprobar que la descarga finaliza.
+- Añadir otra prueba que confirme más de 999 avisos y conserve las incidencias posteriores que todavía no se han mostrado.
 
-Añadir una prueba con dos sincronizaciones independientes, un aviso previo `EDIT_OF_DELETED` aplazado y un borrado posterior de la lista aceptado por el servidor. El aviso anterior debe conservarse con su misma identidad.
+El problema es adicional a las consultas preexistentes de sincronización. La consulta nueva sobre todo el historial de una lista introduce un camino de fallo que no existía en la base de esta tarea.
 
-Aplicar el mismo criterio de procedencia a `Repositories.kt:959`, donde un `EDIT` histórico de receta puede convertirse en `EDIT_OF_DELETED` al recibir un borrado posterior independiente.
+### R196 — Media — La consolidación puede retirar un aviso aplazado durante la propia descarga
 
-### R192 — Media — Quitar el primer ingrediente o paso puede provocar un aviso falso de edición
+**Aplazable. Caso residual de la agrupación introducida en esta tarea.**
 
-**Aplazable. La renumeración es anterior a esta tarea. La interpretación como descarte es nueva.**
+**Ubicación**
 
-Ubicación en `data/repository/Repositories.kt:232-233,356-363,954-963` y `data/repository/RecipeSaveTest.kt:486-504`.
+- `data/repository/Repositories.kt:1113-1116,1129-1138,1634-1642`
+- `data/repository/DiscardedChangeTest.kt:404-427`
 
-Al quitar una fila, `editedContent` vuelve a numerar las siguientes. Las que cambian de posición quedan pendientes con `deleted = false`.
-
-Si otra persona borra la receta, `isLostWithParent` interpreta esas filas renumeradas como cambios propios perdidos.
+La protección de R191 distingue correctamente las descargas mediante `occurrence`. Sin embargo, dentro de una misma descarga se eliminan los avisos de productos antes de comprobar si se va a generar un aviso sustitutivo de lista.
 
 **Escenario concreto**
 
-- Una receta contiene «Harina» en posición 1 y «Huevos» en posición 2.
-- Aquí se quita únicamente «Harina».
-- «Huevos» pasa a posición 1 y queda pendiente.
-- Otra persona borra la receta.
-- Se genera `EDIT_OF_DELETED` por «Huevos», aunque la única acción solicitada fue quitar «Harina».
+1. Aquí se modifica «Pan».
+2. Otra persona borra el producto y posteriormente borra la lista.
+3. Durante la recuperación, la primera página trae el producto borrado.
+4. Se genera `EDIT_OF_DELETED` para «Pan».
+5. La persona pulsa «Más tarde».
+6. Antes de recibir la página siguiente, borra localmente la lista, que aún aparece disponible.
+7. La página siguiente trae el borrado remoto de la lista.
+8. `itemNotices` encuentra el aviso de «Pan», porque pertenece a esta descarga.
+9. `noticeDao.forget` lo elimina.
+10. `knownLists.any { it.id == list.id && !it.deleted }` es falso y no se genera un aviso sustitutivo.
 
-La prueba existente utiliza `take(1)`. Elimina el último ingrediente o paso y deja intacta la posición del primero. Por eso no detecta esta variante.
+El aviso aplazado desaparece sin «Entendido».
 
-**Propuesta mínima**
+La prueba nueva cubre correctamente dos descargas independientes, pero no esta intercalación dentro de una sola descarga.
 
-Añadir los casos `drop(1)` y eliminación intermedia. Evitar que una renumeración derivada exclusivamente de una retirada se contabilice como edición perdida, conservando el aviso cuando exista una reordenación intencionada o una modificación real.
-
-Puede abordarse después porque produce un aviso innecesario y no una pérdida adicional de datos.
-
-### R193 — Baja — «Más tarde» no conserva el aplazamiento durante una recreación de la actividad
-
-**Aplazable. Introducido en esta ronda.**
-
-Ubicación en `ui/DiscardedChangesDialog.kt:32-35,41`.
-
-`postponed` utiliza `remember`. Una recreación de la actividad destruye ese estado, aunque la persona continúe utilizando la aplicación.
-
-**Escenario concreto**
-
-La persona pulsa «Más tarde» y gira el dispositivo. Si Android recrea la actividad, los avisos permanecen en Room y vuelven a mostrarse inmediatamente.
+Lo considero aplazable porque la persona ha decidido borrar también la lista y el criterio de producto establece que los borrados coincidentes no necesitan aviso. Existe una ambigüedad entre ese criterio y conservar un aviso que ya se había presentado y aplazado.
 
 **Propuesta mínima**
 
-Mantener las incidencias aplazadas en un estado del `ViewModel` asociado a la sesión de uso, con el ciclo de vida adecuado para que vuelvan a mostrarse al abrir nuevamente la aplicación.
+Eliminar los avisos de productos únicamente cuando se vaya a guardar efectivamente el aviso sustitutivo de lista. Añadir una prueba que ejecute el borrado local entre las dos respuestas.
 
-Añadir una prueba de recreación.
+Si se decide que borrar voluntariamente la lista equivale a descartar estos avisos de la misma descarga, documentar expresamente esa excepción.
 
-### R194 — Baja — La prueba de reversión acepta cualquier excepción
+## 2. Estado de las correcciones solicitadas
 
-**Aplazable. Mejora de la prueba de R186.**
-
-Ubicación en `data/repository/DiscardedChangeTest.kt:383-394`.
-
-La prueba instala correctamente un disparador SQLite que aborta la inserción. Después utiliza `runCatching` sin examinar su resultado.
-
-Si una regresión provoca una excepción antes de alcanzar el disparador, pueden seguir cumpliéndose las tres comprobaciones finales.
-
-**Propuesta mínima**
-
-Comprobar que la ejecución falla por el error provocado por el disparador, examinando la excepción o su causa. Mantener las comprobaciones actuales de pendientes, avisos y cursor.
-
-La estructura transaccional del código es correcta. Esta reserva afecta a la capacidad de la prueba para demostrar el motivo concreto de la reversión.
-
-## 2. Estado de los hallazgos de la ronda 1
-
-| Hallazgo | Resultado de la ronda 2 |
+| Hallazgo | Resultado de la ronda 3 |
 |---|---|
-| R180 | Resuelto. El diálogo filtra por la familia activa y reinicia el lote al cambiar de familia. |
-| R181 | Resuelto. La acción captura el lote representado. |
-| R182 | Resuelto para «Entendido». La identidad `occurrence` distingue incluso avisos posteriores idénticos. R191 afecta a otra operación de borrado. |
-| R183 | Resueltos los órdenes de llegada originales en descargas sin nuevas escrituras. La corrección introduce R190 y R191. |
-| R184 | Resuelto cuando se conoce la llegada del contenido. Permanece el residuo documentado del padre recibido antes que el alta sin confirmar. |
-| R185 | Residuo anterior documentado. Fuera del cierre solicitado. |
-| R186 | Resuelto en implementación y con prueba específica. Reserva R194. |
+| R190 — Alta | **Resuelto.** La comparación utiliza la fila pendiente completa. Una edición posterior vuelve a ser elegible para aviso. |
+| R191 — Alta | **Resuelto.** Los avisos de productos procedentes de descargas anteriores conservan su incidencia. |
+| H181 | **Resuelto.** La comprobación de los avisos anteriores de receta exige que pertenezcan a la descarga actual. |
+| R194 — Baja | **Resuelto.** La prueba comprueba que la excepción o alguna de sus causas contiene el mensaje del disparador. |
+| R192 — Media | Aplazado y documentado. Sin agravamiento identificado en esta ronda. |
+| R193 y H180 — Baja | Aplazados y documentados. |
+| R185 — Media | Residuo anterior documentado. Fuera del cierre solicitado. |
+| H182 — Baja | Pendiente del commit de cierre anunciado. |
+
+### R190
+
+En `Repositories.kt:220-239,278-280,1017-1018,1124-1127,1143-1146`, `DownloadNotices.content` conserva las filas que se tuvieron en cuenta al generar el aviso.
+
+Las entidades son clases de datos. La comparación incluye contenido, versión, estado de borrado y marcas temporales.
+
+La solución distingue correctamente:
+
+- Contenido pendiente anterior que ya se había contado con su padre.
+- Contenido que estaba confirmado y se modifica entre páginas.
+- Contenido que ya estaba pendiente y se vuelve a modificar.
+- Contenido perteneciente a otra receta.
+
+Las pruebas de `DiscardedChangeTest.kt:358-402` ejercitan esas diferencias mediante escrituras entre respuestas simuladas.
+
+### R191 y H181
+
+En `Repositories.kt:880,978,1017,1132-1135`, la procedencia se comprueba mediante la identidad de cada incidencia.
+
+Una nueva ejecución de `pullOnce` crea otro `DownloadNotices`. Los avisos persistidos de descargas anteriores no pertenecen a ese conjunto.
+
+La prueba de `DiscardedChangeTest.kt:404-427` conserva la colección completa de entidades y comprueba su igualdad después del borrado posterior. Comprueba también la permanencia del `occurrence`, que era la parte relevante del problema.
+
+R196 describe una intercalación diferente dentro de la descarga actual.
 
 ## 3. Comprobación de `mergePulled`
 
-Referencia en `data/repository/Repositories.kt:219-278,286-288`.
+Referencia en `data/repository/Repositories.kt:242-251,267-310`.
 
 | Rama | Evaluación |
 |---|---|
-| Sin pendiente local | Se aplica la fila remota sin aviso. Correcto. |
-| Alta local intacta y borrado remoto | No avisa. Correcto según el criterio acordado. |
-| Alta local modificada después de crearse y borrada remotamente | Genera `EDIT_OF_DELETED`. Correcto. |
-| Alta local y contenido remoto equivalente | No avisa. Correcto. |
-| Alta sin confirmar frente a versión remota 1 | Conserva la modificación posterior sobre la versión recibida. Correcto. |
-| Servidor en la misma versión base | Conserva el pendiente sin aviso. Correcto. |
-| Respuesta perdida reconocida mediante `sentFromHere` | Conserva la edición o retirada posterior. Correcto. |
+| Sin pendiente local | Aplica la fila remota sin aviso. Correcto. |
+| Alta local intacta y borrada remotamente | No avisa. Correcto según el criterio acordado. |
+| Alta local editada posteriormente y borrada remotamente | Genera `EDIT_OF_DELETED`. Correcto. |
+| Alta sin confirmar con contenido equivalente | No avisa. Correcto. |
+| Alta modificada frente a versión remota 1 | Conserva la modificación posterior sobre la versión recibida. Correcto. |
+| Versión remota igual a la base | Conserva el pendiente sin aviso. Correcto. |
+| Envío propio reconocido y modificación posterior | Conserva la modificación o retirada posterior. Correcto. |
 | Conflicto durante descarga protegida | Conserva el pendiente y evita avanzar el cursor sobre el conflicto. Correcto. |
-| Recuperación con contenidos diferentes | Genera `EDIT`. Correcto en la clasificación individual. |
-| Recuperación con contenidos equivalentes | No avisa. Correcto. |
+| Recuperación con contenido diferente | Genera `EDIT`, salvo contenido ya contabilizado. Correcto. |
+| Recuperación con contenido equivalente | No avisa. Correcto. |
 | Borrado local rechazado con fila remota activa | Genera `DELETE`. Correcto. |
-| Borrado coincidente | No avisa. Correcto. |
-| Favoritos | Sin avisos, conforme a la decisión de diseño. |
-| Pendientes heredados sin versión base | Permanece R185. |
+| Borrado en ambos dispositivos | No avisa. Correcto. |
+| Fila pendiente ya contabilizada sin cambios posteriores | Evita duplicar el aviso. Correcto. |
+| Fila pendiente contabilizada y modificada después | Vuelve a evaluar el descarte. Correcto. |
+| Copias antiguas sin versión base | Permanece la excepción documentada en R185. |
+| Favoritos | Sin aviso por decisión expresa de producto. |
 
-Los problemas que impiden aprobar aparecen después de clasificar los descartes, al agruparlos y reconciliarlos entre páginas.
+No he identificado una regresión adicional en la selección individual de filas de `mergePulled`.
 
-## 4. Persistencia, familia y sesión
+## 4. Recetas, listas y descargas paginadas
 
-### Room 5→6
+### Recetas
 
-**Favorable.**
+En `Repositories.kt:954-985` se capturan los ingredientes y pasos pendientes antes de escribir las recetas recibidas.
 
-He comparado `5.json` y `6.json`. El cambio estructural se limita a añadir `discarded_changes`, además de actualizar la versión y la identidad de Room.
+Esto permite detectar contenido pendiente aunque después el borrado de la receta deje esas filas fuera de las consultas habituales.
 
-Coinciden la entidad, la migración y el esquema exportado.
+La agrupación funciona en los escenarios comprobados:
 
-- Seis columnas `TEXT NOT NULL`.
-- Clave primaria `id`.
-- Columna `occurrence` incluida.
-- Migración registrada en `AppContainer.openDatabase`.
-- Sin alteración de las tablas anteriores.
+- Receta y contenido en la misma página.
+- Receta antes que el contenido.
+- Contenido antes que la receta.
+- Borrado local y remoto coincidentes.
+- Recuperación de una receta cuyo borrado local fue rechazado.
+- Edición posterior entre páginas.
+- Cambios independientes dentro de otras recetas.
 
-La prueba de migración reconstruye la versión 5 desde el esquema exportado, introduce un registro pendiente en `sent_changes` y comprueba su conservación al abrir la versión 6.
+Se mantienen los residuos reconocidos sobre renumeración y altas cuya llegada se desconoce cuando primero llega el borrado del padre.
 
-No demuestra por sí sola la actualización real desde la versión publicada con Room 4.
+### Listas
 
-### Atomicidad
+En `Repositories.kt:1105-1150` se distingue la lista previamente borrada aquí de la lista activa que otra persona elimina.
 
-**Favorable.**
+El contenido pendiente se agrupa correctamente en los órdenes ordinarios de llegada. También se conserva el aviso independiente cuando se pierden tanto una edición de la lista como una edición de un producto.
 
-`Repositories.kt:801-803,917-1000` mantiene dentro de la misma transacción de Room la lectura de pendientes, la reconciliación, las escrituras y el registro de avisos.
+Las reservas son R195 y R196.
 
-El cursor se actualiza después de aplicar satisfactoriamente la página.
+### Descargas interrumpidas
 
-El cursor pertenece a `SessionStore`, por lo que no comparte una transacción SQLite con Room. El orden existente permite repetir páginas si la aplicación se interrumpe después de confirmar Room y antes de avanzar el cursor.
+`DownloadNotices` vive durante una ejecución de `pullOnce`. Una interrupción y reinicio pierde ese estado auxiliar.
 
-R186 cubre el fallo de inserción del aviso, con la reserva indicada en R194.
+Puede producir avisos separados de un producto y su lista, o de contenido y receta. Es el residuo ya declarado en `HANDOFF.md`.
 
-### Familia y cierre de sesión
+No he encontrado evidencia de que esta ronda introduzca una pérdida adicional de datos por guardar ese estado en memoria.
 
-**Favorable en el alcance revisado.**
-
-- `Daos.kt:408-409` restringe la observación por familia.
-- `Repositories.kt:828-832` utiliza el flujo asociado a la familia activa.
-- `DiscardedChangesDialog.kt:30-35` vuelve a comprobar la familia antes de mostrar el lote.
-- `Repositories.kt:919` valida la sesión dentro de la transacción.
-- `RecetasViewModel.kt:243-269` mantiene el vaciado de Room al cerrar sesión y el mecanismo de reintento existente.
-
-La incorporación de la entidad a `RecetasDatabase` incluye la tabla nueva en `clearAllTables()`.
-
-No he identificado un camino nuevo que muestre avisos de otra familia en los escenarios revisados.
-
-La prueba Compose utiliza flujos simulados. No constituye una prueba integral de cierre de sesión, vaciado de Room y acceso posterior con otra cuenta.
-
-### Confirmación de avisos
-
-**Favorable para la acción «Entendido».**
-
-El lote capturado y el borrado por `occurrence` corrigen las dos carreras principales de la ronda anterior. Las pruebas incluyen la sustitución por una incidencia posterior con texto idéntico.
-
-R191 pertenece a la consolidación automática durante la sincronización.
-
-## 5. R112, R33, R160 y R161
-
-**R112 — Favorable.** `Repositories.kt:648-690` conserva los campos actuales que la persona dejó intactos en el formulario. La cantidad y su unidad se tratan conjuntamente. Las pruebas nuevas comprueban cambios concurrentes de nombres, cantidades, unidades, notas, instrucciones y temporizadores.
-
-**R33 — Sin cambio requerido.** Se mantiene la decisión anterior de conservar el contenido editado cuando el servidor rechaza el borrado de una receta.
-
-**R160 — Resuelto.** Las expectativas de los mensajes de cantidad y umbral son literales independientes de las constantes de producción.
-
-**R161 — Resuelto.** Se incorpora la secuencia específica de cinco operaciones desde `REMOVED` y se comprueba la identificación de la marca pendiente.
-
-## 6. Validación
-
-### Ejecutada personalmente
+## 5. Atomicidad, familia y sesión
 
 | Comprobación | Resultado |
 |---|---|
-| Inspección del rango completo solicitado | Realizada |
-| Inspección de las correcciones y los informes de ronda 1 | Realizada |
-| Correspondencia del código Android del árbol actual con `abc9da6` | Sin diferencias |
-| SHA-256 de `evidencia.json` | Coincide |
-| SHA-256 de la evidencia versionada | Coincide |
-| Comparación de esquemas Room 5 y 6 | Favorable |
-| `git diff --check` sobre Android | Sin incidencias |
-| Suma independiente de `tests.txt` | 453 pruebas en 40 clases |
-| Consulta de las tres colas de revisión | Realizada |
-| Validador `--authorship` | No completado por `EPERM` al intentar crear un directorio temporal |
+| Transacción real de Room | `Repositories.kt:824,936` utiliza `database.withTransaction`. |
+| Lectura de pendientes y aplicación de la página | Dentro de la misma transacción. |
+| Escritura de avisos | `Repositories.kt:1016`, antes de finalizar la transacción. |
+| Consolidación y retirada de avisos de productos | Dentro de la transacción de la página. |
+| Avance del cursor | Posterior a la aplicación de la página y condicionado a los conflictos. |
+| Sesión invalidada durante la descarga | Se comprueba dentro de la transacción en `Repositories.kt:938`. |
+| Observación por familia | `Daos.kt:408-409` y `Repositories.kt:412-416,851-852`. |
+| Cambio de familia con datos antiguos todavía emitidos | Segundo filtro de familia en `DiscardedChangesDialog.kt:29-35`. |
+| Cierre de sesión | La entidad pertenece a Room y queda incluida en `clearAllTables()`. |
+| Cambio de usuario | Se conserva el mecanismo existente de vaciado de Room. |
 
-El `HEAD` del entorno es `774deea`. Las diferencias posteriores al commit solicitado afectan al registro, al relevo y a la evidencia. No afectan al código Android revisado.
+La prueba de `DiscardedChangeTest.kt:458-470` instala un disparador que aborta la inserción del aviso. Comprueba el motivo del fallo, la conservación del pendiente de despensa, la ausencia de avisos y que el cursor no se actualizó.
 
-Los hallazgos R190 a R194 proceden del análisis estático de las secuencias y las pruebas. No los he reproducido ejecutando Android.
+Es una prueba pertinente de la atomicidad. No verifica individualmente la reversión de todas las tablas de la página, aunque la estructura transaccional las comprende.
+
+No he identificado un camino nuevo que muestre avisos de otra familia.
+
+La eliminación efectiva durante un cierre de sesión real no se ha ejecutado en esta revisión. La conclusión sobre el vaciado procede de la inspección del código y del registro de entidades de Room.
+
+## 6. Migración Room 5 → 6
+
+**Correcta por inspección y comparación de esquemas.**
+
+Referencias:
+
+- `core/AppContainer.kt:99-103,135-141`
+- `data/local/RecetasDatabase.kt:15-22,38`
+- `data/local/Entities.kt:158-182`
+- `data/repository/DiscardedChangeTest.kt:472-494`
+
+He comparado directamente los esquemas JSON de las versiones 5 y 6 del commit revisado.
+
+| Comprobación | Resultado |
+|---|---|
+| Entidades de Room 5 | 11 |
+| Entidades de Room 6 | 12 |
+| Definición de las 11 entidades anteriores | Idéntica |
+| Tabla añadida | `discarded_changes` |
+| Columnas | `id`, `familyId`, `kind`, `name`, `change`, `occurrence` |
+| Tipos | Seis columnas `TEXT NOT NULL` |
+| Clave primaria | `id` |
+| Coincidencia con la migración SQL | Correcta |
+| Registro de la migración en `openDatabase` | Correcto |
+
+La prueba prepara una base mediante el esquema exportado de la versión 5, introduce una fila en `sent_changes`, abre la base con el constructor de producción y comprueba que conserva esa fila y que la nueva tabla está vacía.
+
+Demuestra una actualización desde Room 5 con conservación de ese dato representativo.
+
+**No demuestra una actualización desde la aplicación 1.5.0 instalada con Room 4.** La cadena de migraciones está registrada, pero esa actualización concreta sigue sin ejecutarse.
+
+## 7. Diálogo y olvido de avisos
+
+En `ui/DiscardedChangesDialog.kt:28-61`:
+
+- El lote visible queda congelado mientras se lee.
+- «Entendido» captura las entidades mostradas.
+- Los nuevos avisos tienen una identidad de incidencia distinta.
+- Una sustitución posterior del mismo elemento no queda confirmada por el botón anterior.
+- El cambio de familia reinicia el lote.
+- «Más tarde» conserva los registros en Room.
+- El toque exterior y «Atrás» están deshabilitados como mecanismos de cierre.
+
+Las pruebas de Compose cubren el cambio de familia, la llegada de nuevos avisos, la pulsación correspondiente a una representación anterior y el aplazamiento.
+
+`DiscardedChangeTest.kt:188-216` añade una comprobación importante contra Room real en memoria. Distingue incluso una incidencia posterior con el mismo elemento y el mismo tipo de descarte.
+
+Se mantienen las reservas documentadas sobre giro, duración en memoria y recuento. R195 afecta también a la confirmación de lotes excepcionalmente grandes.
+
+## 8. Edición campo a campo — R112
+
+**Resuelto.**
+
+Referencias en `Repositories.kt:352-385,674-710` y `RecipeSaveTest.kt:689-730`.
+
+La escritura distingue los valores mostrados inicialmente, los introducidos y los existentes al guardar.
+
+| Campo | Comportamiento |
+|---|---|
+| Nombre del ingrediente | Conserva el valor actual si el usuario no lo modificó. |
+| Cantidad y unidad | Se seleccionan conjuntamente. |
+| Nota del ingrediente | Se conserva independientemente de los demás campos. |
+| Instrucción del paso | Independiente del temporizador. |
+| Temporizador | Independiente de la instrucción. |
+| Posición | Se modifica mediante una operación separada. |
+
+Las pruebas verifican el resultado final del servidor simulado después de sincronizar. También comprueban que no se combina la cantidad introducida por una persona con la unidad elegida por otra.
+
+El problema previo de renumeración R192 sigue siendo independiente de esta corrección.
+
+R33 conserva el comportamiento decidido en el sprint 2.2. No solicito modificarlo en esta tarea.
+
+## 9. Calidad y alcance de las pruebas
+
+La cobertura aportada es sustancial y se corresponde con la mayoría de los comportamientos declarados.
+
+| Área | Evaluación |
+|---|---|
+| R190 | Pruebas específicas con y sin pendiente anterior y escritura entre respuestas. |
+| R191 y H181 | Prueba de dos descargas y conservación de las incidencias originales. |
+| R194 | Comprueba el fallo provocado por el disparador. |
+| Orden de páginas | Combinaciones explícitas para recetas y listas. |
+| Aislamiento familiar | Consulta filtrada y simulación de emisión antigua en Compose. |
+| Confirmación selectiva | Pruebas de repositorio, ViewModel y Compose. |
+| R112 | Resultado final comprobado después de sincronizar. |
+| R160 | Textos literales independientes de las constantes de producción. |
+| R161 | Se amplían las secuencias de favoritos. |
+| Migración | Robolectric desde el esquema 5. |
+| R195 | Sin cobertura específica identificada. |
+| R196 | Sin cobertura de la intercalación descrita. |
+
+Los resultados de las pruebas de mutación comunicados por el implementador no se han reproducido de manera independiente. Los archivos de evidencia aportados no permiten reconstruir individualmente las 69 ejecuciones y sus resultados.
+
+## 10. Validación ejecutada
+
+He realizado las siguientes comprobaciones en solo lectura:
+
+- Inspección del rango completo y de la corrección de la ronda 3.
+- Lectura de los informes anteriores de Codex y Antigravity.
+- Comparación de los identificadores de los archivos del parche de corrección con Git.
+- Confirmación de que el commit posterior `2868709` únicamente modifica coordinación, relevo y evidencia.
+- Comprobación de las 17 rutas Android modificadas.
+- Comprobación del SHA-256 de `evidencia.json` y del archivo de evidencia registrado.
+- Comparación estructural de los esquemas Room 5 y 6.
+- Recuento independiente de los resultados incluidos en `tests.txt`.
+- `git diff --check` del rango Android y de la corrección final, sin errores.
+- Consulta de las tres colas de revisión con Node 24.
+- Reproducción del límite de parámetros con SQLite en memoria.
 
 ### Evidencia aportada por el implementador
 
-- Android, 453 pruebas, cero omitidas, cero fallos y cero errores.
-- APK de depuración declarada.
-- Semgrep sin hallazgos.
-- TruffleHog con tres coincidencias no verificadas en ejemplos y pruebas, sin bloqueantes.
-- 59 casos de fallos introducidos deliberadamente, según la declaración del implementador. No he reproducido esos ensayos.
+| Comprobación | Resultado registrado |
+|---|---|
+| Android | 456 pruebas |
+| Omitidas | 0 |
+| Fallos | 0 |
+| Errores | 0 |
+| Ejecución Gradle registrada | Código de salida 0 |
+| Semgrep | 0 hallazgos |
+| TruffleHog | 3 coincidencias no verificadas en ejemplos y pruebas |
+| Escaneo | Sin bloqueantes registrados |
+| APK de depuración | Declarada por el implementador |
 
-### No ejecutada personalmente
+La huella de la evidencia coincide con la solicitada y con el registro de la tarea.
 
-- Gradle, pruebas Android y compilaciones.
-- Robolectric y pruebas Compose.
-- Emulador y dispositivo físico.
-- Compilación release.
+### Validación no ejecutada o incompleta
+
+- Gradle, por la restricción expresa del encargo.
+- Compilación independiente del APK.
+- Pruebas Android propias en Robolectric, emulador o dispositivo físico.
 - Actualización desde la instalación publicada 1.5.0.
-- Semgrep, TruffleHog y pruebas de mutación.
-- `owasp-compliance-checker`, no disponible en esta sesión. No declaro un resultado de conformidad OWASP.
+- Compilación release.
+- Repetición de Semgrep, TruffleHog y pruebas de mutación.
+- Reproducción de R195 mediante Room en un dispositivo Android.
+- Prueba dinámica de R196.
+- `--authorship` no pudo finalizar. El entorno rechazó la creación del directorio temporal `recetas-merge-tree-*` con `EPERM`.
+- `--gate` no ejecutado.
+- iOS, por decisión expresa del usuario.
 
-No he modificado archivos, realizado commits ni lanzado subagentes.
+No he modificado archivos, realizado commits, iniciado subagentes ni ejecutado Gradle.
 
-## 7. Condiciones para aprobar en la ronda 3
+## 11. Decisión de cierre
 
-1. **R190.** Una edición nueva realizada entre páginas debe generar aviso si se descarta, aunque su receta o lista haya sido recuperada anteriormente durante la misma descarga.
-2. **R191.** La consolidación de avisos de una cascada debe preservar las incidencias independientes de sincronizaciones anteriores.
-3. Incorporar pruebas de regresión para ambos escenarios y renovar la evidencia sobre el commit corregido.
+| Hallazgo | Severidad | Impide aprobar | Origen |
+|---|---|---|---|
+| R195 | Alta | **Sí** | Introducido en el sprint 2.3b, antes de esta última corrección |
+| R196 | Media | No | Caso residual de la consolidación introducida en el sprint 2.3b |
 
-R192, R193 y R194 pueden pasar a una tarea posterior. No condiciono la aprobación a resolver R185, los demás residuos documentados, H174 ni el sprint 2.3c.
+Las correcciones específicas de esta tercera ronda resuelven los dos bloqueantes anteriores. No he identificado una regresión nueva atribuible exclusivamente al último commit.
 
-**Revisiones pendientes:** Codex, ronda 3 tras las correcciones. Google Antigravity, ronda 2 según el registro consultado.
+R195 impide mi aprobación del conjunto porque una operación válida sobre una lista con historial suficiente puede impedir indefinidamente que una familia siga descargando cambios. El fallo tiene una corrección local y acotada.
 
-> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
+**Se ha agotado la tercera ronda de Codex.** Conforme a `AGENTS.md` §4, corresponde registrar el resultado y pasar esta plaza a `PENDIENTE_INTERVENCION_HUMANA`, sin iniciar una cuarta ronda.
+
+Recomiendo corregir R195 mediante una tarea sucesora H. R196 puede incorporarse a esa misma corrección o quedar documentado para una tarea posterior.
+
+**Revisión pendiente según el registro consultado:** Google Antigravity, ronda 3, ámbito de diseño y riesgo.
+
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
