@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-cambios-perdidos-altas`
+**Tarea activa:** `fix-2026-12-23-favoritos-cruzados`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-23
 
@@ -67,6 +67,8 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
     persona lo quita, el reintento lo vuelve a marcar.
   - **R101 y H101:** una marca hecha entre la comprobación previa y la lectura del lote sube sin descargar antes. Si no llega, puede descartarse.
   - **H102:** si el borrado de una receta se rechaza en la misma página que una nota ya subida, la nota sube otra vez sin cambios.
-- **Siguiente paso:** decide el usuario entre aceptar el riesgo o corregir en una tarea sucesora H.
+- **Decisión del usuario del 2026-12-23:** «Sí, corrígelos», en respuesta a corregir los tres casos en una tarea nueva y, si la validación sale bien,
+  enviarla a Codex y Antigravity. Esta tarea sustituye a `fix-2026-12-23-cambios-perdidos-altas`, con rondas nuevas.
+- **Siguiente paso:** corregir R100, R101 y H102, validar y pedir la ronda 1.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar esta corrección y enviar la ronda 3. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
