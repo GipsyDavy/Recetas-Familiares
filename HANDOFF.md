@@ -19,7 +19,7 @@ Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-e
   pedirlos por páginas. El escritorio enseña el orden que le da el servidor. No se renumeran las posiciones: dos personas que añaden un paso a la vez lo siguen viendo en la misma posición.
 - **Pruebas que pidieron los revisores del 2.4:** la subida de una persona y el cambio directo de otra a la vez (R45), y los borrados y el fallo del aviso en vivo (H44).
 - **Sin migración de la base** y sin cambios en Room. Para volver atrás basta desplegar la versión anterior.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `6160e48`:** 301 pruebas del servidor, 178 del escritorio (1 omitida) y 415 de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 19 casos probados (9 en Android, 2 en el escritorio y 8 en el servidor); se probaron antes de unir la rama con la PR #48. Sin probar en el emulador ni en un móvil real.
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
@@ -42,7 +42,7 @@ Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-e
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

@@ -787,10 +787,12 @@ tasks:
     name: "Lo propio no sale como novedad, mirar mientras otra persona guarda no apaga su aviso, y lo que comparte posición tiene un orden fijo"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "742a6c292b14f57c040bb109984bbceb89964a76"
     blockers_open: 0
+    validated_commit: "6160e48fdce952b9970bdb041d9e7a8e81eb9681"
+    evidence_sha256: "f1dbe6a3eeb0e6a6cd5924de2cde2684b27f6080d0e108a0e8f026473e06cecc"
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt"
