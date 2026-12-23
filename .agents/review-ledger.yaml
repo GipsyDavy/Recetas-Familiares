@@ -965,7 +965,7 @@ tasks:
     name: "En Android, lo que se hace con los miembros y en los chats va siempre a la familia que se estaba viendo, y un chat vaciado no vuelve a verse al reabrirlo"
     risk: "H"
     subsystem: "familias"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "af379d1c5302352dc71bf832a549ed9886f5e8c3"
     validated_commit: "fc01fb5cb9597a587ccae8729b142ab076d90de3"

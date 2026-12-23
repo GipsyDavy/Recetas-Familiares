@@ -42,7 +42,9 @@ Rama `fix/familia-de-miembros-y-chat`, en el worktree `C:\tmp\w23c`, desde `main
   - **R223 y H210:** al vaciar el chat familiar y cerrarlo antes de que respondiera el servidor, lo borrado volvía a verse al reabrirlo. Ahora se vacía al cerrarlo, como el privado. A cambio, al
     reabrirlo se espera a que cargue.
   - **R224:** la prueba del vaciado comprueba los dos órdenes de llegada de las respuestas.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Revisión:** aprobada con reservas en la ronda 1 por [Codex](docs/operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/codex.md) (R225 y R226, Bajas) y aprobada por [Antigravity](docs/operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/antigravity.md) (H211, Baja), sin bloqueantes. El destino
+  de cada reserva está en la hoja de ruta.
+- **Siguiente paso:** fusionar la PR con la CI en verde. No despliega nada. Después, el sprint 4.2.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
