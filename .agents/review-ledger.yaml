@@ -885,10 +885,12 @@ tasks:
     name: "Android avisa cuando un cambio propio pierde contra otro dispositivo, también en listas con mucho historial"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758"
-    blockers_open: 1
+    validated_commit: "b7b187f9adaf428d11c640e5803aebb9a35ee13f"
+    evidence_sha256: "4570e3be79ab888c576e631a084c374d5d11a5d46af27b39765068bedb88dfb9"
+    blockers_open: 0
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/6.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
@@ -911,8 +913,10 @@ tasks:
       - agent: "Codex"
         scope: "Rango completo de los avisos de cambios descartados, con foco en la corrección de R195 y R196 de fix-2026-12-23-cambios-descartados: tope de parámetros de SQLite, consultas y olvido de avisos, atomicidad, descargas en páginas, migración de Room 5 a 6 y pruebas"
         status: "PENDIENTE"
+        round: 1
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué se le dice a la persona y cuándo, avisos falsos o que faltan, textos y accesibilidad del diálogo, datos que se guardan en el teléfono, vuelta atrás, residuos declarados y proporción de la solución"
         status: "PENDIENTE"
+        round: 1
         requested_by: "Claude Code"
