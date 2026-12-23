@@ -1,25 +1,25 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-avisos-y-orden`
+**Tarea activa:** `fix-2026-12-23-cambios-descartados`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-23
 
 ## Retomar aquí
 
-Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-expulsion`, desde `main` (`742a6c2`). Empezar por
-[AGENTS.md §1](AGENTS.md). Es el sprint 2.3a de la [hoja de ruta](docs/roadmap.md). Servidor, Android y escritorio. **Fusionarlo despliega el servidor.**
+Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main` (`889fca9`). Empezar por
+[AGENTS.md §1](AGENTS.md). Es el sprint 2.3b de la [hoja de ruta](docs/roadmap.md). Solo Android: fusionarlo no despliega nada.
 
-- **Anterior:** los sprints 2.1, 2.2, 2.2b y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos.
-- **Lo propio no es novedad:** el aviso en vivo lleva también quién hizo el cambio (`actorUserId`), y su propia aplicación lo ignora. Las versiones ya
-  instaladas no leen ese campo y siguen como hasta ahora. Una aplicación nueva con un servidor anterior, también.
-- **R43 y H42** (Media y Baja): mirar una sección la da por vista hasta el último cambio ya guardado, no hasta la hora actual. Así, lo que otra persona esté guardando
-  en ese momento sigue saliendo como novedad. La hora de la actividad siempre avanza, aunque el reloj del servidor retroceda.
-- **R44** (Baja): dos dispositivos de la misma persona ya no pueden hacer retroceder lo visto.
-- **R31** (Alta): los pasos, ingredientes, productos y fotos que comparten posición se ordenan además por su identificador, igual en el servidor y en Android. También al
-  pedirlos por páginas. El escritorio enseña el orden que le da el servidor. No se renumeran las posiciones: dos personas que añaden un paso a la vez lo siguen viendo en la misma posición.
-- **Pruebas que pidieron los revisores del 2.4:** la subida de una persona y el cambio directo de otra a la vez (R45), y los borrados y el fallo del aviso en vivo (H44).
-- **Sin migración de la base** y sin cambios en Room. Para volver atrás basta desplegar la versión anterior.
-- **Validado sobre `6160e48`:** 301 pruebas del servidor, 178 del escritorio (1 omitida) y 415 de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Con los fallos introducidos a propósito fallan las pruebas en los 19 casos probados (9 en Android, 2 en el escritorio y 8 en el servidor); se probaron antes de unir la rama con la PR #48. Sin probar en el emulador ni en un móvil real.
+- **Anterior:** los sprints 2.1, 2.2, 2.2b, 2.3a y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos.
+- **Aviso de cambios descartados:** si dos personas cambian lo mismo, sigue ganando la que llegó antes al servidor, pero ahora la otra lo sabe. Al entrar en la
+  aplicación, un diálogo dice qué receta, artículo de la despensa, nota, lista o producto no se guardó, o no se borró, y no se cierra hasta tocar «Entendido».
+  Si las dos hicieron lo mismo, o borraron lo mismo, no hay aviso. Un ingrediente o un paso se cuenta como un cambio de su receta. Los favoritos no avisan.
+- **Dónde se guarda:** en la tabla nueva `discarded_changes` (Room 6, migración 5 a 6 que solo la crea), porque suele saberse con la aplicación cerrada. Cada aviso es de
+  una familia y lleva el nombre de lo que cambió, no el contenido que se perdió: hay que volver a escribirlo.
+- **R112** (Media): cambiar un dato de un ingrediente o de un paso solo escribe ese dato. La cantidad y su unidad van juntas.
+- **R33** (Baja): sin código. Si el servidor rechaza el borrado de una receta, la receta vuelve con lo que la persona había editado en ella, que es lo que se decidió en el
+  2.2: perderlo sería peor que volver a subirlo.
+- **R160 y R161:** las pruebas que pidió Codex en el 2.2b.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Residuos de los avisos:** si, mientras se guarda un cambio propio, la misma persona mira esa sección en otro dispositivo, el cambio le puede salir como
   novedad (**R170**, Media). Una hora de visita adelantada que dejara el servidor anterior puede tapar novedades hasta que el reloj la pase (**R171**, Baja).
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
@@ -40,14 +40,10 @@ Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-e
   - La 1.5.0 no apunta lo que envía. Si allí se perdió la respuesta de una edición, o de un alta enviada más de una vez, lo que se cambie después sobre
     esa misma fila pierde contra lo que ya había llegado, aunque nadie más la tocara.
   - Cerrar la sesión o cambiar de familia sin red, o antes de que acabe la subida, sigue dejando atrás lo pendiente (sprint 6.2).
-  - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3b).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
-  - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-  - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Revisión:** aprobada con reservas en la ronda 1 por [Codex](docs/operations/validation/fix-2026-12-23-avisos-y-orden/codex.md) (R170 a R175) y por
-  [Antigravity](docs/operations/validation/fix-2026-12-23-avisos-y-orden/antigravity.md) (H160 a H162), sin bloqueantes. El destino de cada reserva está en la
-  hoja de ruta. H162 está corregido.
-- **Siguiente paso:** fusionar la PR con la CI en verde y comprobar `/api/v1/health`, porque despliega el servidor. Después, el sprint 2.3b.
+  - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
+  - Publicada con Room 6, volver atrás exige una versión posterior.
+- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
