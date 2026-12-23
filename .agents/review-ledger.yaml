@@ -930,9 +930,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "af379d1c5302352dc71bf832a549ed9886f5e8c3"
-    validated_commit: "237802e887871c18718ab307e46615aaf3a2a590"
-    evidence_sha256: "6318375619ea92340279aeaf45f731594b41ca688de0a2c4356ffe4551db15ce"
-    blockers_open: 3
+    validated_commit: "aa38007362e8ccc999d205969525cb674b1657fa"
+    evidence_sha256: "973d6681a2a5619c1856ee2bfc3201bdef2eaf77bc69b0b5958f32f5c5f093c9"
+    blockers_open: 0
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.kt"
@@ -948,15 +948,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: de dónde sale la familia en cada acción de miembros, foto, chat familiar y chat privado, respuestas que llegan tarde, y entrada en otra familia"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "237802e887871c18718ab307e46615aaf3a2a590"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: datos entre familias, qué ve la persona cuando su familia cambia sola, diálogos y chats abiertos, textos y proporción de la solución"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "237802e887871c18718ab307e46615aaf3a2a590"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
