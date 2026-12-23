@@ -56,10 +56,6 @@ public class UserSectionLastSeenEntity {
         return lastSeenAt;
     }
 
-    public void touch(Instant now) {
-        this.lastSeenAt = now;
-    }
-
     public static class Key implements java.io.Serializable {
         private String userId;
         private String familyId;

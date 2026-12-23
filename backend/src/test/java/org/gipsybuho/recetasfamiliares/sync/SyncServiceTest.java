@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.gipsybuho.recetasfamiliares.activity.FamilyActivityService;
 import org.gipsybuho.recetasfamiliares.families.FamilyEntity;
 import org.gipsybuho.recetasfamiliares.families.FamilyMemberRepository;
 import org.gipsybuho.recetasfamiliares.families.FamilyRepository;
@@ -63,6 +64,8 @@ class SyncServiceTest {
     private RecipePhotoRepository photoRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private FamilyActivityService familyActivityService;
 
     private SyncService service;
 
@@ -81,7 +84,8 @@ class SyncServiceTest {
                 favoriteRecipeRepository,
                 familyNoteRepository,
                 photoRepository,
-                userRepository
+                userRepository,
+                familyActivityService
         );
     }
 

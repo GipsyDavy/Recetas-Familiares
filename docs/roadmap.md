@@ -15,8 +15,8 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 1 | Publicar la **1.5.0** con la lista de la compra y sus arreglos. Cerrar la PR #37, sustituida por la #42 | Android, escritorio | H |
 | 2.1 | Recetas: no duplicar si el guardado falla a medias; no perder ingredientes ni pasos al editar sin red | Android | H |
 | 2.2 | H25 (quitar un favorito mientras se sincroniza) y H27 (contenido antiguo que sigue activo en Room); y no perder una edición hecha después de una subida aceptada cuya respuesta no llegó (R6, y H34 en recetas); y retirar del teléfono lo que quedó de una receta borrada, que hoy sigue saliendo en las sugerencias de la compra (R35, H37) | Android | H |
-| 2.3 | Avisar cuando un conflicto descarta un cambio propio; un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31); y no volver a subir lo que se descartó al borrar la receta (R33); y que un cambio propio no encienda el aviso de novedades de quien lo hace | Servidor, Android, escritorio | H |
-| 2.4 | Que las recetas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube recetas así | Servidor | H |
+| 2.3 | Avisar cuando un conflicto descarta un cambio propio; un orden fijo cuando dos personas añaden pasos o ingredientes a la vez (R31); y no volver a subir lo que se descartó al borrar la receta (R33); que un cambio propio no encienda el aviso de novedades de quien lo hace; y que mirar una sección mientras otra persona guarda no apague su aviso (R43, R44, H42) | Servidor, Android, escritorio | H |
+| 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube recetas así | Servidor | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar | Android | M |
 | 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (el de recetas ya lo hace desde el 2.1) | Android | M |
 | 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. La **1.6.0** queda en espera | Escritorio | M |
@@ -46,6 +46,10 @@ Notas:
   [Antigravity](operations/validation/fix-2026-12-22-recetas-guardado/antigravity.md) del 2.1; H31, H33 y H34,
   en los de su primera ronda. R36 (probar un choque real con contenido pendiente) va con el 2.2. Sin sprint todavía: ocultar el
   formulario a quien no puede editar (H31), los textos y el formato de las cantidades (H33) y el aviso al editar tras cambiar de familia (H35).
+- **R40, R43 a R45 y H42 a H44** están en los informes de
+  [Codex](operations/validation/fix-2026-12-23-aviso-novedades-sync/codex.md) y
+  [Antigravity](operations/validation/fix-2026-12-23-aviso-novedades-sync/antigravity.md) del 2.4. Las pruebas que piden R45 y H44 van con el 2.3. Sin sprint todavía: un
+  alta idéntica reenviada vuelve a avisar (R40), y copiar una receta a otra familia no avisa en ella.
 - **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3, al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
 - **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).

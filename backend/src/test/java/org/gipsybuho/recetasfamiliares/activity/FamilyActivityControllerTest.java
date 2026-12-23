@@ -1,11 +1,21 @@
 package org.gipsybuho.recetasfamiliares.activity;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,9 +24,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ActiveProfiles("test")
 @SpringBootTest
@@ -28,6 +42,18 @@ class FamilyActivityControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private FamilyActivityService familyActivityService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private FamilySectionActivityRepository activityRepository;
 
     @Test
     void allSectionsFalseWhenNoActivityYet() throws Exception {
@@ -71,6 +97,194 @@ class FamilyActivityControllerTest {
                         .header("Authorization", "Bearer " + guest.accessToken()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recipe").value(true));
+    }
+
+    /** Android sube así todo lo que se crea o se cambia: los demás tienen que enterarse igual que con el alta directa. */
+    @Test
+    void pushingChangesLightsOnlyTheirSectionForTheOthers() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-push-owner"), "Familia Activity Push");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-push-guest"));
+        String recipe = UUID.randomUUID().toString();
+        String ingredient = UUID.randomUUID().toString();
+        String step = UUID.randomUUID().toString();
+        String stock = UUID.randomUUID().toString();
+        String note = UUID.randomUUID().toString();
+
+        push(owner, "recipes", "{'id':'%s','title':'Tarta','deleted':false}".formatted(recipe));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+        push(owner, "ingredients", "{'id':'%s','recipeId':'%s','position':1,'name':'Harina','deleted':false}".formatted(ingredient, recipe));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+        push(owner, "steps", "{'id':'%s','recipeId':'%s','position':1,'instruction':'Mezclar','deleted':false}".formatted(step, recipe));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+        push(owner, "stockItems", "{'id':'%s','name':'Leche','deleted':false}".formatted(stock));
+        assertUnseenAndMarkSeen(owner, guest, "stock");
+        push(owner, "familyNotes", "{'id':'%s','title':'Nota','body':'Cuerpo','pinned':false,'deleted':false}".formatted(note));
+        assertUnseenAndMarkSeen(owner, guest, "note");
+        push(owner, "ingredients", "{'id':'%s','recipeId':'%s','position':1,'baseSyncVersion':%d,'deleted':true}"
+                .formatted(ingredient, recipe, versionOf("recipe_ingredients", ingredient)));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+        push(owner, "recipes", "{'id':'%s','baseSyncVersion':%d,'deleted':true}".formatted(recipe, versionOf("recipes", recipe)));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+    }
+
+    @Test
+    void pushingNothingNewDoesNotLightAnySection() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-same-owner"), "Familia Activity Same");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-same-guest"));
+        String recipe = UUID.randomUUID().toString();
+        String create = "{'id':'%s','title':'Tarta','deleted':false}".formatted(recipe);
+        push(owner, "recipes", create);
+        push(owner, "recipes", "{'id':'%s','baseSyncVersion':%d,'deleted':true}".formatted(recipe, versionOf("recipes", recipe)));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+
+        push(owner, "recipes", create); // reenvío de un alta que ya se borró
+        push(owner, "recipes", "{'id':'%s','deleted':true}".formatted(UUID.randomUUID())); // el servidor no la conoce
+        push(owner, "shoppingLists", "{'id':'%s','name':'Compra','deleted':false}".formatted(UUID.randomUUID()));
+
+        assertUnseen(owner, guest, null);
+    }
+
+    @Test
+    void pushingWithNewsPendingKeepsThemForBoth() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-news-owner"), "Familia Activity News");
+        RegisteredUser admin = addMember(owner, uniqueEmail("activity-news-admin"), "ADMIN");
+        push(owner, "recipes", "{'id':'%s','title':'Tarta','deleted':false}".formatted(UUID.randomUUID()));
+
+        push(new RegisteredUser(admin.accessToken(), owner.familyId(), admin.userId()),
+                "recipes", "{'id':'%s','title':'Flan','deleted':false}".formatted(UUID.randomUUID()));
+
+        assertRecipeUnseen(owner, owner, admin);
+    }
+
+    @Test
+    void aRejectedPushDoesNotLightAnySection() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-reject-owner"), "Familia Activity Reject");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-reject-guest"));
+        String note = UUID.randomUUID().toString();
+        push(owner, "familyNotes", "{'id':'%s','title':'Nota','body':'Cuerpo','pinned':false,'deleted':false}".formatted(note));
+        assertUnseenAndMarkSeen(owner, guest, "note");
+
+        sendPush(owner, """
+                {'recipes':[{'id':'%s','title':'Tarta','deleted':false}],'ingredients':[],'steps':[],
+                 'familyNotes':[{'id':'%s','title':'Otra','body':'Cuerpo','pinned':false,'baseSyncVersion':99,'deleted':false}]}
+                """.formatted(UUID.randomUUID(), note)).andExpect(status().isConflict());
+
+        assertUnseen(owner, guest, null);
+    }
+
+    /** Borrar otra vez lo ya borrado mueve la fecha de su receta, y su alta reenviada la devuelve: nada de eso es nuevo. */
+    @Test
+    void resendingADeletedRecipeWithItsContentDoesNotLightAnySection() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-resend-owner"), "Familia Activity Resend");
+        RegisteredUser guest = addMember(owner, uniqueEmail("activity-resend-guest"));
+        String recipe = UUID.randomUUID().toString();
+        String ingredient = UUID.randomUUID().toString();
+        String createRecipe = "{'id':'%s','title':'Tarta','deleted':false}".formatted(recipe);
+        push(owner, "recipes", createRecipe);
+        push(owner, "ingredients", "{'id':'%s','recipeId':'%s','position':1,'name':'Harina','deleted':false}".formatted(ingredient, recipe));
+        push(owner, "recipes", "{'id':'%s','baseSyncVersion':%d,'deleted':true}".formatted(recipe, versionOf("recipes", recipe)));
+        assertUnseenAndMarkSeen(owner, guest, "recipe");
+
+        push(owner, "{'recipes':[%s],'ingredients':[{'id':'%s','recipeId':'%s','position':1,'deleted':true}],'steps':[]}"
+                .formatted(createRecipe, ingredient, recipe));
+
+        assertUnseen(owner, guest, null);
+    }
+
+    /** Una subida y un cambio directo a la vez: ninguno de los dos puede quedarse sin saber lo del otro. */
+    @Test
+    void simultaneousChangesLeaveBothMembersWithNews() throws Exception {
+        RegisteredUser first = register(uniqueEmail("activity-both-owner"), "Familia Activity Both");
+        RegisteredUser second = addMember(first, uniqueEmail("activity-both-member"));
+
+        recordAtTheSameTime(first, second); // la primera actividad de la familia
+        assertRecipeUnseen(first, first, second);
+
+        for (RegisteredUser reader : List.of(first, second)) {
+            familyActivityService.markSeen(first.familyId(), FamilySection.RECIPE, reader.userId());
+        }
+        recordAtTheSameTime(first, second); // con las filas ya creadas
+        assertRecipeUnseen(first, first, second);
+    }
+
+    /** La segunda empieza cuando la primera ya tiene la fila y todavía no ha anotado nada. */
+    private void recordAtTheSameTime(RegisteredUser first, RegisteredUser second) throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> other = new TransactionTemplate(transactionManager).execute(status -> {
+                activityRepository.createIfMissing(first.familyId(), FamilySection.RECIPE.name(), Instant.EPOCH);
+                activityRepository.findLockedByFamilyIdAndSection(first.familyId(), FamilySection.RECIPE);
+                Future<?> started = executor.submit(() ->
+                        familyActivityService.recordActivity(first.familyId(), FamilySection.RECIPE, second.userId()));
+                assertThrows(TimeoutException.class, () -> started.get(500, TimeUnit.MILLISECONDS));
+                familyActivityService.recordActivity(first.familyId(), FamilySection.RECIPE, first.userId());
+                return started;
+            });
+            other.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void assertRecipeUnseen(RegisteredUser owner, RegisteredUser... readers) {
+        for (RegisteredUser reader : readers) {
+            assertTrue(familyActivityService.unseenSections(owner.familyId(), reader.userId()).get(FamilySection.RECIPE));
+        }
+    }
+
+    private RegisteredUser addMember(RegisteredUser owner, String email) throws Exception {
+        return addMember(owner, email, "MEMBER");
+    }
+
+    private RegisteredUser addMember(RegisteredUser owner, String email, String role) throws Exception {
+        RegisteredUser member = register(email, "Familia Activity Member");
+        mockMvc.perform(post("/api/v1/families/{familyId}/members", owner.familyId())
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"%s\", \"role\": \"%s\"}".formatted(email, role)))
+                .andExpect(status().isCreated());
+        return member;
+    }
+
+    private void push(RegisteredUser user, String section, String row) throws Exception {
+        String base = "{'recipes':[],'ingredients':[],'steps':[]}";
+        String body = base.contains("'" + section + "':[]")
+                ? base.replace("'" + section + "':[]", "'" + section + "':[" + row + "]")
+                : base.replace("{'recipes'", "{'" + section + "':[" + row + "],'recipes'");
+        push(user, body);
+    }
+
+    private void push(RegisteredUser user, String body) throws Exception {
+        sendPush(user, body).andExpect(status().isOk());
+    }
+
+    private ResultActions sendPush(RegisteredUser user, String body) throws Exception {
+        return mockMvc.perform(post("/api/v1/families/{familyId}/sync/push", user.familyId())
+                        .header("Authorization", "Bearer " + user.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace('\'', '"')));
+    }
+
+    private void assertUnseenAndMarkSeen(RegisteredUser owner, RegisteredUser guest, String section) throws Exception {
+        assertUnseen(owner, guest, section);
+        mockMvc.perform(post("/api/v1/families/{familyId}/activity/{section}/seen", owner.familyId(), section.toUpperCase())
+                        .header("Authorization", "Bearer " + guest.accessToken()))
+                .andExpect(status().isNoContent());
+    }
+
+    /** Solo {@code section}, y solo para quien no lo subió. */
+    private void assertUnseen(RegisteredUser owner, RegisteredUser guest, String section) throws Exception {
+        for (RegisteredUser reader : List.of(owner, guest)) {
+            var result = mockMvc.perform(get("/api/v1/families/{familyId}/activity", owner.familyId())
+                    .header("Authorization", "Bearer " + reader.accessToken())).andExpect(status().isOk());
+            for (String each : List.of("recipe", "note", "stock")) {
+                result.andExpect(jsonPath("$." + each).value(reader == guest && each.equals(section)));
+            }
+        }
+    }
+
+    private long versionOf(String table, String id) {
+        return jdbcTemplate.queryForObject("SELECT sync_version FROM " + table + " WHERE id = ?", Long.class, id);
     }
 
     @Test

@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -17,6 +19,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Service
 public class FamilyActivityService {
+
+    private static final Logger log = LoggerFactory.getLogger(FamilyActivityService.class);
 
     private final FamilySectionActivityRepository activityRepository;
     private final UserSectionLastSeenRepository lastSeenRepository;
@@ -34,13 +38,18 @@ public class FamilyActivityService {
 
     @Transactional
     public void recordActivity(String familyId, FamilySection section, String actorUserId) {
-        Instant now = Instant.now();
+        // Con la fila bloqueada y la hora tomada después, dos cambios a la vez se anotan uno tras otro y el segundo ve el primero
+        activityRepository.createIfMissing(familyId, section.name(), Instant.EPOCH);
         FamilySectionActivityEntity activity = activityRepository
-                .findByFamilyIdAndSection(familyId, section)
-                .orElseGet(() -> new FamilySectionActivityEntity(familyId, section, now));
+                .findLockedByFamilyIdAndSection(familyId, section)
+                .orElseThrow();
+        Instant now = Instant.now();
+        // Si le quedaba algo de otros por ver, lo que sube (quizá en segundo plano) no lo da por visto
+        if (!activity.getLastActivityAt().isAfter(lastSeenAt(familyId, section, actorUserId))) {
+            lastSeenRepository.markSeen(actorUserId, familyId, section.name(), now);
+        }
         activity.touch(now);
         activityRepository.save(activity);
-        markSeenAt(familyId, section, actorUserId, now);
         publishAfterCommit(familyId, section);
     }
 
@@ -53,46 +62,49 @@ public class FamilyActivityService {
      */
     private void publishAfterCommit(String familyId, FamilySection section) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            realtimePublisher.publish(familyId, section);
+            publish(familyId, section);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                realtimePublisher.publish(familyId, section);
+                publish(familyId, section);
             }
         });
     }
 
-    @Transactional
-    public void markSeen(String familyId, FamilySection section, String userId) {
-        markSeenAt(familyId, section, userId, Instant.now());
+    /** El cambio ya está confirmado: si falla el aviso en vivo, el cliente no puede recibir un error por él. */
+    private void publish(String familyId, FamilySection section) {
+        try {
+            realtimePublisher.publish(familyId, section);
+        } catch (RuntimeException exception) {
+            log.warn("Family activity notice failed for section={}", section, exception);
+        }
     }
 
-    private void markSeenAt(String familyId, FamilySection section, String userId, Instant when) {
-        UserSectionLastSeenEntity seen = lastSeenRepository
-                .findByUserIdAndFamilyIdAndSection(userId, familyId, section)
-                .orElseGet(() -> new UserSectionLastSeenEntity(userId, familyId, section, when));
-        seen.touch(when);
-        lastSeenRepository.save(seen);
+    @Transactional
+    public void markSeen(String familyId, FamilySection section, String userId) {
+        lastSeenRepository.markSeen(userId, familyId, section.name(), Instant.now());
     }
 
     @Transactional(readOnly = true)
     public Map<FamilySection, Boolean> unseenSections(String familyId, String userId) {
         Map<FamilySection, Boolean> result = new EnumMap<>(FamilySection.class);
         for (FamilySection section : FamilySection.values()) {
-            Instant lastActivity = activityRepository.findByFamilyIdAndSection(familyId, section)
-                    .map(FamilySectionActivityEntity::getLastActivityAt)
-                    .orElse(null);
-            if (lastActivity == null) {
-                result.put(section, false);
-                continue;
-            }
-            Instant lastSeen = lastSeenRepository.findByUserIdAndFamilyIdAndSection(userId, familyId, section)
-                    .map(UserSectionLastSeenEntity::getLastSeenAt)
-                    .orElse(Instant.EPOCH);
-            result.put(section, lastActivity.isAfter(lastSeen));
+            result.put(section, isUnseen(familyId, section, userId));
         }
         return result;
+    }
+
+    private boolean isUnseen(String familyId, FamilySection section, String userId) {
+        return activityRepository.findByFamilyIdAndSection(familyId, section)
+                .map(activity -> activity.getLastActivityAt().isAfter(lastSeenAt(familyId, section, userId)))
+                .orElse(false);
+    }
+
+    private Instant lastSeenAt(String familyId, FamilySection section, String userId) {
+        return lastSeenRepository.findByUserIdAndFamilyIdAndSection(userId, familyId, section)
+                .map(UserSectionLastSeenEntity::getLastSeenAt)
+                .orElse(Instant.EPOCH);
     }
 }
