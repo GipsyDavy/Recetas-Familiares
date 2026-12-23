@@ -7485,3 +7485,10 @@ DESPUES del `204`, en un comando aparte.
   la activa ha cambiado, no se guardan y se dice. En la despensa vale la coma, y cada número que no vale tiene su aviso.
 - Las revisiones encontraron que invitar, cambiar roles o la foto del grupo tienen el mismo problema. Es anterior y va al sprint 2.3c, que hay que
   cerrar antes de publicar Android.
+
+## 2026-12-23 - Sprint 2.3a: avisos de novedades y orden fijo
+
+- Tarea fix-2026-12-23-avisos-y-orden. Servidor, Android y escritorio, sin migración. Lo que uno cambia ya no le sale como novedad; mirar una sección no
+  apaga el aviso de lo que otra persona está guardando; y lo añadido a la vez en la misma posición sale en el mismo orden para todos.
+- El servidor cambia al fusionar. Que lo propio no salga como novedad necesita también las aplicaciones nuevas; las instaladas siguen igual.
+- Después van el 2.3b (aviso de cambios descartados) y el 2.3c (la familia que se ve), los dos antes de publicar Android.
