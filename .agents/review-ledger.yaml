@@ -602,10 +602,12 @@ tasks:
     name: "Android no pierde cambios al sincronizar, tampoco en lo recién creado"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
-    blockers_open: 3
+    blockers_open: 0
+    validated_commit: "02c28a5d68498ec4418a0dc8a0c0b8c451cd26ab"
+    evidence_sha256: "65f17a5d9fa0e858a00a35a6ea21795e957a6ed1a7b03f5077e0b37211bc4f3f"
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"

@@ -1,0 +1,41 @@
+{
+  "commit": "02c28a5d68498ec4418a0dc8a0c0b8c451cd26ab",
+  "ran_at": "2026-12-23T03:57:27.810Z",
+  "scope": {
+    "base_commit": "aea0fb2afa9ba433e1673e4e442d965d8375f9cc",
+    "owned_paths": [
+      "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Daos.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/Entities.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/local/RecetasDatabase.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/RecetasApi.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/NotesScreens.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/StockScreens.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ConcurrentEditSyncTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteAndNoteRepositoryOfflineTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteSyncSequencesTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeRepositoryOfflineTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeSaveTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/StockRepositoryOfflineTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryE2eTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/UpgradeSyncTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt"
+    ],
+    "supersedes": [
+      "fix-2026-12-23-cambios-perdidos-sync"
+    ]
+  },
+  "runs": [
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 106238
+    }
+  ]
+}
