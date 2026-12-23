@@ -1,331 +1,418 @@
-Commit: f2431e45a37d61ceee431659ce4f0f265d66dab4
-Evidencia-SHA256: 75c46dbcd9bc13d0564613bd0cfeb9f50b471b5be1d92b41730a6be2d4550ee3
+Commit: 5d2a2772b15d804d39e3ffa2bcc338eff1942e29
+Evidencia-SHA256: 7ddd8f7e75766cc1267fbea2b3eb7954b4800d4a4850472a56f1df62a3706eba
 Veredicto: CAMBIOS_REQUERIDOS
 
-> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
+> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-23-cambios-perdidos-altas`  
-**Ronda:** 2 de 3.  
-**Ámbito:** corrección de Android, rango completo desde `aea0fb2`.
+**Ronda 3 de 3. Revisión independiente de corrección, exclusivamente en lectura.**
 
-**Impiden aprobar R90 y R91.** Ambos permiten descartar cambios de otra persona después de una respuesta perdida. R92 es anterior a esta tarea y puede tratarse por separado.
+He identificado dos escenarios de pérdida de cambios en favoritos. R100 deja abierta una variante de R90. R101 afecta al mecanismo incorporado para corregirlo. Ambos impiden aprobar.
 
-Los hallazgos proceden de análisis estático del código y del orden de las operaciones. No he ejecutado reproducciones dinámicas.
+Los escenarios se fundamentan en el código del commit y en el comportamiento del servidor. No los he ejecutado contra Android ni contra el backend.
 
 ## 1. Hallazgos
 
-### R90 — Alta — Reenviar una marca cuya respuesta se perdió puede recuperar un favorito que otra persona quitó después
+### R100 — Alta — Una marca pendiente puede recuperar un favorito que otra persona quitó después, aunque la descarga previa conociera el favorito activo
 
 **Ubicación**
 
-- `Repositories.kt:914-924`, `952-958`, `1148-1152`, `1562-1575`.
-- `SyncService.java:912-919`, `945-956`.
-- `FavoriteSyncSequencesTest.kt:100-116`, `147-154`.
+- `Repositories.kt:895-901`, `939-945`, `972-978`, `1194-1202`.
+- `Daos.kt:296-305`.
+- `SyncService.java:910-959`.
+- `FavoriteRecipeEntity.java:114-130`.
 
-**Origen.** La combinación de identificadores locales nuevos y recuperación del favorito existente ya era posible en la vía offline anterior. La nueva implementación generaliza esa vía y conserva una laguna en la reconciliación de respuestas perdidas.
+**Origen.** Variante de R90 que la corrección de esta ronda deja abierta. La descarga previa introduce un estado que `remarkedFavorites` no contempla.
 
 **Escenario concreto**
 
-1. El servidor y Android conocen el favorito `F`, retirado en v2.
-2. A vuelve a marcar la receta. Android crea `G`, con versión 0.
-3. `remarkedFavorites` registra que la operación sobre `G` puede producir la versión 3.
-4. El servidor encuentra `F` por familia y receta, lo recupera en v3 y devuelve también el descarte de `G`.
-5. Se pierde la respuesta. Android conserva `G` activo y pendiente.
-6. B descarga el favorito y lo quita. El servidor conserva `F` borrado en v4.
-7. A vuelve a sincronizar sin haber tocado el favorito.
-8. Android reenvía `G` con `baseSyncVersion = 0`.
-9. El servidor busca primero por `G`. Como ese identificador nunca se guardó, no aplica `requireNoConflict` sobre `F`.
-10. La búsqueda posterior por receta encuentra `F` borrado en v4 y lo recupera en v5.
+1. Android conoce el favorito `F`, retirado en v2.
+2. A marca la receta sin conexión. Android crea `G`, activo y con versión 0.
+3. Antes de que Android sincronice, B vuelve a marcar esa receta. El servidor recupera `F` en v3.
+4. La descarga previa de Android recibe `F` activo en v3.
+5. `settledMarks` todavía no descarta `G`, porque nunca se ha enviado.
+6. Room conserva temporalmente `F` activo en v3 y `G` activo en v0.
+7. `remarkedFavorites` consulta `findRemoved`. Como `F` ahora está activo, la consulta no lo devuelve. Si no existen otros favoritos descartados de esa receta, no se registra ninguna versión esperada para `G`.
+8. Android envía `G`.
+9. El servidor encuentra `F` activo. Devuelve `F` en v3 y el descarte de `G`, sin incrementar la versión de `F`.
+10. Se pierde la respuesta.
+11. B quita el favorito. El servidor deja `F` borrado en v4.
+12. Android vuelve a sincronizar. La descarga previa recibe `F` borrado en v4.
+13. `settledMarks` encuentra `expected == null`, por lo que conserva `G`.
+14. Android vuelve a enviar `G`. El servidor recupera `F` en v5.
 
-**Resultado:** desaparece la retirada posterior de B. El servidor y Android terminan con el favorito marcado.
+**Resultado.** Se pierde la retirada posterior de B. El favorito termina marcado en ambos lados.
 
-No requiere desfase de relojes, una respuesta falsa ni una colisión de identificadores.
+| Momento | Servidor | Room | Versión esperada para G |
+|---|---|---|---|
+| Antes de sincronizar | F activa v3 | F retirada v2, G activa v0 | Ninguna |
+| Tras descarga previa | F activa v3 | F activa v3, G activa v0 | Ninguna |
+| Respuesta perdida | F activa v3 | F activa v3, G activa v0 | Ninguna |
+| B retira | F retirada v4 | F activa v3, G activa v0 | Ninguna |
+| Reintento | F activa v5 | F activa v5 | — |
 
-La versión base 0 corrige el caso de R80 con el mismo identificador. En este recorrido, el identificador comprobado y el que termina modificándose son distintos.
+Este recorrido es distinto del residuo declarado en `HANDOFF.md:49-50`. El favorito ya existía y la marca de B ocurrió **antes de la descarga previa**. Android llegó a conocer la versión pertinente.
 
-Además, `unmarkedAfterwards` solo interviene cuando existe una retirada local pendiente. Aquí `G` sigue activo, de modo que tampoco resuelve el caso una descarga previa por sí sola.
+Tampoco requiere desfase de relojes ni una intervención simultánea durante el envío.
 
 **Propuesta mínima**
 
-Antes de reenviar una marca pendiente con una recuperación anterior de resultado incierto, reconciliarla con el favorito conocido de la misma receta y su versión esperada.
+Cuando una marca nueva encuentre un favorito activo y confirmado de la misma receta con otro identificador, reconciliarla con ese favorito antes de enviarla, siempre que no exista una retirada pendiente que deba procesarse primero.
 
-Cuando se conoce que la operación podía producir v3 y el servidor ya presenta la retirada v4, descartar la marca local correspondiente sin volver a restaurarla.
+Si se mantiene el envío, registrar como resultado esperado la versión activa conocida que devolverá el servidor sin incrementarla.
 
-Conservar la distinción entre esa operación antigua y una nueva marca deliberada de A.
+Preservar la distinción entre una marca ya satisfecha y una nueva marca deliberada posterior.
 
 **Prueba necesaria**
 
-Extender las secuencias de favoritos con el estado inicial `REMOVED` y una retirada posterior de otra persona:
+Añadir el siguiente recorrido a `ConcurrentEditSyncTest.kt` o al modelo de secuencias.
 
 ```text
-A marca → subida aceptada → respuesta perdida
-→ B quita → A sincroniza dos veces
+F retirada v2
+A marca G sin conexión
+B recupera F v3
+Descarga previa de A recibe F activa v3
+Subida de G aceptada, respuesta perdida
+B retira F v4
+A sincroniza dos veces
 ```
 
-Comprobar el resultado borrado en v4, ausencia de pendientes y ausencia de una restauración adicional. Repetir con descarga previa al reintento.
-
-La prueba generativa actual introduce `server.markAgain()` como intervención final de otra persona. No introduce la operación inversa.
+Comprobar que `F` permanece retirada en v4, sin pendientes y sin restauración a v5.
 
 **Impide aprobar.**
 
-### R91 — Media — La corrección de H83 depende de que el borrado de la receta llegue antes que su nota
+### R101 — Alta — Una marca creada entre la comprobación previa y la lectura del lote puede descartarse sin haber llegado al servidor
 
 **Ubicación**
 
-- `Repositories.kt:233-240`, `884-904`, `1051-1067`.
-- `Daos.kt:341-346`.
-- `SyncService.java:147-159`, `181-198`, `1003-1019`.
-- `FamilyNoteEntity.java:138-145`, `156-159`.
-- `ConcurrentEditSyncTest.kt:479-502`.
+- `Repositories.kt:939-945`, `957-978`, `1071-1088`, `1194-1202`, `1591-1606`.
+- `Daos.kt:300-305`.
+- `SyncRepositoryTest.kt:693-697`.
 
-**Origen.** El mecanismo de reconocimiento mediante `sent_changes` pertenece al rango revisado. La corrección de esta ronda resuelve el caso en que la receta y la nota llegan juntas, pero deja abierta su variante paginada.
+**Origen.** Regresión introducida por la corrección de la ronda 2. La fiabilidad de `settledMarks` depende de que exista una descarga previa para las marcas incluidas en el lote. Actualmente esa condición no está garantizada.
+
+La comprobación y la captura del lote son operaciones independientes.
+
+```kotlin
+val marks = retry == null &&
+    database.favoriteRecipeDao().findPendingCreate(familyId).isNotEmpty()
+
+if (marks && !pullOnce(...)) return
+
+val batch = retry ?: readPendingBatch(familyId)
+```
+
+`syncMutex` serializa sincronizaciones. Las modificaciones de `FavoriteRepository.toggle` pueden ejecutarse entre esas dos lecturas.
 
 **Escenario concreto**
 
-1. A tiene una receta en v3 y una nota asociada en v3.
-2. A edita la nota y borra la receta.
-3. El lote envía la nota sin receta. El servidor confirma ambos cambios en v4, pero se pierde la respuesta.
-4. El reenvío recibe 409.
-5. La descarga de recuperación contiene suficientes recetas modificadas anteriormente para que el borrado de esta receta quede en la segunda página. La nota v4, sin receta, llega en la primera.
-6. En esa primera página, `detachFromDeletedRecipes` todavía no puede separar la nota local porque el borrado de la receta sigue pendiente.
-7. `sentFromHere` reconoce correctamente la nota remota. Sin embargo, la comparación de contenido detecta una diferencia en `recipeId` y conserva la nota local como pendiente en −4.
-8. La segunda página confirma el borrado de la receta. Ahora se separa la nota local.
-9. Si la nota v4 vuelve a aparecer en esa página, `base == remote.syncVersion` conserva el pendiente. Si no reaparece, también sigue pendiente.
-10. El reintento sube otra vez la misma nota y genera v5.
+1. Android conserva `F` retirado en v2.
+2. Mientras Android está desconectado, B marca y vuelve a quitar el favorito. El servidor queda en v4, retirado.
+3. B ya no vuelve a modificarlo.
+4. Comienza una sincronización de Android. `findPendingCreate` devuelve vacío.
+5. Antes de que `readPendingBatch` capture el lote, A marca la receta. Se crea `G` en v0.
+6. El lote incluye `G`, pero se ha omitido la descarga previa.
+7. `remarkedFavorites` lee la copia antigua `F` v2 y registra v3 como resultado esperado de `G`.
+8. La petición no llega al servidor por un fallo de transporte. La anotación permanece en `sent_changes`.
+9. En la siguiente sincronización, la descarga previa recibe `F` retirado en v4.
+10. `settledMarks` evalúa `4 >= 3` y descarta `G`, asignándole `deleted = true` y `syncVersion = 1`.
+11. La limpieza elimina la anotación correspondiente.
 
-La paginación del servidor permite este orden. Limita las colecciones por separado y calcula después el cursor global.
+**Resultado.** Se pierde la última marca de A aunque nunca llegó al servidor y nadie modificó el favorito después de ella. No queda ningún pendiente que permita recuperarla.
 
-**Impacto**
-
-Se produce una escritura redundante incluso cuando A no realizó ninguna edición posterior. Si B descargó v4 y editó la nota sin conexión, su cambio puede perder contra esa v5 artificial.
-
-Es el mismo tipo de consecuencia que motivó H81 en la compra.
+La versión esperada correcta, conocida mediante la descarga previa, habría sido v5. La retirada v4 no habría justificado descartar `G`.
 
 **Propuesta mínima**
 
-Al confirmar el borrado de la receta y separar una nota pendiente, comprobar si su contenido resultante coincide con la versión remota que ya se había reconocido como propia.
+Tomar la decisión de descargar a partir de una captura transaccional del lote que se pretende enviar.
 
-Si coincide, consolidarla sin generar otra edición pendiente. Si hay una edición posterior real, conservarla.
+Si contiene marcas, realizar la descarga previa y volver a capturar el lote antes de subirlo. Si la primera captura no contiene marcas, enviar esa misma captura, dejando las incorporaciones posteriores para la sincronización siguiente.
 
-La solución debe mantener la protección de R71 cuando el servidor rechaza el borrado de la receta.
+Mantener las llamadas HTTP fuera de la transacción y conservar las comprobaciones de sesión.
 
 **Prueba necesaria**
 
-Ampliar `ConcurrentEditSyncTest.kt:481` con dos páginas:
+Intercalar de forma determinista `toggle` entre la consulta inicial y la captura del lote, con `F` local retirado en v2 y remoto retirado en v4. Simular que la petición no llega y comprobar que la siguiente sincronización conserva la marca hasta recuperar `F` en v5.
 
-- Primera página con la nota v4 sin receta y el borrado de la receta todavía ausente.
-- Segunda página con la receta borrada, repitiendo la nota v4 en una variante y omitiéndola en otra.
+La adaptación de `SyncRepositoryTest.kt:693-697` confirma que la consulta inicial se ejecuta fuera de la transacción. No verifica esta intercalación.
 
-Exigir dos intentos de subida en total, nota confirmada en v4 y cola vacía.
+**Impide aprobar.**
 
-**Impide aprobar** por la posibilidad de provocar un conflicto evitable que descarte una edición ajena.
-
-### R92 — Media — Las respuestas tardías de los listados pueden repoblar Room después del cierre de sesión
-
-**Ubicación**
-
-- `Repositories.kt:547-565`, `689-693`.
-- `RecetasViewModel.kt:239-265`, `674-699`.
-- `SessionStore.kt:126-147`.
-
-**Origen.** Anterior a esta tarea. He contrastado las implementaciones de `saveUnlessPending` y `StockRepository.refresh` de `aea0fb2`. La ausencia de comprobación de generación ya existía.
-
-**Escenario concreto**
-
-1. Una sesión inicia una petición de recetas o despensa.
-2. El usuario cierra sesión mientras la respuesta está en vuelo.
-3. `wipeLocalCaches` invalida la generación, vacía Room y termina correctamente.
-4. Llega la respuesta anterior.
-5. `saveUnlessNewer` o `StockRepository.refresh` encuentran la base vacía y guardan las filas anteriores.
-
-`unlessNewerHere` protege versiones y cambios pendientes, pero no identifica la sesión que originó la petición.
-
-Esto contradice la expectativa de privacidad expresada en `RecetasViewModel.kt:254-258`. No he demostrado que esas filas lleguen a mostrarse a otra familia ni afirmo que exista una exposición efectiva entre cuentas.
-
-**Propuesta mínima**
-
-Capturar usuario y generación de caché antes de la petición y comprobarlos dentro de la transacción que guarda el listado, siguiendo el criterio de `applyPullPage`.
-
-Añadir una prueba de respuesta retenida hasta después del vaciado.
-
-**Puede ir a una tarea posterior**, preferentemente dentro del trabajo de sesión y caché del sprint 6.2. No lo considero una regresión introducida por esta corrección.
-
-## 2. Estado de los hallazgos de la ronda 1
+## 2. Estado de los hallazgos de la ronda 2
 
 | Hallazgo | Estado | Comprobación |
 |---|---|---|
-| R80 | **Resuelto en su escenario original** | Las altas y retiradas locales envían base 0. `mergePulled` elimina la excepción de favoritos y `unmarkedAfterwards` excluye el mismo identificador. R90 afecta al identificador sustituido y a la operación inversa. |
-| R81 | **Resuelto** | `findUnconfirmed` incluye ingredientes y pasos de recetas cuyo borrado sigue pendiente. La selección de la subida continúa excluyéndolos hasta resolver el borrado. |
-| R82 | **Resuelto** | `edited` y `asShown` reconocen la normalización introducida por los formularios. La prueba incluye U+00A0 y cambios remotos intermedios. |
-| R83 | **Resuelto** | `renameList` conserva el nombre actual cuando el formulario no cambió y evita el `upsert` redundante. |
-| R84 | **Resuelto** | La igualdad de contenido de un alta pendiente permite aceptar la copia remota sin una segunda escritura. |
-| H80 | **Resuelto en su escenario original** | Coincide con R80. La corrección protege la marca posterior con el mismo identificador. |
-| H81 | **Resuelto** | La compra acepta el alta idéntica confirmada sin generar v2. |
-| H82 | **Parcialmente resuelto** | Corregidos `renameList` y las precisiones del relevo sobre favoritos y 1.5.0. Permanece el desfase documental de `docs/roadmap.md`, fuera de las rutas asignadas. |
-| H83 | **Parcialmente resuelto** | Corregidos el recorte de formularios y la separación de notas cuando el borrado ya está disponible. Quedan la variante paginada de R91 y el residuo Unicode declarado. |
+| R90 — Alta | **Parcialmente resuelto** | Se corrige el recorrido original con `F` retirado en v2, recuperación v3 y retirada posterior v4. Queda R100 y aparece R101. |
+| R91 — Media | **Resuelto** | La comparación de notas utiliza `toSend` y conserva la entidad original si sigue pendiente. |
+| R92 — Media | **Pendiente, anterior a la tarea** | Persiste la posibilidad de repoblar Room mediante listados tardíos tras cerrar sesión. Aplazable al sprint 6.2. |
+| H90 — Baja | **Resuelto en su escenario original** | Comparte el mecanismo de R90. Las variantes R100 y R101 siguen impidiendo aprobar el conjunto. |
+| H91 — Baja | **Pendiente documental** | La hoja de ruta conserva las dos menciones desactualizadas. Está fuera de `owned_paths` y puede corregirse al cierre. |
+
+### R90 y H90
+
+Para el recorrido original, `remarkedFavorites` conoce `F` retirado en v2 y apunta v3. Si la respuesta se pierde y posteriormente llega `F` retirado en v4, `settledMarks` descarta la marca local y evita restaurarlo.
+
+La utilización de la mayor versión esperada también resuelve el caso en que existen descartes históricos en v1 junto con una retirada efectiva de versión superior.
+
+La condición sigue dependiendo de disponer de una versión esperada fiable. R100 y R101 muestran dos situaciones distintas en las que dicha premisa falla.
+
+### R91
+
+**Ubicación:** `Repositories.kt:902-910`, `1085-1093`; `ConcurrentEditSyncTest.kt:506-584`.
+
+La corrección separa correctamente el contenido que se compara del contenido que se conserva en Room.
+
+- Si la nota llega antes que el borrado, se compara sin la receta pendiente de borrar.
+- Si coincide con lo enviado, se acepta la versión remota durante la recuperación.
+- Si existe una edición posterior, se conserva la nota original con su asociación local y la nueva versión base.
+- Cuando se confirma el borrado, `detachFromDeletedRecipes` elimina la asociación.
+
+Las pruebas contemplan la llegada anticipada de la nota, la repetición en la segunda página, el orden inverso, la versión 0, la edición sobre v3 y una edición posterior al envío.
+
+No he encontrado una reproducción residual de R91.
+
+### R92
+
+**Ubicación:** `Repositories.kt:547-565`, `689-693`; `RecetasViewModel.kt:239-265`.
+
+He contrastado los listados con `aea0fb2`. La ausencia de una comprobación de generación al guardar respuestas tardías ya existía.
+
+`unlessNewerHere` protege frente a versiones antiguas y cambios pendientes, pero una base recién vaciada carece de esas referencias.
+
+Mantengo el aplazamiento al sprint 6.2. Conviene capturar usuario y generación antes de la petición y comprobarlos dentro de la transacción que guarda el listado.
+
+No he demostrado una exposición efectiva de datos entre familias.
+
+### H91
+
+**Ubicación:** `docs/roadmap.md:19,21`.
+
+En el árbol revisado, la segunda referencia está en la línea 21.
+
+Continúan desactualizadas las menciones sobre las operaciones que Android realiza exclusivamente por sincronización y los formularios que permanecen abiertos hasta confirmar el guardado.
+
+Puede corregirse mediante el cambio documental previsto.
 
 ## 3. Comprobaciones del rango completo
 
 ### Reconocimiento de cambios propios
 
-`Repositories.kt:174-198` construye la huella con orden explícito de campos, longitud prefijada y representación separada de valores nulos.
+**Ubicación:** `Repositories.kt:174-198`, `219-256`, `947-951`.
 
-He comprobado que:
+He comprobado los siguientes elementos.
 
+- Los campos se serializan en un orden fijo por tipo de entidad.
+- La longitud antepuesta diferencia los límites entre campos y el marcador de nulo.
+- Las cantidades utilizan `BigDecimal.valueOf`, escala 3 y `HALF_UP`.
 - La huella de las notas incluye `recipeId`.
-- Las cantidades se redondean a tres decimales con `HALF_UP`.
-- El recorte de caracteres hasta U+0020 reproduce `String.trim()` de Java.
-- El orden de serialización JSON no interviene en la comparación.
-- La separación por longitud evita que dos distribuciones distintas de texto entre campos produzcan la misma concatenación ordinaria.
+- El recorte de extremos reproduce el criterio ordinario de `String.trim()` de Java.
+- El reconocimiento exige coincidencia de identificador, versión y contenido.
+- Las altas locales con versión 0 utilizan base 0 y se distinguen de las copias antiguas sin versión fiable.
 
-Permanecen dos límites conocidos:
+Permanece el residuo declarado de dos ediciones idénticas sobre la misma versión cuando la petición propia nunca llegó. El contenido y la versión no permiten distinguir al autor en ese supuesto.
 
-1. Una petición que nunca llegó y una escritura ajena idéntica sobre la misma versión son indistinguibles con el contrato actual.
-2. Una cadena opcional formada exclusivamente por determinados espacios Unicode, como U+3000, puede convertirse en `null` mediante `String.isBlank()` del servidor y conservar otra representación en la huella local.
+También continúa el caso de H83 relativo a cadenas compuestas exclusivamente por determinados espacios Unicode. `SyncService.java:1237-1241` aplica `isBlank()` antes del recorte, mientras que la huella Android utiliza el recorte de caracteres hasta U+0020.
 
-El segundo corresponde al residuo de H83. Puede abordarse posteriormente.
+Puede mantenerse aplazado con el alcance ya documentado.
 
 ### Ciclo de vida de `sent_changes`
 
-He contrastado `Repositories.kt:937-958`, `1183-1199`, `1250-1252` y `Daos.kt:405-431`.
+**Ubicación:** `Repositories.kt:912`, `957-978`, `1217-1227`, `1274-1281`; `Daos.kt:405-431`.
 
-- El registro se realiza antes de enviar.
-- La inserción con `IGNORE` distingue registros nuevos de intentos anteriores.
-- Ante un rechazo HTTP 4xx se retiran los registros nuevos de ese intento.
-- Los registros anteriores cuya respuesta continúa siendo incierta se conservan.
-- Una excepción de transporte mantiene la información necesaria para reconciliar.
-- `forgetSettled` elimina registros de filas que han dejado de estar pendientes durante la aplicación de páginas.
-- Los favoritos locales de versión 0 reciben tratamiento específico para permitir la reconciliación del identificador sustituido.
+| Situación | Comportamiento observado |
+|---|---|
+| Antes del envío | Se insertan los cambios reconocibles y las versiones esperadas de recuperaciones de favoritos. |
+| Intento repetido | `IGNORE` conserva las anotaciones anteriores. |
+| Rechazo HTTP 4xx | Se eliminan únicamente las anotaciones nuevas de ese intento. |
+| Error de transporte o respuesta incierta | Se conservan las anotaciones. |
+| ACK recibido | Se reconcilian las filas dentro de una transacción. |
+| Descarga posterior | `forgetSettled` elimina las anotaciones de filas que han dejado de estar pendientes. |
+| Cierre de la aplicación después del ACK y antes del pull | Pueden permanecer anotaciones hasta una descarga posterior. |
 
-La limpieza puede demorarse hasta una descarga posterior cuando el ACK ya se guardó y la descarga se interrumpe. No he identificado una pérdida adicional causada exclusivamente por ese retraso.
-
-R90 muestra que registrar la versión esperada de una marca resulta insuficiente mientras una marca activa pendiente pueda reenviarse sin consultar esa información.
+La limpieza diferida resulta coherente con la recuperación de respuestas perdidas. El defecto de R101 se produce antes de esa limpieza, cuando se da por resuelta una marca sobre una predicción incorrecta.
 
 ### Conflictos 409 y 400
 
-La recuperación tras 409 conserva los cambios para los que la versión remota sigue siendo la base conocida y reconoce las ediciones propias cuya respuesta se perdió.
+**Ubicación:** `Repositories.kt:803-858`, `1194-1281`.
 
-También he comprobado:
+La recuperación tras 409 conserva los cambios cuyo servidor sigue en la versión base, permite reconocer determinadas respuestas perdidas y aplica la versión remota ante conflictos reales. Si la descarga incremental no explica el conflicto, existe una recuperación desde el principio.
 
-- La búsqueda desde el principio cuando la descarga incremental no explica el 409.
-- El segundo intento limitado después de recuperar el conflicto.
-- La descarga protegida tras 400.
-- El reintento tras 400 únicamente cuando cambia el lote.
-- La separación temporal de las notas asociadas a recetas cuyo borrado aún puede rechazarse.
+El reintento está limitado a una segunda subida.
 
-R81 queda corregido en este recorrido. R91 afecta a la recuperación paginada tras 409.
+Tras un 400, se realiza una descarga protegida y se compara la nueva petición con la rechazada antes de reintentar. Esto evita repetir inmediatamente un lote idéntico.
+
+Los avisos al usuario sobre cambios descartados continúan fuera del alcance acordado para esta tarea.
+
+R100 puede producirse sin generar ningún 409. La comprobación de versión del servidor se realiza sobre `G`, mientras que la recuperación efectiva termina modificando `F`.
 
 ### Transacciones, sesión y cierre de la aplicación
 
-La lectura del lote, la aplicación de páginas y la reconciliación de ACK utilizan transacciones. Las llamadas HTTP quedan fuera de ellas.
+**Ubicación:** `Repositories.kt:773-791`, `861-913`, `957-966`, `1071-1088`, `1212-1228`, `1293-1369`, `1591-1606`.
 
-La lectura y modificación de favoritos dentro de la misma transacción elimina la ventana original de H25 entre identificar el favorito y retirarlo.
+Son favorables las siguientes decisiones.
 
-Las comprobaciones de usuario y generación protegen las respuestas de `SyncRepository`. Los listados independientes conservan la excepción descrita en R92.
+- El lote ordinario se captura dentro de una transacción.
+- Las páginas de descarga comprueban la sesión dentro de la transacción que escribe.
+- Los ACK se reconcilian contra el estado actual de Room.
+- La sincronización conserva la familia capturada.
+- Las modificaciones de favoritos agrupan lectura y escritura.
+- La anotación, el envío y el tratamiento de la respuesta se ejecutan dentro de `NonCancellable`.
 
-`NonCancellable` protege frente a cancelaciones cooperativas durante el registro, envío y tratamiento de la respuesta. La terminación del proceso sigue dependiendo de la persistencia previa en Room y de la reconciliación posterior.
+`NonCancellable` protege frente a cancelaciones de corrutinas. La persistencia de `sent_changes` proporciona la recuperación ante la terminación del proceso después de registrar el envío.
 
-Permanece el riesgo declarado de dejar cambios pendientes al cerrar sesión o cambiar de familia antes de completar la subida.
+La ventana entre la comprobación inicial de marcas y la lectura del lote sigue abierta, como detalla R101.
+
+La pérdida de pendientes al cerrar sesión y el tratamiento de cambios de familia ya están declarados para el sprint 6.2.
+
+### Contenido de recetas borradas
+
+**Ubicación:** `Repositories.kt:877-890`, `980-984`, `1298-1319`; `Daos.kt:57-89`.
+
+La descarga obtiene ingredientes y pasos pendientes incluso cuando el borrado local de su receta todavía no está confirmado.
+
+La retirada del contenido se realiza al confirmar el borrado, y las consultas globales de ingredientes excluyen las recetas borradas.
+
+No he encontrado una reapertura de H27, R35, H37 o R81 en los recorridos examinados.
 
 ### Migración Room 4 → 5
 
-**Coherente en la inspección estática.**
+**Ubicación**
 
-He comparado directamente los esquemas exportados `4.json` y `5.json` con `AppContainer.kt:102,129-132` y `RecetasDatabase.kt:6-35`.
+- `AppContainer.kt:102,129-132`.
+- `RecetasDatabase.kt:18-21,36`.
+- `Entities.kt:155-156`.
+- `UpgradeSyncTest.kt:199-233`.
+- `android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json`.
 
-La única tabla añadida es `sent_changes`:
+He comparado directamente los esquemas exportados 4 y 5.
 
-| Columna | Tipo SQLite | Nulabilidad |
+La diferencia estructural es la incorporación de `sent_changes`, además del cambio de versión y del hash de identidad.
+
+| Columna | Tipo | Nulabilidad |
 |---|---|---|
 | `id` | TEXT | NOT NULL |
 | `resultVersion` | INTEGER | NOT NULL |
 | `content` | TEXT | NOT NULL |
 | `familyId` | TEXT | NOT NULL |
 
-La clave primaria compuesta `(id, resultVersion, content)` coincide con la migración y el esquema exportado. No aparecen modificaciones destructivas de las tablas anteriores.
+La clave primaria compuesta es `(id, resultVersion, content)`.
 
-`UpgradeSyncTest.kt:201-233` construye una base desde el esquema exportado de la versión 4, la abre mediante `AppContainer.openDatabase` y comprueba la conservación de una edición pendiente ante una respuesta perdida posterior a la actualización.
+El SQL de migración, la entidad y el esquema exportado coinciden. No se modifican las tablas anteriores.
 
-Esta prueba aporta evidencia de migración desde el esquema anterior. Sigue pendiente verificar la actualización sobre una instalación real de la 1.5.0.
+`UpgradeSyncTest` reconstruye una base a partir del esquema exportado de la versión 4, introduce un cambio pendiente, abre la base mediante el código de producción y comprueba la conservación de una edición posterior a una respuesta perdida.
+
+La prueba aporta cobertura útil de migración. Sigue pendiente comprobar una actualización real desde la aplicación 1.5.0 instalada.
 
 ### Rendimiento
 
-Mantengo R66 como mejora posterior.
+**Ubicación:** `Repositories.kt:895-901`, `922-951`, `972-978`; `Daos.kt:300-302`, `415-431`.
 
-- `sentFromHere` filtra los registros enviados para cada fila candidata.
-- `unmarkedAfterwards` combina búsquedas sobre favoritos pendientes y registros enviados.
-- `remarkedFavorites` consulta los favoritos retirados por cada nueva marca.
-- `forgetSettled` consulta ocho conjuntos de identificadores pendientes.
-- `findUnconfirmed` amplía las filas leídas durante cada página de descarga.
+Mantengo R66 como aplazable.
 
-Hay margen para agrupar las huellas en memoria por identificador y versión. No dispongo de mediciones que justifiquen exigir índices adicionales o una nueva migración en esta ronda.
+La nueva implementación de `settledMarks` recorre favoritos descargados, pendientes y anotaciones de envío. En el peor caso, su coste crece con el producto de esas tres cantidades. Además, calcula la versión esperada antes de descartar candidatos de otra receta.
+
+También hay consultas por marca en `remarkedFavorites` y recorridos de varias tablas en `forgetSettled`.
+
+Una mejora local posible sería calcular una vez por página las versiones máximas esperadas por identificador y agrupar los pendientes por receta.
+
+No he realizado mediciones. No existe evidencia suficiente para exigir índices nuevos o una modificación adicional del esquema en esta ronda.
 
 ## 4. Valor de las pruebas aportadas
 
-| Evidencia | Qué demuestra | Límite |
-|---|---|---|
-| `ConcurrentEditSyncTest.kt:1187-1209` | Protección de la marca posterior con el mismo identificador. | No cubre R90. |
-| `FavoriteSyncSequencesTest.kt:100-154` | Siete operaciones, longitud tres, tres estados iniciales y dos modalidades de intervención. | La intervención ajena final siempre termina marcando. |
-| `RecipeSaveTest.kt:435-457` | Conservación de ingredientes y pasos tras rechazar el borrado, con distintas modalidades de descarga. | Utiliza un servidor simulado. |
-| `ConcurrentEditSyncTest.kt:604-622` | Recuperación de lista y producto idénticos en v1 sin una tercera subida. | No reproduce un servidor real. |
-| `ConcurrentEditSyncTest.kt:721-756` | Renombrado sin cambios y normalización de formularios antiguos. | Cobertura dirigida a los casos concretos. |
-| `ConcurrentEditSyncTest.kt:481-502` | Separación de la nota confirmada sin escritura redundante cuando llega junto al borrado. | Falta el orden paginado de R91. |
-| `UpgradeSyncTest.kt:201-233` | Apertura del esquema 4 y conservación de pendientes. | No equivale a actualizar una instalación publicada. |
+He sumado independientemente los resultados de `tests.txt`.
 
-El generador representa **343 secuencias por estado inicial y modalidad**, para un total de **2.058 recorridos** distribuidos en seis pruebas.
+| Evidencia | Resultado |
+|---|---:|
+| Clases de prueba | 34 |
+| Pruebas | 393 |
+| Omitidas | 0 |
+| Fallos | 0 |
+| Errores | 0 |
 
-La cifra es coherente con el código. Su cobertura no permite concluir que se hayan agotado los órdenes posibles de interacción entre dos personas.
+### Pruebas de secuencias de favoritos
+
+**Ubicación:** `FavoriteSyncSequencesTest.kt:91-109`, `125-186`, `189-203`, `275-300`, `315-323`.
+
+La generación de ocho operaciones y longitud tres produce efectivamente **512 secuencias por estado inicial**.
+
+Los tres estados iniciales y los tres finales proporcionan una cobertura considerable. El servidor simulado reproduce los comportamientos relevantes de recuperación por receta, descarte de identificadores alternativos, rechazo por versión y pérdida de respuesta después del procesamiento.
+
+Hay tres límites importantes para interpretar esas cifras.
+
+1. `reset` sincroniza Android con el servidor antes de comenzar cada secuencia. R100 y R101 necesitan una divergencia previa que el generador no introduce de esa forma.
+2. La actuación de otra persona se incorpora al final de las operaciones generadas. No se explora sistemáticamente su intervención antes de la descarga previa y entre sincronizaciones intermedias.
+3. `REMOVED_BY_ANOTHER`, en las líneas 174-176, abandona anticipadamente las secuencias cuyo estado no permite esa retirada. Por tanto, las 512 secuencias generadas no equivalen a 512 comprobaciones completas de ese desenlace.
+
+Además, la pérdida de respuesta simulada procesa la petición antes de lanzar `IOException`. R101 necesita precisamente que la petición nunca llegue, combinado con la intercalación entre las dos lecturas de Room.
+
+La prueba específica de `ConcurrentEditSyncTest.kt:1299-1320` comprueba una marca que no llegó con una copia antigua. En ese caso sí se ejecuta la descarga previa correctamente. No cubre su omisión por concurrencia.
+
+### Pruebas de notas
+
+Las pruebas de `ConcurrentEditSyncTest.kt:506-584` comprueban adecuadamente los órdenes de paginación relevantes para R91.
+
+La comprobación del número de subidas junto con la versión final y la ausencia de pendientes permite detectar la actualización redundante que motivó el hallazgo.
+
+### Mutaciones y pruebas de integración
+
+Los 63 errores detectados de 65 introducidos en la tarea actual son evidencia declarada favorable.
+
+No he repetido las mutaciones ni verificado individualmente su equivalencia. Los 49 casos anteriores tampoco se han repetido según el encargo.
+
+La prueba del emulador corresponde a `02c28a5`. No acredita directamente las modificaciones de favoritos y notas de la ronda actual.
 
 ## 5. Validación ejecutada
 
-- Comprobación del commit solicitado y del rango mediante Git.
-- Comparación con `02c28a5` y con la base `aea0fb2`.
-- Comprobación de que el código de Android y backend del árbol consultado coincide con el commit revisado.
-- Verificación SHA-256 de `evidencia.json`. Coincide con la huella solicitada.
-- Lectura de la evidencia Android, con código de salida 0 y duración declarada de 157.452 ms.
-- Recuento independiente de `tests.txt`: **381 pruebas en 34 clases**, sin omisiones, fallos ni errores declarados.
-- Lectura de `scan.txt`: Semgrep sin hallazgos y TruffleHog con tres coincidencias no verificadas en ejemplos y pruebas.
-- Comparación directa de los esquemas exportados de Room.
-- `git diff --check` sobre Android sin incidencias.
-- Consulta de las tres colas de revisión con Node 24.24.0.
-
-El validador `--authorship` no terminó. El entorno rechazó la creación de su directorio temporal con `EPERM` en `mkdtemp`. No considero superada esa comprobación.
+- Comprobación del commit solicitado y comparación con el árbol actual `a7991e6`. Los cambios posteriores afectan al registro, al relevo y a la evidencia. El código Android coincide.
+- Inspección del rango `aea0fb2..5d2a277` y del incremento `f2431e4..5d2a277`.
+- Verificación de las 21 rutas Android modificadas.
+- Lectura de los informes anteriores y contraste de sus hallazgos con el código.
+- Contraste del comportamiento de favoritos y notas con `SyncService.java` y `FavoriteRecipeEntity.java`.
+- Comparación directa de los esquemas Room 4 y 5.
+- Inspección de la migración y de sus pruebas.
+- Recuento independiente de `tests.txt`.
+- Cálculo local del SHA-256 de `evidencia.json`, coincidente con el solicitado.
+- Comprobación de `validated_commit`, huella y ronda en el registro.
+- `git diff --check` sobre el rango Android, sin incidencias notificadas.
+- Simulación lógica independiente y simplificada en memoria de las transiciones de versiones de R100 y R101. No constituye una ejecución del código Kotlin.
+- Lectura de `scan.txt`, que declara cero hallazgos de Semgrep y tres URI de prueba no verificadas en TruffleHog, sin bloqueantes.
 
 ## 6. Validación no ejecutada
 
-- Gradle, por la restricción expresa de solo lectura.
-- Compilación de APK de depuración o release.
-- Reproducción dinámica de R90, R91 y R92.
-- Emulador con el commit de esta ronda.
+- Gradle y las 393 pruebas Android, por instrucción expresa.
+- Compilación del APK de depuración o release.
+- Reproducción instrumental de R100 y R101.
+- Emulador y dispositivo físico.
 - Actualización sobre una instalación real de la 1.5.0.
-- Pruebas en móvil físico.
-- Medición del rendimiento con grandes cantidades de pendientes.
-- Repetición de las pruebas de mutación.
-- Ejecución independiente de Semgrep, TruffleHog o un comprobador integral OWASP.
+- Backend y base de datos de pruebas.
+- Mutaciones.
+- Mediciones de rendimiento.
+- Semgrep, TruffleHog y `owasp-compliance-checker`. No declaro un resultado propio de cumplimiento OWASP.
+- Validación completa de gobernanza mediante sus scripts.
+- iOS, excluido expresamente.
 
-Los resultados declarados de 50 mutaciones detectadas entre 51 y de las ocho pruebas vistas fallar antes de la corrección no se pueden reconstruir independientemente con los resúmenes proporcionados. Los considero evidencia comunicada por el implementador.
-
-iOS queda fuera del alcance por decisión expresa.
+No he modificado archivos, realizado commits, actualizado ramas ni lanzado subagentes.
 
 ## 7. Decisión de cierre
 
-**Antes de aprobar**
+| Hallazgo | Severidad | Impide aprobar |
+|---|---|---|
+| R100 — Recuperación indebida tras conocer un favorito activo | Alta | Sí |
+| R101 — Descarte de una marca que nunca llegó | Alta | Sí |
+| R92 — Listados tardíos tras cerrar sesión | Media, anterior | No |
+| H91 — Hoja de ruta desactualizada | Baja, anterior | No |
+| H83, punto 2 — Normalización Unicode | Baja | No |
+| R66 — Coste con mucho pendiente | Baja, sin medición | No |
 
-- **R90 — Alta.** Conservar la retirada posterior de otra persona cuando una marca anterior fue recuperada con otro identificador y se perdió su respuesta.
-- **R91 — Media.** Evitar la escritura redundante de una nota cuando su descarga precede a la confirmación paginada del borrado de la receta.
+La corrección de R91 es satisfactoria. La migración y el esquema exportado son coherentes. Las pruebas aportadas mejoran significativamente la cobertura.
 
-**Pueden aplazarse**
+**No recomiendo integrar este commit en `main`.** R100 puede deshacer una retirada posterior de otra persona. R101 puede eliminar una marca propia que nunca llegó al servidor.
 
-- R92, respuestas tardías de listados tras invalidar la sesión.
-- R55 y R66, rendimiento pendiente de medición.
-- H83, diferencia residual de espacios Unicode completamente en blanco.
-- H82/H70, actualización documental de la hoja de ruta.
-- R31 y R33, comunicación de conflictos, según el alcance acordado.
+Al ser la tercera y última ronda, corresponde la escalada a `PENDIENTE_INTERVENCION_HUMANA` conforme a la gobernanza, una vez registrado este veredicto. Recomiendo corregir ambos escenarios mediante una tarea sucesora H y añadir las dos pruebas deterministas antes de generar nueva evidencia.
 
-**Revisiones pendientes.** Google Antigravity mantiene su ronda 2 de diseño y riesgo según el registro consultado. Codex requiere una ronda 3 sobre las correcciones y su evidencia renovada.
+No se ha aceptado ningún riesgo en esta revisión.
 
-No he modificado archivos, realizado commits, ejecutado Gradle ni lanzado subagentes.
+**Revisión independiente pendiente:** Google Antigravity, ronda 3, según el registro consultado.
 
-**La tarea H permanece sin aprobar.** No recomiendo su integración en `main` mientras sigan abiertos R90 y R91.
+> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
