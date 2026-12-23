@@ -7504,3 +7504,10 @@ DESPUES del `204`, en un comando aparte.
 
 - Nivel M, PR #50. La búsqueda abre lo elegido, los temas llegan a tablas y cuadros, y los errores se explican en español. Los chats, los miembros y la
   dirección del servidor van en el 4.2, que es H.
+
+## 2026-12-23 - Sprint 2.3c: la familia que se ve
+
+- Tareas fix-2026-12-23-familia-miembros-chat y su sucesora fix-2026-12-23-vaciar-y-cerrar-chat. Solo Android, sin migración. Lo que se hace con los miembros, la
+  foto del grupo y los chats va a la familia que se estaba viendo, y una respuesta tardía no aparece en otra familia, otra conversación ni la sesión de otra persona.
+- La sucesora corrige que lo borrado del chat familiar volviera a verse al reabrirlo si se cerraba antes de que respondiera el servidor.
+- 500 pruebas de Android, 0 fallos. Sin probar en el emulador ni en un móvil. No despliega nada. Después va el 4.2 (chats y miembros en el escritorio).
