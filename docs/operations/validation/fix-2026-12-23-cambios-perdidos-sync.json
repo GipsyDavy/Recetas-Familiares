@@ -1,6 +1,6 @@
 {
-  "commit": "f1d659a442abc43535c22572d69f7dff70b7fc44",
-  "ran_at": "2026-12-23T02:23:02.792Z",
+  "commit": "7a5b848c82c79252bc9b0af80e9a67fa37c7621f",
+  "ran_at": "2026-12-23T03:12:00.691Z",
   "scope": {
     "base_commit": "aea0fb2afa9ba433e1673e4e442d965d8375f9cc",
     "owned_paths": [
@@ -12,7 +12,9 @@
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/RecetasApi.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/NotesScreens.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/StockScreens.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ConcurrentEditSyncTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteAndNoteRepositoryOfflineTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteSyncSequencesTest.kt",
@@ -31,7 +33,7 @@
       "profile": "android",
       "command": "gradle testDebugUnitTest --rerun-tasks",
       "exit_code": 0,
-      "duration_ms": 140492
+      "duration_ms": 115079
     }
   ]
 }

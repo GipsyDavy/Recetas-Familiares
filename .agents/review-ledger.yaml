@@ -557,9 +557,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
-    blockers_open: 5
-    validated_commit: "f1d659a442abc43535c22572d69f7dff70b7fc44"
-    evidence_sha256: "d4972f7c09a7461a39e9a7c87e251eb5482528e4d61bd634413f6b09de261ea3"
+    blockers_open: 0
+    validated_commit: "7a5b848c82c79252bc9b0af80e9a67fa37c7621f"
+    evidence_sha256: "69094f63b1680dac610e02f48684f7033ffbf57276f8f036048a92d71e91bcfd"
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
@@ -585,15 +585,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Corrección: favoritos y borrados primero en Room, reconocimiento de lo enviado cuya respuesta se perdió, contenido de recetas borradas, conflictos 409, sesión y familia, transacciones, migración 4 a 5 y pruebas"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "f1d659a442abc43535c22572d69f7dff70b7fc44"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve y qué conserva cada persona al marcar, editar y borrar con red, sin ella o con la respuesta perdida; actualización desde la 1.5.0, privacidad de lo guardado, residuos declarados y proporción de la solución"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "f1d659a442abc43535c22572d69f7dff70b7fc44"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
