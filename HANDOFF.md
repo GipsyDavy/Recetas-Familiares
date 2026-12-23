@@ -1,32 +1,25 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-familia-formulario`
+**Tarea activa:** `fix-2026-12-23-avisos-y-orden`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-23
 
 ## Retomar aquí
 
-Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-lista-compra`, desde `main` (`9da301a`). Empezar por
-[AGENTS.md §1](AGENTS.md). Es el sprint 2.2b de la [hoja de ruta](docs/roadmap.md). Solo Android.
+Rama `fix/avisos-y-orden`, en el worktree `C:\Users\GipsyDavy\MAVEN\recetas-ws-expulsion`, desde `main` (`742a6c2`). Empezar por
+[AGENTS.md §1](AGENTS.md). Es el sprint 2.3a de la [hoja de ruta](docs/roadmap.md). Servidor, Android y escritorio. **Fusionarlo despliega el servidor.**
 
-- **Anterior:** los sprints 2.1, 2.2 y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos, y no debe publicarse sin este.
-- **R113** (Alta, anterior al 2.2): una nota o un artículo nuevos se guardaban en la familia activa al guardar. Si cambiaba con el formulario abierto, lo
-  escrito para una familia lo veía otra. Ahora la pantalla apunta al abrir el formulario la familia, la persona y la sesión (`formOwner`, que ya usaban las recetas) y
-  el guardado lo comprueba dentro de la transacción. Si algo ha cambiado no se guarda, se dice y lo escrito sigue en pantalla. Una lista de la compra
-  se crea con un toque, sin formulario: solo se comprueba que la sesión no cambie antes de escribirla.
-- **R121** (Media, anterior): en la despensa, una cantidad o un umbral que no se entendían, como «1,5» con coma, borraban el que hubiera. Ahora la coma vale, y lo que no es
-  un número, o es negativo, se explica junto al botón, con un aviso para cada campo, y no se guarda.
-- **Pruebas que pidieron los revisores del 2.2:** R140 (otra persona quita la receta justo en la versión que esperaba una marca de aquí), R141 (el final ambiguo
-  se recorre, y solo se deja de exigir de quién es la marca) y H140 (solo cuentan las marcas quitadas que siguen pendientes).
-- **Ronda 1:** Codex pidió cambios sin hallar defectos que bloqueen: dos Bajas, ya corregidas (R150, el aviso del umbral; R151, la prueba de R140), y no buscó
-  otras vías por las que algo pase de una familia a otra. Antigravity no llegó a revisar, por un error 404 del servicio. Su ronda 1 va con el código corregido.
-- **Búsqueda de otras vías, hecha por Claude Code leyendo el código de Android, y completada por Antigravity:** los productos, ingredientes, pasos, fotos, menús, valoraciones y favoritos se
-  crean sobre una lista o receta, y los mensajes privados, en una conversación, que han de ser de la familia activa, aquí o en el servidor. Queda el chat de la familia, que toma la familia al enviar: si
-  cambia sola (`refreshFamiliesFromServer`), el chat abierto no se cierra. El servidor corta la conexión de quien deja la familia y sin ella
-  no se envía, así que solo cabe en el instante entre las dos cosas (**C1**, Baja). Y quedan invitar, cambiar roles o datos de miembros, expulsar,
-  abrir una conversación privada y la foto del grupo, que también toman la familia al enviar (**H151**, Media). Todo es anterior, y va al sprint 2.3c, antes de publicar Android.
-- **Visto y no corregido:** los formularios de despensa y notas no se desplazan. En una pantalla baja, el botón de guardar puede quedar fuera. Para el sprint 3.2.
-- **Validado sobre `c0de4b0`:** 413 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Se introdujeron a propósito 22 errores, uno a uno, en lo que cambia y en la comparación de R140, y todos hacen fallar las pruebas; dos no se detectaban al principio y se añadió su prueba. Sin probar en el emulador ni en un móvil real.
+- **Anterior:** los sprints 2.1, 2.2, 2.2b y 2.4 están en `main`. No se ha publicado ninguna versión de Android con ellos.
+- **Lo propio no es novedad:** el aviso en vivo lleva también quién hizo el cambio (`actorUserId`), y su propia aplicación lo ignora. Las versiones ya
+  instaladas no leen ese campo y siguen como hasta ahora. Una aplicación nueva con un servidor anterior, también.
+- **R43 y H42** (Media y Baja): mirar una sección la da por vista hasta el último cambio ya guardado, no hasta la hora actual. Así, lo que otra persona esté guardando
+  en ese momento sigue saliendo como novedad. La hora de la actividad siempre avanza, aunque el reloj del servidor retroceda.
+- **R44** (Baja): dos dispositivos de la misma persona ya no pueden hacer retroceder lo visto.
+- **R31** (Alta): los pasos, ingredientes, productos y fotos que comparten posición se ordenan además por su identificador, igual en el servidor y en Android. También al
+  pedirlos por páginas. El escritorio enseña el orden que le da el servidor. No se renumeran las posiciones: dos personas que añaden un paso a la vez lo siguen viendo en la misma posición.
+- **Pruebas que pidieron los revisores del 2.4:** la subida de una persona y el cambio directo de otra a la vez (R45), y los borrados y el fallo del aviso en vivo (H44).
+- **Sin migración de la base** y sin cambios en Room. Para volver atrás basta desplegar la versión anterior.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
@@ -49,10 +42,7 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Revisión:** aprobada con reservas por [Codex](docs/operations/validation/fix-2026-12-23-familia-formulario/codex.md) (ronda 2; R160 y R161, Bajas, pruebas que van con el 2.3b) y por
-  [Antigravity](docs/operations/validation/fix-2026-12-23-familia-formulario/antigravity.md) (ronda 1; H150 a H153), sin bloqueantes. H150 y H152, sobre cómo
-  se muestran los avisos, van al 3.2; H151, al 2.3c; H153 está corregido en la hoja de ruta.
-- **Siguiente paso:** fusionar la PR con la CI en verde. Después, el sprint 2.3a, que despliega el servidor.
+- **Siguiente paso:** validar y pedir la ronda 1 de Codex y Antigravity.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
