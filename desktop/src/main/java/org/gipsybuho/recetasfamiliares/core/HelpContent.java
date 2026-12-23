@@ -44,7 +44,7 @@ public final class HelpContent {
             "Marca tus favoritas con la estrella para tenerlas a mano.",
             "Puedes exportar una receta a PDF para imprimirla o mandársela a alguien."))),
 
-        Map.entry("stock", new Topic("🧂", "Despensa", List.of(
+        Map.entry("stock", new Topic("📦", "Despensa", List.of(
             "Apunta lo que tienes en casa con su cantidad, su unidad y su fecha de caducidad.",
             "Lo que caduca en los próximos días aparece en Inicio y te avisa al sincronizar.",
             "El umbral mínimo sirve para no quedarte sin lo básico: cuando bajas de ahí, se marca.",
@@ -125,7 +125,7 @@ public final class HelpContent {
             "Si el paso tiene temporizador, aparece listo para arrancar. Al terminar suena y vibra, si lo tienes activado.",
             "Los sonidos de cocina están dentro del nivel «solo los importantes»: se cocina sin mirar la pantalla y conviene oírlos.")),
 
-        new Section("🧂", "Despensa", List.of(
+        new Section("📦", "Despensa", List.of(
             "La despensa es la lista de lo que hay en casa, con cantidad, unidad y caducidad.",
             "Lo que caduca en los próximos tres días aparece en Inicio y te avisa con una notificación al sincronizar.",
             "El umbral mínimo marca cuándo consideras que algo se está acabando. Por debajo de ese número, el artículo se señala.",
@@ -172,7 +172,7 @@ public final class HelpContent {
             "Borrar algo no lo elimina del todo de inmediato: se marca como borrado para que desaparezca también en los demás dispositivos.")),
 
         new Section("🎨", "Apariencia, sonido y accesibilidad", List.of(
-            "Hay dieciséis temas de color y modo claro, oscuro o el del sistema.",
+            "Hay diecisiete temas de color y modo claro, oscuro o el del sistema.",
             "Puedes cambiar la tipografía y su tamaño si te cuesta leer la pantalla desde lejos.",
             "«Reducir movimiento» quita las animaciones. Útil si marean o si el equipo va justo.",
             "El sonido tiene tres niveles: silencio, solo los importantes (guardado, error, borrado, avisos, temporizador y pasos de cocina) o todos, que añade la navegación.",

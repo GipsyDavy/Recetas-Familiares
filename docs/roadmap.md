@@ -28,7 +28,9 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
 | 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
-| 8.1 | Pizarra: tarjeta y listado de recetas | Android, escritorio | M |
+| 8.0a | Pizarra: el menú lateral pasa de catorce entradas a los cinco apartados de la maqueta (nota abajo) | Escritorio | M |
+| 8.0b | Pizarra: los mismos cinco apartados en la barra de pestañas. Va después del 3.1, que toca la misma navegación | Android | M |
+| 8.1 | Pizarra: «Hoy», tarjeta y listado de recetas | Android, escritorio | M |
 | 8.2 | Pizarra: detalle de receta | Android, escritorio | M |
 | 8.3 | Pizarra: modo cocina, con los ingredientes a la vista | Android, escritorio | M |
 | 9.1 | Pizarra: compra y despensa | Android, escritorio | M |
@@ -38,6 +40,13 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 
 Notas:
 
+- **Los cinco apartados (8.0).** Pedido por el usuario el 2026-12-23: el menú lateral enseñaba demasiadas funciones. *Recetas* («Hoy», que sustituye a Inicio, y el
+  recetario), *Planificar* (menú y compra), *Despensa*, *Familia* (chat familiar, privados, notas y miembros, con un solo aviso de novedades) y *Perfil* (datos, ajustes,
+  ayuda y cerrar sesión). Planificar y Familia llevan pestañas arriba. Sincronizar pasa a una línea abajo que dice cuándo fue la última vez; Salir se quita, porque ya
+  cierra la ventana. La búsqueda sigue a la vista y no se pierde ninguna función.
+- **Pizarra (7 a 9.4).** Cada pantalla se compara con su [maqueta](propuestas-interfaz-2026-12-17/README.md) antes de darla por hecha. El 7 deja la paleta, las letras, las barras de navegación y `DESIGN.md`. Cada pieza propia (ficha de receta, etiqueta con ojal, trazo de
+  tiza, «Pizarra de hoy») se hace en el primer sprint que la usa; la tabla está en `DESIGN.md` §7. En el escritorio, las versiones anteriores guardaban el tema Bosque
+  al arrancar aunque nadie lo eligiera, así que a esas personas no les sale Pizarra sola: decidir en el 9.4 si se ofrece una vez.
 - **Antes de corregir, reproducir.** El 2026-12-22 se comprobó en el código que siguen abiertos: «atrás» (solo resuelto en la
   compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en
   escritorio. El resto procede de la [auditoría del 2026-12-17](auditoria-2026-12-17/README.md) y de las revisiones, y puede haber cambiado.

@@ -21,7 +21,7 @@ private val KEY_SOUND_LEVEL   = stringPreferencesKey("sound_level")
 class ThemePreference(private val context: Context) {
 
     val selectedTheme: Flow<AppTheme> = context.themeDataStore.data.map { prefs ->
-        prefs[KEY_THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() } ?: AppTheme.BOSQUE
+        prefs[KEY_THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() } ?: AppTheme.PIZARRA
     }
 
     val themeMode: Flow<ThemeMode> = context.themeDataStore.data.map { prefs ->

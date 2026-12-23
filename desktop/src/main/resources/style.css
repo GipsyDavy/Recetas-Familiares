@@ -1,46 +1,48 @@
-/* ── Color variables (Bosque Light default — overridden by theme CSS) ──────── */
+/* ── Color variables (Pizarra de día — cada tema las cambia) ──────── */
 .root {
-    -fx-font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    -fx-font-family: "Libre Franklin";
     -fx-font-size: 14px;
 
     /* Backgrounds */
-    recetas-bg:             #FAF7F2;
-    recetas-surface:        #FFFFFF;
-    recetas-surface-alt:    #FFF8F2;
-    recetas-surface-var:    #F0E6D8;
-    recetas-surface-border: #EDE0D0;
-    recetas-form-bg:        #F7F1EA;
+    recetas-bg:             #D6BF97;
+    recetas-surface:        #F2E8D4;
+    recetas-surface-alt:    #F8F1E3;
+    recetas-surface-var:    #E3D2B1;
+    recetas-surface-border: #C4AD85;
+    recetas-form-bg:        #EADDC3;
 
     /* Primary action */
-    recetas-primary:        #8B3A2A;
-    recetas-primary-hover:  #6E2A1C;
-    recetas-primary-fg:     #FFFFFF;
-    recetas-primary-cont:   #FFDBCF;
-    recetas-on-primary-cont: #3A0900;
+    recetas-primary:        #1F4A3C;
+    recetas-primary-hover:  #163528;
+    recetas-primary-fg:     #F1EEE6;
+    recetas-primary-cont:   #A8E0C6;
+    recetas-on-primary-cont: #0B2A20;
 
     /* Sidebar */
-    recetas-sidebar-bg:     #3D2B1F;
-    recetas-sidebar-hdr:    #2E1F14;
-    recetas-sidebar-fg:     #D4BBA8;
-    recetas-sidebar-active: #FAF7F2;
+    recetas-sidebar-bg:     #1F2B27;
+    recetas-sidebar-hdr:    #17211E;
+    recetas-sidebar-fg:     #B9C6BF;
+    recetas-sidebar-active: #F1EEE6;
+    recetas-active:         #F2C14E;
+    recetas-on-active:      #1E2622;
 
     /* Text */
-    recetas-text-primary:   #3D2B1F;
-    recetas-text-second:    #7B6151;
-    recetas-text-body:      #5C4033;
-    recetas-text-muted:     #7D695B;
+    recetas-text-primary:   #1E2622;
+    recetas-text-second:    #4A4336;
+    recetas-text-body:      #35332B;
+    recetas-text-muted:     #51472F;
 
     /* Separators / borders */
-    recetas-border:         #D4BBA8;
-    recetas-separator:      #E8D8C4;
-    recetas-header-bg:      #F0E6D8;
-    recetas-cell-selected:  #F0E6D8;
+    recetas-border:         #8C6A43;
+    recetas-separator:      #D8C6A2;
+    recetas-header-bg:      #E3D2B1;
+    recetas-cell-selected:  #A8E0C6;
 
     /* States */
-    recetas-error:          #C0392B;
-    recetas-error-bg:       #FDE8E6;
-    recetas-expiry-bg:      #FFF3F0;
-    recetas-focus-border:   #8B3A2A;
+    recetas-error:          #8C1D18;
+    recetas-error-bg:       #F7DAD3;
+    recetas-expiry-bg:      #F3D3B8;
+    recetas-focus-border:   #1F4A3C;
 
     /* Lo que JavaFX pinta por su cuenta (tablas, listas, desplegables, casillas) sale de aquí */
     -fx-base:                     recetas-surface-var;
@@ -56,6 +58,12 @@
 .text-input {
     -fx-highlight-fill: recetas-primary;
     -fx-highlight-text-fill: recetas-primary-fg;
+}
+
+/* ── Rótulos ───────────────────────────────────────────────────────────────── */
+.login-title, .sidebar-title, .recipe-title, .view-title, .view-header, .empty-state-title, .dashboard-greeting,
+.settings-title, .settings-about-title, .profile-name {
+    -fx-font-family: "Vollkorn";
 }
 
 /* ── Base ──────────────────────────────────────────────────────────────────── */
@@ -100,6 +108,11 @@
 .login-subtitle {
     -fx-font-size: 14px;
     -fx-fill: recetas-text-second;
+}
+
+/* JavaFX deja el texto de ayuda casi del color del fondo. */
+.text-input {
+    -fx-prompt-text-fill: recetas-text-muted;
 }
 
 .login-field {
@@ -239,9 +252,10 @@
     -fx-text-fill: recetas-sidebar-active;
 }
 
-.sidebar-nav-button-active {
-    -fx-background-color: rgba(255,255,255,0.15);
-    -fx-text-fill: recetas-sidebar-active;
+.sidebar-nav-button-active,
+.sidebar-nav-button-active:hover {
+    -fx-background-color: recetas-active;
+    -fx-text-fill: recetas-on-active;
     -fx-font-weight: bold;
 }
 
@@ -282,6 +296,15 @@
     -fx-padding: 8 12;
     -fx-text-fill: recetas-text-primary;
     -fx-prompt-text-fill: recetas-text-muted;
+}
+
+/* Con una sola familia no hay nada que elegir, pero su nombre se tiene que leer. */
+.family-selector:disabled, .family-selector:disabled .list-cell {
+    -fx-opacity: 1;
+}
+
+.family-selector:disabled .arrow-button {
+    -fx-opacity: 0;
 }
 
 .search-field .list-cell {

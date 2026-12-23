@@ -7511,3 +7511,9 @@ DESPUES del `204`, en un comando aparte.
   foto del grupo y los chats va a la familia que se estaba viendo, y una respuesta tardía no aparece en otra familia, otra conversación ni la sesión de otra persona.
 - La sucesora corrige que lo borrado del chat familiar volviera a verse al reabrirlo si se cerraba antes de que respondiera el servidor.
 - 500 pruebas de Android, 0 fallos. Sin probar en el emulador ni en un móvil. No despliega nada. Después va el 4.2 (chats y miembros en el escritorio).
+
+## 2026-12-23 - Sprint 7: base de la Pizarra de Obrador
+
+- Nivel M, Android y escritorio. Tema nuevo Pizarra, que es el principal y el de quien no ha elegido otro; los dieciséis anteriores siguen igual y nadie
+  pierde el suyo. Letras Vollkorn y Libre Franklin dentro de la app (licencia SIL OFL) y barras de navegación de pizarra en todos los temas.
+- `DESIGN.md` describe el sistema y dice en qué sprint se construye cada pieza que falta. No cambia ninguna pantalla por dentro ni saca versión.

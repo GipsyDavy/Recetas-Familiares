@@ -59,7 +59,7 @@ Temas actuales/documentados:
 10. Noche de Verano.
 
 Temas de identidad contemporanea añadidos en 2026:
-11. Rubi Nocturno: tema principal, con carbon, borgoña, rubi y luz coral/cobre. Su
+11. Rubi Nocturno: con carbon, borgoña, rubi y luz coral/cobre. Su
     expresion de referencia es la variante oscura, premium y calida, sin estetica
     agresiva ni de videojuego.
 12. Aurora Boreal: indigo, menta luminosa y violeta.
@@ -67,6 +67,11 @@ Temas de identidad contemporanea añadidos en 2026:
 14. Cobre Lunar: grafito, cobre y amatista.
 15. Ciruela Solar: ciruela, ambar y seda.
 16. Coral Abisal: oceano profundo, turquesa y coral.
+
+Base visual desde diciembre de 2026 (Android y escritorio):
+17. Pizarra de Obrador: papel de estraza de dia y pizarra de noche. Es el tema principal y el de
+    quien no ha elegido otro. Sus colores, letras y reglas estan en `DESIGN.md`, que manda sobre
+    este documento donde no coincidan.
 
 Cada tema debe tener:
 - modo claro,
@@ -85,7 +90,7 @@ Reglas:
 - El modo oscuro debe ser premium y legible, no negro plano.
 - Los diez identificadores historicos no se renombran ni se eliminan: forman parte
   de las preferencias persistidas de los clientes.
-- Rubi Nocturno se presenta como tema principal y recomienda modo oscuro, pero no
+- Rubi Nocturno recomienda modo oscuro, pero no
   fuerza el modo ni sustituye una seleccion guardada por el usuario.
 - Los selectores deben mostrar nombre completo, identidad cromatica y seleccion
   accesible; no deben depender de una cuadricula fija que recorte temas o contenido.
@@ -100,9 +105,8 @@ Objetivo:
 - lectura comoda en cocina y dispositivos moviles.
 
 Direccion recomendada:
-- Titulos: Nunito o alternativa redondeada premium.
-- Cuerpo: Lato o alternativa legible neutra.
-- Desktop puede usar fallback del sistema si no hay empaquetado de fuentes, pero debe mantener escala y pesos coherentes.
+- Titulos: Vollkorn. Cuerpo: Libre Franklin. Van empaquetadas en Android y en el escritorio (`DESIGN.md`).
+- iOS sigue con su letra anterior hasta que se retome.
 
 Reglas:
 - Si se declara una fuente premium, empaquetarla realmente en la plataforma correspondiente.
@@ -356,7 +360,7 @@ MVP de ayuda:
 ## 12. Backlog UX Actual Recomendado
 
 Resuelto recientemente (no retomar sin motivo):
-- Fuentes reales empaquetadas: Nunito/Lato en `res/font` Android (Sprint 44). Desktop mantiene fallback del sistema segun seccion 4.
+- Fuentes reales empaquetadas: Vollkorn y Libre Franklin, en `res/font` en Android y en `resources/fonts` en el escritorio.
 - Stats familiares en perfil/dashboard: Android y Desktop (Sprint 43).
 - Perfil Desktop completo e integrado en `Ajustes > Perfil y cuenta`.
 - Onboarding Desktop de primer arranque, reabrible desde Ajustes > Acerca de (Sprint 44).

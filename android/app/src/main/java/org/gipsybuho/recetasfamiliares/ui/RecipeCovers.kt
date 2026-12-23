@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
 /**
  * Regla de portada, identica a la del backend: se prefiere el thumbnail y se cae a la
@@ -65,13 +66,13 @@ fun RecipeThumb(coverUrl: String?, size: Dp, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(size)
             .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .background(LocalBoardColors.current.slate)
     ) {
         Icon(
             Icons.Outlined.Restaurant,
             contentDescription = null,
             modifier = Modifier.size(size / 2).align(Alignment.Center),
-            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.30f)
+            tint = LocalBoardColors.current.chalkMuted
         )
         Crossfade(targetState = coverUrl, label = "recipeThumbCover") { url ->
             if (!url.isNullOrBlank()) {
