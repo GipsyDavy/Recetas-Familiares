@@ -17,6 +17,7 @@ import javafx.scene.layout.*;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +46,7 @@ public class NotesView extends ScrollPane {
     private final Label detailStatus = new Label();
 
     private SyncDtos.NoteDtos.FamilyNoteDto editing = null; // null = new note
+    private String openedId; // abierta desde la búsqueda, hasta que llega la lista
 
     public NotesView(AppContext context, Runnable onSync) {
         this.context = context;
@@ -172,11 +174,12 @@ public class NotesView extends ScrollPane {
                     allNotes.setAll(notes);
                     context.getNoteRepository().updateCache(notes);
                     hasMore = page.totalPages() > 1;
-                    statusLabel.setText(notes.size() + " notas");
+                    statusLabel.setText(UserText.count(notes.size(), "nota", "notas"));
                     updateLoadMoreBtn();
+                    selectOpened();
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error al cargar: " + ex.getMessage()));
+                Platform.runLater(() -> statusLabel.setText("No se han podido cargar las notas. " + UserText.error(ex)));
             }
         });
     }
@@ -202,7 +205,7 @@ public class NotesView extends ScrollPane {
                     currentPage = nextPage;
                     hasMore = nextPage < page.totalPages() - 1;
                     loadMoreBtn.setDisable(false);
-                    statusLabel.setText(allNotes.size() + " notas");
+                    statusLabel.setText(UserText.count(allNotes.size(), "nota", "notas"));
                     updateLoadMoreBtn();
                 });
             } catch (Exception ex) {
@@ -220,8 +223,29 @@ public class NotesView extends ScrollPane {
         loadMoreBtn.setManaged(show);
     }
 
-    public void filterBy(String query) {
-        filterField.setText(query != null ? query : "");
+    /** Abre la nota elegida en la búsqueda, aunque no esté en la página cargada. */
+    public void open(SyncDtos.NoteDtos.FamilyNoteDto note) {
+        filterField.clear();
+        listView.getSelectionModel().clearSelection();
+        loadForEdit(note);
+        openedId = note.id();
+    }
+
+    /** Al llegar la lista, marca la nota abierta y la pone al día, salvo que ya se esté escribiendo en ella. */
+    private void selectOpened() {
+        String id = openedId;
+        openedId = null;
+        if (id == null || editing == null || !id.equals(editing.id()) || formChanged()) return;
+        allNotes.stream().filter(note -> id.equals(note.id())).findFirst().ifPresent(note -> {
+            listView.getSelectionModel().select(note);
+            listView.scrollTo(note);
+        });
+    }
+
+    private boolean formChanged() {
+        return !titleField.getText().equals(editing.title() != null ? editing.title() : "")
+                || !bodyArea.getText().equals(editing.body() != null ? editing.body() : "")
+                || pinnedCheck.isSelected() != editing.pinned();
     }
 
     // ── Form helpers ───────────────────────────────────────────────────────────
@@ -292,12 +316,12 @@ public class NotesView extends ScrollPane {
                     deleteBtn.setManaged(true);
                     saveBtn.setDisable(false);
                     detailStatus.setText("Guardada");
-                    statusLabel.setText(allNotes.size() + " notas");
+                    statusLabel.setText(UserText.count(allNotes.size(), "nota", "notas"));
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     saveBtn.setDisable(false);
-                    detailStatus.setText("Error: " + ex.getMessage());
+                    detailStatus.setText("No se ha podido guardar. " + UserText.error(ex));
                 });
             }
         });
@@ -371,12 +395,12 @@ public class NotesView extends ScrollPane {
                     deleteBtn.setManaged(false);
                     deleteBtn.setDisable(false);
                     setDetailEnabled(false);
-                    statusLabel.setText(allNotes.size() + " notas");
+                    statusLabel.setText(UserText.count(allNotes.size(), "nota", "notas"));
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     deleteBtn.setDisable(false);
-                    detailStatus.setText("Error al eliminar: " + ex.getMessage());
+                    detailStatus.setText("No se ha podido eliminar. " + UserText.error(ex));
                 });
             }
         });

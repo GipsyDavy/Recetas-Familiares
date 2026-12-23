@@ -85,7 +85,7 @@ public class LoginView extends ScrollPane {
         serverUrlField.setDisable(ServerConfig.hasSystemOverride());
         serverUrlField.setOnAction(e -> doSubmit());
         Tooltip.install(serverUrlField, new Tooltip(ServerConfig.hasSystemOverride()
-                ? "Servidor fijado por parametro de arranque"
+                ? "Servidor fijado por parámetro de arranque"
                 : "URL del servidor"));
 
         // ── Password field with show/hide toggle ──────────────────────────────
@@ -246,7 +246,7 @@ public class LoginView extends ScrollPane {
                 ServerConfig.saveUserBaseUrl(serverUrlField.getText());
                 serverUrlField.setText(ServerConfig.getBaseUrl());
             } catch (IllegalArgumentException ex) {
-                showError(ex.getMessage());
+                showError("La dirección del servidor no es válida.");
                 return;
             }
         }

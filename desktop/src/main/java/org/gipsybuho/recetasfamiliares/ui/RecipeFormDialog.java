@@ -12,10 +12,12 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
+import javafx.util.StringConverter;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeCreateDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -176,6 +178,17 @@ public class RecipeFormDialog {
 
         difficultyBox.getItems().addAll("EASY", "MEDIUM", "HARD");
         difficultyBox.setPromptText("Dificultad");
+        difficultyBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String code) {
+                return UserText.difficulty(code);
+            }
+
+            @Override
+            public String fromString(String text) {
+                throw new UnsupportedOperationException("La dificultad se elige, no se escribe");
+            }
+        });
         difficultyBox.getStyleClass().add("form-field-small");
 
         HBox numericRow = new HBox(10, servingsField, prepField, cookField, difficultyBox);
@@ -311,7 +324,7 @@ public class RecipeFormDialog {
                     dialog.close();
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> { saveBtn.setDisable(false); statusLabel.setText("Error: " + ex.getMessage()); });
+                Platform.runLater(() -> { saveBtn.setDisable(false); statusLabel.setText("No se ha podido guardar. " + UserText.error(ex)); });
             }
         });
     }

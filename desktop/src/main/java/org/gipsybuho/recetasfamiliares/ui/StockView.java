@@ -17,6 +17,7 @@ import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.StockDtos;
 import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.util.function.Consumer;
 
@@ -35,6 +36,7 @@ public class StockView extends ScrollPane {
             javafx.collections.FXCollections.observableArrayList();
     private FilteredList<StockDtos.StockItemDto> filteredItems;
     private int currentLimit = PAGE_SIZE;
+    private String openedId; // abierto desde la búsqueda, hasta que llega la lista
     private Button loadMoreBtn;
 
     public StockView(AppContext context, Runnable onSync) {
@@ -142,19 +144,19 @@ public class StockView extends ScrollPane {
         Button newBtn = new Button("+ Nuevo");
         newBtn.getStyleClass().add("action-button-primary");
         newBtn.setOnAction(e -> openCreateDialog());
-        Tooltip.install(newBtn, new Tooltip("Nuevo ítem de stock (Ctrl+N)"));
+        Tooltip.install(newBtn, new Tooltip("Nuevo artículo (Ctrl+N)"));
 
         Button editBtn = new Button("Editar");
         editBtn.getStyleClass().add("action-button-secondary");
         editBtn.setDisable(true);
         editBtn.setOnAction(e -> openEditDialog());
-        Tooltip.install(editBtn, new Tooltip("Editar ítem seleccionado (Enter)"));
+        Tooltip.install(editBtn, new Tooltip("Editar el artículo seleccionado (Enter)"));
 
         Button deleteBtn = new Button("Eliminar");
         deleteBtn.getStyleClass().add("action-button-secondary");
         deleteBtn.setDisable(true);
         deleteBtn.setOnAction(e -> confirmDelete());
-        Tooltip.install(deleteBtn, new Tooltip("Eliminar ítem seleccionado (Supr)"));
+        Tooltip.install(deleteBtn, new Tooltip("Eliminar el artículo seleccionado (Supr)"));
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, sel) -> {
             boolean hasSelection = sel != null;
@@ -183,7 +185,7 @@ public class StockView extends ScrollPane {
         StockFormDialog.forCreate(getScene().getWindow(), context, saved -> {
             context.getStockRepository().getCache().add(saved);
             refreshDisplay();
-            statusLabel.setText("Item creado.");
+            statusLabel.setText("Artículo creado.");
         }).show();
     }
 
@@ -194,7 +196,7 @@ public class StockView extends ScrollPane {
             context.getStockRepository().getCache()
                     .replaceOrAdd(saved, item -> item.id().equals(saved.id()));
             refreshDisplay();
-            statusLabel.setText("Item actualizado.");
+            statusLabel.setText("Artículo actualizado.");
         }).show();
     }
 
@@ -203,7 +205,7 @@ public class StockView extends ScrollPane {
         if (selected == null) return;
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("Eliminar item");
+        confirm.setTitle("Eliminar artículo");
         confirm.setHeaderText("¿Eliminar \"" + selected.name() + "\"?");
         confirm.setContentText("Esta acción no se puede deshacer.");
         confirm.initOwner(getScene().getWindow());
@@ -267,12 +269,12 @@ public class StockView extends ScrollPane {
                 Platform.runLater(() -> {
                     context.getStockRepository().getCache().remove(selected);
                     refreshDisplay();
-                    statusLabel.setText("Item eliminado.");
-                    onStatusUpdate.accept("Ítem eliminado");
+                    statusLabel.setText("Artículo eliminado.");
+                    onStatusUpdate.accept("Artículo eliminado");
                     SoundPlayer.play(SoundEffect.DELETE);
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error al eliminar: " + ex.getMessage()));
+                Platform.runLater(() -> statusLabel.setText("No se ha podido eliminar. " + UserText.error(ex)));
             }
         });
     }
@@ -305,8 +307,25 @@ public class StockView extends ScrollPane {
         return box;
     }
 
-    public void filterBy(String query) {
-        filterField.setText(query != null ? query : "");
+    /** Enseña el artículo elegido en la búsqueda. */
+    public void open(StockDtos.StockItemDto item) {
+        filterField.clear();
+        openedId = item.id();
+        selectOpened();
+    }
+
+    private void selectOpened() {
+        if (openedId == null) return;
+        for (int i = 0; i < filteredItems.size(); i++) {
+            if (!openedId.equals(filteredItems.get(i).id())) continue;
+            if (i >= currentLimit) {
+                currentLimit = (i / PAGE_SIZE + 1) * PAGE_SIZE;
+                refreshDisplay();
+            }
+            table.getSelectionModel().clearAndSelect(i);
+            table.scrollTo(i);
+            return;
+        }
     }
 
     public void refresh() {
@@ -322,7 +341,9 @@ public class StockView extends ScrollPane {
                     context.getStockRepository().getCache().replaceAll(
                             items.stream().filter(i -> !i.deleted()).toList());
                     refreshDisplay();
-                    statusLabel.setText(items.size() + " artículos");
+                    selectOpened();
+                    openedId = null;
+                    statusLabel.setText(UserText.count(items.size(), "artículo", "artículos"));
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Error al cargar stock."));

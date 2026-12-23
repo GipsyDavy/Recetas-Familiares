@@ -28,7 +28,7 @@ final class OnboardingDialog {
 
     private static final List<Step> STEPS = List.of(
         new Step("🍲", "Bienvenido a Recetas Familiares",
-            "Tu recetario familiar: recetas, despensa, menus y lista de compra, " +
+            "Tu recetario familiar: recetas, despensa, menús y lista de compra, " +
             "sincronizados con toda tu familia."),
         new Step("📖", "Recetas y modo cocina",
             "Crea recetas con ingredientes, pasos y fotos. Al cocinar, pulsa " +
@@ -36,8 +36,8 @@ final class OnboardingDialog {
             "controla el temporizador con Espacio y sal con Esc."),
         new Step("🥕", "Stock y caducidades",
             "Lleva el control de tu despensa: cantidades, caducidades con aviso " +
-            "y umbral minimo para no quedarte sin lo esencial."),
-        new Step("🗓", "Menu semanal y compra",
+            "y umbral mínimo para no quedarte sin lo esencial."),
+        new Step("🗓", "Menú semanal y compra",
             "Planifica la semana asignando recetas a cada comida y genera la " +
             "lista de compra. Busca en todo con Ctrl+F.")
     );
@@ -83,6 +83,7 @@ final class OnboardingDialog {
         dots.setAlignment(Pos.CENTER);
         for (int i = 0; i < STEPS.size(); i++) {
             Label dot = new Label("●");
+            dot.getStyleClass().add("onboarding-dot");
             dots.getChildren().add(dot);
         }
 
@@ -103,8 +104,9 @@ final class OnboardingDialog {
             titleLabel.setText(step.title());
             bodyLabel.setText(step.body());
             for (int i = 0; i < dots.getChildren().size(); i++) {
-                dots.getChildren().get(i).setStyle(
-                    "-fx-font-size: 10px; -fx-text-fill: " + (i == index[0] ? "#C17D52" : "#D4BBA8") + ";");
+                List<String> dot = dots.getChildren().get(i).getStyleClass();
+                dot.remove("onboarding-dot-active");
+                if (i == index[0]) dot.add("onboarding-dot-active");
             }
             backBtn.setDisable(index[0] == 0);
             nextBtn.setText(index[0] == STEPS.size() - 1 ? "¡Empezar!" : "Siguiente");

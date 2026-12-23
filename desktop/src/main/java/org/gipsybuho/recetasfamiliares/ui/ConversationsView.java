@@ -14,6 +14,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.util.Map;
 
@@ -54,7 +55,7 @@ public class ConversationsView extends ScrollPane {
         refreshBtn.setOnAction(e -> refresh());
 
         listView.getStyleClass().add("recipe-list");
-        listView.setPlaceholder(new Label("Sin conversaciones todavia."));
+        listView.setPlaceholder(new Label("Sin conversaciones todavía."));
         listView.setCellFactory(lv -> new ConversationCell());
         listView.getSelectionModel().selectedItemProperty().addListener((obs, old, conversation) -> {
             if (conversation != null) {
@@ -82,7 +83,7 @@ public class ConversationsView extends ScrollPane {
                 Platform.runLater(() -> {
                     var selected = listView.getSelectionModel().getSelectedItem();
                     listView.getItems().setAll(conversations);
-                    statusLabel.setText(conversations.length + " conversacion(es)");
+                    statusLabel.setText(UserText.count(conversations.length, "conversación", "conversaciones"));
                     if (selected != null) {
                         for (var conversation : conversations) {
                             if (conversation.conversationId().equals(selected.conversationId())) {
@@ -100,7 +101,7 @@ public class ConversationsView extends ScrollPane {
 
     /** Abre (creando si hace falta) la conversacion con otro miembro. Llamado desde Miembros. */
     public void openWith(String otherUserId) {
-        statusLabel.setText("Abriendo conversacion...");
+        statusLabel.setText("Abriendo conversación...");
         Thread.ofVirtual().start(() -> {
             try {
                 var conversation = context.getPrivateChatRepository().createOrGetConversation(otherUserId);
@@ -109,7 +110,7 @@ public class ConversationsView extends ScrollPane {
                     openConversation(conversation);
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> setStatus("No se pudo abrir la conversacion: " + ex.getMessage()));
+                Platform.runLater(() -> setStatus("No se ha podido abrir la conversación. " + UserText.error(ex)));
             }
         });
     }
@@ -143,7 +144,7 @@ public class ConversationsView extends ScrollPane {
                 return;
             }
             Label title = new Label(conversation.otherUserDisplayName() != null
-                    ? conversation.otherUserDisplayName() : "Conversacion");
+                    ? conversation.otherUserDisplayName() : "Conversación");
             title.getStyleClass().add("recipe-cell-title");
             Label preview = new Label(conversation.lastMessagePreview() != null
                     ? conversation.lastMessagePreview() : "");
