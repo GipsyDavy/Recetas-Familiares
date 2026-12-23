@@ -57,6 +57,11 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - **R112** (Media, anterior, sin corregir): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos.
   - **R113** (Alta, anterior, sin corregir): una nota o un artículo nuevos se guardan en la familia activa al guardar, no en la que lo estaba al abrir el
     formulario. Las recetas ya lo comprueban (`newRecipeOwner`). Necesita su propia tarea H.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
+- **Ronda 2, sobre `a57d069`:** Codex (R120 y R121) pide cambios. Antigravity aprueba, sin hallazgos nuevos. R110, H110 y R111, resueltos.
+  - **R120** (Alta, introducido por la corrección de R110): si se corta la conexión mientras el servidor procesa la retirada de un favorito y se vuelve a
+    marcar, la descarga previa aún lo trae marcado, la marca nueva se da por hecha y el favorito queda quitado al acabar aquella petición. Impide aprobar.
+    Propuesta: al descargar, decidir otra vez después de fusionar, como en `57f2e1c`. En la respuesta de una subida la regla no cambia.
+  - **R121** (Media, anterior, sin corregir): en la despensa, un número que no se entiende, como «1,5» con coma, borra el que hubiera sin avisar.
+- **Siguiente paso:** con permiso del usuario, corregir R120, validar y pedir la ronda 3, la última.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar las rondas 1 y 2 de esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
