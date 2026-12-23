@@ -20,6 +20,7 @@ public final class RecipeListState {
 
     private int currentPage = 0;
     private boolean hasMore = false;
+    private int totalPages = 0;
 
     public int currentPage() {
         return currentPage;
@@ -29,7 +30,7 @@ public final class RecipeListState {
         return hasMore;
     }
 
-    /** Pagina que pedira la siguiente pulsacion de "Cargar mas". */
+    /** Pagina que pedira la siguiente pulsacion de "Cargar más". */
     public int nextPage() {
         return currentPage + 1;
     }
@@ -42,11 +43,13 @@ public final class RecipeListState {
 
     public void onFirstPageLoaded(int totalPages) {
         currentPage = 0;
+        this.totalPages = totalPages;
         hasMore = totalPages > 1;
     }
 
     public void onNextPageLoaded(int loadedPage, int totalPages) {
         currentPage = loadedPage;
+        this.totalPages = totalPages;
         hasMore = loadedPage < totalPages - 1;
     }
 
@@ -58,13 +61,33 @@ public final class RecipeListState {
         return hasMore && isBlank(query);
     }
 
+    /** Las páginas se cuentan desde 0; quien lee, desde 1. */
+    public String loadMoreText() {
+        return "Cargar más (página " + (nextPage() + 1) + " de " + totalPages + ")";
+    }
+
+    /**
+     * Receta que queda a la vista tras recargar la lista, o null si ninguna.
+     *
+     * La abierta desde la búsqueda puede no estar en la primera página: se mantiene
+     * igualmente, porque la persona acaba de pedirla.
+     */
+    public static RecipeDtos.RecipeDto afterRefresh(
+            List<RecipeDtos.RecipeDto> items, RecipeDtos.RecipeDto shown, boolean fromSearch) {
+        if (shown == null) return null;
+        return items.stream()
+                .filter(recipe -> shown.id().equals(recipe.id()))
+                .findFirst()
+                .orElse(fromSearch ? shown : null);
+    }
+
     /** Contenido de la cache tras cargar la primera pagina. */
     public static List<RecipeDtos.RecipeDto> firstPage(List<RecipeDtos.RecipeDto> items) {
         return items.stream().filter(r -> !r.deleted()).toList();
     }
 
     /**
-     * Contenido de la cache tras "Cargar mas".
+     * Contenido de la cache tras "Cargar más".
      *
      * Deduplica por id porque la cache de recetas es compartida: el menu semanal
      * repuebla la suya con su propia pagina, asi que una receta de la pagina que
@@ -102,7 +125,7 @@ public final class RecipeListState {
 
     public static String statusText(int total, int shown, String query) {
         return isBlank(query)
-                ? total + " recetas"
+                ? UserText.count(total, "receta", "recetas")
                 : "Mostrando " + shown + " de " + total;
     }
 

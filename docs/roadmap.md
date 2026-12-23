@@ -20,9 +20,10 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 2.3b | Avisar cuando un conflicto descarta un cambio propio; no volver a subir lo que se descartó al borrar la receta (R33); y que cambiar un dato de un ingrediente no pise los demás (R112) | Android | H |
 | 2.3c | Que invitar, cambiar roles o datos de miembros, expulsar, abrir una conversación privada, la foto del grupo y el chat actúen siempre en la familia que se ve, aunque la activa cambie sola (H151, C1). **Antes de la próxima versión de Android** | Android | H |
 | 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube así recetas, despensa y notas | Servidor | H |
-| 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar, y los formularios abiertos | Android | M |
+| 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar, y los formularios abiertos | Android | H |
 | 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que los de despensa y notas se desplacen en pantallas bajas, digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | M |
-| 4 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía y búsqueda. La **1.6.0** queda en espera | Escritorio | M |
+| 4.1 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía, y una búsqueda que abra lo elegido | Escritorio | M |
+| 4.2 | Lo mismo, errores y ortografía, en los chats, los miembros de la familia y la dirección del servidor. La **1.6.0** queda en espera | Escritorio | H |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
 | 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
@@ -69,6 +70,9 @@ Notas:
   sección en otro dispositivo (R170); una hora de visita adelantada por el servidor anterior puede tapar novedades hasta que el reloj la pase (R171);
   los identificadores con mayúsculas, que ninguna aplicación genera, podrían ordenarse distinto en el servidor y en el teléfono (R172); y al copiar una receta
   con dos pasos en la misma posición, esos dos pueden cambiar de orden (H161).
+- **El 3.1 es H** porque cambia el manifiesto de Android, y **el 4 se parte en dos** porque los chats, los miembros y la conexión son rutas H.
+- **Guardar una receta en el escritorio** se hace en tres pasos (datos, ingredientes y pasos). Si falla a medias, reintentar un alta puede duplicar la receta;
+  y quitar todos los ingredientes o todos los pasos no se guarda. Hallado en el 4.1, sin sprint todavía.
 - **Despliegue:** fusionar cambios de `backend/` en `main` despliega en producción. Afecta al 2.3a, al 2.4, al 6.2 y a cualquier otro que toque el
   servidor.
 - **Interfaz:** dirección A, elegida por el usuario. Ver las [propuestas](propuestas-interfaz-2026-12-17/README.md).

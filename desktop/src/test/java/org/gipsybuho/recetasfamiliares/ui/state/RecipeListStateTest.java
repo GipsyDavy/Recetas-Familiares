@@ -7,6 +7,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -163,6 +164,7 @@ class RecipeListStateTest {
     @Test
     void sinFiltroElEstadoMuestraElTotal() {
         assertEquals("12 recetas", RecipeListState.statusText(12, 12, null));
+        assertEquals("1 receta", RecipeListState.statusText(1, 1, null));
         assertEquals("0 recetas", RecipeListState.statusText(0, 0, "   "));
     }
 
@@ -181,5 +183,38 @@ class RecipeListStateTest {
                 null, null, null, null,
                 "2026-08-05T10:00:00Z", "2026-08-05T10:00:00Z", 1L, deleted,
                 null, null, null);
+    }
+
+    // --- Texto del botón ---
+
+    @Test
+    void elBotonDiceQuePaginaVieneYCuantasHay() {
+        RecipeListState state = new RecipeListState();
+        state.onFirstPageLoaded(3);
+        assertEquals("Cargar más (página 2 de 3)", state.loadMoreText());
+
+        state.onNextPageLoaded(1, 3);
+        assertEquals("Cargar más (página 3 de 3)", state.loadMoreText());
+    }
+
+    // --- Receta abierta al refrescar ---
+
+    @Test
+    void alRefrescarSigueAbiertaLaMismaRecetaConSusDatosNuevos() {
+        var fresh = recipe("r-1", "Cocido nuevo", false);
+        assertEquals(fresh, RecipeListState.afterRefresh(
+                List.of(recipe("r-0", "Otra", false), fresh), recipe("r-1", "Cocido", false), false));
+    }
+
+    @Test
+    void unaRecetaAbiertaDesdeLaBusquedaSigueAunqueNoEsteEnLaPrimeraPagina() {
+        var opened = recipe("r-9", "Cocido", false);
+        assertEquals(opened, RecipeListState.afterRefresh(List.of(recipe("r-0", "Otra", false)), opened, true));
+    }
+
+    @Test
+    void siYaNoEstaEnLaListaYNoVieneDeLaBusquedaSeCierra() {
+        assertNull(RecipeListState.afterRefresh(List.of(recipe("r-0", "Otra", false)), recipe("r-9", "Cocido", false), false));
+        assertNull(RecipeListState.afterRefresh(List.of(recipe("r-0", "Otra", false)), null, true));
     }
 }

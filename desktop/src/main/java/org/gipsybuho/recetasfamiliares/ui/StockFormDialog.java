@@ -15,6 +15,7 @@ import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.StockDtos;
 import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.time.LocalDate;
 import java.util.Objects;
@@ -60,7 +61,7 @@ public class StockFormDialog {
         this.dialog = new Stage();
         dialog.initOwner(owner);
         dialog.initModality(Modality.WINDOW_MODAL);
-        dialog.setTitle(editItemId == null ? "Nuevo item de stock" : "Editar item de stock");
+        dialog.setTitle(editItemId == null ? "Nuevo artículo" : "Editar artículo");
         dialog.setMinWidth(500);
         dialog.setMinHeight(380);
         build();
@@ -168,7 +169,7 @@ public class StockFormDialog {
         cancelBtn.getStyleClass().add("action-button-secondary");
         cancelBtn.setOnAction(e -> dialog.close());
 
-        String saveLabel = editItemId == null ? "Guardar item" : "Guardar cambios";
+        String saveLabel = editItemId == null ? "Guardar artículo" : "Guardar cambios";
         Button saveBtn = new Button(saveLabel);
         saveBtn.getStyleClass().add("action-button-primary");
         saveBtn.setOnAction(e -> doSave(saveBtn));
@@ -214,7 +215,7 @@ public class StockFormDialog {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     saveBtn.setDisable(false);
-                    statusLabel.setText("Error: " + ex.getMessage());
+                    statusLabel.setText("No se ha podido guardar. " + UserText.error(ex));
                 });
             }
         });

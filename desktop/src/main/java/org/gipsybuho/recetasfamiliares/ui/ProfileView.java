@@ -18,6 +18,7 @@ import org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.FamilyRole;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
 import java.util.List;
@@ -581,7 +582,7 @@ public class ProfileView extends ScrollPane {
                     onStatus.accept("Foto de perfil actualizada");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("Error al subir la foto: " + ex.getMessage()));
+                Platform.runLater(() -> onStatus.accept("No se ha podido subir la foto. " + UserText.error(ex)));
             }
         });
     }
@@ -694,7 +695,7 @@ public class ProfileView extends ScrollPane {
                         onStatus.accept("Nombre actualizado");
                     });
                 } catch (Exception ex) {
-                    Platform.runLater(() -> onStatus.accept("Error al actualizar nombre: " + ex.getMessage()));
+                    Platform.runLater(() -> onStatus.accept("No se ha podido cambiar el nombre. " + UserText.error(ex)));
                 }
             });
         });

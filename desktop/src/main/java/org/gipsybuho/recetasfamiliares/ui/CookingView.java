@@ -104,21 +104,21 @@ public class CookingView {
         exitBtn.setOnAction(e -> { stopTimer(); stage.close(); });
 
         Label titleLabel = new Label(recipe.title());
-        titleLabel.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #8B6F5E;");
+        titleLabel.getStyleClass().add("cooking-title");
 
         BorderPane topBar = new BorderPane();
         topBar.setLeft(exitBtn);
         topBar.setCenter(titleLabel);
         topBar.setPadding(new Insets(14, 24, 14, 24));
-        topBar.setStyle("-fx-background-color: #F5EDE0; -fx-border-color: #D4BBA8; -fx-border-width: 0 0 1 0;");
+        topBar.getStyleClass().add("cooking-top-bar");
         BorderPane.setAlignment(exitBtn, Pos.CENTER_LEFT);
         BorderPane.setAlignment(titleLabel, Pos.CENTER);
 
         // Progress
-        progressLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #C17D52;");
+        progressLabel.getStyleClass().add("cooking-progress");
+        progressBar.getStyleClass().add("cooking-progress-bar");
         progressBar.setMaxWidth(560);
         progressBar.setPrefHeight(8);
-        progressBar.setStyle("-fx-accent: #C17D52;");
 
         VBox progressBox = new VBox(8, progressLabel, progressBar);
         progressBox.setAlignment(Pos.CENTER);
@@ -127,8 +127,8 @@ public class CookingView {
         // Instruction (hero element)
         instructionLabel.setWrapText(true);
         instructionLabel.setTextAlignment(TextAlignment.CENTER);
-        instructionLabel.setStyle(
-            "-fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: #3D2B1F; -fx-line-spacing: 8;");
+        instructionLabel.setAlignment(Pos.CENTER);
+        instructionLabel.getStyleClass().add("cooking-instruction");
         instructionLabel.setMaxWidth(760);
 
         StackPane instructionPane = new StackPane(instructionLabel);
@@ -137,21 +137,17 @@ public class CookingView {
         VBox.setVgrow(instructionPane, Priority.ALWAYS);
 
         // Timer
-        timerValueLabel.setStyle("-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: #3D2B1F;");
+        timerValueLabel.getStyleClass().add("cooking-timer-value");
         timerValueLabel.setAlignment(Pos.CENTER);
 
-        toggleTimerBtn.setStyle(
-            "-fx-background-color: #C17D52; -fx-text-fill: white; -fx-font-size: 14px; " +
-            "-fx-background-radius: 8; -fx-padding: 8 24; -fx-cursor: hand;");
+        toggleTimerBtn.getStyleClass().add("action-button-primary");
         toggleTimerBtn.setTooltip(shortcutTooltip("Iniciar/Pausar temporizador (Espacio)"));
         toggleTimerBtn.setOnAction(e -> onToggleTimer());
 
         timerBox.getChildren().addAll(timerValueLabel, toggleTimerBtn);
         timerBox.setAlignment(Pos.CENTER);
         timerBox.setPadding(new Insets(18, 40, 18, 40));
-        timerBox.setStyle(
-            "-fx-background-color: #FFF3E8; -fx-background-radius: 16; " +
-            "-fx-border-color: #E8C9A8; -fx-border-radius: 16; -fx-border-width: 1;");
+        timerBox.getStyleClass().add("cooking-timer-box");
         timerBox.setMaxWidth(300);
 
         StackPane timerWrapper = new StackPane(timerBox);
@@ -159,16 +155,11 @@ public class CookingView {
         timerWrapper.setPadding(new Insets(0, 0, 8, 0));
 
         // Navigation
-        prevBtn.getStyleClass().add("action-button-secondary");
-        prevBtn.setStyle(prevBtn.getStyle() +
-            "; -fx-font-size: 15px; -fx-min-width: 180px;");
+        prevBtn.getStyleClass().addAll("action-button-secondary", "cooking-nav-button");
         prevBtn.setTooltip(shortcutTooltip("Paso anterior (←)"));
         prevBtn.setOnAction(e -> prevStep());
 
-        nextBtn.setStyle(
-            "-fx-background-color: #C17D52; -fx-text-fill: white; -fx-font-size: 15px; " +
-            "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 10 20; " +
-            "-fx-cursor: hand; -fx-min-width: 180px;");
+        nextBtn.getStyleClass().addAll("action-button-primary", "cooking-nav-button");
         nextBtn.setTooltip(shortcutTooltip("Siguiente paso (→ o Enter)"));
         nextBtn.setOnAction(e -> nextStep());
 
@@ -177,7 +168,7 @@ public class CookingView {
         navBar.setPadding(new Insets(8, 24, 8, 24));
 
         Label shortcutsHint = new Label("←  →  navegar     ·     Espacio  temporizador     ·     Esc  salir");
-        shortcutsHint.setStyle("-fx-font-size: 12px; -fx-text-fill: #A08876;");
+        shortcutsHint.getStyleClass().add("cooking-hint");
         HBox hintBar = new HBox(shortcutsHint);
         hintBar.setAlignment(Pos.CENTER);
         hintBar.setPadding(new Insets(0, 24, 20, 24));
@@ -188,12 +179,12 @@ public class CookingView {
         VBox.setVgrow(instructionPane, Priority.ALWAYS);
         ScrollPane centerScroll = new ScrollPane(center);
         DesktopScroll.configurePage(centerScroll, center);
-        centerScroll.setStyle("-fx-background-color: transparent; -fx-background: #FAF7F2;");
+        centerScroll.getStyleClass().add("cooking-scroll");
 
         BorderPane root = new BorderPane();
         root.setTop(topBar);
         root.setCenter(centerScroll);
-        root.setStyle("-fx-background-color: #FAF7F2;");
+        root.getStyleClass().add("cooking-root");
 
         Scene scene = new Scene(root, 1100, 720);
         scene.getStylesheets().add(
@@ -206,10 +197,8 @@ public class CookingView {
 
     private void renderStep(int index) {
         stopTimer();
-        timerValueLabel.setStyle("-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: #3D2B1F;");
-        timerBox.setStyle(
-            "-fx-background-color: #FFF3E8; -fx-background-radius: 16; " +
-            "-fx-border-color: #E8C9A8; -fx-border-radius: 16; -fx-border-width: 1;");
+        mark(timerBox, "cooking-timer-done", false);
+        mark(instructionLabel, "cooking-instruction-done", false);
 
         if (steps.isEmpty()) {
             finished = true;
@@ -228,8 +217,7 @@ public class CookingView {
             currentIndex = steps.size();
             progressLabel.setText("¡Receta completada!");
             progressBar.setProgress(1.0);
-            instructionLabel.setStyle(
-                "-fx-font-size: 40px; -fx-font-weight: bold; -fx-text-fill: #C17D52; -fx-line-spacing: 8;");
+            mark(instructionLabel, "cooking-instruction-done", true);
             instructionLabel.setText("¡Buen provecho!");
             timerBox.setVisible(false); timerBox.setManaged(false);
             prevBtn.setDisable(false);
@@ -244,18 +232,12 @@ public class CookingView {
 
         progressLabel.setText("Paso " + (index + 1) + " de " + steps.size());
         progressBar.setProgress((double) (index + 1) / steps.size());
-        instructionLabel.setStyle(
-            "-fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: #3D2B1F; -fx-line-spacing: 8;");
         instructionLabel.setText(step.instruction() != null ? step.instruction() : "");
 
         prevBtn.setDisable(index == 0);
         boolean isLast = index == steps.size() - 1;
         nextBtn.setText(isLast ? "¡Finalizar!" : "Siguiente →");
         nextBtn.setOnAction(e -> nextStep());
-        nextBtn.setStyle(
-            "-fx-background-color: " + (isLast ? "#8DBF8A" : "#C17D52") +
-            "; -fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold; " +
-            "-fx-background-radius: 8; -fx-padding: 10 20; -fx-cursor: hand; -fx-min-width: 180px;");
 
         if (step.timerMinutes() != null && step.timerMinutes() > 0) {
             timerSecondsLeft = step.timerMinutes() * 60;
@@ -266,6 +248,11 @@ public class CookingView {
         } else {
             timerBox.setVisible(false); timerBox.setManaged(false);
         }
+    }
+
+    private static void mark(Region region, String styleClass, boolean on) {
+        region.getStyleClass().remove(styleClass);
+        if (on) region.getStyleClass().add(styleClass);
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────
@@ -290,10 +277,7 @@ public class CookingView {
             var step = steps.get(currentIndex);
             if (step.timerMinutes() != null) timerSecondsLeft = step.timerMinutes() * 60;
             timerRunning = false;
-            timerValueLabel.setStyle("-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: #3D2B1F;");
-            timerBox.setStyle(
-                "-fx-background-color: #FFF3E8; -fx-background-radius: 16; " +
-                "-fx-border-color: #E8C9A8; -fx-border-radius: 16; -fx-border-width: 1;");
+            mark(timerBox, "cooking-timer-done", false);
             updateTimerDisplay();
             updateTimerButton();
             return;
@@ -311,10 +295,7 @@ public class CookingView {
             if (timerSecondsLeft <= 0) {
                 timerRunning = false;
                 countdownTimer = null;
-                timerValueLabel.setStyle("-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: #C0392B;");
-                timerBox.setStyle(
-                    "-fx-background-color: #FDECEA; -fx-background-radius: 16; " +
-                    "-fx-border-color: #D4837A; -fx-border-radius: 16; -fx-border-width: 1;");
+                mark(timerBox, "cooking-timer-done", true);
                 toggleTimerBtn.setText("↺  Reiniciar");
                 SoundPlayer.play(SoundEffect.TIMER);
             }
