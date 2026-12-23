@@ -1,233 +1,354 @@
-Commit: cf94c8fff459f27c1b461b5db111c81b737fa13d
-Evidencia-SHA256: 05c5cd55b26813d9057e1b3b89dfa323952b26e24a540059dcc701e7d5b8f0e1
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: 0ee8af22d4c46f140222cc9bc5219d3220d2dbe8
+Evidencia-SHA256: f9467c6184a380c6b01f4bd987f7e4a560f931768d6082f943f6f89c52343c78
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-23-aviso-novedades-sync` · Ronda 1 de 3.
+**Tarea:** `fix-2026-12-23-aviso-novedades-sync` · Ronda 2 de 3.
 
-## 1. Hallazgos que impiden aprobar
+Los tres hallazgos que impedían aprobar en la primera ronda están resueltos. No he encontrado una regresión bloqueante introducida por las correcciones. Quedan riesgos de concurrencia relacionados con las marcas de lectura y algunas limitaciones de cobertura que pueden abordarse posteriormente.
 
-### R37 · Alta · Una escritura REST concurrente puede hacer desaparecer novedades pendientes
+## 1. Hallazgos nuevos
 
-**Ubicación:** `FamilyActivityService.java:37-46,93-103`, `FamilySectionActivityRepository.java:10`, `SyncService.java:273-278,336-345`.
+### R43 · Media · Una visita concurrente puede dar por vista actividad todavía sin confirmar
 
-La comprobación `actorUpToDate` y la actualización de la actividad compartida se realizan sin bloqueo exclusivo sobre la fila de actividad. Tampoco hay control optimista de versión en esa entidad.
+**Ubicación:** `FamilyActivityService.java:46-53,85-88,99-102`, `UserSectionLastSeenRepository.java:18-23`, `SyncService.java:338`.
 
-El bloqueo de familia ordena las subidas entre sí. Las escrituras REST sobre recetas diferentes pueden seguir ejecutándose simultáneamente.
-
-**Escenario concreto**
-
-1. A y B están al día en recetas. Las filas de actividad y lectura ya existen.
-2. A sube una receta mediante `push`. Obtiene el instante `t1` y comprueba que está al día.
-3. B modifica otra receta mediante REST. Obtiene `t2 > t1`, comprueba que está al día y confirma su transacción.
-4. A guarda posteriormente la actividad con `t1` y marca su propia lectura con `t1`.
-5. La actividad compartida queda en `t1`. A figura al día y B tiene una lectura en `t2`.
-
-Ambos pueden quedarse sin aviso persistente del cambio ajeno. Las dos modificaciones de recetas se han confirmado correctamente.
-
-Este escenario es independiente de la colisión conocida de claves primarias. Puede ocurrir con todas las filas previamente creadas.
-
-**Origen:** la posibilidad de sobrescribir actividad concurrente ya existía entre escrituras REST. El parche incorpora `push` a esa carrera y basa la nueva conservación de novedades pendientes en una lectura que puede quedar obsoleta.
-
-**Propuesta mínima:** serializar la lectura y actualización de la actividad de cada familia y sección desde el servicio común, tanto para REST como para `push`. Obtener el instante después de adquirir el bloqueo y utilizar la misma entidad protegida para decidir si el actor estaba al día. Resolver también el caso de fila inexistente sin introducir órdenes de bloqueo incompatibles.
-
-Añadir una prueba concurrente con dos editores, dos recetas diferentes, actividad preexistente y ambas operaciones confirmadas. Comprobar que ambos conservan el aviso ajeno.
-
-### R38 · Media · Un reenvío combinado con el borrado repetido de una foto puede generar una novedad inexistente
-
-**Ubicación:** `SyncService.java:333-339,364-365,409-410,1041-1048`, `RecipeEntity.java:238-239`, `RecipePhotoEntity.java:205-210`.
-
-La detección utiliza el `updatedAt` final de la receta confirmada. Ese instante también puede cambiar como efecto secundario de operaciones sobre fotografías.
+**Origen:** comportamiento anterior en REST, extendido ahora a la sincronización. El bloqueo nuevo resuelve la concurrencia entre escritores, pero las visitas explícitas siguen utilizando un reloj independiente.
 
 **Escenario concreto**
 
-1. Existe una receta borrada cuya fotografía también está borrada por la cascada.
-2. Otro miembro marca las recetas como vistas.
-3. Llega un lote con el alta reenviada de esa receta sin versión base y el borrado de la fotografía ya borrada, también sin versión base.
-4. `upsertRecipe` devuelve la receta borrada sin modificarla.
-5. `photo.softDelete()` no modifica la fotografía, pero `touchRecipe()` actualiza igualmente la fecha del padre.
-6. El ACK de la receta se construye después de procesar las fotografías. `anyChanged` considera reciente esa fecha y registra actividad `RECIPE`.
+1. A sube una receta. El servidor obtiene el instante `t1` bajo el bloqueo de actividad.
+2. La transacción de A todavía no ha confirmado. Puede estar registrando otra sección del mismo lote.
+3. B consulta recetas y recibe el estado anterior, que todavía no contiene el cambio de A.
+4. B marca la sección como vista. `markSeen` guarda `t2 > t1` sin comprobar qué actividad era visible.
+5. A confirma su transacción.
+6. La consulta posterior de B compara `t1` con `t2` y devuelve `false`.
 
-No hay una nueva receta, edición, cambio de contenido efectivo ni borrado nuevo que justifique el aviso.
+B puede quedarse sin aviso persistente de una modificación que todavía no podía consultar cuando marcó la sección.
 
-Existe una variante equivalente con el borrado repetido de un ingrediente o paso ya eliminado y el reenvío de su receta borrada (`SyncService.java:455-460,500-505`).
+La señal en vivo posterior podría compensarlo, pero depende de la conexión del cliente.
 
-**Origen:** las actualizaciones indirectas de la fecha del padre son anteriores. El falso aviso lo introduce la nueva interpretación del ACK.
+**Propuesta mínima:** hacer que la visita explícita registre la última actividad confirmada visible para esa familia y sección, evitando adelantar la lectura mediante el reloj de pared. Añadir una prueba con dos transacciones independientes y una escritura retenida antes del commit.
 
-**Propuesta mínima:** registrar explícitamente si cada operación admitida produjo un cambio relevante para su sección. Mantener el ACK final y la política actual de versiones. Evitar que una modificación indirecta de `updatedAt` determine por sí sola la actividad.
+El reconocimiento exacto de lo que realmente descargó el cliente requeriría estudiar el contrato por separado.
 
-Añadir una prueba del lote descrito y comprobar que el estado de actividad permanece intacto.
+**Destino:** tarea posterior de coherencia de avisos. No impide aprobar esta corrección.
 
-### R39 · Alta · Un fallo de publicación posterior al commit puede convertir una subida confirmada en una respuesta de error
+### R44 · Baja · La actualización atómica de la última visita permite retroceder su marca temporal
 
-**Ubicación:** `FamilyActivityService.java:58-68`, `FamilyActivityRealtimePublisher.java:23-24`, `SyncService.java:336-348`.
+**Ubicación:** `UserSectionLastSeenRepository.java:18-23`, `FamilyActivityService.java:46-50,85-88`.
 
-La publicación se registra correctamente para después del commit. Sin embargo, `afterCommit()` invoca directamente `convertAndSend` sin aislar las excepciones de mensajería.
+**Origen:** la posibilidad de sobrescribir una lectura más reciente existía anteriormente. La sentencia nativa resuelve la colisión de inserciones, pero conserva esa posibilidad.
 
 **Escenario concreto**
 
-1. Un cliente sube una edición con `baseSyncVersion = N`.
-2. PostgreSQL confirma la edición, su nueva versión y la actividad.
-3. La publicación lanza una excepción de ejecución.
-4. La excepción puede propagarse al llamador cuando la transacción ya está confirmada. El cliente puede recibir un error en lugar del ACK.
-5. Si reintenta con la versión `N`, la comprobación de conflicto puede devolver 409 porque el servidor ya guardó `N+1`.
+1. Dos dispositivos del mismo usuario marcan la sección como vista.
+2. El primero obtiene `t1` y queda temporalmente detenido antes de ejecutar la sentencia.
+3. El segundo obtiene `t2 > t1` y confirma.
+4. El primero ejecuta posteriormente su `ON CONFLICT DO UPDATE`.
+5. `EXCLUDED.last_seen_at` reemplaza `t2` por `t1`.
 
-En un lote con varias secciones, una excepción también puede impedir que se ejecuten las publicaciones posteriores.
+Si existe actividad entre ambos instantes, puede reaparecer un aviso ya descartado.
 
-**Origen:** el comportamiento del publicador ya existía para REST. Este parche introduce esa dependencia en el camino de confirmación de `push`, donde el ACK es especialmente importante para la sincronización offline.
+**Propuesta mínima:** conservar el mayor de ambos instantes en la actualización.
 
-**Propuesta mínima:** aislar los fallos de mensajería dentro de cada publicación posterior al commit, registrarlos sin contenido familiar ni credenciales y preservar la respuesta confirmada. La actividad persistente permite recuperar el estado mediante consulta.
+```sql
+ON CONFLICT (user_id, family_id, section)
+DO UPDATE SET last_seen_at = GREATEST(
+    user_section_last_seen.last_seen_at,
+    EXCLUDED.last_seen_at
+)
+```
 
-Añadir una prueba con publicador que lance una excepción, transacción real y comprobación del ACK, versión persistida y actividad.
+Añadir una prueba que aplique deliberadamente las marcas en orden temporal inverso.
 
-## 2. Hallazgos que pueden tratarse posteriormente
+Conviene resolverlo conjuntamente con R43 para mantener una semántica uniforme.
 
-### R40 · Media · Un alta idéntica reenviada sobre una fila viva vuelve a encender el aviso
+**Destino:** posterior. No afecta a la integridad de las recetas ni provoca una colisión de clave primaria.
 
-**Ubicación:** `SyncService.java:409-439,478-488,521-529,678-686,1002-1008,1102-1109`, `RecipeEntity.java:242-264`.
+### R45 · Baja · La prueba concurrente no reproduce el recorrido completo REST frente a sincronización
 
-Si se pierde la respuesta de un alta y el cliente vuelve a enviar exactamente los mismos datos sin versión base, las entidades vivas vuelven a ejecutar `applySync` o `update`. Esas operaciones incrementan la versión y actualizan la fecha aunque los valores sean iguales.
+**Ubicación:** `FamilyActivityControllerTest.java:194-227`.
 
-Si otro miembro ya había consultado la sección entre ambos envíos, volverá a recibir el aviso.
+**Origen:** prueba incorporada en esta ronda.
 
-**Origen:** la política de última escritura sobre filas vivas es anterior y está documentada en `SyncService.java:1102-1106`. El aviso repetido es nuevo.
+El comentario describe una subida y un cambio directo simultáneos. La prueba ejecuta dos llamadas a `FamilyActivityService.recordActivity`, preparando manualmente la fila y el bloqueo de la primera transacción.
 
-**Propuesta mínima:** precisar en la documentación que actualmente se excluyen los reenvíos de altas sobre filas borradas, no todos los reenvíos. Abordar la idempotencia de escrituras idénticas en una tarea específica, conservando el comportamiento de los reenvíos que sí contienen modificaciones legítimas.
+La prueba aporta evidencia útil sobre la serialización del servicio común, tanto con actividad inicial como existente. Sin embargo:
 
-No lo considero bloqueante por sí solo dado el alcance explícito de esta ronda y la política de sincronización existente.
+- No ejecuta simultáneamente `SyncService.push` y una escritura REST.
+- No reproduce la combinación completa de bloqueos de familia, receta, sección y última visita.
+- El segundo participante tiene el rol `MEMBER`, aunque las rutas reales de escritura exigen `OWNER` o `ADMIN`.
+- El vencimiento de 500 ms comprueba que la segunda operación no ha terminado, pero por sí solo no demuestra que haya alcanzado el bloqueo de PostgreSQL.
 
-### R41 · Media · Las primeras escrituras simultáneas pueden abortar una operación válida
+**Escenario concreto:** una futura modificación que invirtiera el orden de adquisición de los bloqueos en `RecipeService` podría introducir un interbloqueo sin que esta prueba lo detectara.
 
-**Ubicación:** `FamilyActivityService.java:40-46,76-81`, `V20__create_family_activity_schema.sql:1-17`.
+**Propuesta mínima:** conservar esta prueba y añadir otra con propietario y administrador, dos recetas distintas y llamadas reales a los servicios de sincronización y REST. Comprobar que ambas confirman, que persisten las dos modificaciones y que ambos usuarios conservan el aviso ajeno.
 
-Confirmo el límite comunicado en el encargo.
+**Destino:** posterior. La inspección del orden actual de los llamadores no revela esa inversión.
 
-Las claves primarias son correctas:
+## 2. Resolución de los hallazgos de la ronda 1
 
-- `family_section_activity`: `(family_id, section)`.
-- `user_section_last_seen`: `(user_id, family_id, section)`.
+| ID | Estado | Comprobación |
+|---|---|---|
+| R37 | **Resuelto** | La decisión sobre novedades pendientes se toma utilizando la fila de actividad bloqueada. El instante se obtiene después de adquirir el bloqueo. |
+| R38 | **Resuelto** | La selección de secciones ya no depende de la fecha del ACK. Un borrado repetido de fotografía, ingrediente o paso no activa por sí mismo el aviso. |
+| R39 | **Resuelto** | Cada publicación captura y registra las excepciones de ejecución. El fallo de mensajería no se propaga al llamador ni interrumpe las demás publicaciones. |
+| R40 | **Pendiente declarado** | El reenvío de un alta idéntica sobre una fila viva sigue reescribiéndola y activando el aviso. |
+| R41 | **Resuelto** | Las dos inserciones iniciales tienen tratamiento atómico de conflictos sobre sus claves primarias respectivas. |
+| R42 | **Resuelto** | Se ha eliminado la comparación entre el inicio del lote y las fechas de sus respuestas. |
+| H38 | **Resuelto** | El `EnumSet` recoge directamente las operaciones relevantes. Las modificaciones indirectas de la fecha del padre han dejado de determinar el aviso. |
+| H39 | **Parcialmente resuelto** | El relevo de coordinación posterior al commit revisado precisa los reenvíos y el efecto en REST. `docs/roadmap.md:19` sigue describiendo únicamente las recetas. |
+| H40 | **Resuelto en su alcance** | Se serializan las escrituras sobre la actividad y se eliminan las consultas duplicadas señaladas. Persisten los límites temporales indicados en R43 y R44. |
+| H41 | **Parcialmente resuelto** | Hay integración con dos editores, rechazo 409 y prueba unitaria de ausencia de última visita. Sigue faltando cobertura específica de algunos casos negativos y de ediciones y borrados de despensa y notas. |
 
-Dos transacciones que observen simultáneamente una fila inexistente pueden intentar insertarla. Una puede fallar y provocar el rollback completo.
+La parte pendiente de H39 y H41 no impide aprobar.
 
-La segunda tabla también puede verse afectada por una primera llamada simultánea a `markSeen` desde otro dispositivo del mismo usuario.
+## 3. Comportamiento funcional
 
-**Origen:** anterior en REST y extendido ahora a `push`. Dos `push` de una misma familia están serializados, lo que reduce los casos posibles.
+Comprobado mediante inspección del código del commit solicitado.
 
-**Propuesta mínima:** inicialización atómica de las filas y actualización bajo una estrategia de concurrencia común. Conviene resolverlo junto con R37. Si queda separado, documentar la posibilidad de error transitorio y comprobar el reintento.
-
-No he verificado el comportamiento de reintento de las aplicaciones publicadas.
-
-### R42 · Baja · La comparación temporal depende del reloj de pared
-
-**Ubicación:** `SyncService.java:278,336-345,364-365`.
-
-El uso de `>=` es adecuado para aceptar cambios realizados en el mismo instante representable que `startedAt`. Los cinco tipos de ACK relevantes obtienen la fecha de entidades gestionadas por el servidor.
-
-Sin embargo, `Instant.now()` no garantiza monotonía.
-
-Un retroceso del reloj durante una subida puede dejar una modificación efectiva con fecha anterior al inicio. Una fila antigua con fecha adelantada puede superar el umbral sin haber cambiado.
-
-**Origen:** dependencia nueva para decidir la actividad. El uso de fechas de servidor en las entidades es anterior.
-
-**Propuesta mínima:** aprovechar la corrección de R38 para decidir mediante el resultado efectivo de las operaciones. Sustituir `>=` por `>` no resuelve el problema y podría omitir cambios legítimos.
-
-## 3. Comportamientos correctos comprobados por inspección
-
-| Caso | Resultado |
+| Operación aceptada por `push` | Actividad resultante |
 |---|---|
-| Alta, edición y borrado efectivo de receta | Registra `RECIPE`. |
-| Ingredientes o pasos sin receta incluida en el lote | Registra `RECIPE` mediante sus propios ACK. |
-| Despensa y notas | Registran `STOCK` y `NOTE` respectivamente. |
-| Varias filas modificadas de una sección | Una llamada a `recordActivity` por sección. |
-| Lote con varias secciones modificadas | Cada sección se evalúa independientemente. |
-| Borrado de identificador desconocido | La operación devuelve vacío y no genera actividad. |
-| Alta reenviada sobre una fila borrada, aislada | Conserva la fecha anterior y normalmente no genera actividad. |
-| Borrado en cascada de receta activa | El cambio del padre basta para registrar `RECIPE`. |
-| Compra, menús y favoritos aislados | No registran actividad. |
-| Fotografías aisladas | No registran actividad. Existe la excepción de lote mixto de R38. |
-| Conflicto 409 o validación 400 durante el procesamiento | Interrumpen el método antes de registrar actividad. |
-| Rollback posterior al registro | La actividad se revierte y `afterCommit` no se ejecuta. |
-| Actor con novedades previas, ejecución secuencial | Conserva su última lectura. |
-| Actor previamente al día, ejecución secuencial | Actualiza su lectura con el mismo instante que la actividad. |
+| Alta o edición de receta | `RECIPE` |
+| Alta o edición de ingrediente o paso, incluso sin incluir la receta en el lote | `RECIPE` |
+| Borrado efectivo de receta | `RECIPE` |
+| Borrado efectivo de ingrediente o paso | `RECIPE` |
+| Alta, edición o borrado efectivo de despensa | `STOCK` |
+| Alta, edición o borrado efectivo de nota | `NOTE` |
+| Borrado desconocido | Ninguna |
+| Borrado repetido sin conflicto de versión | Ninguna por esa operación |
+| Alta reenviada sobre una fila borrada, sin versión base | Ninguna por esa operación |
+| Alta idéntica reenviada sobre una fila viva | Vuelve a avisar, R40 |
+| Fotografías, favoritos, compra o menús exclusivamente | Ninguna |
+| Varios cambios en la misma sección | Una anotación de actividad |
+| Lote con cambios en las tres secciones | Una anotación por sección |
+| Lote rechazado con 409 o 400 | Ninguna actividad confirmada |
+| Usuario sin permiso de escritura | Rechazo antes de registrar actividad |
 
-### Permisos y aislamiento familiar
+Referencias principales en `SyncService.java:269-352,390-530,650-692,984-1019,1046-1059,1118-1126`.
 
-`SyncController.java:37-43` obtiene la identidad de la autenticación. `SyncService.java:268-278,538-546` exige pertenencia activa con rol `OWNER` o `ADMIN`.
+### Borrados y cascadas
 
-Las nuevas llamadas utilizan el `familyId` autorizado y el `userId` autenticado. `FamilyActivityController.java:29-58` comprueba la pertenencia para consultar y marcar como vista una sección.
+`SyncService.java:400-407,556-563` conserva el borrado en cascada de ingredientes, pasos y fotografías. El aviso se registra por la transición efectiva de la receta viva a borrada.
 
-No identifico una ampliación de permisos introducida por el parche. La señal contiene únicamente la sección y utiliza el canal de la familia correspondiente.
+Los borrados repetidos de ingredientes y pasos todavía pueden modificar `updatedAt` del padre mediante `touchRecipe`. Es un comportamiento anterior que ya no causa el falso aviso de R38.
 
-La recepción de la señal en vivo por el propio actor queda fuera del veredicto, conforme al encargo del sprint 2.3.
+Una versión base obsoleta puede producir 409 incluso en un borrado repetido, porque la comprobación de conflicto precede a la comprobación del estado borrado. Se conserva la política de sincronización existente.
 
-### Coste
+### Conservación de novedades pendientes
 
-El recorrido adicional de los ACK es lineal en el tamaño del lote y utiliza cortocircuito. Hay como máximo tres registros de actividad por subida.
+En `FamilyActivityService.java:42-53`:
 
-Con filas existentes, un actor al día puede realizar cuatro consultas explícitas de repositorio por sección modificada, además de las escrituras. Se consulta dos veces la actividad y dos veces la lectura del actor.
+- Si quien escribe ya estaba al día, su última visita avanza junto con la actividad.
+- Si tenía novedades pendientes, conserva su última visita.
+- Si nunca había visitado la sección y existía actividad previa, conserva el aviso.
+- Si es la primera actividad, la inicialización con `Instant.EPOCH` permite dejar al autor al día.
 
-El coste está acotado por sección y no introduce una consulta adicional por elemento. Es razonable, aunque la corrección de R37 permite eliminar lecturas redundantes y reducir el tiempo de retención de bloqueos.
+La regla se aplica tanto a sincronización como a los llamadores REST existentes.
 
-## 4. Evaluación de las pruebas
+## 4. SQL nativo y contexto de persistencia
 
-Las pruebas nuevas aportan cobertura útil. No demuestran por sí solas todos los casos solicitados.
+### Claves únicas
 
-| Evidencia | Cobertura y límites |
+He contrastado las sentencias con `V20__create_family_activity_schema.sql:1-17`.
+
+| Tabla | Clave primaria | Corrección |
+|---|---|---|
+| `family_section_activity` | `(family_id, section)` | Coincide con `ON CONFLICT` |
+| `user_section_last_seen` | `(user_id, family_id, section)` | Coincide con `ON CONFLICT` |
+
+Las columnas obligatorias están cubiertas. Las fechas son `timestamptz` y las secciones se escriben mediante `section.name()`, coherente con `EnumType.STRING`.
+
+Las sentencias utilizan parámetros enlazados. No requieren modificación del esquema.
+
+### Entidades gestionadas
+
+`FamilySectionActivityRepository.java:20-32` y `UserSectionLastSeenRepository.java:18-28`.
+
+La sentencia nativa de última visita puede dejar desactualizada una instancia de `UserSectionLastSeenEntity` que ya estuviera en el contexto de persistencia.
+
+He comprobado el recorrido actual:
+
+1. Se consulta la última visita.
+2. Se ejecuta, cuando procede, la actualización nativa.
+3. No se vuelve a consultar ni modificar esa instancia para la misma sección dentro del recorrido.
+4. La actividad se actualiza mediante la entidad gestionada y bloqueada.
+5. El `EnumSet` evita repetir la misma sección en el lote.
+
+No encuentro una sobrescritura posterior de la última visita ni una lectura obsoleta que afecte al resultado actual.
+
+No recomiendo añadir `clearAutomatically = true` indiscriminadamente. Podría desvincular otras entidades gestionadas durante la transacción de sincronización.
+
+Esta conclusión depende de los llamadores actuales. Si en el futuro se reutiliza la última visita dentro de la misma transacción después de la sentencia nativa, habrá que revisar su sincronización con el contexto.
+
+## 5. Transacciones, bloqueos y relojes
+
+### Orden de bloqueos
+
+| Recorrido | Orden observado |
 |---|---|
-| `FamilyActivityControllerTest.java:82-108` | Comprueba altas por sección, ingredientes, pasos, borrado de ingrediente y receta, y diferenciación entre actor y otro miembro. |
-| `FamilyActivityControllerTest.java:110-125` | Comprueba reenvío de alta borrada, borrado desconocido y compra sin aviso. Utiliza peticiones separadas. |
-| `FamilyActivityServiceTest.java:76-103` | Comprueba con mocks la conservación de la lectura anterior y su avance cuando el actor estaba al día. |
-| `SyncServiceTest.java:64-88` | Adapta la construcción del servicio. No incorpora comprobaciones nuevas de actividad. |
-| `SyncControllerTest.java:163-198,603-658` | Aporta cobertura previa de cascadas y reenvíos sin resurrección. No comprueba el estado de actividad resultante. |
-| `FamilyActivityRealtimePublisherTest.java:12-22` | Comprueba destino y contenido del mensaje. No demuestra el comportamiento ante rollback o fallo de publicación. |
+| `SyncService.push` | Familia → filas de negocio → actividad por sección → última visita cuando corresponda |
+| `RecipeService` | Escritura de receta y contenido → actividad → última visita |
+| `StockItemService` | Escritura de despensa → actividad → última visita |
+| `FamilyNoteService` | Escritura de nota → actividad → última visita |
+| Visita explícita | Última visita |
 
-**Pruebas prioritarias para la siguiente ronda**
+Referencias:
 
-1. R37 con dos editores concurrentes, operaciones REST y `push` sobre filas distintas y actividad previamente existente.
-2. R38 con lote mixto de operaciones sin cambios efectivos y comprobación del aviso.
-3. R39 con fallo simulado del publicador después de confirmar.
-4. Lote válido de varias secciones con varias filas por sección, verificando exactamente una publicación por sección.
-5. Lote con una modificación válida seguida de un 409 o 400, comprobando datos, actividad y ausencia de publicaciones.
-6. Dos editores reales en integración. Uno deja novedades pendientes al otro y este último sube cambios en segundo plano.
+- `SyncService.java:269-279,337-352,362-388`.
+- `RecipeService.java:79-97,106-120,123-135`.
+- `StockItemService.java:53-69,78-107`.
+- `FamilyNoteService.java:62-76,86-103`.
+- `FamilyActivityService.java:39-53,85-88`.
 
-Las ocho mutaciones comunicadas son evidencia declarada por el implementador. Los archivos proporcionados no contienen los ocho parches individuales y sus resultados, por lo que no puedo corroborarlas independientemente.
+Las operaciones REST revisadas tienen transacción de escritura y registran la actividad al final. No he encontrado una adquisición posterior explícita de bloqueos de negocio que invierta el orden.
 
-## 5. Validación ejecutada
+Los `push` de una misma familia mantienen la serialización previa mediante `findLockedById`. Para las secciones, `EnumSet` proporciona el orden estable de `FamilySection.java:3-6`, `RECIPE`, `NOTE`, `STOCK`.
 
-- Comprobado el rango Git solicitado y el contenido del commit revisado.
-- Comparado `diff-tarea.patch` con el diff de `backend/` del rango. Coincidencia completa por líneas.
-- Verificado que los cinco archivos del backend coinciden con `owned_paths`.
-- Verificado el SHA-256 de `evidencia.json`. Coincide con el encargo y el registro.
-- Verificado que la evidencia identifica el commit solicitado y la ejecución Maven con código de salida 0.
-- Recalculado el total de `tests.txt` sobre 41 clases de pruebas. **292 pruebas, 0 omitidas, 0 fallos y 0 errores.**
-- Revisado `scan.txt`. Semgrep registra cero hallazgos. TruffleHog registra tres coincidencias no verificadas fuera del backend modificado, sin bloqueantes.
-- Ejecutado `git diff --check` sobre el rango del backend, sin incidencias.
-- Consultadas las colas de gobernanza con Node 24.24.0.
-- Revisados los servicios, entidades, repositorios, controladores, migración de actividad y pruebas relevantes directamente en el commit indicado.
+La inicialización con `ON CONFLICT DO NOTHING`, seguida de lectura bloqueada, evita depender de una consulta previa que pudiera observar simultáneamente la ausencia de fila.
 
-El rango contiene también cambios de coordinación en `HANDOFF.md` y `.agents/review-ledger.yaml`. Los cambios funcionales están limitados al backend.
+El análisis estático es favorable. La ausencia de interbloqueos bajo todas las combinaciones reales no queda demostrada por las pruebas aportadas, como recoge R45.
 
-## 6. Validación no ejecutada
+### Relojes y precisión
 
-- No he ejecutado Maven, compilación ni pruebas del servidor, conforme al encargo.
-- No he reproducido experimentalmente las carreras de concurrencia ni los fallos de mensajería. Los escenarios anteriores proceden del análisis estático.
-- No he ejecutado Semgrep, TruffleHog ni las mutaciones. He revisado la evidencia aportada.
-- No he probado las aplicaciones publicadas 1.4.1 y 1.5.0 contra el servidor.
-- No he revisado iOS.
-- `--authorship` no pudo finalizar. El entorno de solo lectura rechazó la creación del directorio temporal con `EPERM`. No declaro esa comprobación superada.
-- No he modificado archivos, realizado commits, lanzado subagentes ni consultado informes de otros revisores.
+La corrección de R42 es efectiva. La decisión de registrar actividad ha dejado de depender de una comparación temporal entre el inicio del lote y sus ACK.
 
-## 7. Decisión de integración
+El cálculo persistente de novedades sigue utilizando `Instant.now()` e `isAfter`, como anteriormente.
 
-**Impiden aprobar R37, R38 y R39.** Afectan respectivamente a la conservación de novedades concurrentes, la exactitud del aviso y la entrega fiable de la confirmación de sincronización.
+Dos instantes iguales a la precisión almacenada por PostgreSQL o un retroceso del reloj del servidor podrían impedir que una nueva actividad resulte estrictamente posterior a una visita anterior.
 
-R40, R41 y R42 pueden gestionarse posteriormente, aunque R41 y R42 encajan directamente en las correcciones propuestas.
+Obtener la hora después del bloqueo reduce el problema de orden entre escritores, pero no convierte el reloj de pared en monótono.
 
-Recomiendo mantener la tarea sin integrar hasta disponer de las correcciones, evidencia vigente y una nueva revisión independiente. La integración despliega directamente en producción.
+Es un límite anterior del modelo temporal de actividad. Puede abordarse posteriormente junto con R43 y R44 mediante una política coherente de marcas crecientes.
 
-**Revisiones pendientes:** Codex, nueva ronda tras las correcciones. Google Antigravity, ronda 1 según el registro consultado.
+### Confirmación y publicación
+
+`FamilyActivityService.java:63-82`.
+
+La publicación se registra mediante `afterCommit` cuando existe sincronización transaccional. En los recorridos revisados, actividad y modificación de negocio comparten la transacción.
+
+- Un rollback no debe ejecutar la publicación posterior a la confirmación.
+- Un fallo de mensajería queda aislado por sección.
+- La actividad persistente permite recuperar el aviso por consulta aunque falle la señal.
+- La publicación continúa siendo síncrona después del commit. Una demora de mensajería todavía puede retrasar la respuesta.
+
+No se introduce una garantía de entrega de la señal en vivo. Tampoco se requiere para resolver esta tarea.
+
+## 6. Permisos, aislamiento y compatibilidad
+
+He comprobado los siguientes puntos:
+
+- `SyncController.java:43` utiliza la identidad autenticada.
+- `SyncService.java:539-547` exige pertenencia activa con rol `OWNER` o `ADMIN`.
+- La actividad recibe el identificador de familia del recorrido autorizado.
+- Las consultas y las claves de actividad incluyen la familia.
+- `FamilyActivityController.java:28-58` comprueba pertenencia activa al consultar o marcar novedades.
+- `ChatStompAuthChannelInterceptor.java:124-128,168-183` contempla la suscripción al canal de actividad familiar.
+- `FamilyActivityRealtimePublisher.java:19-24` publica la sección en el canal de la familia, sin incluir el contenido de recetas, despensa o notas.
+
+No he identificado un cambio en el aislamiento familiar atribuible al parche.
+
+Se conserva el contrato de sincronización y el esquema de base de datos. El cambio funcional afecta también a las aplicaciones publicadas que utilicen estas rutas, especialmente a la conservación de avisos pendientes tras una escritura REST.
+
+La recepción de la señal propia permanece fuera del alcance acordado para esta tarea.
+
+La compatibilidad práctica con 1.4.1 y 1.5.0 continúa sin verificarse en ejecución.
+
+## 7. Coste
+
+El coste adicional de actividad está acotado por el número de secciones, con un máximo de tres por lote.
+
+Por sección se realizan previsiblemente:
+
+- Una inicialización nativa con tratamiento de conflicto.
+- Una lectura bloqueada de actividad.
+- Una lectura de última visita.
+- Una actualización nativa de última visita cuando el autor estaba al día.
+- Una actualización de actividad al persistir los cambios.
+
+Esto supone aproximadamente cuatro o cinco sentencias por sección, sujetas al comportamiento de Hibernate y al vaciado del contexto de persistencia.
+
+No aparece una consulta adicional de actividad por cada ingrediente, paso o elemento del lote.
+
+La principal contrapartida es la retención del bloqueo de actividad hasta el final de la transacción y la posible espera entre escrituras REST y sincronización. Es razonable para el volumen familiar previsto. No dispongo de mediciones de carga.
+
+## 8. Evaluación de las pruebas
+
+| Prueba | Qué demuestra | Límite |
+|---|---|---|
+| `FamilyActivityControllerTest.java:104-128` | Avisos por sección y por usuario para varias altas y borrados | No cubre todas las ediciones ni los borrados de despensa y notas |
+| `:131-145` | Reenvío de receta borrada, borrado desconocido y compra sin aviso | No cubre todos los tipos de reenvío |
+| `:148-157` | Ambos editores conservan novedades después de dos subidas sucesivas | Comprueba el resultado mediante el servicio |
+| `:160-173` | Conflicto 409 después de procesar una receta sin dejar aviso visible | No comprueba directamente la ausencia de la receta ni la publicación |
+| `:177-192` | Reenvío de receta borrada combinado con borrado repetido de ingrediente | Reproduce una variante de R38, no específicamente la fotografía |
+| `:196-227` | Serialización de actividad inicial y existente | Limitación descrita en R45 |
+| `FamilyActivityServiceTest.java:42-55` | Conservación de novedades con visita anterior o inexistente | Prueba unitaria con repositorios simulados |
+| `:58-68` | Autor previamente al día | Prueba unitaria |
+| `:78-95` | Dos publicaciones fallidas no propagan la excepción | Invoca manualmente los callbacks, sin una confirmación HTTP real |
+
+Las pruebas nuevas respaldan las correcciones principales. No considero demostrado mediante ejecución específica el conjunto completo de combinaciones de 400, 403, lotes mixtos positivos, actividades simultáneas REST y `push`, y visitas concurrentes.
+
+La estructura transaccional y el recorrido del código respaldan los casos de rechazo examinados.
+
+## 9. Validación ejecutada y no ejecutada
+
+### Ejecutada por Codex
+
+- Lectura del commit solicitado y comparación con la base y con `cf94c8f`.
+- Comparación de los dos parches aportados con los diffs de Git correspondientes al backend. Ambos coinciden tras normalizar los finales de línea.
+- `git diff --check` del rango para `backend/`, sin incidencias.
+- Comprobación del SHA-256 de `evidencia.json`, coincidente con el solicitado.
+- Comprobación de que la evidencia aportada coincide con el objeto registrado en Git y con el commit validado del registro.
+- Comprobación de los ocho archivos de backend declarados.
+- Comprobación de que el commit posterior de coordinación no modifica el backend.
+- Recuento de `tests.txt` con **294 pruebas en 41 clases, cero omitidas, cero fallos y cero errores**.
+- Lectura de `scan.txt` con cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a URI de ejemplo.
+- Consulta de las tres colas de revisión.
+- Revisión estática de servicios, repositorios, entidades, migración V20, llamadores REST, publicación y pruebas.
+
+El validador `--authorship` no pudo finalizar. El entorno de solo lectura rechazó la creación de su directorio temporal con `EPERM`. No atribuyo este fallo al parche.
+
+### Evidencia aportada por el implementador
+
+El fichero de evidencia registra la ejecución de Maven sobre el commit solicitado, con código de salida cero y duración de 739.384 ms.
+
+Los resultados aportados son coherentes con el resumen de 294 pruebas. No he reproducido independientemente esa ejecución.
+
+### No ejecutada por Codex
+
+- Pruebas Maven del servidor ni compilación.
+- Pruebas independientes contra PostgreSQL.
+- Reproducción de los trece errores introducidos deliberadamente.
+- Semgrep, TruffleHog ni un comprobador OWASP independiente.
+- Pruebas con emulador sobre la segunda ronda.
+- Pruebas con las aplicaciones publicadas 1.4.1 y 1.5.0.
+- Pruebas de carga, inversión del reloj o concurrencia adicional.
+- Gate de integración, despliegue o comprobaciones de producción.
+
+iOS queda fuera del ámbito solicitado.
+
+No he modificado archivos, realizado commits ni lanzado subagentes.
+
+## 10. Decisión de cierre de la revisión
+
+**Bloqueantes abiertos por Codex: 0.**
+
+Pueden pasar a una tarea posterior:
+
+- **R40:** aviso duplicado por reenvío de un alta viva.
+- **R43:** visita simultánea con actividad todavía sin confirmar.
+- **R44:** retroceso de la última visita.
+- **R45:** cobertura concurrente completa REST y sincronización.
+- Ajustes pendientes de documentación y cobertura de H39 y H41.
+
+Recomiendo conservar R43 y R44 junto al trabajo posterior de coherencia de avisos y añadir la prueba de R45 antes de ampliar los recorridos que registran actividad.
+
+**Revisión pendiente:** Google Antigravity, ronda 2, ámbito de diseño, privacidad, aplicaciones publicadas y despliegue. El registro consultado mantiene ambas plazas pendientes hasta incorporar sus informes.
+
+La aprobación con reservas corresponde al ámbito de corrección de Codex. La integración y el despliegue quedan sujetos al cierre de la gobernanza del proyecto.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
