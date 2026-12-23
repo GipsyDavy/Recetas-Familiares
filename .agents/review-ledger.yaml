@@ -884,7 +884,7 @@ tasks:
     name: "Android avisa cuando un cambio propio pierde contra otro dispositivo, también en listas con mucho historial"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "889fca97f1bd0f9e3472a4ec5a9b356ab9fb8758"
     validated_commit: "b7b187f9adaf428d11c640e5803aebb9a35ee13f"

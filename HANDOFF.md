@@ -67,7 +67,9 @@ Rama `fix/aviso-cambios-descartados`, en el worktree `C:\tmp\w23b`, desde `main`
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
   - Publicada con Room 6, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Revisión:** aprobada con reservas en la ronda 1 por [Codex](docs/operations/validation/fix-2026-12-23-avisos-sin-tope/codex.md) (R200 y R201, Bajas) y por
+  [Antigravity](docs/operations/validation/fix-2026-12-23-avisos-sin-tope/antigravity.md) (sin hallazgos nuevos), sin bloqueantes. El destino de cada reserva está en la hoja de ruta.
+- **Siguiente paso:** fusionar la PR con la CI en verde. No despliega nada. Después, el sprint 2.3c.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
