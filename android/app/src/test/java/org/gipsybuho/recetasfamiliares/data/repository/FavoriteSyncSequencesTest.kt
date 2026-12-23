@@ -36,7 +36,7 @@ import retrofit2.Response
  * mientras se sincroniza, en todos los órdenes posibles, sepa o no lo que otra había hecho antes. Lo último que se hizo
  * tiene que quedar igual en el móvil y en el servidor, y sin nada pendiente de subir. Si después otra persona
  * la marca o la quita, tiene que quedar como la dejó ella.
- * Son 729 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez. Las que empiezan igual
+ * Son 1331 secuencias por punto de partida, y una clase para cada uno, para que corran a la vez. Las que empiezan igual
  * comparten esos pasos: se guarda cómo estaba todo y se vuelve ahí. Si dos llegan al mismo estado, salvo identificadores
  * y horas exactas, lo que sigue es igual y se prueba una vez.
  */
@@ -45,7 +45,8 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
 
     private enum class Step {
         TOGGLE, SYNC, SYNC_WITH_LOST_RESPONSE, TOGGLE_WHILE_SYNCING, TOGGLE_BEFORE_THE_PUSH_ARRIVES,
-        TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING, TOGGLE_WHILE_PULLING, PUSH_NEVER_ARRIVES
+        TOGGLE_BEFORE_A_PUSH_WITH_LOST_RESPONSE, SYNC_WHILE_TOGGLING, TOGGLE_WHILE_PULLING, PUSH_NEVER_ARRIVES,
+        SYNC_WITHOUT_THE_LAST_PULL, TOGGLE_TWICE_WITHOUT_THE_LAST_PULL
     }
 
     private enum class Afterwards { NOTHING, MARKED_BY_ANOTHER, REMOVED_BY_ANOTHER }
@@ -63,6 +64,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
 
     private var loseResponse = false
     private var neverArrives = false
+    private var losePull = false
     private var beforeWriting: (suspend () -> Unit)? = null
     private var beforeServer: (suspend () -> Unit)? = null
     private var beforeResponse: (suspend () -> Unit)? = null
@@ -104,6 +106,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         }
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } coAnswers {
             val since: String? = secondArg()
+            if (pushed && losePull) throw IOException("sin red")
             // Si se descarga para subir después, lo que se pierde o se retrasa es la respuesta de la subida
             if (!pushed && database.favoriteRecipeDao().findPendingCreate(FAMILY_ID).isNotEmpty()) {
                 page(server.changedSince(since)).also { takeBeforePage()?.invoke() }
@@ -125,7 +128,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         val failures = mutableListOf<String>()
         playFrom(emptyList(), failures)
         assertEquals("${failures.size} fallos:\n" + failures.take(12).joinToString("\n"), 0, failures.size)
-        assertEquals("secuencias completas", 729, played)
+        assertEquals("secuencias completas", 1331, played)
     }
 
     private var played = 0
@@ -190,6 +193,16 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
                 trySync()
                 neverArrives = false
             }
+            Step.SYNC_WITHOUT_THE_LAST_PULL -> {
+                losePull = true
+                trySync()
+                losePull = false
+            }
+            Step.TOGGLE_TWICE_WITHOUT_THE_LAST_PULL -> {
+                losePull = true
+                trySync { beforeServer = { repeat(2) { toggle() } } }
+                losePull = false
+            }
         }
     }
 
@@ -202,8 +215,9 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
                 wanted = true
             }
             Afterwards.REMOVED_BY_ANOTHER -> {
-                // Si lo último que se tocó aquí aún no ha llegado, es posterior a lo que ve la otra persona
-                if (!server.isMarked || received != toggles && pending().isNotEmpty()) return
+                // Si lo último que se tocó aquí aún no ha llegado, es posterior a lo que ve la otra persona, salvo que
+                // aquí ya conste que está marcada
+                if (!server.isMarked || received != toggles && pending().isNotEmpty() && !(wanted && knownAsMarked())) return
                 server.removeMark()
                 wanted = false
             }
@@ -221,6 +235,9 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
      */
     private suspend fun looksLikeOurLostMark() = !server.isMarked && pending().let { it.isNotEmpty() && it.all { mark -> mark.deleted } } &&
         database.sentChangeDao().findAll(FAMILY_ID).any { it.resultVersion == server.version + 1 }
+
+    private suspend fun knownAsMarked() =
+        database.favoriteRecipeDao().findAllByRecipeId(RECIPE_ID, FAMILY_ID).any { it.syncVersion == server.version }
 
     private suspend fun pending() = with(database.favoriteRecipeDao()) { findPendingCreate(FAMILY_ID) + findPendingDelete(FAMILY_ID) }
 
@@ -263,6 +280,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
         wanted = saved.wanted
         loseResponse = false
         neverArrives = false
+        losePull = false
         beforeWriting = null
     }
 

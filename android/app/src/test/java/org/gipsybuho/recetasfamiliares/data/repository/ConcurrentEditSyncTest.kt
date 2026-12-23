@@ -1438,31 +1438,53 @@ class ConcurrentEditSyncTest {
         }
     }
 
-    /** Se quitó aquí, sin subirlo, y se volvió a marcar: que en el servidor siga marcada con lo anterior no basta. */
+    /** Quitar y volver a marcar sin red lo deja como estaba: no hay nada que subir y, si después otra persona la quita, se queda quitada. */
     @Test
-    fun `volver a marcar sin haber subido la retirada conserva la marca nueva`() = runTest {
+    fun `volver a marcar lo que se quito sin red no sube nada`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
+        repeat(2) { favorites.toggle("r-1") }
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(3L)))
+        whilePushing { throw IOException("respuesta perdida") }
+
+        sync.pushThenPull()
+
+        assertEquals(listOf("f-1" to 3L), shownFavorites())
+        assertEquals(false, sync.hasPending())
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(4L).copy(deleted = true)))
+        sync.pushThenPull()
+        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+        assertEquals(emptyList<SyncPushRequestDto>(), pushed)
+    }
+
+    /** Si la descarga no trae el favorito, porque nadie lo ha cambiado, suben la retirada y la marca. */
+    @Test
+    fun `volver a marcar sin que la descarga traiga el favorito conserva la marca nueva`() = runTest {
         database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
         database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 3L)))
         repeat(2) { favorites.toggle("r-1") }
         val marked = shownFavorites().single().first
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returnsMany listOf(page(favoriteRecipes = listOf(favoriteDto(3L))), page())
         whilePushing { page(favoriteRecipes = listOf(favoriteDto(5L), favoriteDto(1L).copy(id = marked, deleted = true))) }
 
         sync.pushThenPull()
 
-        assertEquals(listOf("f-1" to true, marked to false), pushed.single().favoriteRecipes.orEmpty().map { it.id to it.deleted }.sortedBy { !it.second })
+        assertEquals(setOf("f-1" to true, marked to false), pushed.single().favoriteRecipes.orEmpty().map { it.id to it.deleted }.toSet())
         assertEquals(listOf("f-1" to 5L), shownFavorites())
         assertEquals(false, sync.hasPending())
     }
 
-    /** Sea cual sea el momento en que se toque, una marca que no llegó sigue pendiente hasta que sube. */
+    /**
+     * Sea cual sea el momento en que se toque, una marca que no llegó sigue pendiente hasta que sube. Con otra marca ya
+     * pendiente, la sincronización descarga antes y pasa por más transacciones.
+     */
     @Test
     fun `una marca hecha en cualquier momento de la sincronizacion no se pierde`() = runTest {
-        for (moment in 1..6) {
+        for ((anotherMark, moments) in listOf(false to 2, true to 4)) for (moment in 1..moments) {
             pushed.clear()
             cursor = T0
-            database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+            database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L), recipe(syncVersion = 1L).copy(id = "r-2")))
             database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+            if (anotherMark) favorites.toggle("r-2")
             database.stockDao().upsertAll(listOf(stockItem(quantity = 2.0, syncVersion = -1L)))
             // Aquí no se sabe que otra persona la marcó y la quitó
             var server = favoriteDto(4L).copy(deleted = true)
@@ -1472,17 +1494,55 @@ class ConcurrentEditSyncTest {
             beforeTransaction = { if (++transactions == moment) favorites.toggle("r-1") }
             runCatching { sync.pushThenPull() }
             beforeTransaction = {}
-            if (transactions < moment) favorites.toggle("r-1")
+            assertTrue("se toca dentro de la sincronización", transactions >= moment)
+            if (moment == moments) assertEquals("no hay más momentos", moments, transactions)
             whilePushing {
-                if (pushed.last().favoriteRecipes.orEmpty().any { !it.deleted }) server = favoriteDto(5L)
-                page(favoriteRecipes = listOf(server) + pushed.last().favoriteRecipes.orEmpty().map { favoriteDto(1L).copy(id = it.id, deleted = true) },
-                    stockItems = listOf(stockDto(2.0, 2L)))
+                val marks = pushed.last().favoriteRecipes.orEmpty()
+                if (marks.any { it.recipeId == "r-1" }) server = favoriteDto(5L)
+                page(favoriteRecipes = listOf(server) + marks.map {
+                    if (it.recipeId == "r-1") favoriteDto(1L).copy(id = it.id, deleted = true) else favoriteDto(1L).copy(id = it.id, recipeId = "r-2")
+                }, stockItems = listOf(stockDto(2.0, 2L)))
             }
 
             repeat(2) { sync.pushThenPull() }
 
-            assertEquals("tocada antes de la transacción $moment", listOf("f-1" to 5L), shownFavorites())
+            val shown = database.favoriteRecipeDao().observeFavorites(FAMILY_ID).first().map { it.recipeId to it.syncVersion }.toSet()
+            assertEquals("tocada antes de la transacción $moment", setOfNotNull("r-1" to 5L, ("r-2" to 1L).takeIf { anotherMark }), shown)
             assertEquals(false, sync.hasPending())
+            withContext(Dispatchers.IO) { database.clearAllTables() }
+        }
+    }
+
+    /**
+     * La respuesta ya dice que está marcada, con el favorito que hubiera o con el creado aquí: la marca hecha entretanto no
+     * queda esperando, aunque falle la descarga siguiente.
+     */
+    @Test
+    fun `quitar y volver a marcar durante la subida no deshace que otra persona la quite despues`() = runTest {
+        for (known in listOf(true, false)) {
+            pushed.clear()
+            cursor = T0
+            database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+            if (known) database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 2L).copy(deleted = true)))
+            favorites.toggle("r-1")
+            val first = shownFavorites().single().first
+            val onServer = if (known) favoriteDto(3L) else favoriteDto(1L).copy(id = first)
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page() andThenThrows IOException("sin red")
+            whilePushing {
+                repeat(2) { favorites.toggle("r-1") }
+                page(favoriteRecipes = listOf(onServer) + listOfNotNull(favoriteDto(1L).copy(id = first, deleted = true).takeIf { known }))
+            }
+            runCatching { sync.pushThenPull() }
+
+            assertEquals(listOf(onServer.id to onServer.syncVersion), shownFavorites())
+
+            val removed = onServer.copy(deleted = true, syncVersion = onServer.syncVersion + 1)
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(removed))
+            whilePushing { page(favoriteRecipes = listOf(onServer.copy(syncVersion = onServer.syncVersion + 2))) }
+            repeat(2) { sync.pushThenPull() }
+
+            assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+            assertEquals("solo sube la primera marca", 1, pushed.count { batch -> batch.favoriteRecipes.orEmpty().any { !it.deleted } })
             withContext(Dispatchers.IO) { database.clearAllTables() }
         }
     }
