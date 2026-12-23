@@ -16,6 +16,14 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
 - **Cómo:** marcar, quitar y borrar se guardan siempre primero en Room y los sube la sincronización. Antes de subir se apunta un resumen
   SHA-256 de cada cambio enviado (tabla `sent_changes`, versión 5 de Room): si la respuesta se pierde, la descarga siguiente reconoce que lo
   que trae el servidor salió de aquí y conserva lo editado después. El contenido de una receta borrada se retira con ella.
-- **Siguiente paso:** validar, evidencia y ronda 1 de Codex y Antigravity.
+- **Validado sobre `1762825`:** 331 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Veintidós errores
+  introducidos a propósito, uno a uno, hacen fallar las pruebas.
+- **Probado en el emulador** (API 33) contra la base de pruebas: al actualizar desde la rama anterior (Room 4 a 5), dos cambios sin subir de la compra siguen
+  y suben. Marcar una receta y borrar otra sin red, con la respuesta de la subida perdida, llega una sola vez y nada borrado reaparece. Si se
+  quita un favorito, se pierde la respuesta y otra persona lo vuelve a marcar, queda marcado.
+- **Residuos:** al reconocer un favorito quitado se compara la hora del móvil con la del servidor. Crear despensa o notas con red y la respuesta
+  perdida sigue pudiendo duplicarlas, y una fila no válida bloquea la subida de todo (anteriores, sin sprint). Si dos personas cambian lo
+  mismo, gana una sin aviso (2.3). No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, PR y fusión.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.

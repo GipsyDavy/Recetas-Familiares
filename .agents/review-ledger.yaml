@@ -554,10 +554,12 @@ tasks:
     name: "Android no pierde cambios cuando la sincronización se cruza con ellos o su respuesta no llega"
     risk: "H"
     subsystem: "sincronizacion"
-    status: "IMPLEMENTADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
     blockers_open: 0
+    validated_commit: "17628259cdb0e2403afa3d5af0d0cbb6624d543d"
+    evidence_sha256: "f52333f7f57043a8e2d1d91cb633c47f8d01d2f155d8b72b0b4ec339d892b53c"
     owned_paths:
       - "android/app/schemas/org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase/5.json"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContainer.kt"
