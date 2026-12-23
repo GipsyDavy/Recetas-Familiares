@@ -98,6 +98,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -376,7 +377,8 @@ private fun ForgotPasswordDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
-    var tab by remember { mutableStateOf(MainTab.RECIPES) }
+    // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
+    var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -411,6 +413,15 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         viewModel.userMessage.collect { message ->
             if (!overlayOpenState.value) snackbarHostState.showSnackbar(message)
         }
+    }
+
+    // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
+    val familyNotice by viewModel.familyNotice.collectAsState()
+    LaunchedEffect(familyNotice, chatOpen || conversationsOpen) {
+        val notice = familyNotice ?: return@LaunchedEffect
+        if (chatOpen || conversationsOpen) return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
+        viewModel.familyNoticeShown(notice)
     }
 
     // Aviso de version nueva. Una sola consulta por arranque; si el servidor no

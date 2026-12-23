@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +22,7 @@ import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +51,7 @@ class FamilyChangeScreenTest {
         every { displayName } returns "Yo"
         every { email } returns "yo@example.test"
         every { avatarUrl } returns null
+        every { setActiveFamily(any(), any()) } answers { activeFamily.value = firstArg() }
     }
     private val container = mockk<AppContainer>(relaxed = true) {
         every { sessionStore } returns session
@@ -58,6 +61,7 @@ class FamilyChangeScreenTest {
         every { onboardingPreference.onboardingDone } returns true
         every { serverUrlStore.baseUrl } returns "https://recetas.test/"
         every { familyMemberRepository } returns FamilyMemberRepository(api, session)
+        coEvery { privateChatRepository.listConversations("fam-b") } returns listOf(PrivateConversationDto("c-1", "ana", "Ana", null, null, null))
     }
 
     @Test
@@ -120,9 +124,42 @@ class FamilyChangeScreenTest {
         compose.onNodeWithContentDescription("Chat familiar").assertExists()
 
         compose.onNodeWithContentDescription("Chat privado").performClick()
-        compose.onNodeWithContentDescription("Chat familiar").assertDoesNotExist()
+        compose.onNodeWithText("Ana").performClick()
+        compose.onNodeWithContentDescription("Cerrar conversacion").assertExists()
         activeFamily.value = "fam-a"
         compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cerrar conversacion").assertDoesNotExist()
         compose.onNodeWithContentDescription("Chat familiar").assertExists()
+    }
+
+    @Test
+    fun siLaFamiliaCambiaSolaConElChatAbiertoSeExplicaAlVolver() {
+        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithContentDescription("Cerrar chat").assertExists()
+        coEvery { api.families() } returns listOf(FamilyDto("fam-b", "Los de B", role = "MEMBER"))
+
+        viewModel.loadFamilyInfo()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
+        compose.onNodeWithText("Ya no estás en la familia que veías. Ahora ves Los de B").assertExists()
+    }
+
+    /** Android puede cerrar la aplicación mientras se elige la foto: al volver hay que seguir en Perfil, que es quien la recibe. */
+    @Test
+    fun alVolverSeSigueEnLaMismaPestana() {
+        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+        val viewModel = RecetasViewModel(container)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Perfil").performClick()
+        compose.onNodeWithText("Invitar miembro a la familia").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Invitar miembro a la familia").assertExists()
     }
 }

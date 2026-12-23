@@ -265,10 +265,12 @@ class RecetasViewModelTest {
         fun ping(json: String) = onPing.captured(com.google.gson.Gson().fromJson(json, org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto::class.java))
 
         ping("""{"section":"RECIPE","actorUserId":"yo"}""")
+        runCurrent()
         assertEquals(emptySet<String>(), viewModel.sectionsWithUnseenActivity.value)
 
         ping("""{"section":"STOCK","actorUserId":"otra"}""")
         ping("""{"section":"NOTE"}""") // un servidor anterior no dice quién fue
+        runCurrent()
         assertEquals(setOf("STOCK", "NOTE"), viewModel.sectionsWithUnseenActivity.value)
     }
 
