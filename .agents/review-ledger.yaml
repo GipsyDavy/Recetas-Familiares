@@ -824,7 +824,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: actividad de la familia con escrituras y visitas a la vez, hora que nunca retrocede, aviso en vivo con quién hizo el cambio, orden de las consultas y paginación, y compatibilidad con las aplicaciones ya instaladas"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "6160e48fdce952b9970bdb041d9e7a8e81eb9681"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué avisos ve cada persona de la familia, qué dato nuevo viaja en el aviso en vivo, despliegue antes que los clientes y vuelta atrás, y proporción de la solución"
