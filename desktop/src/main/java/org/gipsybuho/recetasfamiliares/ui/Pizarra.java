@@ -4,6 +4,8 @@ import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
+import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Group;
 import javafx.scene.Node;
@@ -51,7 +53,9 @@ final class Pizarra {
         PLUS("M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"),
         MINUS("M19 13H5v-2h14v2z"),
         PREVIOUS("M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"),
-        NEXT("M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z");
+        NEXT("M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"),
+        REFRESH("M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"),
+        CLOSE("M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z");
 
         private final String path;
 
@@ -307,6 +311,45 @@ final class Pizarra {
     }
 
     // ── Lo que se tacha ───────────────────────────────────────────────────────
+
+    /**
+     * Fila que se marca entera y se tacha. Lo escrito en {@code line} va encima del botón: lo que no sea a su vez un
+     * botón tiene que dejar pasar el ratón.
+     */
+    static final class CheckRow extends StackPane {
+
+        private static final PseudoClass READY = PseudoClass.getPseudoClass("ready");
+
+        final ToggleButton check = new ToggleButton();
+
+        /** {@code strikeEnd}: lo que se deja sin tachar a la derecha, para no pasar por encima de los botones. */
+        CheckRow(HBox line, boolean done, String spoken, double strikeEnd) {
+            Strike strike = new Strike();
+            StackPane.setMargin(strike, new Insets(0, strikeEnd, 0, 28));
+            check.getStyleClass().setAll("ingredient-check");
+            check.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            check.setAccessibleRole(AccessibleRole.CHECK_BOX);
+            check.setAccessibleText(spoken);
+            check.setSelected(done);
+            getStyleClass().add("ingredient-row");
+            getChildren().addAll(check, line, strike);
+            pseudoClassStateChanged(READY, done);
+            strike.set(done, false);
+            check.selectedProperty().addListener((obs, before, now) -> {
+                pseudoClassStateChanged(READY, now);
+                strike.set(now, true);
+            });
+        }
+
+        static Region ring() {
+            Region ring = new Region();
+            ring.getStyleClass().add("check-ring");
+            ring.setMinSize(18, 18);
+            ring.setMaxSize(18, 18);
+            ring.setMouseTransparent(true);
+            return ring;
+        }
+    }
 
     /** Raya de tiza que tacha lo marcado, de izquierda a derecha. Va encima de la fila, a su mismo tamaño. */
     static final class Strike extends Region {

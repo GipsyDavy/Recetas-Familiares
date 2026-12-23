@@ -197,6 +197,13 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - Un hueco es una raya discontinua que se puede pulsar. Mientras carga no se pintan huecos: parecería que no hay nada planificado.
 - Dos vistas de lo mismo (Semana y Mes) en un botón partido; la elegida pasa a pizarra.
 
+### Compra y despensa del escritorio
+- Las dos siguen el reparto del recetario: fichas a la izquierda y una hoja de papel a la derecha.
+- **Compra:** la lista se usa en su hoja, sin ventana aparte. Lo comprado se tacha con la misma raya de tiza que los ingredientes
+  (`Pizarra.CheckRow`), y su sitio no cambia al marcarlo.
+- **Despensa:** sin producto abierto se ve la pizarra «Que no se pierda», con lo que caduca en siete días y lo que se acaba.
+- El rojo queda para lo que caduca en tres días o menos y para «Queda poco». Siempre va con palabras, nunca solo el color.
+
 ### Por construir
 Cada pieza se hace en la primera pantalla que la usa:
 

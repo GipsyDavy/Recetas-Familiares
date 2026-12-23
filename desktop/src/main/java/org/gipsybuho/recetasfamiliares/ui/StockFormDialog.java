@@ -15,8 +15,10 @@ import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.StockDtos;
 import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -35,6 +37,7 @@ public class StockFormDialog {
     private final TextField lowStockThresholdField = new TextField();
     private final TextArea noteArea = new TextArea();
     private final Label statusLabel = new Label();
+    private final TitledPane advanced = new TitledPane();
 
     // ── Factory methods ───────────────────────────────────────────────────────
 
@@ -61,7 +64,7 @@ public class StockFormDialog {
         this.dialog = new Stage();
         dialog.initOwner(owner);
         dialog.initModality(Modality.WINDOW_MODAL);
-        dialog.setTitle(editItemId == null ? "Nuevo artículo" : "Editar artículo");
+        dialog.setTitle(editItemId == null ? "Nuevo producto" : "Editar producto");
         dialog.setMinWidth(500);
         dialog.setMinHeight(380);
         build();
@@ -92,15 +95,16 @@ public class StockFormDialog {
 
     private void prefill(StockDtos.StockItemDto item) {
         nameField.setText(item.name() != null ? item.name() : "");
-        if (item.quantity() != null) quantityField.setText(item.quantity().toString());
+        if (item.quantity() != null) quantityField.setText(numberText(item.quantity()));
         if (item.unit() != null) unitField.setText(item.unit());
         if (item.expiresAt() != null) {
             try {
                 expiresAtPicker.setValue(LocalDate.parse(item.expiresAt().substring(0, 10)));
             } catch (Exception ignored) {}
         }
-        if (item.lowStockThreshold() != null) lowStockThresholdField.setText(item.lowStockThreshold().toString());
+        if (item.lowStockThreshold() != null) lowStockThresholdField.setText(numberText(item.lowStockThreshold()));
         if (item.note() != null) noteArea.setText(item.note());
+        advanced.setExpanded(item.lowStockThreshold() != null || item.note() != null && !item.note().isBlank());
     }
 
     // ── Build UI ──────────────────────────────────────────────────────────────
@@ -127,7 +131,7 @@ public class StockFormDialog {
     }
 
     private VBox buildPrimarySection() {
-        nameField.setPromptText("Nombre del ingrediente *");
+        nameField.setPromptText("Nombre del producto *");
         nameField.getStyleClass().add("form-field");
 
         quantityField.setPromptText("Cantidad");
@@ -146,7 +150,7 @@ public class StockFormDialog {
     }
 
     private TitledPane buildAdvancedSection() {
-        lowStockThresholdField.setPromptText("Umbral de stock bajo (ej. 2.0)");
+        lowStockThresholdField.setPromptText("Avisar cuando quede, p. ej. 1,5");
         lowStockThresholdField.getStyleClass().add("form-field");
 
         noteArea.setPromptText("Notas adicionales");
@@ -157,9 +161,10 @@ public class StockFormDialog {
         VBox inner = new VBox(10, lowStockThresholdField, noteArea);
         inner.setPadding(new Insets(12, 16, 12, 16));
 
-        TitledPane pane = new TitledPane("Avanzado (opcional)", inner);
-        pane.setExpanded(false);
-        return pane;
+        advanced.setText("Aviso y notas (opcional)");
+        advanced.setContent(inner);
+        advanced.setExpanded(false);
+        return advanced;
     }
 
     private HBox buildFooter() {
@@ -169,7 +174,7 @@ public class StockFormDialog {
         cancelBtn.getStyleClass().add("action-button-secondary");
         cancelBtn.setOnAction(e -> dialog.close());
 
-        String saveLabel = editItemId == null ? "Guardar artículo" : "Guardar cambios";
+        String saveLabel = editItemId == null ? "Guardar producto" : "Guardar cambios";
         Button saveBtn = new Button(saveLabel);
         saveBtn.getStyleClass().add("action-button-primary");
         saveBtn.setOnAction(e -> doSave(saveBtn));
@@ -188,13 +193,20 @@ public class StockFormDialog {
         String name = nameField.getText().trim();
         if (name.isBlank()) { statusLabel.setText("El nombre es obligatorio."); return; }
 
+        Double quantity;
+        Double lowStock;
+        try {
+            quantity = ShoppingSuggestions.parseQuantity(quantityField.getText());
+            lowStock = ShoppingSuggestions.parseQuantity(lowStockThresholdField.getText());
+        } catch (IllegalArgumentException notANumber) {
+            statusLabel.setText(UserText.error(notANumber)); // antes se guardaba vacío sin decir nada
+            return;
+        }
         saveBtn.setDisable(true);
         statusLabel.setText("Guardando...");
 
-        Double quantity = parseDoubleOrNull(quantityField.getText());
         String unit = unitField.getText().trim().isEmpty() ? null : unitField.getText().trim();
         String expiresAt = expiresAtPicker.getValue() != null ? expiresAtPicker.getValue().toString() : null;
-        Double lowStock = parseDoubleOrNull(lowStockThresholdField.getText());
         String note = noteArea.getText().trim().isEmpty() ? null : noteArea.getText().trim();
 
         Thread.ofVirtual().start(() -> {
@@ -234,9 +246,7 @@ public class StockFormDialog {
         return section;
     }
 
-    private Double parseDoubleOrNull(String text) {
-        if (text == null || text.isBlank()) return null;
-        try { return Double.parseDouble(text.trim()); }
-        catch (NumberFormatException e) { return null; }
+    private static String numberText(double number) {
+        return BigDecimal.valueOf(number).stripTrailingZeros().toPlainString().replace('.', ',');
     }
 }
