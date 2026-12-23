@@ -317,10 +317,14 @@ class DiscardedChangeTest {
     @Test
     fun `si la receta que se borro aqui sigue estando su contenido no cambia el aviso`() = runTest {
         val recipes = page().copy(recipes = listOf(recipeDto(deleted = false)))
-        val content = page().copy(ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Azúcar", null, null, null, T0, T1, 4L, false)))
+        val content = page().copy(
+            ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Azúcar", null, null, null, T0, T1, 4L, false)),
+            steps = listOf(RecipeStepDto("p-1", "r-1", 1, "Mezclar", null, T0, T1, 4L, false))
+        )
         for (order in listOf(listOf(recipes, content), listOf(content, recipes))) {
             database.recipeDao().upsertAll(listOf(recipe(-3L, deleted = true)))
             database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L)))
+            database.recipeStepDao().upsertAll(listOf(RecipeStepEntity("p-1", "r-1", 1, "Batir", null, T0, T1, -3L, false)))
             rejecting(order)
             sync.pushThenPull()
 
@@ -349,6 +353,77 @@ class DiscardedChangeTest {
             listOf(Triple(RECIPE, "Tarta", EDIT), Triple(SHOPPING_LIST, "Compra de Lola", DELETE), Triple(SHOPPING_ITEM, "Pan", EDIT)),
             discarded()
         )
+    }
+
+    /** Mientras llega la página siguiente se sigue usando la aplicación: lo que se cambie entonces no es del borrado rechazado. */
+    @Test
+    fun `se avisa de lo que se cambia entre dos paginas aunque su lista o su receta acabe de volver`() = runTest {
+        val first = page(lists = listOf(listDto(deleted = false))).copy(recipes = listOf(recipeDto(deleted = false)))
+        val second = page(items = listOf(itemDto(deleted = false)))
+            .copy(ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Azúcar", null, null, null, T0, T1, 4L, false)))
+        for (changedBefore in listOf(false, true)) {
+            database.recipeDao().upsertAll(listOf(recipe(-3L, deleted = true)))
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = -3L).copy(deleted = true)))
+            val version = if (changedBefore) -3L else 3L
+            database.recipeIngredientDao().upsertAll(listOf(ingredient(version)))
+            database.shoppingListItemDao().upsertAll(listOf(item().copy(syncVersion = version)))
+            coEvery { api.pushSync(FAMILY_ID, any()) } throws FakeRecipeServer.http(409)
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns first.copy(hasMore = true, nextSince = T1) coAndThen {
+                database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L).copy(name = "Harina de maíz", updatedAt = T2)))
+                database.shoppingListItemDao().upsertAll(listOf(item().copy(name = "Pan de molde", updatedAt = T2)))
+                second
+            }
+            sync.pushThenPull()
+
+            assertEquals(
+                "$changedBefore",
+                listOf(Triple(RECIPE, "Tarta", EDIT), Triple(SHOPPING_LIST, "Compra de Lola", DELETE), Triple(SHOPPING_ITEM, "Pan", EDIT)),
+                discarded()
+            )
+            sync.forgetDiscarded(database.discardedChangeDao().observe(FAMILY_ID).first())
+        }
+    }
+
+    @Test
+    fun `que vuelva una receta no calla lo que se pierde en otra`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(-3L, deleted = true), recipe(3L).copy(id = "r-2", title = "Flan"), recipe(3L).copy(id = "r-3", title = "Gazpacho")))
+        database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L).copy(id = "g-2", recipeId = "r-2")))
+        database.recipeStepDao().upsertAll(listOf(RecipeStepEntity("p-3", "r-3", 1, "Batir", null, T0, T1, -3L, false)))
+        rejecting(listOf(
+            page().copy(recipes = listOf(recipeDto(deleted = false))),
+            page().copy(
+                ingredients = listOf(RecipeIngredientDto("g-2", "r-2", 1, "Azúcar", null, null, null, T0, T1, 4L, false)),
+                steps = listOf(RecipeStepDto("p-3", "r-3", 1, "Mezclar", null, T0, T1, 4L, false))
+            )
+        ))
+        sync.pushThenPull()
+
+        assertEquals(listOf(Triple(RECIPE, "Tarta", DELETE), Triple(RECIPE, "Flan", EDIT), Triple(RECIPE, "Gazpacho", EDIT)), discarded())
+    }
+
+    /** Se avisó en otra descarga y se dejó para más tarde. Que después se borre la lista o la receta no lo cambia. */
+    @Test
+    fun `un borrado posterior no toca los avisos de otra descarga`() = runTest {
+        for (deletedHere in listOf(true, false)) {
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = 3L)))
+            database.shoppingListItemDao().upsertAll(listOf(item()))
+            database.recipeDao().upsertAll(listOf(recipe(3L)))
+            database.recipeIngredientDao().upsertAll(listOf(ingredient(-3L)))
+            rejecting(page(items = listOf(itemDto(deleted = true)))
+                .copy(ingredients = listOf(RecipeIngredientDto("g-1", "r-1", 1, "Azúcar", null, null, null, T0, T1, 4L, false))))
+            sync.pushThenPull()
+            val postponed = database.discardedChangeDao().observe(FAMILY_ID).first()
+            assertEquals(listOf(Triple(RECIPE, "Tarta", EDIT), Triple(SHOPPING_ITEM, "Pan", EDIT_OF_DELETED)), discarded())
+
+            database.shoppingListDao().upsertAll(listOf(list(syncVersion = 4L).copy(deleted = deletedHere)))
+            database.recipeDao().upsertAll(listOf(recipe(4L, deleted = deletedHere)))
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns
+                page(lists = listOf(listDto(deleted = true))).copy(recipes = listOf(recipeDto(deleted = true)))
+            sync.pullOnce()
+
+            assertEquals("$deletedHere", postponed, database.discardedChangeDao().observe(FAMILY_ID).first())
+            sync.forgetDiscarded(postponed)
+        }
     }
 
     /** Lo creado aquí llegó sin que se supiera, y se fue con la lista o la receta. Si no llegó, o se cambió después, sí se pierde. */
@@ -386,8 +461,9 @@ class DiscardedChangeTest {
         pending()
         database.openHelper.writableDatabase.execSQL("CREATE TRIGGER falla BEFORE INSERT ON discarded_changes BEGIN SELECT RAISE(ABORT, 'lleno'); END")
 
-        runCatching { conflictingWith(deleted = false) }
+        val failure = runCatching { conflictingWith(deleted = false) }.exceptionOrNull()
 
+        assertEquals(true, generateSequence(failure) { it.cause }.any { "lleno" in it.message.orEmpty() })
         assertEquals(listOf(stock()), database.stockDao().findPendingCreate(FAMILY_ID))
         assertEquals(emptyList<Any>(), discarded())
         verify(exactly = 0) { sessionStore.setLastSyncTime(any(), any(), any()) }
@@ -471,5 +547,6 @@ class DiscardedChangeTest {
         const val FAMILY_ID = "fam-1"
         const val T0 = "2026-12-20T10:00:00Z"
         const val T1 = "2026-12-21T10:00:00Z"
+        const val T2 = "2026-12-22T10:00:00Z"
     }
 }

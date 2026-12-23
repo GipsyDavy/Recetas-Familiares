@@ -488,6 +488,7 @@ class SyncRepositoryTest {
         )
         coEvery { shoppingListDao.findPendingDelete(FAMILY_ID) } returns listOf(pending)
         coEvery { shoppingListDao.findByIds(listOf("l-del")) } returns listOf(pending)
+        coEvery { shoppingListItemDao.findByList("l-del") } returns emptyList()
         coEvery { api.pushSync(FAMILY_ID, any()) } throws httpError(409)
 
         repository.pushThenPull()
