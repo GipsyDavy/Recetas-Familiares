@@ -653,7 +653,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
-    blockers_open: 0
+    blockers_open: 1
     validated_commit: "1b40d0840b32c2e878c3b630bfd04240d232694c"
     evidence_sha256: "d71920ea3307d7c141d5c798bedcde6c0b9dbf699ac96b1ad46f17f4aed5a098"
     owned_paths:
@@ -681,10 +681,9 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo de la sincronización de Android, con foco en la corrección de R100, R101 y H102 de fix-2026-12-23-cambios-perdidos-altas: marcas de favorito ya cumplidas en el servidor, lectura del lote y descarga previa, notas de recetas cuyo borrado se rechaza, conflictos 409, transacciones, migración 4 a 5 y pruebas"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "1b40d0840b32c2e878c3b630bfd04240d232694c"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Alta (R130, quitar y volver a marcar dos veces un favorito, si el primer envío no llega y se pierde la respuesta del segundo, acaba quitándolo en el servidor). Reproducido con una prueba. Antigravity ve la misma causa (H130), sin ese desenlace, y la considera Baja. Decide el usuario"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve y qué conserva cada persona al crear, marcar, editar y borrar con red, sin ella o con la respuesta perdida; actualización desde la 1.5.0, privacidad de lo guardado, residuos declarados y proporción de la solución"

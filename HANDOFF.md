@@ -65,6 +65,16 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
     **Corregido:** al descargar se decide otra vez después de fusionar, como en `57f2e1c`: un favorito quitado aquí sin confirmar no cuenta como marcado, y
     suben la retirada y la marca.
   - **R121** (Media, anterior, sin corregir): en la despensa, un número que no se entiende, como «1,5» con coma, borra el que hubiera sin avisar.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity, la última. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
+- **Ronda 3, sobre `1b40d08`:** Codex (R130 y R131) pide cambios. Antigravity (H130) aprueba con reservas. R120, resuelto. Rondas agotadas; no se ha
+  aceptado ningún riesgo.
+  - **R130** (Alta; anterior a la ronda 2, que lo tapaba en parte): se quita y se vuelve a marcar un favorito y el envío no llega; se repite, llega y se
+    pierde la respuesta. Las dos marcas esperaban la misma versión, así que la última se da por hecha antes de tiempo y la app quita el favorito en el
+    servidor. Reproducido con una prueba en una copia de la rama.
+  - **H130** (Baja): la misma causa con un solo envío. El corazón aparece quitado hasta la sincronización siguiente. El servidor no cambia.
+  - **R131** (Media): la prueba de todos los órdenes no llega a R130, que necesita seis pasos. Uno de los cuatro errores a propósito dados por no
+    observables, >= por > en settledMarks, sí se nota ahí.
+  - **Arreglo probado en la copia, sin aplicar aquí:** que settledMarks solo actúe si el favorito del servidor está quitado. Con él pasan 396 pruebas,
+    incluida la de R130.
+- **Siguiente paso:** decide el usuario entre aceptar el riesgo o corregir en una tarea sucesora H.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar las tres rondas de esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
