@@ -47,6 +47,13 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, pedir permiso al usuario para la PR y la fusión.
+- **Ronda 1, sobre `57f2e1c`:** Codex (R110 a R113) pide cambios. Antigravity (H110) aprueba con reservas. R100, R101 y H100 a H102, resueltos.
+  - **R110 y H110** (Alta y Baja): quitar y volver a marcar mientras la primera marca está subiendo deja la nueva pendiente aunque la respuesta diga que ya
+    está marcada. Si la descarga siguiente falla y otra persona la quita, el reintento la vuelve a marcar. Es el único que impide aprobar.
+  - **R111** (Media): la prueba de R101 solo toca el corazón dentro de la sincronización en los dos primeros momentos; en los otros cuatro, después de acabar.
+  - **R112** (Media, anterior, sin corregir): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos.
+  - **R113** (Alta, anterior, sin corregir): una nota o un artículo nuevos se guardan en la familia activa al guardar, no en la que lo estaba al abrir el
+    formulario. Las recetas ya lo comprueban (`newRecipeOwner`). Necesita su propia tarea H.
+- **Siguiente paso:** con permiso del usuario, corregir R110 y R111, validar y pedir la ronda 2.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando avisó de que había vuelto. Ese día autorizó
   validar la corrección anterior y enviar su ronda 3, y después corregir, validar y enviar esta. Subir, fusionar, desplegar, firmar y aceptar riesgos necesitan su permiso.
