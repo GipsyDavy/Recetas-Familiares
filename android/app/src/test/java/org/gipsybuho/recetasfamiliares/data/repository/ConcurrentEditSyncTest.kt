@@ -1381,7 +1381,8 @@ class ConcurrentEditSyncTest {
         whilePushing { throw IOException("no llegó") }
         runCatching { sync.pushThenPull() }
         val marked = shownFavorites().single().first
-        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(9L).copy(id = "f-2", recipeId = "r-2")))
+        coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(
+            favoriteDto(9L).copy(id = "f-2", recipeId = "r-2"), favoriteDto(9L).copy(id = "f-3", recipeId = "r-3", deleted = true)))
 
         runCatching { sync.pushThenPull() }
 
@@ -1408,6 +1409,25 @@ class ConcurrentEditSyncTest {
         sync.pushThenPull()
 
         assertEquals(listOf(marked to 3L), shownFavorites())
+    }
+
+    @Test
+    fun `si otra persona quito una marca guardada con su identificador consta la version del servidor`() = runTest {
+        database.recipeDao().upsertAll(listOf(recipe(syncVersion = 3L)))
+        database.favoriteRecipeDao().upsertAll(listOf(favorite(syncVersion = 1L).copy(deleted = true)))
+        favorites.toggle("r-1")
+        val marked = shownFavorites().single().first
+        whilePushing {
+            coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns page(favoriteRecipes = listOf(favoriteDto(2L).copy(id = marked, deleted = true)))
+            throw IOException("respuesta perdida")
+        }
+        runCatching { sync.pushThenPull() }
+        whilePushing { page() }
+
+        sync.pushThenPull()
+
+        assertEquals(emptyList<Pair<String, Long>>(), shownFavorites())
+        assertEquals(2L, database.favoriteRecipeDao().findRemoved("r-1", FAMILY_ID).single { it.id == marked }.syncVersion)
     }
 
     /** Otra persona ya la había marcado: no queda nada que subir y, si después la quita, se queda quitada. */
