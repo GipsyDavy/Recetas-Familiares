@@ -42,6 +42,10 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
   - Si dos personas cambian lo mismo, gana la que llegó antes al servidor, ahora también en despensa y notas, y sin aviso (sprint 2.3).
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, PR y fusión.
+- **Ronda 1 sobre `02c28a5`:** Codex (R80 a R84) y Antigravity (H80 a H83) piden cambios.
+  - **R80 y H80:** quitar un favorito cuya alta perdió la respuesta puede quitar el que otra persona volvió a marcar.
+  - **R81:** si el servidor rechaza el borrado de una receta, se pierde lo que se había editado en sus ingredientes y pasos.
+  - **H81 y R84:** un alta de la compra cuya respuesta se perdió y que nadie ha tocado vuelve a subir, y puede descartar lo de otra persona.
+- **Siguiente paso:** corregir los tres y, a la vez, R82, R83, H82 y las notas de H83. Después, la ronda 2.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.
