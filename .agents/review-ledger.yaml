@@ -948,7 +948,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: de dónde sale la familia en cada acción de miembros, foto, chat familiar y chat privado, respuestas que llegan tarde, y entrada en otra familia"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "f5101bac7fbbc014d928d5ce7ed707a0dbf83eab"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: datos entre familias, qué ve la persona cuando su familia cambia sola, diálogos y chats abiertos, textos y proporción de la solución"
