@@ -1,108 +1,73 @@
-Commit: 237802e887871c18718ab307e46615aaf3a2a590
-Evidencia-SHA256: 6318375619ea92340279aeaf45f731594b41ca688de0a2c4356ffe4551db15ce
-Veredicto: APROBADA_CON_RESERVAS
+Commit: aa38007362e8ccc999d205969525cb674b1657fa
+Evidencia-SHA256: 973d6681a2a5619c1856ee2bfc3201bdef2eaf77bc69b0b5958f32f5c5f093c9
+Veredicto: APROBADA
 
 > **[Agente: Google Antigravity | Modelo: Gemini Neon | Esfuerzo: xhigh | Nivel: H]**
 [Modelo recomendado: gemini-4-neon xhigh]
 
-**Tarea** `fix-2026-12-23-familia-miembros-chat` (nivel H) · Ronda 2 de 3 · Ámbito: diseño y riesgo.
+**Tarea** `fix-2026-12-23-familia-miembros-chat` (nivel H) · Ronda 3 de 3 · Ámbito: diseño y riesgo.
 
 ## Resumen y criterio de aprobación
 
-Los dos hallazgos que impedían aprobar en la ronda 1 (**H200** y **H201**) quedan resueltos y cubiertos con pruebas, junto con **H203**, **H204**, **H205.2** y casi todo **H202**. El aislamiento entre familias distintas es sólido en miembros, foto del grupo, chat familiar, chat privado, bandeja, sockets, presencia, avisos y exportaciones; no hay migraciones ni cambios de servidor o contrato, y la vuelta atrás sigue siendo trivial.
+Los tres hallazgos pendientes de la ronda 2 de este ámbito (**H206**, **H207** y **H208**) y todos los de Codex previstos para esta ronda (**R217** a **R221**) quedan resueltos de forma limpia, proporcionada y cubiertos por pruebas unitarias y de interfaz. El aislamiento entre familias distintas y entre personas de la misma familia en un dispositivo compartido queda cerrado en todo el alcance de H151 y C1. Solo cambia Android, sin migración ni cambios de servidor o contrato.
 
-- **Qué impide aprobar en este ámbito:** **Nada.**
-- **Qué puede ir a una tarea posterior (o cerrarse si hay ronda 3):** **H206** (Media), **H207** (Media), **H208** (Baja) y **H209** (Baja), además del residuo ya documentado **H205.1** (sprint 6.2). **H206** y **H207** son ajustes pequeños y concretos; ninguno permite cruzar datos entre familias distintas.
+- **Qué impide aprobar:** **Nada.**
+- **Qué puede ir a una tarea posterior (sprint 6.2):** **H210** (Baja, nuevo) y los residuos ya documentados en `HANDOFF.md` (**H205.1**, **R222**, **H209**, guardado de nombre/avatar en `UserRepository` al cerrar sesión y mensaje en vuelo o editado por otra persona tras vaciar el chat). Ninguno permite mezclar datos entre familias ni expone contenido privado de chats entre personas.
 
-### Estado de los hallazgos de la ronda 1 (H200 a H205)
+### Verificación de hallazgos de la ronda 2
 
-| Hallazgo | Estado | Verificación en `237802e` |
+| Hallazgo | Estado | Verificación en `aa38007` |
 |---|---|---|
-| **H200** (Alta) | **Resuelto** | `_familyNotice` + `LaunchedEffect(familyNotice, chatOpen \|\| conversationsOpen)` en `RecetasApp.kt:419-425` con `SnackbarDuration.Long`. No compartir `SnackbarHostState` con los chats evita que el aviso indefinido de versión nueva (`RecetasApp.kt:432-451`) tape los avisos dentro del chat. Probado en `FamilyChangeScreenTest.siLaFamiliaCambiaSolaConElChatAbiertoSeExplicaAlVolver`. Queda el detalle menor **H209**. |
-| **H201** (Alta) | **Resuelto** | `closePrivateChat()` vacía `_privateMessages`, `_privateChatHasMoreOlder`, `privateChatOldestCursor` y `_privateChatLoading` (`RecetasViewModel.kt:1440-1449`); `openPrivateChat()` llama antes a `closePrivateChat()` (`RecetasViewModel.kt:1403`); `leaveFamily()` lo ejecuta en todo cambio de familia o fin de sesión (`RecetasViewModel.kt:477-483`). Probado en `FamilyInViewTest`. |
-| **H202** (Media) | **Parcialmente resuelto** | `onMain`, `chatBadgeConnection` y comprobación por referencia `===` protegen contadores, presencia, bandeja, actividad y conexión (`RecetasViewModel.kt:1282-1284, 1329-1353, 1411, 1614-1615`). Queda sin comprobar `===` el callback de mensajes al reabrir el *mismo* chat (**H206**). |
-| **H203** (Media) | **Resuelto** | `tab` pasa a `rememberSaveable` (`RecetasApp.kt:381`), probado con `StateRestorationTester` (`FamilyChangeScreenTest.kt:151-164`), y `HANDOFF.md:14-15` aclara que el recorrido completo con el selector de Android no está probado. |
-| **H204** (Media) | **Resuelto** | `exportChat` y `exportPrivateChat` comprueban `===` antes de invocar el callback (`RecetasViewModel.kt:1572, 1769`), y los fallos tardíos de carga en chats cerrados o familia inactiva ya no avisan (`RecetasViewModel.kt:1379, 1423, 1459, 1625`). Probado en `FamilyInViewTest`. |
-| **H205** (Baja) | **H205.2 parcial / H205.1 aplazado** | `account()` y `sessionEnded()` protegen `loadAccountStatus()` y `refreshFamiliesFromServer()` y cierran todo al salir, caducar la sesión o cambiar de servidor (`RecetasViewModel.kt:150, 241-262, 287-296, 377-399, 450-455, 721`). Queda el cruce entre dos cuentas de la *misma* familia en `loadConversations()` (**H207**). H205.1 (`active == null`) es anterior, no mezcla familias y queda documentado en `HANDOFF.md:23` para el sprint 6.2. |
+| **H206 / R219** (Media / Alta) | **Resuelto** | `onMessage` (`RecetasViewModel.kt:1639`) y `onPrivateMessage` (`RecetasViewModel.kt:1437`) exigen identidad referencial de apertura (`familyChat === chat` / `privateChat === chat`) dentro de `onMain`. `mergeChat` (`RecetasViewModel.kt:1906`) y `mergePrivateMessages` (`RecetasViewModel.kt:1610`) conservan la copia con mayor `syncVersion`. Probado en `FamilyInViewTest` (`un mensaje de la conexion cerrada no entra al reabrir el mismo chat` y `un mensaje no vuelve a una version anterior`). |
+| **H207 / R217** (Media / Alta) | **Resuelto** | `loadConversations()` (`RecetasViewModel.kt:1391-1402`), `createOrGetConversation()` (`RecetasViewModel.kt:1405-1416`) y `loadFamilyActivity()` (`RecetasViewModel.kt:1308-1317`) capturan `account()` y exigen familia activa y cuenta en éxito y fallo. `OpenFamilyChat` (`RecetasViewModel.kt:1243-1248`) y `OpenPrivateChat` (`RecetasViewModel.kt:1286-1291`) guardan `account` y la comparan en `sameChat`/`sameConversation`, aislando envíos, ediciones, borrados y vaciados entre personas de la misma familia. Probado en `FamilyInViewTest` (`lo privado de una persona no lo ve otra de su familia que entra despues`). |
+| **H208 / R218** (Baja / Alta) | **Resuelto** | `OpenFamilyChat.history` y `OpenPrivateChat.history` rotan con `Any()` al confirmarse `clearChat()` (`RecetasViewModel.kt:1785-1786`) y `clearPrivateChat()` (`RecetasViewModel.kt:1586-1587`), que siempre relanzan la carga reciente. `isCurrent(chat, asked)` (`RecetasViewModel.kt:1293-1295`) protege `loadRecent*`, `loadOlder*`, `startChatPolling`, cursores, `hasMoreOlder` y el indicador `loading` (incluso tras el `emit` de error). Cubierto en 3 pruebas nuevas de `FamilyInViewTest`. |
+| **R220** (Media) | **Resuelto** | `session = Any()` rota en `sessionEnded()` (`RecetasViewModel.kt:248-253`) y entra en `Triple(it, generation, session)` dentro de `account()` (`RecetasViewModel.kt:263-266`), distinguiendo sesiones sucesivas de la misma persona cuando caduca el token sin vaciar Room. Probado en `FamilyInViewTest` (`lo pedido antes de caducar no vale al volver a entrar la misma persona`). |
+| **R221** (Media) | **Resuelto** | `LaunchedEffect(availableUpdate, familyNotice != null)` (`RecetasApp.kt:434-436`) cancela temporalmente el snackbar indefinido de versión nueva sin llamar a `dismissUpdate()` cuando aparece `familyNotice`, y lo vuelve a mostrar al terminar el aviso familiar (sonando de nuevo `SoundEffect.ALERT`). Probado en `FamilyChangeScreenTest` (`elCambioDeFamiliaSeExplicaAunqueHayaAvisoDeVersionNueva`). |
 
 ---
 
-## Hallazgos (ninguno impide aprobar; recomendables en ronda 3 o tarea posterior)
+## Hallazgos (desde H210; ninguno impide aprobar)
 
-### H206 — Media (incompleto en la corrección de ronda 2; no impide aprobar)
+### H210 — Baja (introducido en esta tarea; no impide aprobar; aplazable al sprint 6.2)
 - **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1414` y `1435-1438` (`openPrivateChat` / `showPrivate`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1613` y `1638-1640` (`openChat` / `showInChat`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1580-1587` (`mergePrivateMessages`) y `1872-1879` (`mergeChat`)
-  - `HANDOFF.md:26-27`
-- **Origen:** Introducido al aplicar la corrección de R210/R212/H202 en la ronda 2.
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1668-1676` (`closeChat`)
+  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1776-1791` (`clearChat`)
+- **Origen:** Introducido al restringir el limpiado en memoria de `clearChat()` a `familyChat?.takeIf(chat::sameChat) ?: return@onSuccess` sin vaciar `_chatMessages` en `closeChat()` (a diferencia de `closePrivateChat()`, que sí vacía `_privateMessages`, `_privateChatHasMoreOlder` y `privateChatOldestCursor`).
 - **Escenario concreto:**
-  1. En `openChat()` y `openPrivateChat()`, `onConnectionChange` y `onPresenceUpdate` filtran con identidad de apertura (`familyChat === chat` / `privateChat === chat`), pero `onMessage` y `onPrivateMessage` llaman a `showInChat(chat, msg)` y `showPrivate(chat, msg)`, que solo comprueban `familyChat?.familyId == chat.familyId` y `chat.sameConversation(privateChat)`.
-  2. La persona abre el chat de `fam-a` (o la conversación `c-1`), lo vacía (o se edita/elimina el mensaje `m-1` a una versión nueva), lo cierra y vuelve a abrir **el mismo** chat o conversación (apertura 2), cargando el estado ya actualizado del servidor.
-  3. Llega al hilo principal un callback `onMessage` / `onPrivateMessage` rezagado del socket ya cerrado de la apertura 1 con una versión anterior de `m-1` (o un mensaje anterior al vaciado).
-  4. Como `showInChat`/`showPrivate` no exigen `===` y `mergeChat`/`mergePrivateMessages` sustituyen por `id` sin comprobar `syncVersion`, el socket cerrado reintroduce un mensaje ya vaciado o sobrescribe una edición/eliminación posterior con texto antiguo.
-  5. No afecta a familias ni conversaciones distintas, pero desmiente parcialmente `HANDOFF.md:27` (*«lo que aún manda una conexión cerrada no cambia nada»*). `FamilyInViewTest.kt:374-406` no lo detecta porque reabre en `B` y `c-2`, no en `A` y `c-1`.
-- **Propuesta mínima:** En `openChat()`, comprobar `if (familyChat === chat)` en `onMessage` antes de aplicar `mergeChat` (y `if (privateChat === chat)` en `onPrivateMessage` dentro de `openPrivateChat()`), reservando `showInChat`/`showPrivate` para respuestas REST de envío, edición y borrado. Si se desea blindar también respuestas REST desordenadas, conservar en `mergeChat`/`mergePrivateMessages` la copia con mayor `syncVersion`. Puede ir a una ronda 3 (si la hay) o al sprint 6.1/6.2.
-
-### H207 — Media (anterior a esta tarea, mitigado solo entre familias distintas; no impide aprobar)
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:577` (`isActive`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1374-1380` (`loadConversations`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1436`, `1557`, `1639` y `1753` (`showPrivate`, `clearPrivateChat`, `showInChat`, `clearChat`)
-  - `HANDOFF.md:28`
-- **Origen:** El cruce entre cuentas en `loadConversations()` ya existía antes de este cambio (antes no tenía guarda alguna). Esta tarea tocó `loadConversations()` para protegerlo con `isActive(family)` e introdujo `account()` para R211/H205.2, pero no lo extendió a `loadConversations()` ni a `OpenFamilyChat`/`OpenPrivateChat`.
-- **Escenario concreto:**
-  1. En un dispositivo compartido (misma `Activity` y `RecetasViewModel`), Ana y Luis pertenecen a la **misma** familia `fam-a`.
-  2. Ana abre la bandeja de chat privado: `loadConversations()` lanza `api.conversations("fam-a")`, que devuelve sus conversaciones privadas 1:1 (con `otherUserDisplayName` y `lastMessagePreview` de sus mensajes privados con otra persona de la familia).
-  3. Antes de que llegue esa respuesta lenta (dentro del timeout de 30 s de OkHttp), Ana cierra sesión (`logout()`, que incrementa `cacheGeneration` y vacía `_conversations`) y Luis inicia sesión quedando activo en `fam-a`.
-  4. Al responder la petición pendiente de Ana, `isActive("fam-a")` devuelve `true` porque la familia activa de Luis también es `fam-a`, y `_conversations.value` muestra a Luis la lista y las vistas previas de las conversaciones privadas de Ana hasta que se carguen las suyas.
-  5. En el mismo escenario de dispositivo compartido dentro de `fam-a`, un `clearChat()` o `clearPrivateChat()` de Ana (en el chat de `fam-a` o en la conversación `c-1` entre Ana y Luis) que termine tras entrar Luis y abrir ese chat vacía la pantalla de Luis y le muestra `"Chat borrado para ti"` / `"Conversación borrada para ti"`.
-- **Propuesta mínima:** Capturar `val account = account() ?: return` en `loadConversations()` y comprobar `account() == account && isActive(family)` en `.onSuccess` y `.onFailure`; guardar `account` también en `OpenFamilyChat` y `OpenPrivateChat` para que `showInChat`, `showPrivate`, `clearChat` y `clearPrivateChat` no crucen sesiones en la misma familia. Si no hay ronda 3, registrar explícitamente en el sprint 6.2 (que ya agrupa las carreras entre cuentas en dispositivo compartido).
-
-### H208 — Baja (introducido en la corrección de ronda 2; aplazable)
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1418-1433` (`loadRecentPrivateChat`) y `1552-1565` (`clearPrivateChat`)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1620-1635` (`loadRecentChat`) y `1748-1761` (`clearChat`)
-- **Origen:** Introducido en la ronda 2 al relanzar `loadRecentChat(current)` / `loadRecentPrivateChat(current)` tras un vaciado tardío usando la misma instancia `current` de apertura.
-- **Escenario concreto:**
-  1. La persona pulsa «Borrar chat para mí» en la apertura `chat1` (con `m-1` en pantalla), cierra el chat y lo reabre enseguida (`chat2`) mientras el borrado sigue en vuelo.
-  2. `openChat()` inicia `loadRecentChat(chat2)` (carga 1, `before1 = {m-1}`), que llega al servidor antes del borrado y devolverá `[m-1]`.
-  3. Termina `clearChat()`: vacía `_chatMessages` y lanza `loadRecentChat(chat2)` (carga 2, `before2 = emptySet()`), que traerá `[m-2]`.
-  4. Como ambas cargas comparten la referencia `chat2`, `familyChat === chat2` se cumple para las dos: si termina primero la carga 1, deja `[m-1]` y luego la carga 2 calcula `it - before2 = [m-1] - emptySet()` conservando `m-1` como si hubiera llegado en tiempo real; si termina primero la carga 2, la carga 1 reescribe `[m-1, m-2]`, `_chatHasMoreOlder = true` y el cursor antiguo. Mismo patrón en `clearPrivateChat()`. No mezcla familias ni cuentas y se corrige al volver a abrir el chat.
-- **Propuesta mínima:** Guardar el `Job` de `loadRecentChat` / `loadRecentPrivateChat` y cancelarlo en `closeChat()`/`closePrivateChat()` y al iniciar una nueva carga reciente (o asociar un token propio a cada carga). Aplazable a una tarea posterior.
-
-### H209 — Baja (introducido en la corrección de ronda 2; aplazable)
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:419-425`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:436-441`
-- **Origen:** Introducido en la ronda 2 al mover el aviso de cambio automático de familia a `_familyNotice`.
-- **Escenario concreto:**
-  1. La familia cambia sola con un chat abierto; el chat se cierra y `MainShell` muestra `"Ya no estás en la familia que veías. Ahora ves Los de B"` con `SnackbarDuration.Long` (~10 s).
-  2. La persona lo lee en un par de segundos y abre el chat de la familia nueva antes de que agote los 10 segundos.
-  3. Al cambiar `chatOpen || conversationsOpen` a `true`, Compose cancela el `LaunchedEffect` antes de ejecutar `viewModel.familyNoticeShown(notice)`.
-  4. Cuando cierra el chat más tarde, el mismo aviso vuelve a mostrarse entero.
-- **Propuesta mínima:** Aplazable sin inconveniente; más adelante se puede añadir `withDismissAction = true` (para cerrarlo al instante) o marcarlo como mostrado cuando el snackbar llegue a presentarse sin perder la espera detrás de `updateAvailable`.
+  1. En el chat familiar de `fam-a` con mensajes cargados en `_chatMessages`, la persona pulsa «Borrar chat para mí» (`clearChat()`) y pulsa Atrás (`closeChat()`) antes de que el servidor responda.
+  2. `closeChat()` deja `familyChat = null`, pero conserva `_chatMessages`, `_chatHasMoreOlder` y `chatOldestCursor` en memoria mientras `fam-a` siga activa.
+  3. El servidor confirma `clearChat(fam-a)`: como `familyChat` es `null`, `clearChat()` retorna sin limpiar `_chatMessages`, `_chatHasMoreOlder` ni `chatOldestCursor`.
+  4. Si la persona reabre el chat familiar de `fam-a` sin red (o mientras tarda `loadRecentChat`), vuelve a ver en pantalla los mensajes que ya había vaciado hasta que se complete una carga con red. No mezcla familias ni cuentas: cualquier cambio de familia o cierre de sesión ejecuta `leaveFamily()` → `clearFamilyScopedState()`.
+- **Propuesta mínima:** En `clearChat()`, si `familyChat == null` pero siguen activas la misma familia y cuenta (`isActive(chat.familyId) && account() == chat.account`), vaciar igualmente `_chatMessages`, `_chatHasMoreOlder` y `chatOldestCursor` (o bien limpiar ese estado al cerrar en `closeChat()`, en simetría con `closePrivateChat()`). Aplazable sin problema al sprint 6.2.
 
 ---
 
 ## Valoración del ámbito revisado
 
-- **Riesgo de mezclar datos entre familias o cuentas:**
-  - **Entre familias distintas:** Cerrado de forma consistente en todo el alcance de H151 y C1 (miembros, foto del grupo, chat familiar, chat privado, bandeja de conversaciones, sockets, presencia, avisos de actividad/no leídos y exportaciones). `PrivateChatRepository` ya no recibe `SessionStore` y `ChatRepository` ya no lee `sessionStore.familyId`.
-  - **Entre cuentas (dispositivo compartido):** `sessionEnded()` unifica el cierre al salir, al caducar la sesión y al cambiar de servidor, y `account()` protege `refreshFamiliesFromServer()` y `loadAccountStatus()`. Solo queda el hueco estrecho de `loadConversations()` (y `clear*` en chats) cuando dos personas de la *misma* familia comparten dispositivo (**H207**).
-- **Qué ve y entiende la persona al cambiar sola la familia con un chat abierto:** El chat familiar, la bandeja y la conversación privada se cierran inmediatamente (`remember(activeFamilyId)`), la persona vuelve a `MainShell` y ve el aviso con duración larga explicando claramente qué ha ocurrido y qué familia está viendo ahora. No compartir `SnackbarHostState` con los chats es una decisión técnica más sana que la propuesta inicial de H200 porque evita que el aviso indefinido de actualización bloquee los avisos internos del chat.
-- **Textos:** Claros, naturales y comprensibles para cualquier miembro de la familia (`"Ya no estás en la familia que veías. Ahora ves ${active.name}"`). No se introducen erratas nuevas (las ausencias de tilde en `"conversacion"` en `RecetasViewModel.kt:1391, 1430, 1563, 1573, 1590` y `PrivateChatScreen.kt:163` son anteriores a esta tarea).
-- **Proporcionalidad:** La solución (`OpenFamilyChat`/`OpenPrivateChat` sin `data class`, `onMain`, `chatBadgeConnection`, `sessionEnded()`, `account()`, `familyNotice` y `rememberSaveable` para `tab`) es acotada, legible y proporcionada al riesgo de una aplicación familiar.
+- **Riesgo de mezclar datos entre familias o personas:**
+  - **Entre familias:** Cerrado de forma consistente en miembros, invitaciones, foto del grupo, chat familiar, chat privado, bandeja, sockets, presencia, avisos de actividad y exportaciones. `PrivateChatRepository` ya no recibe `SessionStore` y `ChatRepository` no lee `sessionStore.familyId`.
+  - **Entre personas en dispositivo compartido:** La combinación `(userId, cacheGeneration, session)` en `account()`, unificada por `sessionEnded()` en cierre manual, caducidad de sesión, borrado de cuenta y cambio de servidor, impide que conversaciones privadas (incluyendo `lastMessagePreview`), chats abiertos, vaciados tardíos, novedades por sección, lista de familias o estado de cuenta salten de una sesión a otra, incluso dentro de la misma familia o al volver a entrar la misma persona tras caducar la sesión.
+- **Si lo aplazado puede esperar al sprint 6.2:** **Sí, todo lo aplazado puede esperar:**
+  - **H205.1** (chat abierto al quedarse sin ninguna familia): anterior, no hay otra familia con la que mezclar datos, y el estado familiar y la conexión de avisos ya se limpian (`RecetasViewModel.kt:471-475`).
+  - **R222** (aviso de error de bandeja al cerrarla sin cambiar de familia) y **H209** (repetición del aviso de cambio de familia si se abre un chat antes de agotar los 10 s): severidad Baja, solo UX de avisos, sin riesgo de datos.
+  - **Nombre/foto de perfil al cerrar sesión (`UserRepository` y `RecetasViewModel.kt:664-685`):** anterior y fuera de chats y familia; encaja directamente en el sprint 6.2 junto a R10. Al corregirlo en el 6.2 habrá que guardar también `account()` en `updateDisplayName()` y `uploadAvatar()` del `RecetasViewModel`, además de `UserRepository`.
+  - **Mensaje en tránsito al vaciar o editado después por otra persona:** anterior y sin solución completa solo en cliente sin conocer el corte `clearedAt` del servidor; no mezcla familias ni cuentas y se corrige al reabrir.
+- **Textos:** Claros, naturales y correctos en todo lo añadido o modificado (`"Ya no estás en la familia que veías. Ahora ves ${active.name}"`, `"Chat borrado para ti"`, `"Conversación borrada para ti"`). No se introducen erratas nuevas; las tildes faltantes en mensajes de error de `"conversacion"` son anteriores. Que el aviso de versión nueva vuelva a sonar (`SoundEffect.ALERT`) tras ceder paso al aviso de cambio de familia es un compromiso menor y proporcionado para un caso poco frecuente.
+- **Proporcionalidad:** Muy buena. El diseño (`Any()` como tokens de sesión, conexión e historial; clases sin `data` para identidad referencial por apertura; `isCurrent`, `sameChat`/`sameConversation`, `onMain`, `remember(activeFamilyId)` y `rememberSaveable`) resuelve carreras reales sin añadir dependencias, sin tocar servidor/Room y manteniendo un código fácil de leer y verificar.
 - **Coherencia de `HANDOFF.md` y `docs/roadmap.md` con el código:**
-  - `HANDOFF.md` refleja con fidelidad el alcance, las limitaciones probadas (incluida la aclaración sobre el selector de Android en la línea 15 y el residuo H205.1 en la línea 23) y la validación. Únicamente resultan ligeramente absolutas las líneas 27 (*«lo que aún manda una conexión cerrada no cambia nada»*, por **H206**) y 28 (*«una respuesta que llega tras cerrar sesión, o ya con otra cuenta, se descarta»*, por **H207** en `loadConversations`).
-  - `docs/roadmap.md` (sprint 2.3c y nota C1) concuerda con lo implementado; al cerrar el sprint convendrá anotar en el apartado de notas y en el sprint 6.2 los residuos aplazados (H205.1 y, si no se corrigen antes, H206–H209).
+  - `HANDOFF.md` describe con precisión lo implementado, las pruebas, las limitaciones no probadas (emulador, móvil real, release y recorrido completo del selector de Android) y los residuos aplazados. Se corrigió el matiz sobre mensajes enviados propios al reabrir el mismo chat, y las afirmaciones de la ronda 1 sobre conexiones cerradas y cambios de cuenta ahora coinciden con el código tras resolver H206/R219 y H207/R217. Solo cabe tener presente que el residuo del perfil al cerrar sesión (`HANDOFF.md:25`) implica tanto a `UserRepository` como a `RecetasViewModel.kt:664-685`.
+  - `docs/roadmap.md` refleja con exactitud el alcance del sprint 2.3c (H151 y C1). Al cerrar e integrar el 2.3c convendrá añadir a sus notas y al sprint 6.2 los residuos aplazados (`H205.1`, `R222`, `H209`, `H210`, perfil al cerrar sesión y mensaje en vuelo al vaciar).
 
 ---
 
 ## Validación ejecutada y no ejecutada
 
-- **Revisado en esta auditoría (solo lectura):**
-  - `diff-correccion.patch` (cambios desde `f5101ba` hasta `237802e`), `diff-tarea.patch` (rango completo `af379d1..237802e`), `ronda1-codex.md`, `ronda1-antigravity.md`, `log.txt`, `evidencia.json` (`commit: 237802e887871c18718ab307e46615aaf3a2a590`, perfil `android`, `exit_code: 0`, 270 239 ms), `tests.txt` (comprobada la suma de las 42 suites: **490 pruebas Android, 0 omitidas, 0 fallos o errores**), `scan.txt` (Semgrep: 0 hallazgos; TruffleHog: 3 hallazgos no verificados en ejemplos `example.test` fuera del diff; resultado OK) y los 18 archivos fuente completos en `fuentes/`.
-  - Revisión estática de seguridad (OWASP) en el ámbito de aislamiento entre familias, sesiones y control de estados en tiempo real; sin herramienta automatizada adicional, no se declara un PASS de conformidad OWASP.
-- **No ejecutado por este revisor:** No se han ejecutado comandos, compilaciones, Gradle, Semgrep, TruffleHog ni `validate-review-ledger.mjs` (sesión en modo solo lectura). No se han modificado archivos ni lanzado subagentes.
-- **No verificado directamente en la evidencia adjunta ni ejecutado según el encargo:** No hay salida adjunta de la compilación del APK de depuración ni de las 31 mutaciones introducidas a propósito (ni las 40 de la ronda 1) mencionadas en `HANDOFF.md`; no se ha probado en emulador, en un móvil real, en compilación release ni con muerte real del proceso durante el selector de imágenes de Android.
+- **Revisado en esta auditoría (solo lectura dentro de `.superpowers/revision-35/`):**
+  - `diff-correccion.patch` (rango `237802e..aa38007`), `diff-tarea.patch` (rango completo `af379d1..aa38007`, 11 archivos Android), `ronda2-codex.md`, `ronda2-antigravity.md`, `log.txt`, `evidencia.json` (`commit: aa38007362e8ccc999d205969525cb674b1657fa`, perfil `android`, `exit_code: 0`, 259 268 ms), `tests.txt` (verificada la suma aritmética de las 42 clases: **498 pruebas Android, 0 omitidas, 0 fallos o errores**, incluidas 33 en `FamilyInViewTest` y 7 en `FamilyChangeScreenTest`), `scan.txt` (Semgrep: 0 hallazgos; TruffleHog: 3 hallazgos no verificados en ejemplos `example.test` fuera del diff; resultado OK) y los archivos fuente completos relevantes en `fuentes/`.
+  - Revisión estática de seguridad en el ámbito de aislamiento entre familias, sesiones en dispositivo compartido y concurrencia de sockets/historial; no se ha ejecutado `owasp-compliance-checker`, por lo que no se declara un PASS formal de conformidad OWASP.
+- **No ejecutado por este revisor:** No se han ejecutado comandos, Gradle, Semgrep, TruffleHog ni `validate-review-ledger.mjs`, ni se han modificado archivos ni lanzado subagentes (sesión en solo lectura).
+- **No verificado directamente ni ejecutado según el encargo y `HANDOFF.md`:** No se adjunta salida de la compilación del APK de depuración ni de las 28 mutaciones introducidas a propósito en esta ronda (ni las de rondas 1 y 2, que no se repitieron); no probado en emulador, en móvil real, en compilación release ni con muerte real del proceso durante el selector de imágenes de Android.
+
+**Revisiones pendientes:** Ronda 3 de Codex (pendiente de su informe; con ambas favorables, la tarea queda lista para integrar en `main` conforme a las autorizaciones vigentes).
+
+> **[Agente: Google Antigravity | Modelo: Gemini Neon | Esfuerzo: xhigh | Nivel: H]**
