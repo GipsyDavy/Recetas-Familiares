@@ -24,6 +24,15 @@ Rama `fix/cambios-perdidos-sync`, en el worktree `C:/tmp/w22`, desde `main` (`ae
 - **Residuos:** al reconocer un favorito quitado se compara la hora del móvil con la del servidor. Crear despensa o notas con red y la respuesta
   perdida sigue pudiendo duplicarlas, y una fila no válida bloquea la subida de todo (anteriores, sin sprint). Si dos personas cambian lo
   mismo, gana una sin aviso (2.3). No probado en un móvil real ni al actualizar desde la 1.5.0 instalada.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, PR y fusión.
+- **Ronda 1 sobre `1762825`:** [Codex](docs/operations/validation/fix-2026-12-23-cambios-perdidos-sync/codex.md) y [Antigravity](docs/operations/validation/fix-2026-12-23-cambios-perdidos-sync/antigravity.md) piden cambios.
+  Seis impiden aprobar:
+  - **R50:** tras un rechazo del servidor (409 o 400), el mismo cambio hecho por otra persona pasaba por propio y se pisaba.
+  - **R51 (H52):** lo mismo con una versión posterior del servidor que vuelve a tener el contenido enviado.
+  - **R52 (H51):** editar despensa o notas con red, perder la respuesta y borrarlo después lo hace reaparecer.
+  - **R53:** un favorito quitado antes de que su subida llegue al servidor, con la respuesta perdida, se queda marcado.
+  - **H50:** marcar favoritos y borrar esperaban diez segundos a subir; al cerrar la sesión antes se perdían.
+  - **R54 (H53):** las secuencias de favoritos probadas eran 648, no las 3.888 que se declararon.
+  - Para después: R55, coste de retirar el contenido de muchas recetas borradas a la vez.
+- **Siguiente paso:** corregir, validar y ronda 2.
 - **Autorización del usuario del 2026-12-22, hasta que avise de que vuelve:** seguir los sprints, corregir, enviar a revisión, subir, fusionar y
   desplegar. Sin compilar la 1.6.0 ni la 1.7.0. Siguen siendo suyas la firma y la aceptación de riesgos.

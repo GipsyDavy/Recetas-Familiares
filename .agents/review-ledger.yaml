@@ -557,7 +557,7 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "aea0fb2afa9ba433e1673e4e442d965d8375f9cc"
-    blockers_open: 0
+    blockers_open: 6
     validated_commit: "17628259cdb0e2403afa3d5af0d0cbb6624d543d"
     evidence_sha256: "f52333f7f57043a8e2d1d91cb633c47f8d01d2f155d8b72b0b4ec339d892b53c"
     owned_paths:
@@ -569,6 +569,7 @@ tasks:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/RecetasApi.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/dto/ApiDtos.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt"
+      - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ConcurrentEditSyncTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteAndNoteRepositoryOfflineTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteSyncSequencesTest.kt"
@@ -578,6 +579,7 @@ tasks:
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryE2eTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/UpgradeSyncTest.kt"
+      - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt"
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Corrección: favoritos y borrados primero en Room, reconocimiento de lo enviado cuya respuesta se perdió, contenido de recetas borradas, conflictos 409, sesión y familia, transacciones, migración 4 a 5 y pruebas"
