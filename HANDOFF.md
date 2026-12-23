@@ -15,11 +15,17 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
   el guardado lo comprueba dentro de la transacción. Si algo ha cambiado no se guarda, se dice y lo escrito sigue en pantalla. Una lista de la compra
   se crea con un toque, sin formulario: solo se comprueba que la sesión no cambie antes de escribirla.
 - **R121** (Media, anterior): en la despensa, una cantidad o un umbral que no se entendían, como «1,5» con coma, borraban el que hubiera. Ahora la coma vale, y lo que no es
-  un número se explica junto al botón y no se guarda.
+  un número, o es negativo, se explica junto al botón, con un aviso para cada campo, y no se guarda.
 - **Pruebas que pidieron los revisores del 2.2:** R140 (otra persona quita la receta justo en la versión que esperaba una marca de aquí), R141 (el final ambiguo
   se recorre, y solo se deja de exigir de quién es la marca) y H140 (solo cuentan las marcas quitadas que siguen pendientes).
+- **Ronda 1:** Codex pidió cambios sin hallar defectos que bloqueen: dos Bajas, ya corregidas (R150, el aviso del umbral; R151, la prueba de R140), y no buscó
+  otras vías por las que algo pase de una familia a otra. Antigravity no llegó a revisar, por un error 404 del servicio. Su ronda 1 va con el código corregido.
+- **Búsqueda de otras vías, hecha por Claude Code leyendo el código de Android:** los productos, ingredientes, pasos, fotos, menús, valoraciones y favoritos se
+  crean sobre una lista o receta, y los mensajes privados, en una conversación, que han de ser de la familia activa, aquí o en el servidor. Queda el chat de la familia, que toma la familia al enviar: si
+  cambia sola (`refreshFamiliesFromServer`), el chat abierto no se cierra. El servidor corta la conexión de quien deja la familia y sin ella
+  no se envía, así que solo cabe en el instante entre las dos cosas. Es anterior, y va al sprint 6.1 (**C1**, Baja).
 - **Visto y no corregido:** los formularios de despensa y notas no se desplazan. En una pantalla baja, el botón de guardar puede quedar fuera. Para el sprint 3.2.
-- **Validado sobre `91d55b5`:** 413 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Se introdujeron a propósito 20 errores, uno a uno, en lo que cambia y en la comparación de R140, y todos hacen fallar las pruebas; dos no se detectaban al principio y se añadió su prueba. Sin probar en el emulador ni en un móvil real.
+- **Validado sobre `c0de4b0`:** 413 pruebas de Android, 0 fallos, y APK de depuración; escaneo del sprint sin bloqueantes. Se introdujeron a propósito 22 errores, uno a uno, en lo que cambia y en la comparación de R140, y todos hacen fallar las pruebas; dos no se detectaban al principio y se añadió su prueba. Sin probar en el emulador ni en un móvil real.
 - **Residuos conocidos de la sincronización** (sprint 2.2, ya en `main`):
   - Si un envío no llegó y otra persona guarda justo lo mismo sobre la misma versión, pasa por propio: el servidor no dice quién lo hizo.
   - Si el favorito que el servidor recupera no se conocía aquí, se comparan la hora del móvil y la del servidor.
@@ -42,7 +48,7 @@ Rama `fix/familia-del-formulario`, en el worktree `C:\Users\GipsyDavy\MAVEN\rece
   - R55 y R66, el coste de las consultas con mucho pendiente, quedan sin sprint.
   - No probado en un móvil real ni al actualizar desde la 1.5.0 instalada. Publicada con Room 5, volver atrás exige una versión posterior.
   - **R112** (Media): al cambiar un campo de un ingrediente se escriben también los demás, y se pierde lo que otra persona cambiara en ellos (sprint 2.3b).
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 2 de Codex y 1 de Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

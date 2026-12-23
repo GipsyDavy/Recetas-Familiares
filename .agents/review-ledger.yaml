@@ -749,8 +749,8 @@ tasks:
     implementer: "Claude Code"
     base_commit: "9da301aa54a8061dc8b33db3dd804f47ef8b984c"
     blockers_open: 0
-    validated_commit: "91d55b54540d1a08d463c5db1cbf18c162c3f8d1"
-    evidence_sha256: "6a4aa20efa7cf80f6910048b2a05accfc7b832170ae700c88ba423a7986c2707"
+    validated_commit: "c0de4b09d2ab3da0bf50731d40ccad38498f584d"
+    evidence_sha256: "f6c0e9a00a834f05ac6dab56056baa59b65ad243009776383921e41da9ba4531"
     owned_paths:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeInput.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/Repositories.kt"
@@ -771,10 +771,8 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: a qué familia, persona y sesión pertenece lo nuevo, comprobación dentro de la transacción, cantidades no válidas en la despensa, y las pruebas de favoritos que pidieron R140, R141 y H140"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "91d55b54540d1a08d463c5db1cbf18c162c3f8d1"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: que nada escrito para una familia acabe en otra, qué ve la persona cuando no se guarda, textos de aviso, accesibilidad y proporción de la solución"
