@@ -429,7 +429,8 @@ public class PrivateChatService {
 
     private PrivateConversationResponse toConversationResponse(PrivateConversationEntity conversation, String requesterId) {
         String otherUserId = conversation.otherParticipant(requesterId);
-        UserEntity otherUser = userRepository.findByIdAndDeletedFalse(otherUserId)
+        // Quien borra su cuenta sigue en la lista, ya sin sus datos: sus mensajes no desaparecen para el otro
+        UserEntity otherUser = userRepository.findById(otherUserId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         PrivateMessageEntity lastMessage = messageRepository
                 .findFirstByConversation_IdOrderByCreatedAtDescIdDesc(conversation.getId())

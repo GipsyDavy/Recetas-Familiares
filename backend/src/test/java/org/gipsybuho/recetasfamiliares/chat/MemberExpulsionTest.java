@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -26,6 +27,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.gipsybuho.recetasfamiliares.auth.AccountActionTokenService;
 import org.gipsybuho.recetasfamiliares.auth.AccountEmailService;
+import org.gipsybuho.recetasfamiliares.auth.AuthException;
+import org.gipsybuho.recetasfamiliares.auth.AuthService;
+import org.gipsybuho.recetasfamiliares.auth.DeleteAccountRequest;
 import org.gipsybuho.recetasfamiliares.auth.RefreshTokenService;
 import org.gipsybuho.recetasfamiliares.dm.PrivateConversationEntity;
 import org.gipsybuho.recetasfamiliares.dm.PrivateConversationRepository;
@@ -45,6 +49,7 @@ import org.gipsybuho.recetasfamiliares.recipes.StarterRecipeSeeder;
 import org.gipsybuho.recetasfamiliares.security.JwtService;
 import org.gipsybuho.recetasfamiliares.shopping.ShoppingListRepository;
 import org.gipsybuho.recetasfamiliares.stock.StockItemRepository;
+import org.gipsybuho.recetasfamiliares.users.UserEntity;
 import org.gipsybuho.recetasfamiliares.users.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,7 +88,7 @@ class MemberExpulsionTest {
 
     @TestConfiguration
     @EnableTransactionManagement
-    @Import({WebSocketConfig.class, ChatSessions.class, ChatStompAuthChannelInterceptor.class, FamilyService.class,
+    @Import({WebSocketConfig.class, ChatSessions.class, ChatStompAuthChannelInterceptor.class, FamilyService.class, AuthService.class,
             PresenceDisconnectListener.class, PresenceRegistry.class})
     static class Config {
         @Bean
@@ -105,6 +110,9 @@ class MemberExpulsionTest {
     @MockitoBean PrivateConversationRepository conversations;
     @MockitoBean PresencePublisher publisher;
     @Autowired FamilyService families;
+    @Autowired AuthService auth;
+    @Autowired UserRepository users;
+    @Autowired PasswordEncoder passwords;
     @Autowired PresenceRegistry presence;
     @Autowired SimpleUrlHandlerMapping mapping;
     @Autowired SimpleBrokerMessageHandler broker;
@@ -151,6 +159,27 @@ class MemberExpulsionTest {
         handler.afterConnectionClosed(phone, CloseStatus.NORMAL);
         assertThat(presence.onlineUserIds("f")).containsExactly("other");
         verify(publisher).publish("f");
+        assertThat(subscribers("f")).containsOnlyKeys("other");
+    }
+
+    @Test
+    void deletingTheAccountClosesItsChatsAndOnlyThem() throws Exception {
+        when(users.findByIdAndDeletedFalse("member")).thenReturn(Optional.of(new UserEntity("a@example.test", "Ana", "hash")));
+        when(passwords.matches("secreta", "hash")).thenReturn(true);
+        when(passwords.encode(any())).thenReturn("otra");
+        var phone = connect("phone", "a");
+        var other = connect("other", "b");
+        subscribe(phone, "f");
+        subscribe(other, "f");
+
+        assertThatThrownBy(() -> auth.deleteAccount("member", new DeleteAccountRequest("mala"))).isInstanceOf(AuthException.class);
+        assertOpen(phone);
+
+        auth.deleteAccount("member", new DeleteAccountRequest("secreta"));
+
+        verify(phone, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
+        assertOpen(other);
+        assertThat(presence.onlineUserIds("f")).containsExactly("other");
         assertThat(subscribers("f")).containsOnlyKeys("other");
     }
 

@@ -262,7 +262,8 @@ class FamilyActivityControllerTest {
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 familyActivityService.recordActivity(owner.familyId(), FamilySection.RECIPE, owner.userId());
                 CompletableFuture.runAsync(() ->
-                        familyActivityService.markSeen(owner.familyId(), FamilySection.RECIPE, guest.userId())).join();
+                        familyActivityService.markSeen(owner.familyId(), FamilySection.RECIPE, guest.userId()))
+                        .orTimeout(10, TimeUnit.SECONDS).join(); // si algún día esperase a esta transacción, falla en vez de colgarse
             });
             assertUnseenAndMarkSeen(owner, guest, "recipe");
             assertUnseen(owner, guest, null);
@@ -281,6 +282,21 @@ class FamilyActivityControllerTest {
                 lastSeenRepository.markSeen(guest.userId(), owner.familyId(), FamilySection.RECIPE.name(), Instant.EPOCH));
 
         assertFalse(familyActivityService.unseenSections(owner.familyId(), guest.userId()).get(FamilySection.RECIPE));
+    }
+
+    /** Lo mismo con una visita normal, que se guarda con otra consulta. */
+    @Test
+    void aVisitDoesNotGoBackFromWhatWasAlreadySeen() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("activity-back-owner"), "Familia Activity Back");
+        familyActivityService.recordActivity(owner.familyId(), FamilySection.RECIPE, owner.userId());
+        Instant later = Instant.parse("2100-01-01T00:00:00Z");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                lastSeenRepository.markSeen(owner.userId(), owner.familyId(), FamilySection.RECIPE.name(), later));
+
+        familyActivityService.markSeen(owner.familyId(), FamilySection.RECIPE, owner.userId());
+
+        assertEquals(later, lastSeenRepository.findByUserIdAndFamilyIdAndSection(
+                owner.userId(), owner.familyId(), FamilySection.RECIPE).orElseThrow().getLastSeenAt());
     }
 
     /** La subida de una persona y el cambio directo de otra esperan por la misma fila: los dos se guardan y los dos avisan. */
@@ -311,7 +327,7 @@ class FamilyActivityControllerTest {
                                     .andExpect(status().isOk());
                             return null;
                         }));
-                started.forEach(change -> assertThrows(TimeoutException.class, () -> change.get(700, TimeUnit.MILLISECONDS)));
+                assertTrue(waitForThisTransaction(2), "Alguno de los dos no llegó a esperar");
                 return started;
             });
             for (Future<?> change : changes) {
@@ -340,6 +356,30 @@ class FamilyActivityControllerTest {
         }
         recordAtTheSameTime(first, second); // con las filas ya creadas
         assertRecipeUnseen(first, first, second);
+    }
+
+    private boolean waitForThisTransaction(int requests) {
+        Instant deadline = Instant.now().plusSeconds(15);
+        while (Instant.now().isBefore(deadline)) {
+            // El segundo espera al primero, no a esta transacción: hay que seguir la cadena
+            Integer waiting = jdbcTemplate.queryForObject("""
+                    WITH RECURSIVE queue(pid) AS (
+                        SELECT pg_backend_pid()
+                        UNION
+                        SELECT l.pid FROM pg_locks l JOIN queue q ON q.pid = ANY(pg_blocking_pids(l.pid)) WHERE NOT l.granted
+                    ) SELECT count(*) - 1 FROM queue
+                    """, Integer.class);
+            if (waiting != null && waiting >= requests) {
+                return true;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     /** La segunda empieza cuando la primera ya tiene la fila y todavía no ha anotado nada. */

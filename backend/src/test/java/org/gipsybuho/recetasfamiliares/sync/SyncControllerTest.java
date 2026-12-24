@@ -1371,17 +1371,33 @@ class SyncControllerTest {
         for (String path : List.of("recipes/" + recipeId + "/ingredients", "recipes/" + recipeId + "/steps")) {
             assertIds(user, path, "", ids);
         }
+        String photos = "recipes/" + recipeId + "/photos";
+        for (int i = 0; i < 6; i++) {
+            mockMvc.perform(post("/api/v1/families/" + user.familyId() + "/" + photos)
+                            .header("Authorization", "Bearer " + user.accessToken())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"position\":3,\"url\":\"https://fotos.example.test/" + i + ".jpg\",\"contentType\":\"image/jpeg\",\"sizeBytes\":1}"))
+                    .andExpect(status().is2xxSuccessful());
+        }
+        List<String> photoIds = idsAt(user, photos, "");
+        assertEquals(6, photoIds.size());
+        assertEquals(photoIds.stream().sorted().toList(), photoIds);
+        assertEquals(photoIds, idsAt(user, photos + "?includeDeleted=true", ""));
         // Página a página, un empate sin resolver repite unos y se salta otros
         assertIds(user, "shopping-lists/" + listId + "/items?size=3&page=0", "/items", ids.subList(0, 3));
         assertIds(user, "shopping-lists/" + listId + "/items?size=3&page=1", "/items", ids.subList(3, 6));
     }
 
     private void assertIds(RegisteredUser user, String path, String rows, List<String> ids) throws Exception {
+        assertEquals(ids, idsAt(user, path, rows));
+    }
+
+    private List<String> idsAt(RegisteredUser user, String path, String rows) throws Exception {
         String body = mockMvc.perform(get("/api/v1/families/" + user.familyId() + "/" + path)
                         .header("Authorization", "Bearer " + user.accessToken()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertEquals(ids, objectMapper.readTree(body).at(rows).findValuesAsText("id"));
+        return objectMapper.readTree(body).at(rows).findValuesAsText("id");
     }
 
     private org.springframework.test.web.servlet.ResultActions pushSync(RegisteredUser user, String body) throws Exception {

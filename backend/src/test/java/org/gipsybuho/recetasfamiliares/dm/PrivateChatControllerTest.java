@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.dm;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -180,6 +181,31 @@ class PrivateChatControllerTest {
                         owner.familyId(), conversationId)
                         .header("Authorization", "Bearer " + owner.accessToken()))
                 .andExpect(status().isOk());
+    }
+
+    /** Antes la bandeja entera respondia 404 en cuanto alguien con quien se habia hablado borraba su cuenta. */
+    @Test
+    void theInboxStillWorksWhenSomeoneDeletesTheirAccount() throws Exception {
+        RegisteredUser owner = register(uniqueEmail("dm-deleted-owner"), "Familia DM Deleted");
+        RegisteredUser leaver = invite(owner, uniqueEmail("dm-deleted-leaver"));
+        RegisteredUser other = invite(owner, uniqueEmail("dm-deleted-other"));
+        String withLeaver = createConversation(owner, leaver.userId());
+        String withOther = createConversation(owner, other.userId());
+        sendText(leaver, withLeaver, "me voy");
+
+        mockMvc.perform(delete("/api/v1/auth/account")
+                        .header("Authorization", "Bearer " + leaver.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"very-secure-password\"}"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/families/{familyId}/conversations", owner.familyId())
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].conversationId").value(withLeaver))
+                .andExpect(jsonPath("$[0].otherUserDisplayName").value("Cuenta eliminada"))
+                .andExpect(jsonPath("$[1].conversationId").value(withOther));
     }
 
     @Test

@@ -11,12 +11,14 @@ import org.gipsybuho.recetasfamiliares.families.FamilyMemberEntity;
 import org.gipsybuho.recetasfamiliares.families.FamilyMemberRepository;
 import org.gipsybuho.recetasfamiliares.families.FamilyRepository;
 import org.gipsybuho.recetasfamiliares.families.FamilyRole;
+import org.gipsybuho.recetasfamiliares.families.FamilyService.MemberRemoved;
 import org.gipsybuho.recetasfamiliares.recipes.StarterRecipeSeeder;
 import org.gipsybuho.recetasfamiliares.security.JwtService;
 import org.gipsybuho.recetasfamiliares.users.UserEntity;
 import org.gipsybuho.recetasfamiliares.users.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ public class AuthService {
     private final AccountActionTokenService accountActionTokenService;
     private final AccountEmailService accountEmailService;
     private final StarterRecipeSeeder starterRecipeSeeder;
+    private final ApplicationEventPublisher events;
     private final Duration passwordResetTokenTtl;
     private final Duration emailVerificationTokenTtl;
 
@@ -47,6 +50,7 @@ public class AuthService {
             AccountActionTokenService accountActionTokenService,
             AccountEmailService accountEmailService,
             StarterRecipeSeeder starterRecipeSeeder,
+            ApplicationEventPublisher events,
             @Value("${app.account.password-reset-token-ttl-minutes:30}") long passwordResetTokenTtlMinutes,
             @Value("${app.account.email-verification-token-ttl-hours:24}") long emailVerificationTokenTtlHours
     ) {
@@ -59,6 +63,7 @@ public class AuthService {
         this.accountActionTokenService = accountActionTokenService;
         this.accountEmailService = accountEmailService;
         this.starterRecipeSeeder = starterRecipeSeeder;
+        this.events = events;
         this.passwordResetTokenTtl = Duration.ofMinutes(passwordResetTokenTtlMinutes);
         this.emailVerificationTokenTtl = Duration.ofHours(emailVerificationTokenTtlHours);
     }
@@ -175,6 +180,7 @@ public class AuthService {
         refreshTokenService.revokeAllForUser(userId);
         user.softDeleteAnonymized(passwordEncoder.encode(UUID.randomUUID().toString()));
         userRepository.save(user);
+        events.publishEvent(new MemberRemoved(userId)); // corta sus chats, como al expulsar
     }
 
     private AuthResponse issueAuthResponse(UserEntity user, FamilyEntity family) {

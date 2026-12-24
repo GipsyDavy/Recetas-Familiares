@@ -91,11 +91,10 @@ class AuthRepositoryTest {
         session.setTokens("access-token", "refresh-token");
         session.setFamilyId("fam-1");
         session.setUserInfo("Emma", "emma@example.test");
-        api.throwOnPost = true;
+        api.throwOnAuth = true;
 
         repository.logout();
 
-        assertEquals("api/v1/auth/logout", api.lastPostPath);
         assertFalse(session.isLoggedIn());
         assertNull(session.getAccessToken());
         assertNull(session.getRefreshToken());
@@ -108,8 +107,7 @@ class AuthRepositoryTest {
         private String lastAuthPath;
         private Object lastAuthBody;
         private AuthDtos.AuthResponse authResponse;
-        private String lastPostPath;
-        private boolean throwOnPost;
+        private volatile boolean throwOnAuth;
 
         FakeApiClient(AppSession session) {
             super(session);
@@ -119,16 +117,10 @@ class AuthRepositoryTest {
         public <T> T postAuth(String path, Object body, Class<T> responseType) throws ApiException {
             this.lastAuthPath = path;
             this.lastAuthBody = body;
-            return responseType.cast(authResponse);
-        }
-
-        @Override
-        public <T> T post(String path, Object body, Class<T> responseType) throws ApiException {
-            this.lastPostPath = path;
-            if (throwOnPost) {
+            if (throwOnAuth) {
                 throw new ApiException(500, "fallo simulado");
             }
-            return null;
+            return responseType.cast(authResponse);
         }
     }
 }

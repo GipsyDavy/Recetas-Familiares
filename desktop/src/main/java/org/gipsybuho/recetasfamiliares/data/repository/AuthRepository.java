@@ -74,13 +74,19 @@ public class AuthRepository {
         session.clear();
     }
 
+    /** Sale al momento, conteste o no el servidor. El token de renovación se revoca aparte. */
     public void logout() {
-        try {
-            api.post("api/v1/auth/logout", "{}", Void.class);
-        } catch (ApiException ignored) {
-            // Best-effort logout — clear session regardless
-        } finally {
-            session.clear();
+        String refreshToken = session.getRefreshToken();
+        session.clear();
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
         }
+        Thread.ofVirtual().start(() -> {
+            try {
+                api.postAuth("api/v1/auth/logout", new AuthDtos.RefreshRequest(refreshToken), Void.class);
+            } catch (ApiException ignored) {
+                // Sin conexión el token caduca solo: la sesión de este equipo ya no lo tiene
+            }
+        });
     }
 }

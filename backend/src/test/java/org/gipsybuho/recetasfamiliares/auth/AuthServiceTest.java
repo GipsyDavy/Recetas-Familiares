@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -53,6 +54,9 @@ class AuthServiceTest {
     @Mock
     private org.gipsybuho.recetasfamiliares.recipes.StarterRecipeSeeder starterRecipeSeeder;
 
+    @Mock
+    private ApplicationEventPublisher events;
+
     private AuthService service;
 
     @BeforeEach
@@ -67,6 +71,7 @@ class AuthServiceTest {
                 accountActionTokenService,
                 accountEmailService,
                 starterRecipeSeeder,
+                events,
                 30,
                 24
         );
@@ -192,6 +197,7 @@ class AuthServiceTest {
                 accountActionTokenService,
                 accountEmailService,
                 starterRecipeSeeder,
+                events,
                 30,
                 24
         );
