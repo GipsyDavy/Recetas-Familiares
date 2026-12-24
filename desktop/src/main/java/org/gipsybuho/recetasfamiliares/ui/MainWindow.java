@@ -269,8 +269,7 @@ public class MainWindow {
                         familyMembersView.showRole();
                         profileView.showRole();
                         loadFamily();
-                        if (managed != context.getSession().isAdmin()
-                                && "settings".equals(activeView) && pages.getCenter() != searchResultsView) {
+                        if (managed != context.getSession().isAdmin()) {
                             refreshSettingsView(null); // pone o quita los apartados de administración
                         }
                     } else {
@@ -989,7 +988,11 @@ public class MainWindow {
         themeTransition.play();
     }
 
+    /** Rehace Ajustes si es lo que se ve: entretanto se ha podido ir a otra pantalla o buscar algo. */
     private void refreshSettingsView(String focusControlId) {
+        if (!"settings".equals(activeView) || pages.getCenter() == searchResultsView) {
+            return;
+        }
         HBox settingsView = buildSettingsView();
         setCenterNow(settingsView);
         Platform.runLater(() -> {

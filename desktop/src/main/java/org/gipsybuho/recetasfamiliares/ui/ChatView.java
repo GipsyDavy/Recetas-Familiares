@@ -430,7 +430,7 @@ public class ChatView extends VBox {
 
     /** Ha llegado algo que solo el servidor sabe si se ve. */
     private void askIfNeeded() {
-        if (log.needsHistory()) {
+        if (log.needsHistory() && retry.getStatus() != Animation.Status.RUNNING) { // si ha fallado, ya se repetirá
             loadInitialHistory();
         }
     }
