@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -44,6 +43,7 @@ public class ChatRepository {
     private final java.util.Set<String> sectionsWithUnseenActivity = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile Consumer<java.util.Set<String>> activityListener;
     private volatile Runnable rejectedListener;
+    private volatile Runnable conversationConnectedListener;
 
     public ChatRepository(ApiClient api, AppSession session) {
         this.api = api;
@@ -115,6 +115,11 @@ public class ChatRepository {
 
     public void setInboxListener(Consumer<Map<String, Integer>> listener) {
         this.inboxListener = listener;
+    }
+
+    /** Avisa cada vez que hay conexión, a la conversación privada abierta. Llega en un hilo de OkHttp. */
+    public void setConversationConnectedListener(Runnable listener) {
+        this.conversationConnectedListener = listener;
     }
 
     /** Recibe los mensajes en vivo de la conversacion actualmente suscrita en el socket. */
@@ -195,7 +200,7 @@ public class ChatRepository {
         return api.as(scope).get(path.toString(), ChatDtos.ChatHistory.class);
     }
 
-    public ChatDtos.ChatMessage send(AppSession.Scope scope, String body) throws ApiException {
+    public ChatDtos.ChatMessage send(AppSession.Scope scope, String body, String id) throws ApiException {
         String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (text.isEmpty()) {
@@ -204,11 +209,11 @@ public class ChatRepository {
         if (text.length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("El mensaje es demasiado largo");
         }
-        var request = new ChatDtos.SendChatMessageRequest(UUID.randomUUID().toString(), text);
+        var request = new ChatDtos.SendChatMessageRequest(id, text);
         return api.as(scope).post("api/v1/families/" + family + "/chat/messages", request, ChatDtos.ChatMessage.class);
     }
 
-    public ChatDtos.ChatMessage sendImage(AppSession.Scope scope, String body, File image) throws ApiException {
+    public ChatDtos.ChatMessage sendImage(AppSession.Scope scope, String body, File image, String id) throws ApiException {
         String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (text.length() > MAX_BODY_LENGTH) {
@@ -218,7 +223,7 @@ public class ChatRepository {
             throw new IllegalArgumentException("Selecciona una imagen válida");
         }
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("id", UUID.randomUUID().toString());
+        fields.put("id", id);
         if (!text.isEmpty()) {
             fields.put("body", text);
         }
@@ -283,7 +288,13 @@ public class ChatRepository {
                 session.getUserId(),
                 gson,
                 onMessage,
-                onConnectionChange,
+                connected -> {
+                    onConnectionChange.accept(connected);
+                    Runnable listener = conversationConnectedListener;
+                    if (connected && listener != null) {
+                        listener.run();
+                    }
+                },
                 this::handlePresenceUpdate,
                 this::handleInboxPing,
                 this::handlePrivateMessage,

@@ -37,6 +37,7 @@ import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository;
 import org.gipsybuho.recetasfamiliares.ui.state.ChatLog;
+import org.gipsybuho.recetasfamiliares.ui.state.Unsent;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.ByteArrayInputStream;
@@ -88,6 +89,7 @@ public class PrivateChatView extends VBox {
     private final Label charCounter = new Label();
 
     private final ChatLog<PrivateChatDtos.PrivateMessage> log = ChatLog.privateChat();
+    private final Unsent unsent = new Unsent();
 
     private String conversationId;
     private boolean sending = false;
@@ -216,6 +218,7 @@ public class PrivateChatView extends VBox {
         // marshalizar al hilo de JavaFX antes de tocar el scene graph, igual que ChatView.
         context.getChatRepository().setConversationMessageListener(
                 message -> Platform.runLater(() -> onRealtimeMessage(message)));
+        context.getChatRepository().setConversationConnectedListener(() -> Platform.runLater(this::onConnected));
         var socket = context.getChatRepository().activeSocket();
         if (socket != null) {
             socket.subscribeConversation(conversation.conversationId());
@@ -251,6 +254,7 @@ public class PrivateChatView extends VBox {
         }
         context.getChatRepository().setActiveConversation(null);
         context.getChatRepository().setConversationMessageListener(null);
+        context.getChatRepository().setConversationConnectedListener(null);
     }
 
     /** Se cambia de cuenta, de familia o de servidor: no queda nada de lo que había a la vista ni a medias. */
@@ -258,6 +262,20 @@ public class PrivateChatView extends VBox {
         closed = true;
         showEmpty(CHOOSE);
         drafts.clear();
+    }
+
+    /** Lo que se está escribiendo a cada persona y aún no se ha enviado. */
+    public List<String> unsentTexts() {
+        List<String> texts = new ArrayList<>();
+        if (conversationId != null) {
+            texts.add(input.getText());
+        }
+        drafts.forEach((conversation, saved) -> {
+            if (!conversation.equals(conversationId)) {
+                texts.add(saved.text());
+            }
+        });
+        return texts.stream().filter(text -> text != null && !text.isBlank()).map(String::strip).toList();
     }
 
     private void changeConversation(String next) {
@@ -305,12 +323,15 @@ public class PrivateChatView extends VBox {
                         privateChatRepository().loadHistory(scope, targetConversation, null, PrivateChatRepository.PAGE_SIZE);
                 Platform.runLater(() -> {
                     boolean follow = !log.isLoaded() || scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
-                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), page.hasMore())) {
+                    boolean joins = log.joins(page.nextBefore());
+                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), joins ? hasMoreOlder : page.hasMore())) {
                         return;
                     }
                     loadFailed = false;
-                    hasMoreOlder = page.hasMore();
-                    nextBefore = page.nextBefore();
+                    if (!joins) {
+                        hasMoreOlder = page.hasMore();
+                        nextBefore = page.nextBefore();
+                    }
                     updateLoadOlderBtn();
                     renderMessages();
                     statusLabel.setText("");
@@ -337,7 +358,7 @@ public class PrivateChatView extends VBox {
         });
     }
 
-    /** Ha llegado algo que solo el servidor sabe si se ve. */
+    /** Pide el historial si falta algo que solo tiene el servidor. */
     private void askIfNeeded() {
         if (log.needsHistory() && retry.getStatus() != Animation.Status.RUNNING) { // si ha fallado, ya se repetirá
             loadInitialHistory();
@@ -345,7 +366,7 @@ public class PrivateChatView extends VBox {
     }
 
     private void loadOlder() {
-        Object asked = !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoading();
+        Object asked = !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoadingOlder();
         if (asked == null) {
             return;
         }
@@ -375,12 +396,20 @@ public class PrivateChatView extends VBox {
                     }
                     loadOlderBtn.setDisable(false);
                     onStatus.accept("No se han podido cargar los mensajes anteriores. " + UserText.error(ex));
+                    askIfNeeded();
                 });
             }
         });
     }
 
     // ── Tiempo real ─────────────────────────────────────────────────────────────
+
+    private void onConnected() {
+        if (open) {
+            log.reconnected();
+            askIfNeeded();
+        }
+    }
 
     private void onRealtimeMessage(PrivateChatDtos.PrivateMessage message) {
         if (!open || message == null || message.id() == null || !message.conversationId().equals(conversationId)) {
@@ -422,12 +451,14 @@ public class PrivateChatView extends VBox {
         AppSession.Scope scope = context.getSession().scope();
         Object sent = draft;
         Object history = log.history();
+        String id = unsent.idFor(targetConversation, text, null);
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage saved = privateChatRepository().send(scope, targetConversation, text);
+                PrivateChatDtos.PrivateMessage saved = privateChatRepository().send(scope, targetConversation, text, id);
                 Platform.runLater(() -> {
                     setSending(false);
+                    unsent.movedOn(targetConversation);
                     clearDraft(targetConversation, sent);
                     if (!targetConversation.equals(conversationId)) {
                         return;
@@ -468,12 +499,15 @@ public class PrivateChatView extends VBox {
             return;
         }
         Object history = log.history();
+        String id = unsent.idFor(targetConversation, caption, file);
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage saved = privateChatRepository().sendImage(scope, targetConversation, caption, file);
+                PrivateChatDtos.PrivateMessage saved =
+                        privateChatRepository().sendImage(scope, targetConversation, caption, file, id);
                 Platform.runLater(() -> {
                     setSending(false);
+                    unsent.movedOn(targetConversation);
                     clearDraft(targetConversation, sent);
                     if (!targetConversation.equals(conversationId)) {
                         return;
@@ -585,6 +619,7 @@ public class PrivateChatView extends VBox {
             try {
                 PrivateChatDtos.PrivateMessage updated = privateChatRepository().delete(scope, targetConversation, message.id());
                 Platform.runLater(() -> {
+                    unsent.movedOn(targetConversation);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
@@ -679,6 +714,7 @@ public class PrivateChatView extends VBox {
             try {
                 privateChatRepository().clear(scope, targetConversation);
                 Platform.runLater(() -> {
+                    unsent.movedOn(targetConversation);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }

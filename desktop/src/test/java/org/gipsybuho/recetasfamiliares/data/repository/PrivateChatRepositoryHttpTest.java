@@ -132,18 +132,20 @@ class PrivateChatRepositoryHttpTest {
                          "updatedAt":"2026-07-22T10:00:00Z","syncVersion":1,"deleted":false}
                         """));
 
-        PrivateChatDtos.PrivateMessage sent = repository.send(session.scope(), "c1", "Hola");
+        PrivateChatDtos.PrivateMessage sent = repository.send(session.scope(), "c1", "Hola", "id-1");
 
         assertEquals("m1", sent.id());
         RecordedRequest request = server.takeRequest();
         assertEquals("POST", request.getMethod());
         assertEquals("/api/v1/families/fam-1/conversations/c1/messages", request.getPath());
-        assertTrue(request.getBody().readUtf8().contains("\"body\":\"Hola\""));
+        String body = request.getBody().readUtf8();
+        assertTrue(body.contains("\"body\":\"Hola\""));
+        assertTrue(body.contains("\"id\":\"id-1\""));
     }
 
     @Test
     void sendVacioLanzaIllegalArgument() {
-        assertThrows(IllegalArgumentException.class, () -> repository.send(session.scope(), "c1", "   "));
+        assertThrows(IllegalArgumentException.class, () -> repository.send(session.scope(), "c1", "   ", "id-1"));
     }
 
     @Test
@@ -227,7 +229,7 @@ class PrivateChatRepositoryHttpTest {
                              "updatedAt":"2026-07-22T10:00:00Z","syncVersion":1,"deleted":false}
                             """));
 
-            PrivateChatDtos.PrivateMessage sent = repository.sendImage(session.scope(), "c1", "Mira esto", tempFile);
+            PrivateChatDtos.PrivateMessage sent = repository.sendImage(session.scope(), "c1", "Mira esto", tempFile, "id-2");
 
             assertEquals("m2", sent.id());
             RecordedRequest request = server.takeRequest();
@@ -236,6 +238,7 @@ class PrivateChatRepositoryHttpTest {
             assertTrue(request.getHeader("Content-Type").startsWith("multipart/form-data"));
             String body = request.getBody().readUtf8();
             assertTrue(body.contains("Mira esto"));
+            assertTrue(body.contains("id-2"));
             assertTrue(body.contains(tempFile.getName()));
         } finally {
             Files.deleteIfExists(tempFile.toPath());
@@ -246,7 +249,7 @@ class PrivateChatRepositoryHttpTest {
     void sendImageConArchivoInexistenteLanzaIllegalArgumentSinLlamarAlServidor() {
         File missing = new File("no-existe-" + UUID.randomUUID() + ".jpg");
 
-        assertThrows(IllegalArgumentException.class, () -> repository.sendImage(session.scope(), "c1", "caption", missing));
+        assertThrows(IllegalArgumentException.class, () -> repository.sendImage(session.scope(), "c1", "caption", missing, "id-2"));
 
         assertEquals(0, server.getRequestCount());
     }
@@ -262,7 +265,7 @@ class PrivateChatRepositoryHttpTest {
         server.enqueue(new MockResponse().setResponseCode(204));
 
         repository.createOrGetConversation(started, "u2");
-        repository.send(started, "c1", "Hola");
+        repository.send(started, "c1", "Hola", "id-1");
         repository.edit(started, "c1", "m1", "Hola otra vez");
         repository.delete(started, "c1", "m1");
         repository.export(started, "c1");
@@ -273,7 +276,7 @@ class PrivateChatRepositoryHttpTest {
         }
         session.clear();
         session.setTokens("otra", "otra");
-        assertThrows(ApiException.class, () -> repository.send(started, "c1", "Hola"));
+        assertThrows(ApiException.class, () -> repository.send(started, "c1", "Hola", "id-1"));
         assertEquals(6, server.getRequestCount());
     }
 }

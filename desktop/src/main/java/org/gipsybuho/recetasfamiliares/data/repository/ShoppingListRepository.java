@@ -52,13 +52,17 @@ public class ShoppingListRepository {
 
     public List<ShoppingListDto> loadAll() throws ApiException {
         long started = generation();
-        String path = basePath() + "?page=0&size=50";
-        SyncDtos.ShoppingDtos.ShoppingPageResponse page =
-                api.get(path, SyncDtos.ShoppingDtos.ShoppingPageResponse.class);
-        if (page.items() == null) return List.of();
-        List<ShoppingListDto> lists = page.items().stream().filter(l -> !l.deleted()).toList();
+        List<ShoppingListDto> lists = new ArrayList<>();
+        int totalPages = 1;
+        for (int pageIndex = 0; pageIndex < totalPages; pageIndex++) {
+            String path = basePath() + "?page=" + pageIndex + "&size=50";
+            SyncDtos.ShoppingDtos.ShoppingPageResponse page =
+                    api.get(path, SyncDtos.ShoppingDtos.ShoppingPageResponse.class);
+            if (page.items() != null) page.items().stream().filter(l -> !l.deleted()).forEach(lists::add);
+            totalPages = page.totalPages();
+        }
         rememberLists(lists, started);
-        return lists;
+        return List.copyOf(lists);
     }
 
     /** Todas las páginas: marcar la lista como cargada con solo la primera dejaría el historial a medias. */

@@ -78,6 +78,17 @@ class ChatRejectedTest {
         assertEquals(0, rejections.get());
     }
 
+    /** Una conversación privada comparte la conexión del chat familiar: también tiene que saber que ha vuelto. */
+    @Test
+    void laConversacionAbiertaSabeCuandoHayConexion() throws Exception {
+        AtomicInteger connections = new AtomicInteger();
+        repository.setConversationConnectedListener(connections::incrementAndGet);
+
+        connect(ws -> ws.close(1001, null));
+
+        assertEquals(1, connections.get(), "Al conectar, y no al cortarse");
+    }
+
     /** Al salir de la familia o de la sesión, lo que el servidor conteste tarde ya no va con quien mira la pantalla. */
     @Test
     void noAvisaSiYaSeHaCerradoAqui() throws Exception {

@@ -87,6 +87,7 @@ public class MainWindow {
     private boolean navigating = false;
     private SequentialTransition themeTransition;
     private FadeTransition centerTransition;
+    private Alert writtenNotice;
     private final TextField globalSearch = new TextField();
     private final Label statusBar = new Label("");
 
@@ -124,6 +125,9 @@ public class MainWindow {
         root.setBottom(statusBar);
         statusBar.managedProperty().bind(statusBar.textProperty().isNotEmpty());
         BorderPane.setMargin(statusBar, new Insets(0, 12, 4, 12));
+        stage.setOnCloseRequest(e -> {
+            if (!mayLoseWritten("Cerrar la aplicación")) e.consume();
+        });
         stage.show();
         scene.setOnKeyPressed((KeyEvent e) -> {
             if (e.isControlDown() && e.getCode() == KeyCode.F) {
@@ -155,6 +159,10 @@ public class MainWindow {
     // ── Login ────────────────────────────────────────────────────────────────
 
     private void showLogin() {
+        if (writtenNotice != null) {
+            writtenNotice.close(); // era de quien estaba
+            writtenNotice = null;
+        }
         closeChats();
         context.clearFamilyScopedCaches();
         LoginView loginView = new LoginView(context, () -> {
@@ -279,7 +287,7 @@ public class MainWindow {
                             refreshSettingsView(null); // pone o quita los apartados de administración
                         }
                     } else {
-                        showMain();
+                        keepingWritten(this::showMain);
                     }
                 });
             }
@@ -313,9 +321,9 @@ public class MainWindow {
                         .orElse(families.isEmpty() ? null : families.getFirst());
                 if (active == null) {
                     Platform.runLater(() -> {
-                        if (sideMenu == asking && context.getSession().isLoggedIn()) {
+                        if (sideMenu == asking && context.getSession().isLoggedIn() && !withoutFamily) {
                             withoutFamily = true;
-                            closeChats(); // el servidor los rechazaría una y otra vez
+                            keepingWritten(this::closeChats); // el servidor los rechazaría una y otra vez
                             asking.showNoFamily();
                         }
                     });
@@ -326,11 +334,11 @@ public class MainWindow {
                         return;
                     }
                     if (withoutFamily && active.id().equals(context.getSession().getFamilyId())) {
-                        showMain(); // ha vuelto a entrar, y los chats estaban cerrados
+                        keepingWritten(this::showMain); // ha vuelto a entrar, y los chats estaban cerrados
                     } else if (active.id().equals(context.getSession().getFamilyId())) {
-                        asking.showFamilies(families, active, this::switchActiveFamily);
+                        asking.showFamilies(families, active, this::chooseFamily);
                     } else {
-                        switchActiveFamily(active); // ya no está en la que tenía abierta
+                        keepingWritten(() -> switchActiveFamily(active)); // ya no está en la que tenía abierta
                     }
                 });
                 long members = context.getFamilyRepository().loadStats(active.id()).totalMembers();
@@ -339,6 +347,61 @@ public class MainWindow {
                 // El menú funciona igual; se vuelve a pedir al sincronizar.
             }
         });
+    }
+
+    /** Lo escrito sin guardar ni enviar en las pantallas que se rehacen al cambiar de familia o salir. */
+    private List<String> written() {
+        List<String> texts = new ArrayList<>();
+        if (context.getSession().isLoggedIn() && notesView != null) {
+            texts.add(notesView.unsavedText());
+            texts.add(chatView.unsentText());
+            texts.addAll(conversationsView.unsentTexts());
+        }
+        texts.removeIf(String::isEmpty);
+        return texts;
+    }
+
+    /** Si hay algo escrito, pregunta antes de perderlo. */
+    private boolean mayLoseWritten(String leave) {
+        if (written().isEmpty()) return true;
+        SideMenu asking = sideMenu;
+        ButtonType stay = new ButtonType("Seguir aquí", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType lose = new ButtonType(leave, ButtonBar.ButtonData.OTHER);
+        Alert ask = new Alert(Alert.AlertType.CONFIRMATION,
+                "Tienes una nota sin guardar o un mensaje sin enviar, y se perderá.", stay, lose);
+        ask.setTitle("Hay algo a medio escribir");
+        ask.setHeaderText("¿Perder lo que has escrito?");
+        ask.initOwner(stage);
+        DialogStyler.apply(ask);
+        return ask.showAndWait().orElse(stay) == lose && sideMenu == asking; // entretanto puede haberse rehecho sola
+    }
+
+    /** El cambio no lo ha pedido la persona: lo que tuviera a medias se le enseña para que pueda copiarlo. */
+    private void keepingWritten(Runnable change) {
+        List<String> texts = written();
+        change.run();
+        if (texts.isEmpty()) return;
+        TextArea text = new TextArea(String.join("\n\n", texts));
+        text.setEditable(false);
+        text.setWrapText(true);
+        text.setPrefRowCount(8);
+        text.setAccessibleText("Lo que tenías a medio escribir");
+        Alert notice = new Alert(Alert.AlertType.INFORMATION);
+        notice.setTitle("Ha cambiado tu familia");
+        notice.setHeaderText("Tenías algo a medio escribir");
+        Label why = new Label("Al cambiar de familia no se guarda. Cópialo si lo necesitas: al cerrar este aviso se pierde.");
+        why.setWrapText(true);
+        notice.getDialogPane().setContent(new VBox(12, why, text));
+        notice.initOwner(stage);
+        DialogStyler.apply(notice);
+        writtenNotice = notice;
+        notice.show();
+    }
+
+    private void chooseFamily(FamilyDtos.FamilyResponse selected) {
+        if (selected.id().equals(context.getSession().getFamilyId()) || mayLoseWritten("Cambiar de familia")) {
+            switchActiveFamily(selected);
+        }
     }
 
     private void switchActiveFamily(FamilyDtos.FamilyResponse selected) {
@@ -364,7 +427,8 @@ public class MainWindow {
             searchResultsView = new GlobalSearchView(context,
                     recipe -> { navigateTo("recipes"); recipeListView.open(recipe); },
                     item -> { navigateTo("stock"); stockView.open(item); },
-                    note -> { navigateTo("notes"); notesView.open(note); });
+                    // Con la pantalla ya puesta y la animación acabada: puede tener que preguntar
+                    note -> navigateTo("notes", () -> Platform.runLater(() -> notesView.open(note))));
         }
         hideChats("");
         tabs.setVisible(false);
@@ -388,6 +452,10 @@ public class MainWindow {
     }
 
     private void navigateTo(String view) {
+        navigateTo(view, () -> {});
+    }
+
+    private void navigateTo(String view, Runnable onNotesShown) {
         if (!view.equals(activeView)) {
             SoundPlayer.play(SoundEffect.NAVIGATE);
             if ("members".equals(activeView)) {
@@ -428,7 +496,7 @@ public class MainWindow {
                 shoppingListView.refresh();
             }
             case "notes" -> {
-                setCenterWithFade(notesView);
+                setCenterWithFade(notesView, onNotesShown);
                 notesView.refresh();
             }
             case "chat" -> {
@@ -573,6 +641,7 @@ public class MainWindow {
     }
 
     private void doLogout() {
+        if (!mayLoseWritten("Cerrar sesión")) return;
         Thread.ofVirtual().start(() -> {
             context.getAuthRepository().logout();
             Platform.runLater(this::showLogin);

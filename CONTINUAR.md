@@ -7676,3 +7676,21 @@ DESPUES del `204`, en un comando aparte.
 - Con una receta, una nota o un producto a medio escribir, cambiar de apartado, buscar o abrir un chat pregunta antes de salir. Mientras se guarda una receta no se sale.
 - La lista de la compra de una semana no se hace dos veces si queda algo por descargar. Las valoraciones de una receta no se ven en otra. La única foto de una receta se puede borrar. «+ Lista» sale también con la despensa vacía.
 - Validado: 676 pruebas, 0 fallos; errores a propósito detectados, 32 de 32 y 23 de 23; Semgrep sin hallazgos y TruffleHog solo con las direcciones de ejemplo conocidas. Sin probar en un teléfono real.
+
+
+## 2026-12-24 - Lo que llega durante un corte, en los chats del escritorio
+
+- Nivel H, encima del 6.2a. Al volver la conexión, el chat familiar y la conversación privada abierta piden lo que falta. Antes solo cambiaba el rótulo a «En línea» y esos mensajes no se veían hasta reiniciar la aplicación.
+- Si la conexión vuelve con una carga a medias, se pide otra vez al acabar. Lo recuperado cuenta como no leído si el chat no está a la vista, y los mensajes antiguos ya cargados no se vuelven a ofrecer.
+- Validado: 326 pruebas, 0 fallos, 1 omitida; recorrido de la ventana real con servidor simulado, que corta la conexión de verdad; 17 errores a propósito, 15 detectados. Los otros dos solo cambian algo si se piden mensajes antiguos mientras espera un reintento, y ese reintento ya trae lo que falta. Semgrep y TruffleHog sin hallazgos bloqueantes.
+- Sin probar contra el servidor real.
+
+
+## 2026-12-24 - Lo hallado antes de la 1.6.0, en el escritorio
+
+- Nivel H, encima de los avisos de los chats. Sale de una lectura previa de Codex, que no es la revisión independiente: esa sigue pendiente.
+- Con una nota sin guardar o un mensaje sin enviar, cambiar de familia, cerrar sesión o cerrar la ventana pregunta antes de perderlo. Si el cambio no lo pide la persona (ya no está en esa familia), lo escrito se enseña en un aviso para copiarlo, y ese aviso se cierra al salir de la sesión.
+- Volver a enviar tras un fallo ya no duplica el mensaje: lleva el mismo identificador hasta que el chat sigue adelante.
+- Al generar la lista de la compra se miran todas las listas, no solo las 50 primeras. Abrir desde la búsqueda una nota con otra a medias pregunta bien también con la animación.
+- Queda para después: leer y escribir archivos en el hilo de la interfaz al exportar, y que se pueda escribir a una «Cuenta eliminada». Cambiar de servidor, que solo puede quien administra, no pregunta.
+- Validado: 330 pruebas, 0 fallos, 1 omitida; recorrido de la ventana real con servidor simulado, 333 comprobaciones y 3 más después; 23 de 23 errores a propósito detectados; Semgrep sin hallazgos y TruffleHog solo con las direcciones de ejemplo conocidas. Sin probar contra el servidor real.

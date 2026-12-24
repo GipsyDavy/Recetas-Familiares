@@ -21,6 +21,7 @@ import java.util.prefs.Preferences;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Lo que se escribe va a la familia y con la cuenta de cuando se escribió, aunque se cambie antes de que salga. */
 class ChatRepositoryHttpTest {
@@ -63,8 +64,8 @@ class ChatRepositoryHttpTest {
         }
         server.enqueue(new MockResponse().setResponseCode(204));
 
-        repository.send(garcia, "Hola");
-        repository.sendImage(garcia, "", photo);
+        repository.send(garcia, "Hola", "id-1");
+        repository.sendImage(garcia, "", photo, "id-2");
         repository.edit(garcia, "m1", "Hola, familia");
         repository.delete(garcia, "m1");
         repository.loadHistory(garcia, null, 30);
@@ -72,7 +73,10 @@ class ChatRepositoryHttpTest {
         repository.clear(garcia);
 
         for (String end : List.of("/messages", "/messages/images", "/messages/m1", "/messages/m1", "/messages?limit=30", "/export", "/clear")) {
-            assertEquals("/api/v1/families/garcia/chat" + end, server.takeRequest().getPath());
+            RecordedRequest request = server.takeRequest();
+            assertEquals("/api/v1/families/garcia/chat" + end, request.getPath());
+            if (end.equals("/messages")) assertTrue(request.getBody().readUtf8().contains("\"id\":\"id-1\""));
+            if (end.equals("/messages/images")) assertTrue(request.getBody().readUtf8().contains("id-2"));
         }
     }
 
@@ -83,7 +87,7 @@ class ChatRepositoryHttpTest {
         session.setTokens("token-berta", "refresh-berta");
         session.setFamilyId("garcia"); // la misma familia: el servidor lo aceptaría
 
-        for (Executable late : List.<Executable>of(() -> repository.send(garcia, "Hola"), () -> repository.sendImage(garcia, "", photo),
+        for (Executable late : List.<Executable>of(() -> repository.send(garcia, "Hola", "id-1"), () -> repository.sendImage(garcia, "", photo, "id-2"),
                 () -> repository.clear(garcia), () -> repository.export(garcia))) {
             assertThrows(ApiException.class, late);
         }
@@ -103,7 +107,7 @@ class ChatRepositoryHttpTest {
             }
         });
 
-        ApiException error = assertThrows(ApiException.class, () -> repository.send(garcia, "Hola"));
+        ApiException error = assertThrows(ApiException.class, () -> repository.send(garcia, "Hola", "id-1"));
 
         assertEquals(401, error.getHttpStatus());
         assertEquals(1, server.getRequestCount());
@@ -115,7 +119,7 @@ class ChatRepositoryHttpTest {
     void sinFamiliaNoSePideNada() {
         session.setFamilyId(null);
 
-        assertThrows(IllegalStateException.class, () -> repository.send(session.scope(), "Hola"));
+        assertThrows(IllegalStateException.class, () -> repository.send(session.scope(), "Hola", "id-1"));
         assertEquals(0, server.getRequestCount());
     }
 }
