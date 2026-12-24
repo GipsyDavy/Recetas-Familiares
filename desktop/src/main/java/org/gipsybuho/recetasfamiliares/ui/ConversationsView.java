@@ -2,12 +2,11 @@ package org.gipsybuho.recetasfamiliares.ui;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.control.SplitPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -20,19 +19,18 @@ import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 import java.util.Map;
 
 /**
- * Bandeja de conversaciones privadas: lista a la izquierda, panel de mensajes
- * de la conversacion seleccionada a la derecha. Mismo patron que RecipeListView
- * + RecipeDetailView (ver addendum 2026-07-22 de la spec de chat privado).
+ * Conversaciones privadas: con quién se habla, a la izquierda; a la derecha, los mensajes de la elegida
+ * o, si no hay ninguna, la pizarra.
  */
-public class ConversationsView extends ScrollPane {
+public class ConversationsView extends HBox {
 
     private final AppContext context;
     private final Runnable onSync;
-    private final SplitPane splitPane = new SplitPane();
     private final ListView<PrivateChatDtos.PrivateConversation> listView = new ListView<>();
     private final PrivateChatView detailView;
     private final Label statusLabel = new Label();
-    private final Button refreshBtn = new Button("Actualizar");
+    private final Button refreshBtn =
+            Pizarra.iconButton(Pizarra.Icon.REFRESH, "Actualizar las conversaciones", this::refresh);
 
     private Map<String, Integer> unreadByConversation = Map.of();
     private boolean shown = false;
@@ -50,19 +48,20 @@ public class ConversationsView extends ScrollPane {
     }
 
     private void build() {
-        DesktopScroll.configurePage(this, splitPane);
-        splitPane.getStyleClass().add("recipe-list-view");
-        setContent(splitPane);
-
-        Label header = new Label("Conversaciones");
-        header.getStyleClass().add("view-header");
-
-        refreshBtn.getStyleClass().add("action-button-secondary");
-        refreshBtn.setMaxWidth(Double.MAX_VALUE);
-        refreshBtn.setOnAction(e -> refresh());
+        Label header = new Label("Privados");
+        header.getStyleClass().add("book-title");
+        header.setMinWidth(Region.USE_PREF_SIZE);
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        HBox head = new HBox(2, header, space, refreshBtn);
+        head.setAlignment(Pos.CENTER_LEFT);
 
         listView.getStyleClass().add("recipe-list");
-        listView.setPlaceholder(new Label("Sin conversaciones todavía."));
+        Label nobody = new Label("Aún no hay conversaciones. En «Miembros», abre la ficha de alguien y envíale un mensaje.");
+        nobody.getStyleClass().add("chat-empty");
+        nobody.setWrapText(true);
+        nobody.setPadding(new Insets(0, 16, 0, 16));
+        listView.setPlaceholder(nobody);
         listView.setCellFactory(lv -> new ConversationCell());
         listView.getSelectionModel().selectedItemProperty().addListener((obs, old, conversation) -> {
             if (conversation != null && !markingRow) {
@@ -72,14 +71,18 @@ public class ConversationsView extends ScrollPane {
 
         statusLabel.getStyleClass().add("status-label");
 
-        VBox leftPanel = new VBox(10, header, refreshBtn, listView, statusLabel);
-        leftPanel.setPadding(new Insets(16));
+        statusLabel.setWrapText(true);
         VBox.setVgrow(listView, Priority.ALWAYS);
-        leftPanel.setMinWidth(280);
-        leftPanel.setMaxWidth(340);
+        VBox.setMargin(listView, new Insets(0, -8, 0, -8)); // las fichas llevan dentro el hueco de su sombra
 
-        splitPane.getItems().addAll(leftPanel, detailView);
-        splitPane.setDividerPositions(0.35);
+        VBox column = new VBox(14, head, statusLabel, listView);
+        column.getStyleClass().add("book-column");
+        column.setPadding(new Insets(24, 22, 16, 22));
+        column.minWidthProperty().bind(widthProperty().multiply(0.34).map(w -> Math.clamp(w.doubleValue(), 280, 400)));
+        column.maxWidthProperty().bind(column.minWidthProperty());
+        HBox.setHgrow(detailView, Priority.ALWAYS);
+        detailView.setMinWidth(0);
+        getChildren().addAll(column, detailView);
     }
 
     /** Al entrar en esta pantalla o al pulsar «Actualizar»: vuelve a abrir la conversación que hubiera. */
@@ -217,26 +220,32 @@ public class ConversationsView extends ScrollPane {
                 setGraphic(null);
                 return;
             }
-            Label title = new Label(conversation.otherUserDisplayName() != null
-                    ? conversation.otherUserDisplayName() : "Conversación");
+            String who = conversation.otherUserDisplayName();
+            Label title = new Label(who != null ? who : "Conversación");
             title.getStyleClass().add("recipe-cell-title");
-            Label preview = new Label(conversation.lastMessagePreview() != null
-                    ? conversation.lastMessagePreview() : "");
-            preview.getStyleClass().add("recipe-cell-meta");
-            VBox textBox = new VBox(3, title, preview);
-            HBox.setHgrow(textBox, Priority.ALWAYS);
-
-            HBox row = new HBox(8, textBox);
+            VBox writing = new VBox(1, title);
+            writing.setAlignment(Pos.CENTER_LEFT);
+            writing.setMinWidth(0);
+            HBox.setHgrow(writing, Priority.ALWAYS);
+            if (conversation.lastMessagePreview() != null && !conversation.lastMessagePreview().isBlank()) {
+                Label preview = new Label(conversation.lastMessagePreview().strip().replaceAll("\\s+", " "));
+                preview.getStyleClass().add("recipe-cell-meta");
+                writing.getChildren().add(preview);
+            }
+            HBox card = new HBox(12, Pizarra.face(who, 44), writing);
+            card.setAlignment(Pos.CENTER_LEFT);
             Integer unread = unreadByConversation.get(conversation.conversationId());
             if (unread != null && unread > 0) {
-                Region spacer = new Region();
-                HBox.setHgrow(spacer, Priority.ALWAYS);
-                Label badge = new Label(unread > 9 ? "9+" : String.valueOf(unread));
-                badge.getStyleClass().add("profile-role-badge");
-                row.getChildren().addAll(spacer, badge);
+                Label mark = new Label(unread > 9 ? "9+" : String.valueOf(unread));
+                mark.getStyleClass().add("paper-mark");
+                mark.setMinWidth(Region.USE_PREF_SIZE);
+                mark.setAccessibleText(UserText.count(unread, "mensaje sin leer", "mensajes sin leer"));
+                card.getChildren().add(mark);
             }
-            row.getStyleClass().add("recipe-cell");
-            setGraphic(row);
+            card.setPrefWidth(0); // la ficha no se ensancha con el texto
+            card.getStyleClass().add("recipe-cell");
+            card.setPadding(new Insets(10, 14, 10, 12));
+            setGraphic(card);
             setText(null);
         }
     }

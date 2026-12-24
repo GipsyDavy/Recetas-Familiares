@@ -141,12 +141,12 @@ class StylesTest {
         }
     }
 
-    /** JavaFX los deja casi del color del fondo: el texto de ayuda y un selector que no se puede usar. */
+    /** JavaFX los deja casi del color del fondo: el texto de ayuda y el nombre de la única familia. */
     @Test
     void hintsAndTheOnlyFamilyCanBeRead() throws IOException {
         String css = withoutComments(RESOURCES.resolve("style.css")).replaceAll("\\s+", " ");
         assertTrue(css.contains(" .text-input { -fx-prompt-text-fill: recetas-text-muted; }"));
-        assertTrue(css.contains(" .family-selector:disabled, .family-selector:disabled .list-cell { -fx-opacity: 1; }"));
+        assertTrue(css.contains(" .side-family:disabled { -fx-opacity: 1; }"));
     }
 
     private static List<Path> files(Path folder, String extension) throws IOException {

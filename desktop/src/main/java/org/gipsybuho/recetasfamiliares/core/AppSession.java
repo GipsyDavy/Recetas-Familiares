@@ -1,5 +1,7 @@
 package org.gipsybuho.recetasfamiliares.core;
 
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.prefs.Preferences;
 
 /**
@@ -76,6 +78,15 @@ public class AppSession {
     public String getUserId()       { return userId; }
     public String getFamilyId()     { return familyId; }
     public String getLastSyncTime() { return lastSyncTime; }
+
+    /** Cuándo se sincronizó esta familia por última vez, o null si no se sabe. */
+    public Instant getLastSync() {
+        try {
+            return lastSyncTime == null ? null : Instant.parse(lastSyncTime);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
     public String getDisplayName()  { return displayName; }
     public String getEmail()        { return email; }
     public String getAvatarUrl()    { return avatarUrl; }

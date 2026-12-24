@@ -16,26 +16,26 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.shape.Circle;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
-import javafx.scene.text.Text;
 import javafx.scene.transform.Shear;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
+import org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppVersion;
 import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.SoundLevel;
 import org.gipsybuho.recetasfamiliares.core.FamilyRole;
 import org.gipsybuho.recetasfamiliares.core.ServerConfig;
+import org.gipsybuho.recetasfamiliares.ui.state.Section;
+import org.gipsybuho.recetasfamiliares.ui.state.Unseen;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.BufferedReader;
@@ -46,6 +46,7 @@ import java.net.URI;
 import java.nio.file.FileStore;
 import java.nio.file.FileSystems;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +63,13 @@ public class MainWindow {
     private final Stage stage;
     private final AppContext context;
     private final BorderPane root = new BorderPane();
-    private DashboardView dashboardView;
+    /** La pantalla abierta, con las pestañas de su apartado encima. */
+    private final BorderPane pages = new BorderPane();
+    private final SectionTabs tabs = new SectionTabs(this::navigateTo);
+    private SideMenu sideMenu;
+    private Unseen unseen = new Unseen();
+    /** A qué pantalla se vuelve al pulsar cada apartado: la última que se vio. */
+    private final Map<Section, String> lastViews = new EnumMap<>(Section.class);
     private RecipeListView recipeListView;
     private StockView stockView;
     private WeeklyMenuView weeklyMenuView;
@@ -74,14 +81,9 @@ public class MainWindow {
     private ConversationsView conversationsView;
     private ProfileView profileView;
     private ListView<SettingsPage> settingsList;
-    private String activeView = "dashboard";
-    private String activeSettingsTab = SETTINGS_TAB_APPEARANCE;
+    private String activeView = "recipes";
+    private String activeSettingsTab = SETTINGS_TAB_PROFILE;
     private boolean navigating = false;
-    private boolean updatingFamilySelector = false;
-    private ComboBox<FamilyChoice> familySelector;
-    private Label familySelectorStatus;
-    private Button btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping, btnNotes, btnChat,
-            btnConversations, btnSettings, btnMembers;
     private SequentialTransition themeTransition;
     private FadeTransition centerTransition;
     private final TextField globalSearch = new TextField();
@@ -90,6 +92,16 @@ public class MainWindow {
     public MainWindow(Stage stage, AppContext context) {
         this.stage = stage;
         this.context = context;
+        globalSearch.textProperty().addListener((obs, old, query) -> {
+            if (navigating) return;
+            if (query == null || query.trim().length() < 2) {
+                if (searchResultsView != null && pages.getCenter() == searchResultsView) {
+                    navigateTo(activeView);
+                }
+            } else {
+                showSearchResults(query.trim());
+            }
+        });
     }
 
     public void show() {
@@ -148,18 +160,16 @@ public class MainWindow {
             showMain();
             triggerInitialSync();
         });
+        stopCenterTransition();
+        pages.setCenter(null);
         root.setLeft(null);
-        setCenterNow(loginView);
+        root.setCenter(loginView);
     }
 
     // ── Main shell ───────────────────────────────────────────────────────────
 
     private void showMain() {
         closeChats(); // los de la ventana anterior, si la había
-        dashboardView = new DashboardView(context, this::triggerSync,
-                () -> navigateTo("recipes"),
-                () -> navigateTo("stock"),
-                () -> navigateTo("notes"));
         recipeListView = new RecipeListView(context, () -> navigateTo("menu"));
         stockView = new StockView(context, this::triggerSync, this::setStatus);
         weeklyMenuView = new WeeklyMenuView(context, this::triggerSync,
@@ -180,15 +190,19 @@ public class MainWindow {
         // hilo de JavaFX antes de tocar la sidebar, igual que los listeners anteriores.
         context.getChatRepository().setActivityListener(
                 sections -> Platform.runLater(() -> updateActivityBadges(sections)));
-        profileView = new ProfileView(context, stage, this::refreshUserCard, this::setStatus,
-                this::showLogin);
+        profileView = new ProfileView(context, stage, this::setStatus, this::showLogin);
         settingsList = null;
-        activeSettingsTab = SETTINGS_TAB_APPEARANCE;
-        familyMembersView = new FamilyMembersView(context, this::reloadFamilyChoices, this::openConversationWith);
+        activeSettingsTab = SETTINGS_TAB_PROFILE;
+        familyMembersView = new FamilyMembersView(context, this::loadFamily, this::openConversationWith);
 
-        VBox sidebar = buildSidebar();
-        root.setLeft(sidebar);
-        navigateTo("dashboard");
+        unseen = new Unseen();
+        lastViews.clear();
+        sideMenu = buildSideMenu();
+        loadFamily();
+        root.setLeft(sideMenu);
+        pages.setTop(tabs);
+        root.setCenter(pages);
+        navigateTo("recipes");
         OnboardingDialog.showIfFirstRun(stage);
         if (ThemeManager.getInstance().takePizarraOffer() && OnboardingDialog.offerPizarra(stage)) {
             ThemeManager.getInstance().applyTheme(ThemeManager.AppTheme.PIZARRA, ThemeManager.getInstance().loadMode());
@@ -197,7 +211,7 @@ public class MainWindow {
     }
 
     /**
-     * Snapshot inicial de secciones con actividad no vista (Recetas/Stock/Notas), en hilo de
+     * Snapshot inicial de secciones con actividad no vista (Despensa/Notas), en hilo de
      * fondo para no bloquear el arranque de la ventana principal (mismo patron que
      * refreshPersistedRole/triggerInitialSync).
      */
@@ -209,11 +223,11 @@ public class MainWindow {
         Thread.ofVirtual().start(() -> {
             try {
                 var activity = context.getFamilyRepository().loadActivity(familyId);
-                java.util.Set<String> unseen = new java.util.HashSet<>();
-                if (activity.recipe()) unseen.add("RECIPE");
-                if (activity.note()) unseen.add("NOTE");
-                if (activity.stock()) unseen.add("STOCK");
-                Platform.runLater(() -> updateActivityBadges(unseen));
+                java.util.Set<String> news = new java.util.HashSet<>();
+                // Las recetas no: es la pantalla que se abre al entrar.
+                if (activity.note()) news.add("NOTE");
+                if (activity.stock()) news.add("STOCK");
+                Platform.runLater(() -> updateActivityBadges(news));
             } catch (ApiException ignored) {
                 // Sin bloquear el arranque de la ventana si esta llamada falla; el
                 // WebSocket de actividad (setActivityListener) sigue activo igualmente.
@@ -254,9 +268,10 @@ public class MainWindow {
                         // Solo lo que depende del rol: rehacer la ventana borraría lo que se esté escribiendo.
                         familyMembersView.showRole();
                         profileView.showRole();
-                        reloadFamilyChoices();
-                        if (managed != context.getSession().isAdmin() && "settings".equals(activeView)) {
-                            refreshSettingsView(null); // pone o quita las pestañas de administración
+                        loadFamily();
+                        if (managed != context.getSession().isAdmin()
+                                && "settings".equals(activeView) && pages.getCenter() != searchResultsView) {
+                            refreshSettingsView(null); // pone o quita los apartados de administración
                         }
                     } else {
                         showMain();
@@ -266,185 +281,53 @@ public class MainWindow {
         });
     }
 
-    private VBox buildSidebar() {
-        VBox sidebar = new VBox();
-        sidebar.getStyleClass().add("sidebar");
-        sidebar.setPrefWidth(220);
-        sidebar.setMinWidth(200);
-
-        Text appName = new Text("Recetas\nFamiliares");
-        appName.getStyleClass().add("sidebar-title");
-        VBox header = new VBox(appName);
-        header.getStyleClass().add("sidebar-header");
-        header.setPadding(new Insets(24, 16, 16, 16));
-
-        globalSearch.setPromptText("Buscar en todo...");
-        globalSearch.getStyleClass().add("search-field");
+    private SideMenu buildSideMenu() {
+        globalSearch.setPromptText("Buscar en todo");
+        globalSearch.getStyleClass().setAll("text-input", "text-field", "search-field", "side-search");
         globalSearch.setMaxWidth(Double.MAX_VALUE);
-        VBox.setMargin(globalSearch, new Insets(0, 8, 8, 8));
-        globalSearch.textProperty().addListener((obs, old, query) -> {
-            if (navigating) return;
-            if (query == null || query.trim().length() < 2) {
-                if (searchResultsView != null && root.getCenter() == searchResultsView) {
-                    navigateTo(activeView);
-                }
-            } else {
-                showSearchResults(query.trim());
-            }
-        });
+        Tooltip searchTooltip = new Tooltip("Recetas, despensa y notas a la vez (Ctrl+F)");
+        searchTooltip.setShowDelay(Duration.millis(400));
+        globalSearch.setTooltip(searchTooltip);
 
-        btnDashboard = sidebarButton("🏠  Inicio", "dashboard");
-        btnRecipes   = sidebarButton("📖  Recetas", "recipes");
-        btnStock     = sidebarButton("📦  Stock", "stock");
-        btnMenu      = sidebarButton("📅  Menú semanal", "menu");
-        btnShopping  = sidebarButton("🛒  Lista de la compra", "shopping");
-        btnNotes     = sidebarButton("📝  Notas familiares", "notes");
-        btnChat      = sidebarButton("💬  Chat familiar", "chat");
-        btnConversations = sidebarButton("🔒  Chat privado", "conversations");
-        btnSettings  = sidebarButton("⚙  Ajustes", "settings");
-        btnSettings.setOnAction(e -> openSettingsTab(activeSettingsTab));
-        Tooltip settingsTooltip = new Tooltip("Ajustes (Ctrl+,)");
-        settingsTooltip.setShowDelay(Duration.millis(400));
-        Tooltip.install(btnSettings, settingsTooltip);
-
-        Button syncBtn = new Button("Sincronizar");
-        syncBtn.getStyleClass().addAll("sidebar-nav-button", "sync-button");
-        syncBtn.setMaxWidth(Double.MAX_VALUE);
-        syncBtn.setOnAction(e -> triggerSync());
-
-        Button logoutBtn = new Button("Cerrar sesión");
-        logoutBtn.getStyleClass().addAll("sidebar-nav-button", "logout-button");
-        logoutBtn.setMaxWidth(Double.MAX_VALUE);
-        logoutBtn.setOnAction(e -> doLogout());
-
-        Button exitBtn = new Button("Salir");
-        exitBtn.getStyleClass().add("sidebar-nav-button");
-        exitBtn.setMaxWidth(Double.MAX_VALUE);
-        Tooltip exitTooltip = new Tooltip("Cerrar la aplicación (la sesión se conserva)");
-        exitTooltip.setShowDelay(Duration.millis(400));
-        Tooltip.install(exitBtn, exitTooltip);
-        exitBtn.setOnAction(e -> {
-            closeChats();
-            Platform.exit();
-        });
-
-        Button helpBtn = new Button("❓  Ayuda");
-        helpBtn.getStyleClass().add("sidebar-nav-button");
-        helpBtn.setMaxWidth(Double.MAX_VALUE);
-        Tooltip helpTooltip = new Tooltip("Ayuda (F1)");
-        helpTooltip.setShowDelay(Duration.millis(400));
-        Tooltip.install(helpBtn, helpTooltip);
-        helpBtn.setOnAction(e -> HelpDialog.show(stage, activeHelpTopic()));
-
-        VBox bottom = new VBox(8, helpBtn, syncBtn, logoutBtn, exitBtn);
-        bottom.setPadding(new Insets(8, 16, 24, 16));
-
-        HBox userCard = buildUserCard();
-
-        // ── Navegacion desplazable: mantiene siempre accesibles las acciones ─
-        VBox navigation = new VBox();
-        navigation.getStyleClass().add("sidebar-navigation");
-        navigation.getChildren().addAll(
-                btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping, btnNotes, btnChat,
-                btnConversations, btnSettings);
-
-        Separator membersSep = new Separator();
-        VBox.setMargin(membersSep, new Insets(4, 16, 4, 16));
-        btnMembers = sidebarButton("👨‍👩‍👧  Miembros", "members");
-        navigation.getChildren().addAll(membersSep, btnMembers);
-
-        ScrollPane navigationScroll = new ScrollPane(navigation);
-        navigationScroll.getStyleClass().add("sidebar-navigation-scroll");
-        navigationScroll.setFitToWidth(true);
-        navigationScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        navigationScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        navigationScroll.setPannable(true);
-        VBox.setVgrow(navigationScroll, Priority.ALWAYS);
-
-        sidebar.getChildren().addAll(header, globalSearch, userCard, buildFamilySelector(),
-                navigationScroll, bottom);
-        return sidebar;
+        SideMenu menu = new SideMenu(globalSearch, context.getSession().getLastSync(),
+                section -> navigateTo(lastViews.getOrDefault(section, section.views().getFirst())), this::triggerSync);
+        menu.setMinWidth(236);
+        menu.setMaxWidth(236);
+        return menu;
     }
 
-    private Node buildFamilySelector() {
-        Label label = new Label("Familia activa");
-        label.getStyleClass().add("sidebar-user-email");
-
-        ComboBox<FamilyChoice> selector = new ComboBox<>();
-        familySelector = selector;
-        selector.setMaxWidth(Double.MAX_VALUE);
-        selector.setPromptText("Cargando...");
-        selector.setDisable(true);
-        selector.getStyleClass().addAll("search-field", "family-selector");
-
-        Label status = new Label("");
-        status.getStyleClass().add("sidebar-user-email");
-        status.setWrapText(true);
-        familySelectorStatus = status;
-
-        selector.setOnAction(e -> {
-            if (updatingFamilySelector) return;
-            FamilyChoice selected = selector.getSelectionModel().getSelectedItem();
-            if (selected != null && !Objects.equals(selected.id(), context.getSession().getFamilyId())) {
-                // Cambio directo: es reversible y el aviso llega por la barra de estado.
-                switchActiveFamily(selected);
-            }
-        });
-
-        VBox box = new VBox(5, label, selector, status);
-        box.setPadding(new Insets(0, 16, 12, 16));
-        loadFamilyChoices(selector, status);
-        return box;
-    }
-
-    private void loadFamilyChoices(ComboBox<FamilyChoice> selector, Label status) {
-        String activeFamilyId = context.getSession().getFamilyId();
+    /** El nombre de la familia y cuántos son. Sin conexión se queda el de la aplicación. */
+    private void loadFamily() {
+        SideMenu asking = sideMenu; // showMain crea otro
+        String activeId = context.getSession().getFamilyId();
         Thread.ofVirtual().start(() -> {
             try {
-                var families = context.getFamilyRepository().loadMyFamilies();
-                List<FamilyChoice> choices = new ArrayList<>();
-                for (var family : families) {
-                    choices.add(new FamilyChoice(family.id(), family.name(), family.role()));
+                List<FamilyDtos.FamilyResponse> families = List.of(context.getFamilyRepository().loadMyFamilies());
+                FamilyDtos.FamilyResponse active = families.stream()
+                        .filter(family -> family.id().equals(activeId)).findFirst()
+                        .orElse(families.isEmpty() ? null : families.getFirst());
+                if (active == null) {
+                    return;
                 }
                 Platform.runLater(() -> {
-                    if (familySelector != selector) return;
-                    updatingFamilySelector = true;
-                    selector.getItems().setAll(choices);
-                    FamilyChoice active = choices.stream()
-                            .filter(choice -> Objects.equals(choice.id(), activeFamilyId))
-                            .findFirst()
-                            .orElse(choices.isEmpty() ? null : choices.get(0));
-                    if (active != null) {
-                        selector.getSelectionModel().select(active);
-                        status.setText(roleText(active.role()));
+                    if (sideMenu != asking || !context.getSession().isLoggedIn()) {
+                        return;
+                    }
+                    if (active.id().equals(context.getSession().getFamilyId())) {
+                        asking.showFamilies(families, active, this::switchActiveFamily);
                     } else {
-                        status.setText("Sin familias disponibles.");
-                    }
-                    selector.setDisable(choices.size() < 2);
-                    updatingFamilySelector = false;
-
-                    if (active != null && !Objects.equals(active.id(), context.getSession().getFamilyId())) {
-                        switchActiveFamily(active);
+                        switchActiveFamily(active); // ya no está en la que tenía abierta
                     }
                 });
-            } catch (Exception ex) {
-                Platform.runLater(() -> {
-                    if (familySelector != selector) return;
-                    status.setText("No se pudieron cargar tus familias.");
-                    selector.setDisable(true);
-                });
+                long members = context.getFamilyRepository().loadStats(active.id()).totalMembers();
+                Platform.runLater(() -> asking.showMembers(members));
+            } catch (ApiException ignored) {
+                // El menú funciona igual; se vuelve a pedir al sincronizar.
             }
         });
     }
 
-    /** Recarga el selector de familias del sidebar (p.ej. tras crear una familia). */
-    private void reloadFamilyChoices() {
-        if (familySelector != null && familySelectorStatus != null) {
-            loadFamilyChoices(familySelector, familySelectorStatus);
-        }
-    }
-
-    private void switchActiveFamily(FamilyChoice selected) {
+    private void switchActiveFamily(FamilyDtos.FamilyResponse selected) {
         if (selected == null || Objects.equals(selected.id(), context.getSession().getFamilyId())) return;
         closeChats(); // antes de cambiar: después pedirían lo suyo a la otra familia
         context.switchActiveFamily(selected.id(), parseFamilyRole(selected.role()));
@@ -462,132 +345,6 @@ public class MainWindow {
         }
     }
 
-    private HBox buildUserCard() {
-        String displayName = context.getSession().getDisplayName();
-        String email = context.getSession().getEmail();
-        String cleanName = displayName != null ? displayName.trim() : "";
-
-        Node avatarNode = buildAvatarNode(context.getSession().getAvatarUrl(), cleanName);
-
-        HBox userCard = new HBox(10);
-        userCard.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        userCard.setPadding(new Insets(8, 16, 10, 16));
-
-        if (cleanName.isBlank()) {
-            userCard.getChildren().add(avatarNode);
-        } else {
-            Label nameLabel = new Label(cleanName);
-            nameLabel.getStyleClass().add("sidebar-user-name");
-
-            Label emailLabel = new Label(truncateEmail(email));
-            emailLabel.getStyleClass().add("sidebar-user-email");
-
-            VBox textBox = new VBox(2, nameLabel, emailLabel);
-
-            userCard.getChildren().addAll(avatarNode, textBox);
-        }
-
-        // UX-5: la card completa abre Perfil y cuenta dentro de Ajustes.
-        userCard.getStyleClass().add("sidebar-user-card");
-        userCard.setFocusTraversable(true);
-        userCard.setAccessibleRole(AccessibleRole.BUTTON);
-        userCard.setAccessibleText("Abrir Perfil y cuenta en Ajustes");
-        Tooltip profileTooltip = new Tooltip("Abrir Perfil y cuenta en Ajustes");
-        profileTooltip.setShowDelay(Duration.millis(400));
-        Tooltip.install(userCard, profileTooltip);
-        userCard.setOnMouseClicked(e -> openSettingsTab(SETTINGS_TAB_PROFILE));
-        userCard.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
-                openSettingsTab(SETTINGS_TAB_PROFILE);
-                e.consume();
-            }
-        });
-
-        return userCard;
-    }
-
-    /** Reconstruye la user card del sidebar con fade tras cambiar nombre o avatar. */
-    private void refreshUserCard() {
-        VBox sidebar = (VBox) root.getLeft();
-        if (sidebar == null) return;
-        Node oldCard = sidebar.getChildren().get(2);
-        HBox newCard = buildUserCard();
-        if (MotionPreferences.isReducedMotion()) {
-            newCard.setOpacity(1.0);
-            sidebar.getChildren().set(2, newCard);
-            return;
-        }
-        FadeTransition fadeOut = new FadeTransition(Duration.millis(180), oldCard);
-        fadeOut.setFromValue(1.0);
-        fadeOut.setToValue(0.0);
-        fadeOut.setOnFinished(ev -> {
-            sidebar.getChildren().set(2, newCard);
-            newCard.setOpacity(0.0);
-            FadeTransition fadeIn = new FadeTransition(Duration.millis(220), newCard);
-            fadeIn.setFromValue(0.0);
-            fadeIn.setToValue(1.0);
-            fadeIn.play();
-        });
-        fadeOut.play();
-    }
-
-    private Node buildAvatarNode(String avatarUrl, String displayName) {
-        if (avatarUrl != null && !avatarUrl.isBlank()) {
-            ImageView imageView = new ImageView();
-            imageView.setFitWidth(40);
-            imageView.setFitHeight(40);
-            imageView.setPreserveRatio(false);
-            // Carga autenticada en segundo plano: /uploads/** requiere JWT (SEC-3)
-            Thread.ofVirtual().start(() -> {
-                try {
-                    byte[] bytes = context.getApiClient().fetchImage(avatarUrl);
-                    Image image = new Image(new java.io.ByteArrayInputStream(bytes), 40, 40, true, true);
-                    Platform.runLater(() -> imageView.setImage(image));
-                } catch (Exception ignored) {
-                    // Sin avatar remoto: queda el circulo vacio hasta recargar
-                }
-            });
-            StackPane pane = new StackPane(imageView);
-            pane.setPrefSize(40, 40);
-            pane.setMinSize(40, 40);
-            pane.setMaxSize(40, 40);
-            pane.setClip(new Circle(20, 20, 20));
-            return pane;
-        }
-        String text = (displayName != null && !displayName.isBlank()) ? initials(displayName) : "👤";
-        Label label = new Label(text);
-        label.getStyleClass().add("avatar-circle");
-        label.setFont(Font.font("System", FontWeight.BOLD, 18));
-        label.setAlignment(javafx.geometry.Pos.CENTER);
-        return label;
-    }
-
-    private String initials(String displayName) {
-        StringBuilder sb = new StringBuilder(2);
-        for (String part : displayName.split("\\s+")) {
-            if (!part.isBlank()) {
-                sb.append(Character.toUpperCase(part.charAt(0)));
-                if (sb.length() == 2) break;
-            }
-        }
-        return sb.toString();
-    }
-
-    private String truncateEmail(String email) {
-        if (email == null) return "";
-        String cleanEmail = email.trim();
-        return cleanEmail.length() > 24 ? cleanEmail.substring(0, 24) : cleanEmail;
-    }
-
-    private Button sidebarButton(String label, String view) {
-        Button btn = new Button(label);
-        btn.getStyleClass().add("sidebar-nav-button");
-        btn.setMaxWidth(Double.MAX_VALUE);
-        btn.setOnAction(e -> navigateTo(view));
-        VBox.setMargin(btn, new Insets(2, 8, 0, 8));
-        return btn;
-    }
-
     private void showSearchResults(String query) {
         if (searchResultsView == null) {
             searchResultsView = new GlobalSearchView(context,
@@ -596,6 +353,7 @@ public class MainWindow {
                     note -> { navigateTo("notes"); notesView.open(note); });
         }
         hideChats("");
+        tabs.setVisible(false);
         searchResultsView.search(query);
         setCenterNow(searchResultsView);
     }
@@ -618,13 +376,19 @@ public class MainWindow {
     private void navigateTo(String view) {
         if (!view.equals(activeView)) {
             SoundPlayer.play(SoundEffect.NAVIGATE);
+            if ("members".equals(activeView)) {
+                loadFamily(); // puede haber entrado o salido alguien
+            }
         }
         navigating = true;
         activeView = view;
         globalSearch.clear();
         navigating = false;
         hideChats(view);
-        updateActiveSidebarButton(view);
+        Section section = Section.of(view);
+        lastViews.put(section, view);
+        sideMenu.select(section);
+        tabs.show(view, unseen);
         if ("recipes".equals(view)) {
             markSectionSeen("RECIPE");
         } else if ("stock".equals(view)) {
@@ -633,10 +397,6 @@ public class MainWindow {
             markSectionSeen("NOTE");
         }
         switch (view) {
-            case "dashboard" -> {
-                setCenterWithFade(dashboardView);
-                dashboardView.refresh();
-            }
             case "recipes" -> {
                 setCenterWithFade(recipeListView);
                 recipeListView.refresh();
@@ -681,7 +441,7 @@ public class MainWindow {
 
     /** onShown espera a que la pantalla esté puesta: si antes se va a otra, no se da por vista. */
     private void setCenterWithFade(Node nextNode, Runnable onShown) {
-        Node prev = root.getCenter();
+        Node prev = pages.getCenter();
         if (MotionPreferences.isReducedMotion() || prev == null) {
             setCenterNow(nextNode);
             onShown.run();
@@ -692,7 +452,7 @@ public class MainWindow {
         centerTransition.setFromValue(prev.getOpacity());
         centerTransition.setToValue(0.0);
         centerTransition.setOnFinished(ev -> {
-            root.setCenter(nextNode);
+            pages.setCenter(nextNode);
             onShown.run();
             nextNode.setOpacity(0.0);
             centerTransition = new FadeTransition(Duration.millis(180), nextNode);
@@ -706,7 +466,7 @@ public class MainWindow {
     private void setCenterNow(Node node) {
         stopCenterTransition();
         node.setOpacity(1.0);
-        root.setCenter(node);
+        pages.setCenter(node);
     }
 
     /** La pantalla que iba a aparecer ya no aparece: podría ser de quien acaba de salir. */
@@ -719,97 +479,83 @@ public class MainWindow {
     // ── Sync ─────────────────────────────────────────────────────────────────
 
     private void triggerInitialSync() {
-        Thread.ofVirtual().start(() -> {
-            try {
-                context.getSyncRepository().pull();
-                Platform.runLater(() ->
-                    ExpiryNotificationService.showIfNeeded(
-                        context.getStockRepository().getCache().getItems(), stage));
-            } catch (Exception ignored) {
-                // Silent fail on initial sync — UI still works offline
-            }
-        });
+        sync(false);
     }
 
     private void triggerSync() {
+        sync(true);
+    }
+
+    /** Al entrar es silenciosa: si falla lo dice la línea del menú y se sigue con lo guardado. */
+    private void sync(boolean asked) {
+        SideMenu menu = sideMenu; // showMain crea otro: lo que llegue tarde no es de quien está ahora
+        menu.syncStarted();
         Thread.ofVirtual().start(() -> {
+            Exception failure = null;
             try {
                 context.getSyncRepository().pull();
-                Platform.runLater(() -> {
-                    if (root.getCenter() instanceof DashboardView) dashboardView.refresh();
-                    else if (root.getCenter() instanceof RecipeListView) recipeListView.refresh();
-                    else if (root.getCenter() instanceof StockView) stockView.refresh();
-                    else if (root.getCenter() instanceof WeeklyMenuView) weeklyMenuView.refresh();
-                    else if (root.getCenter() instanceof ShoppingListView) shoppingListView.refresh();
-                    else if (root.getCenter() instanceof NotesView) notesView.refresh();
-                    ExpiryNotificationService.showIfNeeded(
-                        context.getStockRepository().getCache().getItems(), stage);
-                });
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        showAlert("Error de sincronización", ShoppingListView.loadErrorText(ex)));
+                failure = ex;
             }
+            Exception problem = failure;
+            Platform.runLater(() -> {
+                menu.syncFinished(problem == null);
+                if (menu != sideMenu || !context.getSession().isLoggedIn()) {
+                    return;
+                }
+                if (problem == null) {
+                    if (asked) {
+                        refreshOpenPage();
+                    }
+                    loadFamily();
+                    ExpiryNotificationService.showIfNeeded(
+                            context.getStockRepository().getCache().getItems(), stage);
+                } else if (asked) {
+                    showAlert("Error de sincronización", ShoppingListView.loadErrorText(problem));
+                }
+            });
         });
+    }
+
+    private void refreshOpenPage() {
+        switch (pages.getCenter()) {
+            case RecipeListView view -> view.refresh();
+            case StockView view -> view.refresh();
+            case WeeklyMenuView view -> view.refresh();
+            case ShoppingListView view -> view.refresh();
+            case NotesView view -> view.refresh();
+            case null, default -> { }
+        }
     }
 
     // ── Logout ───────────────────────────────────────────────────────────────
 
-    private void updateActiveSidebarButton(String view) {
-        Button[] navButtons = {btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping,
-                btnNotes, btnChat, btnConversations, btnSettings, btnMembers};
-        for (Button btn : navButtons) {
-            if (btn != null) btn.getStyleClass().remove("sidebar-nav-button-active");
-        }
-        Button active = switch (view) {
-            case "dashboard" -> btnDashboard;
-            case "recipes"   -> btnRecipes;
-            case "stock"     -> btnStock;
-            case "menu"      -> btnMenu;
-            case "shopping"  -> btnShopping;
-            case "notes"     -> btnNotes;
-            case "chat"      -> btnChat;
-            case "conversations" -> btnConversations;
-            case "settings"  -> btnSettings;
-            case "members"   -> btnMembers;
-            default          -> null;
-        };
-        if (active != null) active.getStyleClass().add("sidebar-nav-button-active");
-    }
-
-    /** Badge de mensajes de chat no leidos en la sidebar. Llamado en el hilo JavaFX. */
+    /** Mensajes sin leer del chat de la familia. */
     private void updateChatBadge(int unread) {
-        if (btnChat == null) {
-            return;
-        }
-        String base = "💬  Chat familiar";
-        btnChat.setText(unread > 0 ? base + "  (" + (unread > 9 ? "9+" : unread) + ")" : base);
+        unseen.setMessages("chat", unread);
+        showUnseen();
     }
 
-    /** Badge de no-leidos del chat privado en la sidebar (suma de todas las conversaciones). */
-    private void updatePrivateChatBadge(java.util.Map<String, Integer> unreadByConversation) {
+    /** Mensajes sin leer de los chats privados, por conversación. */
+    private void updatePrivateChatBadge(Map<String, Integer> unreadByConversation) {
         if (conversationsView != null) {
             conversationsView.updateUnread(unreadByConversation);
         }
-        if (btnConversations == null) {
-            return;
-        }
-        int total = unreadByConversation.values().stream().mapToInt(Integer::intValue).sum();
-        String base = "🔒  Chat privado";
-        btnConversations.setText(total > 0 ? base + "  (" + (total > 9 ? "9+" : total) + ")" : base);
+        unseen.setMessages("conversations", unreadByConversation.values().stream().mapToInt(Integer::intValue).sum());
+        showUnseen();
     }
 
-    /** Marca sin numero (punto) en Recetas/Stock/Notas cuando hay actividad familiar sin ver. */
+    /** Un punto en Recetas, Despensa y Notas cuando la familia ha cambiado algo que no se ha visto. */
     private void updateActivityBadges(java.util.Set<String> sectionsWithUnseenActivity) {
-        applyActivityMark(btnRecipes, "📖  Recetas", sectionsWithUnseenActivity.contains("RECIPE"));
-        applyActivityMark(btnStock, "📦  Stock", sectionsWithUnseenActivity.contains("STOCK"));
-        applyActivityMark(btnNotes, "📝  Notas familiares", sectionsWithUnseenActivity.contains("NOTE"));
+        unseen.setActivity(sectionsWithUnseenActivity);
+        showUnseen();
     }
 
-    private void applyActivityMark(Button button, String baseText, boolean hasUnseenActivity) {
-        if (button == null) {
-            return;
+    private void showUnseen() {
+        if (sideMenu != null) {
+            sideMenu.show(unseen);
+            tabs.show(unseen);
         }
-        button.setText(hasUnseenActivity ? baseText + "  ●" : baseText);
     }
 
     private void doLogout() {
@@ -834,10 +580,10 @@ public class MainWindow {
     /** Los apartados en fichas y, a la derecha, el elegido sobre papel. Cada uno se monta al abrirlo. */
     private HBox buildSettingsView() {
         List<SettingsPage> pages = new ArrayList<>();
+        pages.add(new SettingsPage(SETTINGS_TAB_PROFILE, Pizarra.Icon.PERSON, "Tu cuenta",
+                "Tu foto, tu familia y tu correo", () -> profileView));
         pages.add(new SettingsPage(SETTINGS_TAB_APPEARANCE, Pizarra.Icon.PALETTE, "Apariencia",
                 "Colores, letra, movimiento y sonido", this::buildAppearancePage));
-        pages.add(new SettingsPage(SETTINGS_TAB_PROFILE, Pizarra.Icon.PERSON, "Perfil y cuenta",
-                "Tu foto, tu familia y tu correo", () -> profileView));
         if (context.getSession().isAdmin()) {
             pages.add(new SettingsPage("server", Pizarra.Icon.SERVER, "Servidor",
                     "La dirección a la que se conecta", this::buildServerPage));
@@ -849,17 +595,19 @@ public class MainWindow {
                     "Datos del equipo y del servidor", this::buildDiagnosticsPage));
         }
 
-        Label title = new Label("Ajustes");
+        Label title = new Label("Perfil");
         title.getStyleClass().add("book-title");
         ListView<SettingsPage> list = new ListView<>();
         settingsList = list;
         list.getItems().setAll(pages);
         list.getStyleClass().add("recipe-list");
         list.setCellFactory(l -> new SettingsCell());
-        list.setAccessibleText("Apartados de los ajustes");
+        list.setAccessibleText("Tu cuenta y los ajustes");
         VBox.setVgrow(list, Priority.ALWAYS);
         VBox.setMargin(list, new Insets(0, -8, 0, -8)); // las fichas llevan dentro el hueco de su sombra
-        VBox column = new VBox(14, title, list);
+        Button help = columnAction(Pizarra.Icon.HELP, "Ayuda", () -> HelpCenterDialog.show(stage));
+        Button logout = columnAction(Pizarra.Icon.LOGOUT, "Cerrar sesión", this::doLogout);
+        VBox column = new VBox(14, title, list, new VBox(2, help, logout));
         column.getStyleClass().add("book-column");
         column.setPadding(new Insets(24, 22, 16, 22));
 
@@ -879,6 +627,15 @@ public class MainWindow {
         column.minWidthProperty().bind(view.widthProperty().multiply(0.4).map(w -> Math.clamp(w.doubleValue(), 300, 380)));
         column.maxWidthProperty().bind(column.minWidthProperty());
         return view;
+    }
+
+    private static Button columnAction(Pizarra.Icon icon, String text, Runnable action) {
+        Button button = new Button(text, Pizarra.icon(icon, 22, "icon-muted"));
+        button.setGraphicTextGap(12);
+        button.getStyleClass().add("column-action");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(e -> action.run());
+        return button;
     }
 
     private static final class SettingsCell extends ListCell<SettingsPage> {
@@ -1689,22 +1446,6 @@ public class MainWindow {
             return FamilyRole.valueOf(role.toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             return FamilyRole.MEMBER;
-        }
-    }
-
-    private String roleText(String role) {
-        FamilyRole parsed = parseFamilyRole(role);
-        return switch (parsed) {
-            case OWNER -> "Propietario";
-            case ADMIN -> "Administrador";
-            case MEMBER -> "Miembro";
-        };
-    }
-
-    private record FamilyChoice(String id, String name, String role) {
-        @Override
-        public String toString() {
-            return name != null && !name.isBlank() ? name : "Familia";
         }
     }
 

@@ -70,7 +70,7 @@
 }
 
 /* ── Rótulos ───────────────────────────────────────────────────────────────── */
-.login-title, .sidebar-title, .recipe-title, .view-title, .view-header, .empty-state-title, .dashboard-greeting {
+.login-title, .recipe-title, .view-title, .view-header, .empty-state-title {
     -fx-font-family: "Vollkorn";
 }
 
@@ -94,28 +94,13 @@
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.10), 24, 0, 0, 6);
 }
 
-.login-logo {
-    -fx-font-size: 26px;
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-primary-fg;
-    -fx-background-color: recetas-primary;
-    -fx-background-radius: 50;
-    -fx-min-width: 72;
-    -fx-min-height: 72;
-    -fx-max-width: 72;
-    -fx-max-height: 72;
-    -fx-alignment: center;
-}
+.login-chalk { -fx-font-family: "Vollkorn"; -fx-font-size: 58px; -fx-font-weight: bold; -fx-line-spacing: -26; -fx-text-fill: recetas-sidebar-active; }
+.login-label { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: recetas-text-primary; }
 
 .login-title {
-    -fx-font-size: 26px;
+    -fx-font-size: 32px;
     -fx-font-weight: bold;
-    -fx-fill: recetas-text-primary;
-}
-
-.login-subtitle {
-    -fx-font-size: 14px;
-    -fx-fill: recetas-text-second;
+    -fx-text-fill: recetas-text-primary;
 }
 
 /* JavaFX deja el texto de ayuda casi del color del fondo. */
@@ -190,106 +175,43 @@
     -fx-padding: 8 12;
 }
 
-/* ── Sidebar ─────────────────────────────────────────────────────────────────── */
-.sidebar {
-    -fx-background-color: recetas-sidebar-bg;
-}
+/* ── Menú lateral ────────────────────────────────────────────────────────────── */
+.sidebar { -fx-background-color: recetas-sidebar-bg; }
+.sidebar .icon-side { -fx-fill: recetas-sidebar-fg; }
+.side-brand { -fx-font-family: "Vollkorn"; -fx-font-size: 24px; -fx-font-weight: bold; -fx-line-spacing: -11; -fx-text-fill: recetas-sidebar-active; }
+.side-brand-size { -fx-font-family: "Vollkorn"; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-fg; }
 
-.sidebar-header {
-    -fx-background-color: recetas-sidebar-hdr;
-}
-
-.sidebar-title {
-    -fx-fill: recetas-sidebar-active;
-    -fx-font-size: 20px;
-    -fx-font-weight: bold;
-    -fx-line-spacing: 4;
-}
-
-.avatar-circle {
-    -fx-background-color: recetas-primary-cont;
-    -fx-text-fill: recetas-on-primary-cont;
-    -fx-background-radius: 19px;
-    -fx-min-width: 38px;
-    -fx-min-height: 38px;
-    -fx-max-width: 38px;
-    -fx-max-height: 38px;
-}
-
-.sidebar-user-name {
-    -fx-font-weight: bold;
-    -fx-font-size: 13px;
-    -fx-text-fill: recetas-sidebar-active;
-}
-
-.sidebar-user-email {
-    -fx-font-size: 11px;
-    -fx-text-fill: recetas-sidebar-fg;
-}
-
-.sidebar-user-card {
+.side-family, .side-button, .sync-line {
     -fx-background-color: transparent;
-    -fx-background-radius: 8;
+    -fx-background-radius: 12;
     -fx-border-color: transparent;
-    -fx-border-radius: 8;
-    -fx-border-width: 1;
+    -fx-border-radius: 12;
+    -fx-border-width: 2;
     -fx-cursor: hand;
 }
+.side-family:disabled { -fx-opacity: 1; }
+.side-button { -fx-alignment: CENTER_LEFT; -fx-min-height: 46; -fx-padding: 0 10; -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-fg; }
+.side-family:hover, .side-button:hover, .sync-line:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.side-family:focus-visible, .side-button:focus-visible, .sync-line:focus-visible { -fx-border-color: recetas-sidebar-active; }
+.side-button:current { -fx-background-color: recetas-active; -fx-text-fill: recetas-on-active; }
+.sidebar .side-button:current .icon { -fx-fill: recetas-on-active; }
+.side-mark { -fx-min-width: 24; -fx-alignment: CENTER; -fx-padding: 2 7; -fx-background-color: recetas-sidebar-active; -fx-background-radius: 12; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-bg; }
+.paper-mark { -fx-min-width: 24; -fx-alignment: CENTER; -fx-padding: 2 7; -fx-background-color: recetas-sidebar-bg; -fx-background-radius: 12; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
+.side-mark:news { -fx-background-color: transparent; -fx-font-size: 14px; -fx-text-fill: recetas-active; }
 
-.sidebar-user-card:hover {
-    -fx-background-color: recetas-sidebar-hdr;
-}
+.sync-line { -fx-alignment: CENTER_LEFT; -fx-graphic-text-gap: 8; -fx-padding: 8 10; -fx-font-size: 13px; -fx-text-fill: recetas-sidebar-fg; }
+.sync-line:disabled { -fx-opacity: 1; }
+.sidebar .icon-sync { -fx-fill: recetas-sidebar-active; }
 
-.sidebar-user-card:focused {
-    -fx-background-color: recetas-sidebar-hdr;
-    -fx-border-color: recetas-sidebar-active;
-}
+.search-field.side-search { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 12; -fx-border-color: recetas-sidebar-fg; -fx-border-radius: 12; -fx-border-width: 1.4; -fx-padding: 9 12; -fx-text-fill: recetas-sidebar-active; -fx-prompt-text-fill: recetas-sidebar-fg; -fx-highlight-fill: recetas-active; -fx-highlight-text-fill: recetas-on-active; }
+.search-field.side-search:focused { -fx-border-color: recetas-active; }
 
-.sidebar-nav-button {
-    -fx-background-color: transparent;
-    -fx-text-fill: recetas-sidebar-fg;
-    -fx-font-size: 14px;
-    -fx-alignment: CENTER-LEFT;
-    -fx-padding: 10 16;
-    -fx-background-radius: 6;
-    -fx-cursor: hand;
-}
+/* Las pantallas de un apartado */
+.section-tabs { -fx-background-color: recetas-bg; }
 
-.sidebar-nav-button:hover {
-    -fx-background-color: rgba(255,255,255,0.1);
-    -fx-text-fill: recetas-sidebar-active;
-}
-
-.sidebar-nav-button-active,
-.sidebar-nav-button-active:hover {
-    -fx-background-color: recetas-active;
-    -fx-text-fill: recetas-on-active;
-    -fx-font-weight: bold;
-}
-
-.sidebar-navigation {
-    -fx-background-color: transparent;
-    -fx-padding: 0 0 4 0;
-}
-
-.sidebar-navigation-scroll {
-    -fx-background: recetas-sidebar-bg;
-    -fx-background-color: recetas-sidebar-bg;
-    -fx-border-color: transparent;
-    -fx-padding: 0;
-}
-
-.sidebar-navigation-scroll > .viewport {
-    -fx-background-color: recetas-sidebar-bg;
-}
-
-.sync-button {
-    -fx-text-fill: recetas-sidebar-active;
-}
-
-.sidebar .logout-button {
-    -fx-text-fill: recetas-sidebar-fg;
-}
+.column-action { -fx-alignment: CENTER_LEFT; -fx-background-color: transparent; -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-radius: 10; -fx-border-width: 2; -fx-padding: 9 12; -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: recetas-text-primary; -fx-cursor: hand; }
+.column-action:hover { -fx-background-color: recetas-surface-var; }
+.column-action:focus-visible { -fx-border-color: recetas-focus-border; }
 
 /* ── Pizarra de Obrador: piezas (DESIGN.md §7) ───────────────────────────────── */
 .icon { -fx-fill: recetas-text-primary; }
@@ -370,7 +292,7 @@
 .icon-button:focus-visible, .text-button:focus-visible { -fx-border-color: recetas-focus-border; }
 .icon-button:disabled, .text-button:disabled { -fx-opacity: 0.45; }
 .icon-button-primary { -fx-background-color: recetas-primary; }
-.icon-button-primary .icon { -fx-fill: recetas-primary-fg; }
+.icon-button-primary .icon, .action-button-primary .icon { -fx-fill: recetas-primary-fg; }
 .icon-button-primary:hover { -fx-background-color: recetas-primary-hover; }
 .icon-button-primary:focus-visible { -fx-border-color: recetas-text-primary; }
 .square-button { -fx-min-width: 46; -fx-min-height: 46; -fx-border-color: recetas-border; -fx-border-width: 1.6; }
@@ -400,14 +322,6 @@
 }
 
 /* Con una sola familia no hay nada que elegir, pero su nombre se tiene que leer. */
-.family-selector:disabled, .family-selector:disabled .list-cell {
-    -fx-opacity: 1;
-}
-
-.family-selector:disabled .arrow-button {
-    -fx-opacity: 0;
-}
-
 .search-field .list-cell {
     -fx-background-color: recetas-surface;
     -fx-text-fill: recetas-text-primary;
@@ -808,35 +722,6 @@
     -fx-border-width: 1 0 0 0;
 }
 
-/* ── Dashboard ───────────────────────────────────────────────────────────────── */
-.dashboard-scroll {
-    -fx-background-color: recetas-bg;
-    -fx-background: recetas-bg;
-}
-
-.dashboard-scroll > .viewport {
-    -fx-background-color: recetas-bg;
-}
-
-.dashboard-root {
-    -fx-background-color: recetas-bg;
-}
-
-.dashboard-greeting-box {
-    -fx-padding: 0 0 4 0;
-}
-
-.dashboard-greeting {
-    -fx-fill: recetas-text-primary;
-    -fx-font-size: 28px;
-    -fx-font-weight: bold;
-}
-
-.dashboard-subtitle {
-    -fx-fill: recetas-text-second;
-    -fx-font-size: 15px;
-}
-
 .quick-actions {
     -fx-padding: 0 0 4 0;
 }
@@ -910,36 +795,6 @@
     -fx-background-color: recetas-error-bg;
 }
 
-.dashboard-section {
-    -fx-background-color: recetas-surface;
-    -fx-background-radius: 12;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.06), 8, 0, 0, 2);
-}
-
-.dashboard-section-title {
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-    -fx-text-fill: recetas-text-primary;
-}
-
-.dashboard-section-link {
-    -fx-font-size: 13px;
-    -fx-text-fill: recetas-primary;
-}
-
-.dashboard-recipe-card {
-    -fx-background-color: recetas-bg;
-    -fx-background-radius: 8;
-    -fx-border-color: recetas-surface-border;
-    -fx-border-radius: 8;
-    -fx-border-width: 1;
-}
-
-.dashboard-recipe-desc {
-    -fx-font-size: 12px;
-    -fx-text-fill: recetas-text-second;
-}
-
 .stock-expiring-row {
     -fx-padding: 6 8;
     -fx-background-color: recetas-expiry-bg;
@@ -962,7 +817,9 @@
 }
 
 .presence-dot-offline {
-    -fx-fill: recetas-text-muted;
+    -fx-fill: transparent;
+    -fx-stroke: recetas-text-second;
+    -fx-stroke-width: 1.6;
 }
 
 .no-data-label {
@@ -1464,6 +1321,7 @@
 .profile-slate { -fx-background-color: recetas-sidebar-bg; -fx-background-radius: 60; }
 .profile-slate .icon { -fx-fill: recetas-sidebar-active; }
 .profile-initials { -fx-font-family: "Vollkorn"; -fx-font-size: 40px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
+.face-initials { -fx-font-family: "Vollkorn"; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
 .profile-initial { -fx-font-family: "Vollkorn"; -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
 
 .profile-role-badge {
@@ -1483,10 +1341,7 @@
     -fx-background-color: recetas-bg;
 }
 
-.chat-status {
-    -fx-font-size: 12px;
-    -fx-text-fill: recetas-text-second;
-}
+.chat-status { -fx-font-size: 14px; -fx-text-fill: recetas-text-second; }
 
 .chat-scroll {
     -fx-background-color: transparent;
@@ -1500,79 +1355,46 @@
     -fx-background-color: transparent;
 }
 
-.chat-empty {
-    -fx-font-size: 14px;
-    -fx-text-fill: recetas-text-second;
-    -fx-text-alignment: center;
-}
+.chat-empty { -fx-font-size: 15px; -fx-text-fill: recetas-text-second; -fx-text-alignment: center; }
 
-.chat-bubble-other {
-    -fx-background-color: recetas-surface;
-    -fx-border-color: recetas-surface-border;
-    -fx-border-width: 1;
-    -fx-background-radius: 4 14 14 14;
-    -fx-border-radius: 4 14 14 14;
-    -fx-padding: 8 12;
-}
-
-.chat-bubble-mine {
-    -fx-background-color: recetas-primary-cont;
-    -fx-border-color: recetas-primary-cont;
-    -fx-border-width: 1;
-    -fx-background-radius: 14 4 14 14;
-    -fx-border-radius: 14 4 14 14;
-    -fx-padding: 8 12;
-}
-
-.chat-author {
-    -fx-font-size: 12px;
+.chat-day {
+    -fx-background-color: recetas-kraft;
+    -fx-background-radius: 4;
+    -fx-padding: 4 14;
+    -fx-font-size: 13px;
     -fx-font-weight: bold;
-    -fx-text-fill: recetas-primary;
+    -fx-text-fill: recetas-on-kraft;
+    -fx-effect: dropshadow(gaussian, rgba(30,24,12,0.25), 3, 0, 0, 1);
 }
 
-.chat-body {
-    -fx-font-size: 14px;
-    -fx-text-fill: recetas-text-primary;
+/* Lo de los demás, en papel; lo propio, en pizarra */
+.chat-bubble-other, .chat-bubble-mine {
+    -fx-padding: 10 14;
+    -fx-effect: dropshadow(gaussian, rgba(30,24,12,0.20), 7, 0, 0, 3);
 }
+.chat-bubble-other { -fx-background-color: recetas-surface; -fx-background-radius: 3 12 12 12; }
+.chat-bubble-mine { -fx-background-color: derive(recetas-sidebar-bg, 35%), recetas-sidebar-bg; -fx-background-insets: 0, 1; -fx-background-radius: 12 3 12 12; }
 
-.chat-body-mine {
-    -fx-font-size: 14px;
-    -fx-text-fill: recetas-on-primary-cont;
-}
+.chat-author { -fx-font-family: "Vollkorn"; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: recetas-text-primary; }
+.chat-body { -fx-font-size: 15px; -fx-text-fill: recetas-text-primary; }
+.chat-body-mine { -fx-font-size: 15px; -fx-text-fill: recetas-sidebar-active; }
+.chat-deleted { -fx-opacity: 0.8; }
+.chat-time { -fx-font-size: 12px; -fx-text-fill: recetas-text-second; }
+.chat-time-mine { -fx-font-size: 12px; -fx-text-fill: recetas-sidebar-fg; }
 
-.chat-time {
-    -fx-font-size: 10px;
-    -fx-text-fill: recetas-text-muted;
-}
-
-.chat-time-mine {
-    -fx-font-size: 10px;
-    -fx-text-fill: recetas-on-primary-cont;
-    -fx-opacity: 0.7;
-}
-
-.chat-attachment-frame {
-    -fx-background-color: recetas-surface-alt;
-    -fx-background-radius: 8;
-    -fx-border-color: recetas-surface-border;
-    -fx-border-radius: 8;
-    -fx-border-width: 1;
-    -fx-alignment: center;
-    -fx-padding: 4;
-}
+.chat-attachment-frame { -fx-background-color: recetas-surface-alt; -fx-background-radius: 6; -fx-alignment: center; }
 
 .chat-attachment-placeholder {
     -fx-font-size: 12px;
     -fx-text-fill: recetas-text-muted;
 }
 
-.chat-input {
-    -fx-font-size: 14px;
-    -fx-pref-row-count: 1;
-}
+.chat-input { -fx-font-size: 15px; -fx-pref-row-count: 1; -fx-background-color: recetas-surface; -fx-border-color: recetas-border; -fx-border-width: 1.6; -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 5 6; }
+.chat-input:focused { -fx-border-color: recetas-focus-border; }
+.chat-input .content { -fx-background-color: transparent; }
 
 .chat-char-counter {
-    -fx-font-size: 11px;
-    -fx-text-fill: recetas-text-muted;
+    -fx-font-size: 12px;
+    -fx-text-fill: recetas-text-second;
     -fx-padding: 4 2 0 0;
 }
