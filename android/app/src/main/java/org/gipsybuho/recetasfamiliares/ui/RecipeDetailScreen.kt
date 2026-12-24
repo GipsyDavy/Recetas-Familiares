@@ -107,7 +107,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import coil3.compose.AsyncImage
 import java.time.LocalDate
 import java.util.Locale
@@ -144,6 +146,8 @@ internal fun BehindSystemBars(darkIcons: Boolean) {
         window.statusBarColor = Color.Transparent.toArgb()
         onDispose {
             WindowCompat.setDecorFitsSystemWindows(window, true)
+            // Desde aquí Android se queda los márgenes y ya no avisa: sin esto, Compose seguiría sumando los últimos
+            ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
             controller.isAppearanceLightStatusBars = lightStatus
             window.statusBarColor = status
         }
