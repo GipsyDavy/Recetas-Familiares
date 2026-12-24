@@ -93,6 +93,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -430,6 +431,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     var planShowsShopping by rememberSaveable { mutableStateOf(false) }
     var shoppingListToOpen by remember { mutableStateOf<String?>(null) }
     fun openShoppingList(id: String) { shoppingListToOpen = id; planShowsShopping = true; tab = MainTab.PLAN }
+    val form = remember { OpenForm() }
     val canEditShopping by viewModel.isAdmin.collectAsState()
     val makingShoppingList by viewModel.makingShoppingList.collectAsState()
     var searchActive by remember { mutableStateOf(false) }
@@ -603,7 +605,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                                 tooltip = { PlainTooltip { Text("Buscar en todo") } },
                                 state = rememberTooltipState()
                             ) {
-                                IconButton(onClick = { searchActive = true }) {
+                                IconButton(onClick = { form.leave { searchActive = true } }) {
                                     Icon(Icons.Filled.Search, contentDescription = "Buscar en todo")
                                 }
                             }
@@ -620,7 +622,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         if (tab != MainTab.PROFILE) {
                             val displayName by viewModel.displayName.collectAsState()
                             val avatarUrl by viewModel.avatarUrl.collectAsState()
-                            IconButton(onClick = { tab = MainTab.PROFILE }) { MyAvatar(displayName, avatarUrl) }
+                            IconButton(onClick = { form.leave { tab = MainTab.PROFILE } }) { MyAvatar(displayName, avatarUrl) }
                         }
                     }
                 )
@@ -643,7 +645,10 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         val news = entry.section in unseen || (entry == MainTab.FAMILY && unread > 0)
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { closeSearch(); tab = entry; entry.section?.let(viewModel::markSectionSeen) },
+                            onClick = {
+                                val go = { closeSearch(); tab = entry; entry.section?.let(viewModel::markSectionSeen); Unit }
+                                if (selected) go() else form.leave(go)
+                            },
                             icon = {
                                 BadgedBox(badge = { if (news) UnseenDot(selected) }) {
                                     Icon(
@@ -697,7 +702,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                 }
             )
         } else {
-            AnimatedContent(
+            CompositionLocalProvider(LocalOpenForm provides form) { AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
                     fadeIn(tween(200)) togetherWith fadeOut(tween(150))
@@ -714,7 +719,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         allRecipes = recipes,
                         filterByStock = filterByStock,
                         onToggleStockFilter = viewModel::toggleStockFilter,
-                        onPlan = { tab = MainTab.PLAN },
+                        onPlan = { planShowsShopping = false; tab = MainTab.PLAN },
                         onFullScreen = { recipeFullScreen = it }
                     )
                     MainTab.PLAN    -> PlanScreen(
@@ -754,8 +759,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                     )
                     MainTab.FAMILY  -> FamilyScreen(
                         chatUnread, privateChatUnread.values.sum(),
-                        onOpenChat = { chatOpen = true },
-                        onOpenConversations = { conversationsOpen = true },
+                        onOpenChat = { form.leave { chatOpen = true } },
+                        onOpenConversations = { form.leave { conversationsOpen = true } },
                         modifier = Modifier.padding(padding),
                         notes = {
                             NotesScreen(
@@ -769,14 +774,16 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         Modifier.padding(padding),
                         onMessageMember = { familyId, member ->
                             viewModel.createOrGetConversation(familyId, member.userId) { conversation ->
-                                initialConversation = conversation
-                                conversationsOpen = true
+                                if (tab == MainTab.PROFILE) { // en otro apartado puede haber algo a medio escribir
+                                    initialConversation = conversation
+                                    conversationsOpen = true
+                                }
                             }
                         },
                         onOpenAppearance = { showThemePicker = true }
                     )
                 }
-            }
+            } }
         }
     }
 }

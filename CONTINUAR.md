@@ -7636,3 +7636,13 @@ DESPUES del `204`, en un comando aparte.
 - Recorrido en emulador contra el servidor local. En Android 16: recetas, modo cocina (también girado), formularios con el teclado, compra desde el menú, chats, perfil, ajustes, ayuda, buscador y entrada, de día y, en parte, de noche. En Android 13: receta, vuelta al recetario y foto del chat. Sin mirar en un teléfono real.
 - Validado: 647 pruebas, 0 fallos; 2 de 2 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos.
 - Queda: si ninguna receta del menú tiene ingredientes, la lista generada sale vacía sin explicar por qué.
+
+
+## 2026-12-24 - Lo hallado antes de la 1.6.0, en Android
+
+- Nivel H, encima de lo de Android 15. Sale de dos lecturas previas de Codex, que no son la revisión independiente: esa sigue pendiente.
+- Entrar con otra cuenta pregunta antes de perder lo que queda por subir. Un chat que reconecta durante una carga, o cuya carga falla, acaba trayendo lo que falta o lo dice. Una redirección ya no cuenta como renovación de sesión fallida.
+- Pulsar «Enviar» dos veces, o volver a enviar tras un fallo, ya no duplica el mensaje: lleva el mismo identificador hasta que el chat sigue adelante, y el servidor lo reconoce.
+- Con una receta, una nota o un producto a medio escribir, cambiar de apartado, buscar o abrir un chat pregunta antes de salir. Mientras se guarda una receta no se sale.
+- La lista de la compra de una semana no se hace dos veces si queda algo por descargar. Las valoraciones de una receta no se ven en otra. La única foto de una receta se puede borrar. «+ Lista» sale también con la despensa vacía.
+- Validado: 676 pruebas, 0 fallos; errores a propósito detectados, 32 de 32 y 23 de 23; Semgrep sin hallazgos y TruffleHog solo con las direcciones de ejemplo conocidas. Sin probar en un teléfono real.

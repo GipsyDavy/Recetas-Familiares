@@ -963,11 +963,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             var created: String? = null
             try {
-                container.syncRepository.syncUntilComplete()
+                check(container.syncRepository.syncUntilComplete()) { "Queda por descargar: puede haber ya una lista de esa semana" }
                 val existing = if (another) null else container.shoppingListRepository.listOfWeek(family, monday)
                 if (existing == null) {
                     created = container.shoppingListRepository.generateFromMenu(family, monday, menuShoppingListName(monday))
-                    container.syncRepository.syncUntilComplete()
+                    check(container.syncRepository.syncUntilComplete()) { "La lista hecha aún no ha llegado" }
                 }
                 if (isActive(family)) {
                     if (existing != null) onExisting(existing) else created?.let(onReady)
@@ -1302,12 +1302,16 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _recipeRatings = MutableStateFlow<List<RecipeRatingDto>>(emptyList())
     val recipeRatings: StateFlow<List<RecipeRatingDto>> = _recipeRatings.asStateFlow()
 
+    private var ratedRecipe: String? = null
+
     fun loadRatings(recipeId: String) {
+        if (ratedRecipe != recipeId) _recipeRatings.value = emptyList()
+        ratedRecipe = recipeId
         viewModelScope.launch {
             val familyId = container.sessionStore.familyId ?: return@launch
             runCatching { container.recipeRatingRepository.loadRatings(recipeId) }
                 .onSuccess {
-                    if (familyId == container.sessionStore.familyId) _recipeRatings.value = it
+                    if (familyId == container.sessionStore.familyId && ratedRecipe == recipeId) _recipeRatings.value = it
                 }
         }
     }
@@ -1322,10 +1326,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     container.recipeRatingRepository.update(recipeId, existingRatingId, stars, comment)
                 }
             }.onSuccess { updated ->
-                val current = _recipeRatings.value.toMutableList()
-                val idx = current.indexOfFirst { it.id == updated.id }
-                if (idx >= 0) current[idx] = updated else current.add(0, updated)
-                _recipeRatings.value = current
+                if (ratedRecipe == recipeId) {
+                    val current = _recipeRatings.value.toMutableList()
+                    val idx = current.indexOfFirst { it.id == updated.id }
+                    if (idx >= 0) current[idx] = updated else current.add(0, updated)
+                    _recipeRatings.value = current
+                }
                 onDone()
                 loadUserRecipeRankings()
                 _userMessage.emit("Valoración guardada")
@@ -1477,6 +1483,32 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Cambia al vaciar cualquier chat: lo enviado antes puede confirmarse después, y el servidor ya no lo enseña. */
     private var lastClear = Any()
+
+    /** Un mensaje que aún no consta como enviado. Al repetirlo lleva el mismo id: si el servidor ya lo tenía, no guarda otro. */
+    private class Unsent(val content: List<Any?>) {
+        val id: String = java.util.UUID.randomUUID().toString()
+        var inProgress = true
+    }
+
+    private val unsent = mutableMapOf<List<Any?>, Unsent>()
+
+    /** null si ya se está enviando justo eso: se ha pulsado dos veces. */
+    private fun sending(family: String, conversation: String?, vararg content: Any?): Unsent? {
+        val key = listOf(account(), family, conversation, *content)
+        val before = unsent[key] ?: return Unsent(key).also { unsent[key] = it }
+        if (before.inProgress) return null
+        return before.also { it.inProgress = true }
+    }
+
+    private fun sent(sending: Unsent, done: Boolean) {
+        sending.inProgress = false
+        if (done) forgetUnsent(sending.content[1], sending.content[2])
+    }
+
+    /** Si el chat ha seguido adelante, repetir aquellas palabras ya es otro mensaje. */
+    private fun forgetUnsent(family: Any?, conversation: Any?) {
+        unsent.values.removeAll { !it.inProgress && it.content[1] == family && it.content[2] == conversation }
+    }
 
     private fun isCurrent(chat: OpenFamilyChat, history: Any) = familyChat === chat && chat.history === history
 
@@ -1760,9 +1792,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { _userMessage.emit("El mensaje no puede superar $PRIVATE_CHAT_MAX_BODY_LENGTH caracteres") }
             return
         }
+        val sending = sending(chat.familyId, chat.conversationId, text) ?: return
         val clear = lastClear
         viewModelScope.launch {
-            runCatching { container.privateChatRepository.send(chat.familyId, chat.conversationId, text) }
+            runCatching { container.privateChatRepository.send(chat.familyId, chat.conversationId, text, sending.id) }
+                .also { sent(sending, it.isSuccess) }
                 .onSuccess { msg ->
                     showSentPrivate(chat, msg, clear)
                     onSent()
@@ -1782,14 +1816,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { _userMessage.emit("El mensaje no puede superar $PRIVATE_CHAT_MAX_BODY_LENGTH caracteres") }
             return
         }
+        val sending = sending(chat.familyId, chat.conversationId, text, uri) ?: return
         val clear = lastClear
         viewModelScope.launch {
             runCatching {
                 asOneSession {
                     val image = compressImage(context, uri)
-                    container.privateChatRepository.sendImages(chat.familyId, chat.conversationId, text, listOf(image))
+                    container.privateChatRepository.sendImages(chat.familyId, chat.conversationId, text, listOf(image), sending.id)
                 }
-            }.onSuccess { msg ->
+            }.also { sent(sending, it.isSuccess) }.onSuccess { msg ->
                 showSentPrivate(chat, msg, clear)
                 onSent()
             }.onFailure {
@@ -1824,6 +1859,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             runCatching { container.privateChatRepository.delete(chat.familyId, chat.conversationId, message.id) }
                 .onSuccess { updated ->
+                    forgetUnsent(chat.familyId, chat.conversationId)
                     showPrivate(chat, updated)
                     _userMessage.emit("Mensaje eliminado")
                 }
@@ -1837,6 +1873,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             runCatching { container.privateChatRepository.clear(chat.familyId, chat.conversationId) }
                 .onSuccess {
                     lastClear = Any()
+                    forgetUnsent(chat.familyId, chat.conversationId)
                     val current = privateChat?.takeIf(chat::sameConversation) ?: return@onSuccess
                     _privateMessages.value = emptyList()
                     _privateChatHasMoreOlder.value = false
@@ -2011,9 +2048,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { _userMessage.emit("El mensaje no puede superar $CHAT_MAX_BODY_LENGTH caracteres") }
             return
         }
+        val sending = sending(chat.familyId, null, text) ?: return
         val clear = lastClear
         viewModelScope.launch {
-            runCatching { container.chatRepository.send(chat.familyId, text) }
+            runCatching { container.chatRepository.send(chat.familyId, text, sending.id) }
+                .also { sent(sending, it.isSuccess) }
                 .onSuccess { msg ->
                     showSent(chat, msg, clear)
                     onSent()
@@ -2033,14 +2072,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             viewModelScope.launch { _userMessage.emit("El mensaje no puede superar $CHAT_MAX_BODY_LENGTH caracteres") }
             return
         }
+        val sending = sending(chat.familyId, null, text, uri) ?: return
         val clear = lastClear
         viewModelScope.launch {
             runCatching {
                 asOneSession {
                     val image = compressImage(context, uri)
-                    container.chatRepository.sendImages(chat.familyId, text, listOf(image))
+                    container.chatRepository.sendImages(chat.familyId, text, listOf(image), sending.id)
                 }
-            }.onSuccess { msg ->
+            }.also { sent(sending, it.isSuccess) }.onSuccess { msg ->
                 showSent(chat, msg, clear)
                 onSent()
             }.onFailure {
@@ -2075,6 +2115,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             runCatching { container.chatRepository.delete(chat.familyId, message.id) }
                 .onSuccess { updated ->
+                    forgetUnsent(chat.familyId, null)
                     showInChat(chat, updated)
                     _userMessage.emit("Mensaje eliminado")
                 }
@@ -2104,6 +2145,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             runCatching { container.chatRepository.clear(chat.familyId) }
                 .onSuccess {
                     lastClear = Any()
+                    forgetUnsent(chat.familyId, null)
                     val current = familyChat?.takeIf(chat::sameChat) ?: return@onSuccess
                     _chatMessages.value = emptyList()
                     _chatHasMoreOlder.value = false

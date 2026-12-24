@@ -464,6 +464,38 @@ class RecetasViewModelTest {
         assertEquals(emptyList<String>(), messages)
     }
 
+    /** Se comparten entre recetas: las de otra dejarían editar una valoración equivocada. */
+    @Test
+    fun `las valoraciones de una receta no se ven en otra`() = runTest(mainDispatcherRule.dispatcher) {
+        val ratings = mockk<org.gipsybuho.recetasfamiliares.data.repository.RecipeRatingRepository>(relaxed = true)
+        every { container.recipeRatingRepository } returns ratings
+        fun rating(id: String, recipe: String) =
+            org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto(id, recipe, "yo", "Yo", 4, null, "", "", 1L, false)
+        val late = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { ratings.loadRatings("lentejas") } returns listOf(rating("v1", "lentejas"))
+        coEvery { ratings.loadRatings("tarta") } throws IllegalStateException("sin red")
+        coEvery { ratings.loadRatings("sopa") } coAnswers { late.await(); listOf(rating("v3", "sopa")) }
+        coEvery { ratings.create("sopa", any(), any()) } coAnswers { late.await(); rating("v4", "sopa") }
+        val viewModel = buildViewModel()
+        fun shown() = viewModel.recipeRatings.value.map { it.id }
+
+        viewModel.loadRatings("lentejas")
+        runCurrent()
+        assertEquals(listOf("v1"), shown())
+        viewModel.loadRatings("tarta")
+        assertEquals(emptyList<String>(), shown())
+        runCurrent()
+        assertEquals(emptyList<String>(), shown())
+
+        viewModel.loadRatings("sopa")
+        viewModel.submitRating("sopa", 5, null, null, {}, {})
+        runCurrent()
+        viewModel.loadRatings("lentejas")
+        late.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("Lo que llega tarde es de otra receta", listOf("v1"), shown())
+    }
+
     /** El servidor no dice si ese correo tiene cuenta: la aplicación tampoco puede darlo por hecho. */
     @Test
     fun `al invitar no se afirma que la persona ya este y se vuelven a leer los miembros`() = runTest(mainDispatcherRule.dispatcher) {

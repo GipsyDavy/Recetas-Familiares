@@ -1,6 +1,5 @@
 package org.gipsybuho.recetasfamiliares.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -93,15 +92,14 @@ internal fun RecipeForm(
         else mutableListOf(StepDraft()).toMutableStateList()
     }
 
-    LeaveFormOnBack(
+    AskBeforeLeavingForm(
         typed = {
             listOf(title, description, servings, prepMinutes, cookMinutes, difficulty) +
                 ingredients.map { Triple(it.name, it.quantity, it.unit) } + steps.map { it.instruction to it.timerMinutes }
         },
-        onLeave = onCancel
+        onLeave = onCancel,
+        busy = saving // el resultado cierra el formulario o explica por qué no se pudo
     )
-    // Mientras guarda no se sale: el resultado cierra el formulario o explica por qué no se pudo
-    if (saving) BackHandler {}
 
     val difficulties = listOf("EASY" to "Fácil", "MEDIUM" to "Media", "HARD" to "Difícil")
 

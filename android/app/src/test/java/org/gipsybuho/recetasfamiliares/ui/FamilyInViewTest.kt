@@ -32,11 +32,14 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateInboxPingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageExportDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageHistoryDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SendChatMessageRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SendPrivateMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1115,6 +1118,109 @@ class FamilyInViewTest {
         assertEquals(listOf("p-2"), viewModel.privateMessages.value.map { it.id })
     }
 
+    @Test
+    fun `pulsar Enviar dos veces no manda dos mensajes`() = test {
+        val sent = CompletableDeferred<Unit>()
+        coEvery { api.sendChatMessage(A, any()) } coAnswers { sent.await(); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", any()) } coAnswers { sent.await(); privateMessage("p-1", "c-1") }
+        openBoth()
+
+        repeat(2) { sayHello() }
+        sent.complete(Unit)
+        runCurrent()
+
+        coVerify(exactly = 1) { api.sendChatMessage(A, any()) }
+        coVerify(exactly = 1) { api.sendPrivateMessage(A, "c-1", any()) }
+        assertEquals(2, delivered)
+    }
+
+    /** Si se cortó al contestar, el servidor ya lo tiene: con el mismo id lo devuelve en vez de guardar otro. */
+    @Test
+    fun `volver a enviar lo que ha fallado lleva el mismo id`() = test {
+        val inFamily = mutableListOf<SendChatMessageRequestDto>()
+        val inPrivate = mutableListOf<SendPrivateMessageRequestDto>()
+        var cut = true
+        coEvery { api.sendChatMessage(A, capture(inFamily)) } answers { if (cut) throw java.io.IOException("sin red"); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", capture(inPrivate)) } answers { if (cut) throw java.io.IOException("sin red"); privateMessage("p-1", "c-1") }
+        openBoth()
+
+        sayHello()
+        cut = false
+        sayHello()
+        sayHello()
+
+        for (ids in listOf(inFamily.map { it.id }, inPrivate.map { it.id })) {
+            assertEquals(3, ids.size)
+            assertEquals("El reintento es el mismo mensaje", ids[0], ids[1])
+            assertNotEquals("Decir lo mismo otra vez es otro mensaje", ids[1], ids[2])
+        }
+        assertNotEquals(inFamily[0].id, inPrivate[0].id)
+    }
+
+    /** Lo que falló quedó atrás: repetir esas palabras más tarde es decirlas otra vez, y tiene que llegar. */
+    @Test
+    fun `si el chat ha seguido, lo mismo es otro mensaje`() = test {
+        val inFamily = mutableListOf<SendChatMessageRequestDto>()
+        val inPrivate = mutableListOf<SendPrivateMessageRequestDto>()
+        var cut = false
+        coEvery { api.sendChatMessage(A, capture(inFamily)) } answers { if (cut) throw java.io.IOException("sin red"); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", capture(inPrivate)) } answers { if (cut) throw java.io.IOException("sin red"); privateMessage("p-1", "c-1") }
+        coEvery { api.deleteChatMessage(A, "m-1") } returns message("m-1", A)
+        coEvery { api.deletePrivateMessage(A, "c-1", "p-1") } returns privateMessage("p-1", "c-1")
+        openBoth()
+        val goesOn = listOf(
+            { viewModel.sendChat("Otra cosa"); viewModel.sendPrivateMessage("Otra cosa") },
+            { viewModel.deleteChatMessage(message("m-1", A)); viewModel.deletePrivateMessage(privateMessage("p-1", "c-1")) },
+            { viewModel.clearChat(); viewModel.clearPrivateChat() }
+        )
+
+        for ((n, next) in goesOn.withIndex()) {
+            cut = true
+            sayHello()
+            cut = false
+            next()
+            runCurrent()
+            sayHello()
+            for (ids in listOf(inFamily.filter { it.body == "Hola" }.map { it.id }, inPrivate.filter { it.body == "Hola" }.map { it.id })) {
+                assertEquals(2 * (n + 1), ids.size)
+                assertEquals("${n + 1}: ninguno se confunde con otro", ids.size, ids.toSet().size)
+            }
+        }
+    }
+
+    /** Lo enviado en un chat no tiene que ver con lo que falló en otro. */
+    @Test
+    fun `seguir hablando en otro chat no olvida lo que ha fallado`() = test {
+        val inPrivate = mutableListOf<SendPrivateMessageRequestDto>()
+        var cut = true
+        coEvery { api.sendChatMessage(A, any()) } returns message("m-1", A)
+        coEvery { api.sendPrivateMessage(A, "c-1", capture(inPrivate)) } answers { if (cut) throw java.io.IOException("sin red"); privateMessage("p-1", "c-1") }
+        openBoth()
+
+        sayHello()
+        cut = false
+        viewModel.sendChat("Otra cosa")
+        runCurrent()
+        sayHello()
+
+        assertEquals(1, inPrivate.map { it.id }.toSet().size)
+    }
+
+    private var delivered = 0
+
+    private fun TestScope.openBoth() {
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        opened.forEach { it.connected(true) }
+        runCurrent()
+    }
+
+    private fun TestScope.sayHello() {
+        viewModel.sendChat("Hola") { delivered++ }
+        viewModel.sendPrivateMessage("Hola") { delivered++ }
+        runCurrent()
+    }
+
     /** Ni un momento: si después no se pudiera volver a cargar, se quedaría ahí. */
     @Test
     fun `lo enviado antes de vaciar el chat no reaparece si se confirma despues`() = test {
@@ -1362,7 +1468,7 @@ class FamilyInViewTest {
         viewModel.openPrivateChat("c-1")
         opened.forEach { it.connected(true) }
         runCurrent()
-        repeat(2) { viewModel.sendChat("Hola"); viewModel.sendPrivateMessage("Hola") }
+        repeat(2) { viewModel.sendChat("Hola $it"); viewModel.sendPrivateMessage("Hola $it") }
         runCurrent()
         viewModel.clearChat()
         viewModel.clearPrivateChat()

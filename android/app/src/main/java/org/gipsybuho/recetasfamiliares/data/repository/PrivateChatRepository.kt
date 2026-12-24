@@ -10,7 +10,6 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.SendPrivateMessageRequest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.UUID
 
 const val PRIVATE_CHAT_MAX_BODY_LENGTH = 2_000
 const val PRIVATE_CHAT_MAX_IMAGE_ATTACHMENTS = 5
@@ -40,11 +39,11 @@ class PrivateChatRepository(
         return history.copy(items = history.items.map(::normalizeAttachments))
     }
 
-    suspend fun send(family: String, conversationId: String, body: String): PrivateMessageDto {
+    suspend fun send(family: String, conversationId: String, body: String, id: String): PrivateMessageDto {
         val text = body.trim()
         require(text.isNotEmpty()) { "Private message body is blank" }
         require(text.length <= PRIVATE_CHAT_MAX_BODY_LENGTH) { "Private message body is too long" }
-        val request = SendPrivateMessageRequestDto(id = UUID.randomUUID().toString(), body = text)
+        val request = SendPrivateMessageRequestDto(id = id, body = text)
         return normalizeAttachments(api.sendPrivateMessage(family, conversationId, request))
     }
 
@@ -52,7 +51,8 @@ class PrivateChatRepository(
         family: String,
         conversationId: String,
         body: String?,
-        images: List<Pair<ByteArray, String>>
+        images: List<Pair<ByteArray, String>>,
+        id: String
     ): PrivateMessageDto {
         val text = body?.trim().orEmpty()
         require(text.length <= PRIVATE_CHAT_MAX_BODY_LENGTH) { "Private message body is too long" }
@@ -68,10 +68,10 @@ class PrivateChatRepository(
                 bytes.toRequestBody(safeContentType.toMediaType())
             )
         }
-        val id = UUID.randomUUID().toString().toRequestBody(TEXT_PLAIN)
+        val idPart = id.toRequestBody(TEXT_PLAIN)
         val bodyPart = text.takeIf { it.isNotEmpty() }?.toRequestBody(TEXT_PLAIN)
         return normalizeAttachments(
-            api.sendPrivateImageMessage(family, conversationId, id, bodyPart, parts)
+            api.sendPrivateImageMessage(family, conversationId, idPart, bodyPart, parts)
         )
     }
 

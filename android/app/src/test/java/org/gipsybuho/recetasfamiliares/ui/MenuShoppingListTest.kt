@@ -166,6 +166,30 @@ class MenuShoppingListTest {
         assertEquals(emptyList<String>(), opened)
     }
 
+    /** Con mucho por descargar, la lista de esa semana puede no haber llegado aún: pedir otra la duplicaría. */
+    @Test
+    fun `si queda algo por descargar no se hace otra lista`() = test {
+        coEvery { container.syncRepository.syncUntilComplete() } returns false
+
+        make()
+        runCurrent()
+
+        coVerify(exactly = 0) { api.generateShoppingList(any(), any()) }
+        assertEquals(listOf(MENU_LIST_FAILED), messages)
+        assertEquals(false, viewModel.makingShoppingList.value)
+    }
+
+    @Test
+    fun `si la lista hecha aun no ha llegado no se intenta abrir`() = test {
+        coEvery { container.syncRepository.syncUntilComplete() } returnsMany listOf(true, false)
+
+        make()
+        runCurrent()
+
+        assertEquals(listOf(MENU_LIST_ON_ITS_WAY), messages)
+        assertEquals(emptyList<String>(), opened)
+    }
+
     @Test
     fun `si entretanto cambia la familia se hace en la que se veia y no se abre en la otra`() = test {
         coEvery { api.generateShoppingList(any(), any()) } coAnswers {
