@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -33,7 +34,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,11 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -84,7 +79,9 @@ import java.time.ZoneOffset
 internal fun StockList(
     stockItems: List<StockItemEntity>,
     modifier: Modifier,
-    viewModel: RecetasViewModel
+    viewModel: RecetasViewModel,
+    openItemId: String? = null,
+    onItemOpened: () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     var selectedItem by remember { mutableStateOf<StockItemEntity?>(null) }
@@ -94,14 +91,16 @@ internal fun StockList(
     var sortByExpiry by remember { mutableStateOf(false) }
     var onlyLow by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val haptic         = LocalHapticFeedback.current
-    val hapticsEnabled = LocalHapticsEnabled.current
     var pendingDeleteItem by remember { mutableStateOf<StockItemEntity?>(null) }
     var pendingDismissState by remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
     val filtered = stockItems
         .let { list -> if (query.isBlank()) list else list.filter { it.name.contains(query, ignoreCase = true) } }
         .let { list -> if (onlyLow) list.filter { it.runningLow() } else list }
         .let { list -> if (sortByExpiry) list.sortedBy { it.expiresAt ?: "9999-99-99" } else list }
+
+    LaunchedEffect(openItemId, stockItems) {
+        stockItems.find { it.id == openItemId }?.let { selectedItem = it; onItemOpened() }
+    }
 
     if (selectedItem != null && editingItem == null) BackHandler { selectedItem = null }
 
@@ -113,16 +112,17 @@ internal fun StockList(
                         val owner = remember { viewModel.formOwner() }
                         StockForm(
                             initial = null,
-                            onSave = { name, qty, unit, threshold, expires, note ->
-                                viewModel.createStockItem(name, qty, unit, threshold, expires, note, owner) { showCreateForm = false }
+                            onSave = { name, qty, unit, threshold, expires, note, onProblem ->
+                                viewModel.createStockItem(name, qty, unit, threshold, expires, note, owner, onProblem) { showCreateForm = false }
                             },
                             onCancel = { showCreateForm = false }
                         )
                     }
                     editingItem != null -> StockForm(
                         initial = editingItem,
-                        onSave = { name, qty, unit, threshold, expires, note ->
-                            viewModel.updateStockItem(editingItem!!, name, qty, unit, threshold, expires, note) { editingItem = null; selectedItem = null }
+                        onSave = { name, qty, unit, threshold, expires, note, onProblem ->
+                            viewModel.updateStockItem(editingItem!!, name, qty, unit, threshold, expires, note, onProblem) {
+                                editingItem = null; selectedItem = null }
                         },
                         onCancel = { editingItem = null }
                     )
@@ -130,7 +130,7 @@ internal fun StockList(
                         item = selectedItem!!,
                         onBack = { selectedItem = null },
                         onEdit = { editingItem = selectedItem },
-                        onDelete = { viewModel.deleteStockItem(selectedItem!!); selectedItem = null }
+                        onDelete = { pendingDeleteItem = selectedItem }
                     )
                     else -> {
                         SearchField(query, { query = it }, "Buscar en la despensa")
@@ -207,25 +207,19 @@ internal fun StockList(
     }
 
     pendingDeleteItem?.let { item ->
-        AlertDialog(
-            onDismissRequest = {
-                scope.launch { pendingDismissState?.reset() }
+        ConfirmDelete(
+            title = "¿Quitar de la despensa?",
+            text = "«${item.name}» dejará de estar en la despensa de la familia.",
+            onDismiss = {
+                // Guardado antes: al arrancar la corrutina ya se ha puesto a null
+                val swiped = pendingDismissState
+                scope.launch { swiped?.reset() }
                 pendingDeleteItem = null; pendingDismissState = null
             },
-            title = { Text("¿Quitar de la despensa?") },
-            text = { Text("«${item.name}» dejará de estar en la despensa de la familia.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.deleteStockItem(item)
-                    pendingDeleteItem = null; pendingDismissState = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    scope.launch { pendingDismissState?.reset() }
-                    pendingDeleteItem = null; pendingDismissState = null
-                }) { Text("Cancelar") }
+            onConfirm = {
+                viewModel.deleteStockItem(item)
+                pendingDeleteItem = null; pendingDismissState = null
+                selectedItem = null
             }
         )
     }
@@ -293,7 +287,10 @@ internal fun StockDetail(item: StockItemEntity, onBack: () -> Unit, onEdit: () -
 @Composable
 internal fun StockForm(
     initial: StockItemEntity?,
-    onSave: (name: String, quantity: Double?, unit: String?, lowStockThreshold: Double?, expiresAt: String?, note: String?) -> Unit,
+    onSave: (
+        name: String, quantity: Double?, unit: String?, lowStockThreshold: Double?, expiresAt: String?, note: String?,
+        onProblem: (String) -> Unit
+    ) -> Unit,
     onCancel: () -> Unit
 ) {
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
@@ -307,6 +304,10 @@ internal fun StockForm(
     var nameError by remember { mutableStateOf(false) }
     var quantityError by remember { mutableStateOf(false) }
     var thresholdError by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    // Al cambiar algo, el motivo ya no habla de lo que hay escrito
+    LaunchedEffect(name, quantity, unit, expiresAt, lowStockThreshold, note) { problem = null }
 
     LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
 
@@ -331,7 +332,7 @@ internal fun StockForm(
         ) { DatePicker(state = datePickerState) }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initial == null) "Nuevo producto" else "Editar producto", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(colors = paperFields(), value = name, onValueChange = { name = it; nameError = false },
             label = { Text("Nombre *") }, isError = nameError, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -357,25 +358,21 @@ internal fun StockForm(
             OutlinedTextField(colors = paperFields(), value = note, onValueChange = { note = it },
                 label = { Text("Notas") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         }
-        for ((wrong, problem) in listOf(quantityError to INVALID_STOCK_QUANTITY, thresholdError to INVALID_STOCK_THRESHOLD)) {
-            AnimatedVisibility(wrong) {
-                Text(
-                    problem,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
-        }
+        FormProblem(problem)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Button(onClick = {
-                if (name.isBlank()) { nameError = true; return@Button }
+                nameError = name.isBlank()
                 quantityError = quantity.isNotBlank() && parseQuantity(quantity) == null
                 thresholdError = lowStockThreshold.isNotBlank() && parseQuantity(lowStockThreshold) == null
                 if (thresholdError) showAdvanced = true
-                if (quantityError || thresholdError) return@Button
+                problem = listOfNotNull(
+                    "Ponle un nombre".takeIf { nameError },
+                    INVALID_STOCK_QUANTITY.takeIf { quantityError },
+                    INVALID_STOCK_THRESHOLD.takeIf { thresholdError }
+                ).joinToString("\n").ifEmpty { null }
+                if (problem != null) return@Button
                 onSave(name.trim(), parseQuantity(quantity), unit.trim().ifBlank { null },
-                    parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null })
+                    parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null }) { problem = it }
             }) { Text(if (initial == null) "Guardar" else "Guardar cambios") }
             OutlinedButton(onClick = onCancel) { Text("Cancelar") }
         }

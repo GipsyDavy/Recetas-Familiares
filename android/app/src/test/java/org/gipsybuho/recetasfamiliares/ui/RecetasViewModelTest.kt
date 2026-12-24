@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.ui
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -347,9 +348,9 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel()
         val owner = FormOwner("otra-familia", "otra-persona", 7)
 
-        viewModel.createStockItem("Sal", null, null, null, null, null, owner) {}
+        viewModel.createStockItem("Sal", null, null, null, null, null, owner, noProblem) {}
         advanceUntilIdle()
-        viewModel.createNote("Nota", "Texto", false, owner) {}
+        viewModel.createNote("Nota", "Texto", false, owner, noProblem) {}
         advanceUntilIdle()
 
         coVerify(exactly = 1) { stockRepository.create("Sal", null, null, null, null, null, owner) }
@@ -408,6 +409,74 @@ class RecetasViewModelTest {
         }
     }
 
+    /** Cada petición del perfil avisa a su formulario: solo se cierra si ha salido. */
+    @Test
+    fun `lo pedido desde un formulario dice si ha salido o por que no`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        val members = mockk<org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository>(relaxed = true)
+        val ratings = mockk<org.gipsybuho.recetasfamiliares.data.repository.RecipeRatingRepository>(relaxed = true)
+        val auth = container.authRepository
+        val users = mockk<org.gipsybuho.recetasfamiliares.data.repository.UserRepository>(relaxed = true)
+        every { container.familyMemberRepository } returns members
+        every { container.recipeRatingRepository } returns ratings
+        every { container.userRepository } returns users
+        var done = 0
+        val errors = mutableListOf<String>()
+        val onDone: () -> Unit = { done++ }
+        val onError: (String) -> Unit = { errors += it }
+        val asked = listOf<Pair<String, () -> Unit>>(
+            "No se pudo crear la familia" to { viewModel.createFamily("Los López", onDone, onError) },
+            "No se pudo invitar: usuario no encontrado o sin permisos" to { viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", onDone, onError) },
+            "No se pudo actualizar el miembro" to { viewModel.updateMember("fam-1", "ana", "Ana", "ana@example.test", null, null, onDone, onError) },
+            "Error al actualizar el nombre" to { viewModel.updateDisplayName("Yo", onDone, onError) },
+            "El código no es válido o ha caducado" to { viewModel.confirmEmailVerification("ABC", onDone, onError) },
+            "No se pudo guardar la valoración" to { viewModel.submitRating("r1", 4, null, null, onDone, onError) }
+        )
+
+        asked.forEachIndexed { index, (_, ask) ->
+            ask()
+            advanceUntilIdle()
+            assertEquals(index + 1, done)
+        }
+        runCurrent()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("Cada una dice que ha salido", asked.size, messages.size)
+
+        messages.clear()
+        coEvery { members.createFamily(any()) } throws IllegalStateException("HTTP 500")
+        coEvery { members.invite(any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        coEvery { members.updateMember(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        coEvery { users.updateDisplayName(any()) } throws IllegalStateException("HTTP 500")
+        coEvery { auth.confirmEmailVerification(any()) } throws IllegalStateException("HTTP 500")
+        coEvery { ratings.create(any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        asked.forEach { (_, ask) -> ask() }
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(asked.map { it.first }.sorted(), errors.sorted())
+        assertEquals(asked.size, done)
+        assertEquals(emptyList<String>(), messages)
+    }
+
+    /** El servidor no dice si ese correo tiene cuenta: la aplicación tampoco puede darlo por hecho. */
+    @Test
+    fun `al invitar no se afirma que la persona ya este y se vuelven a leer los miembros`() = runTest(mainDispatcherRule.dispatcher) {
+        val members = mockk<org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository>(relaxed = true)
+        every { container.familyMemberRepository } returns members
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        advanceUntilIdle()
+
+        viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", {}, {})
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(listOf("Si ese correo ya tiene cuenta, la persona está ahora en la familia"), messages)
+        coVerifyOrder { members.invite("fam-1", "leo@example.test", "MEMBER"); members.members() }
+    }
+
     /** Si no, se perdería lo escrito. */
     @Test
     fun `si despensa o notas no se guardan el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {
@@ -418,13 +487,15 @@ class RecetasViewModelTest {
         val messages = mutableListOf<String>()
         backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
 
-        saveStockAndNotes(viewModel) { throw AssertionError("se cerró") }.forEach { (_, action) ->
-            messages.clear()
+        val problems = mutableListOf<String>()
+        saveStockAndNotes(viewModel, { problems += it }) { throw AssertionError("se cerró") }.forEach { (_, action) ->
+            problems.clear()
             action()
             advanceUntilIdle()
             runCurrent()
-            assertEquals(listOf("No vale"), messages)
+            assertEquals(listOf("No vale"), problems)
         }
+        assertEquals("Se dice en el formulario, no abajo", emptyList<String>(), messages)
         coVerify(exactly = 0) { syncRepository.syncUntilComplete() }
     }
 
@@ -437,14 +508,14 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel()
         var closed = 0
 
-        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null, null) { closed++ } }
+        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null, null, noProblem) { closed++ } }
         advanceUntilIdle()
         written.complete(null)
         advanceUntilIdle()
         assertEquals(1, closed)
         coVerify(exactly = 1) { stockRepository.create(any(), any(), any(), any(), any(), any(), any()) }
 
-        viewModel.createStockItem("Pan", null, null, null, null, null, null) { closed++ }
+        viewModel.createStockItem("Pan", null, null, null, null, null, null, noProblem) { closed++ }
         advanceUntilIdle()
         assertEquals("el siguiente sí se guarda", 2, closed)
     }
@@ -456,11 +527,13 @@ class RecetasViewModelTest {
         coEvery { familyNoteRepository.update(any(), any(), any(), any()) } returns problem
     }
 
-    private fun saveStockAndNotes(viewModel: RecetasViewModel, onSaved: () -> Unit) = listOf<Pair<String, () -> Unit>>(
-        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, null, onSaved) },
-        FORBIDDEN_STOCK to { viewModel.updateStockItem(mockk(relaxed = true), "Sal", null, null, null, null, null, onSaved) },
-        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, null, onSaved) },
-        FORBIDDEN_NOTE to { viewModel.updateNote(mockk(relaxed = true), "Nota", "Texto", false, onSaved) }
+    private val noProblem: (String) -> Unit = { throw AssertionError(it) }
+
+    private fun saveStockAndNotes(viewModel: RecetasViewModel, onProblem: (String) -> Unit = noProblem, onSaved: () -> Unit) = listOf<Pair<String, () -> Unit>>(
+        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, null, onProblem, onSaved) },
+        FORBIDDEN_STOCK to { viewModel.updateStockItem(mockk(relaxed = true), "Sal", null, null, null, null, null, onProblem, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, null, onProblem, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.updateNote(mockk(relaxed = true), "Nota", "Texto", false, onProblem, onSaved) }
     )
 
     @Test

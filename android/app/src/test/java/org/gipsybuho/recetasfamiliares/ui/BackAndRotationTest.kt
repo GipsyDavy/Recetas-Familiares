@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performTextInput
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -45,6 +46,56 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** Lo que la pantalla principal lee al abrirse. */
+internal fun shellViewModel(steps: Flow<List<RecipeStepEntity>> = flowOf(emptyList())) = mockk<RecetasViewModel>(relaxed = true) {
+    every { isRefreshing } returns MutableStateFlow(false)
+    every { hapticsEnabled } returns MutableStateFlow(false)
+    every { formOwner() } returns FormOwner("fam-1", "user-1", 0)
+    every { stepsFor(any()) } returns steps
+    every { ingredientsFor(any()) } returns flowOf(emptyList())
+    every { isFavorite(any()) } returns flowOf(false)
+    every { conversations } returns MutableStateFlow(emptyList())
+    every { privateChatUnread } returns MutableStateFlow(emptyMap())
+    every { userMessage } returns MutableSharedFlow()
+    every { recipeHasMore } returns MutableStateFlow(false)
+    every { recipeCovers } returns MutableStateFlow(emptyMap())
+    every { photosFor(any()) } returns flowOf(emptyList())
+    every { recipeRatings } returns MutableStateFlow(emptyList())
+    every { families } returns MutableStateFlow(emptyList())
+    every { activeFamilyId } returns MutableStateFlow("fam-1")
+    every { chatMessages } returns MutableStateFlow(emptyList())
+    every { chatConnected } returns MutableStateFlow(true)
+    every { chatLoading } returns MutableStateFlow(false)
+    every { chatHasMoreOlder } returns MutableStateFlow(false)
+    every { privateMessages } returns MutableStateFlow(emptyList())
+    every { privateChatConnected } returns MutableStateFlow(true)
+    every { privateChatLoading } returns MutableStateFlow(false)
+    every { privateChatHasMoreOlder } returns MutableStateFlow(false)
+    every { recipes } returns MutableStateFlow(emptyList())
+    every { filteredRecipes } returns MutableStateFlow(emptyList())
+    every { filterByStock } returns MutableStateFlow(false)
+    every { stockItems } returns MutableStateFlow(emptyList())
+    every { shoppingLists } returns MutableStateFlow(emptyList())
+    every { notes } returns MutableStateFlow(emptyList())
+    every { menuItems } returns MutableStateFlow(emptyList())
+    every { discardedChanges } returns MutableStateFlow(emptyList())
+    every { selectedTheme } returns MutableStateFlow(AppTheme.entries.first())
+    every { themeMode } returns MutableStateFlow(ThemeMode.entries.first())
+    every { soundLevel } returns MutableStateFlow(SoundLevel.entries.first())
+    every { sectionsWithUnseenActivity } returns MutableStateFlow(emptySet())
+    every { onlineUserIds } returns MutableStateFlow(emptySet())
+    every { chatUnread } returns MutableStateFlow(0)
+    every { updateAvailable } returns MutableStateFlow(null)
+    every { familyNotice } returns MutableStateFlow(null)
+    every { favoriteIds } returns MutableStateFlow(emptySet())
+    every { ingredientNames } returns MutableStateFlow(emptyMap())
+    every { openListNames } returns MutableStateFlow(emptySet())
+    every { displayName } returns MutableStateFlow("Yo")
+    every { avatarUrl } returns MutableStateFlow(null)
+    every { isAdmin } returns MutableStateFlow(true)
+    every { myUserId } returns "user-1"
+}
+
 /** «Atrás» vuelve a la pantalla anterior, sin cerrar la aplicación, y girar el móvil no pierde lo que había. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp") // como un móvil: en la pantalla pequeña de Robolectric se tapan los botones
@@ -54,54 +105,7 @@ class BackAndRotationTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val steps = MutableStateFlow(listOf(step("Batir los huevos", 5), step("Hornear", null)))
-    private val viewModel = mockk<RecetasViewModel>(relaxed = true) {
-        every { isRefreshing } returns MutableStateFlow(false)
-        every { hapticsEnabled } returns MutableStateFlow(false)
-        every { formOwner() } returns FormOwner("fam-1", "user-1", 0)
-        every { stepsFor(any()) } returns steps
-        every { ingredientsFor(any()) } returns flowOf(emptyList())
-        every { isFavorite(any()) } returns flowOf(false)
-        every { conversations } returns MutableStateFlow(emptyList())
-        every { privateChatUnread } returns MutableStateFlow(emptyMap())
-        every { userMessage } returns MutableSharedFlow()
-        every { recipeHasMore } returns MutableStateFlow(false)
-        every { recipeCovers } returns MutableStateFlow(emptyMap())
-        every { photosFor(any()) } returns flowOf(emptyList())
-        every { recipeRatings } returns MutableStateFlow(emptyList())
-        every { families } returns MutableStateFlow(emptyList())
-        every { activeFamilyId } returns MutableStateFlow("fam-1")
-        every { chatMessages } returns MutableStateFlow(emptyList())
-        every { chatConnected } returns MutableStateFlow(true)
-        every { chatLoading } returns MutableStateFlow(false)
-        every { chatHasMoreOlder } returns MutableStateFlow(false)
-        every { privateMessages } returns MutableStateFlow(emptyList())
-        every { privateChatConnected } returns MutableStateFlow(true)
-        every { privateChatLoading } returns MutableStateFlow(false)
-        every { privateChatHasMoreOlder } returns MutableStateFlow(false)
-        every { recipes } returns MutableStateFlow(emptyList())
-        every { filteredRecipes } returns MutableStateFlow(emptyList())
-        every { filterByStock } returns MutableStateFlow(false)
-        every { stockItems } returns MutableStateFlow(emptyList())
-        every { shoppingLists } returns MutableStateFlow(emptyList())
-        every { notes } returns MutableStateFlow(emptyList())
-        every { menuItems } returns MutableStateFlow(emptyList())
-        every { discardedChanges } returns MutableStateFlow(emptyList())
-        every { selectedTheme } returns MutableStateFlow(AppTheme.entries.first())
-        every { themeMode } returns MutableStateFlow(ThemeMode.entries.first())
-        every { soundLevel } returns MutableStateFlow(SoundLevel.entries.first())
-        every { sectionsWithUnseenActivity } returns MutableStateFlow(emptySet())
-        every { onlineUserIds } returns MutableStateFlow(emptySet())
-        every { chatUnread } returns MutableStateFlow(0)
-        every { updateAvailable } returns MutableStateFlow(null)
-        every { familyNotice } returns MutableStateFlow(null)
-        every { favoriteIds } returns MutableStateFlow(emptySet())
-        every { ingredientNames } returns MutableStateFlow(emptyMap())
-        every { openListNames } returns MutableStateFlow(emptySet())
-        every { displayName } returns MutableStateFlow("Yo")
-        every { avatarUrl } returns MutableStateFlow(null)
-        every { isAdmin } returns MutableStateFlow(true)
-        every { myUserId } returns "user-1"
-    }
+    private val viewModel = shellViewModel(steps)
     private var closed = 0
     private var form by mutableStateOf(0)
 
@@ -188,7 +192,7 @@ class BackAndRotationTest {
 
     @Test
     fun `un formulario sin cambios se cierra sin preguntar`() {
-        show { NoteForm("Título", "Texto", false, onSave = { _, _, _ -> }, onCancel = { closed++ }) }
+        show { NoteForm("Título", "Texto", false, onSave = { _, _, _, _ -> }, onCancel = { closed++ }) }
 
         back()
 
@@ -197,28 +201,28 @@ class BackAndRotationTest {
 
     @Test
     fun `una nota a medias pregunta antes de perderla`() {
-        show { NoteForm("", "", false, onSave = { _, _, _ -> }, onCancel = { closed++ }) }
+        show { NoteForm("", "", false, onSave = { _, _, _, _ -> }, onCancel = { closed++ }) }
 
         asksBeforeLosing("Título")
     }
 
     @Test
     fun `un producto a medias pregunta antes de perderlo`() {
-        show { StockForm(null, onSave = { _, _, _, _, _, _ -> }, onCancel = { closed++ }) }
+        show { StockForm(null, onSave = { _, _, _, _, _, _, _ -> }, onCancel = { closed++ }) }
 
         asksBeforeLosing("Nombre *")
     }
 
     @Test
     fun `tambien cuenta lo escrito en los demas campos`() {
-        show { NoteForm("Título", "", false, onSave = { _, _, _ -> }, onCancel = { closed++ }) }
+        show { NoteForm("Título", "", false, onSave = { _, _, _, _ -> }, onCancel = { closed++ }) }
 
         asksBeforeLosing("Contenido")
     }
 
     @Test
     fun `tambien cuenta la nota de un producto`() {
-        show { StockForm(null, onSave = { _, _, _, _, _, _ -> }, onCancel = { closed++ }) }
+        show { StockForm(null, onSave = { _, _, _, _, _, _, _ -> }, onCancel = { closed++ }) }
         compose.onNodeWithText("Más opciones").performClick()
 
         asksBeforeLosing("Notas")
@@ -269,14 +273,14 @@ class BackAndRotationTest {
         show { MainShell(viewModel) }
         compose.onNodeWithText("Despensa").performClick()
         compose.onNodeWithContentDescription("Buscar en todo").performClick()
-        compose.onNodeWithText("Buscar recetas, stock, notas...").performTextInput("ta")
+        compose.onNodeWithText("Buscar recetas, productos y notas").performTextInput("ta")
 
         back()
 
         compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
         compose.onNodeWithText("Buscar en la despensa").assertExists()
         compose.onNodeWithContentDescription("Buscar en todo").performClick()
-        compose.onNodeWithText("Buscar recetas, stock, notas...").assertExists()
+        compose.onNodeWithText("Buscar recetas, productos y notas").assertExists()
     }
 
     @Test

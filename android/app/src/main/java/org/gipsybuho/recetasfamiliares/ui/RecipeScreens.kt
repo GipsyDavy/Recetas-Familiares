@@ -52,6 +52,15 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto
 @Composable
 internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
+    if (confirming) {
+        ConfirmDelete(
+            title = "¿Eliminar foto?",
+            text = "Se eliminará de la receta para toda la familia.",
+            onDismiss = { confirming = false },
+            onConfirm = { confirming = false; onDelete() }
+        )
+    }
     Box {
         AsyncImage(
             model = photo.thumbnailUrl ?: photo.url,
@@ -61,7 +70,7 @@ internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
             contentScale = ContentScale.Crop
         )
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text("Eliminar foto") }, onClick = { showMenu = false; onDelete() })
+            DropdownMenuItem(text = { Text("Eliminar foto") }, onClick = { showMenu = false; confirming = true })
         }
     }
 }
@@ -70,14 +79,24 @@ internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
 internal fun RatingsSection(
     ratings: List<RecipeRatingDto>,
     myUserId: String?,
-    onSubmit: (stars: Int, comment: String?, existingId: String?, onError: (String) -> Unit) -> Unit,
+    onSubmit: (stars: Int, comment: String?, existingId: String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
     onDelete: (ratingId: String) -> Unit
 ) {
     val myRating = ratings.firstOrNull { it.userId == myUserId }
     var selectedStars by remember(myRating) { mutableStateOf(myRating?.stars ?: 0) }
     var commentText by remember(myRating) { mutableStateOf(myRating?.comment ?: "") }
     var showForm by remember { mutableStateOf(false) }
-    var formError by remember { mutableStateOf<String?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    val sending = remember(showForm) { Sending() }
+
+    if (confirming && myRating != null) {
+        ConfirmDelete(
+            title = "¿Eliminar tu valoración?",
+            text = "Se borrarán tus estrellas y tu comentario.",
+            onDismiss = { confirming = false },
+            onConfirm = { confirming = false; onDelete(myRating.id) }
+        )
+    }
 
     Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         if (myRating == null) {
@@ -89,7 +108,7 @@ internal fun RatingsSection(
                 Text("Tu valoración:", style = MaterialTheme.typography.labelLarge)
                 Row {
                     TextButton(onClick = { showForm = true; selectedStars = myRating.stars; commentText = myRating.comment ?: "" }) { Text("Editar") }
-                    TextButton(onClick = { onDelete(myRating.id) }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirming = true }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
                 }
             }
             StarRow(stars = myRating.stars, interactive = false)
@@ -101,14 +120,14 @@ internal fun RatingsSection(
                 StarRow(stars = selectedStars, interactive = true, onSelect = { selectedStars = it })
                 OutlinedTextField(value = commentText, onValueChange = { commentText = it },
                     label = { Text("Comentario (opcional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                FormProblem(sending.problem)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Button(onClick = {
-                        if (selectedStars == 0) { formError = "Selecciona entre 1 y 5 estrellas"; return@Button }
-                        onSubmit(selectedStars, commentText.trim().ifBlank { null }, myRating?.id) { err -> formError = err }
-                        showForm = false
-                    }, enabled = selectedStars > 0) { Text("Guardar") }
-                    OutlinedButton(onClick = { showForm = false; formError = null }) { Text("Cancelar") }
+                        sending.send(onDone = { showForm = false }) { onDone, onError ->
+                            onSubmit(selectedStars, commentText.trim().ifBlank { null }, myRating?.id, onDone, onError)
+                        }
+                    }, enabled = selectedStars > 0 && !sending.inProgress) { Text("Guardar") }
+                    OutlinedButton(onClick = { showForm = false }, enabled = !sending.inProgress) { Text("Cancelar") }
                 }
             }
         }

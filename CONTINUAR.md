@@ -7584,3 +7584,13 @@ DESPUES del `204`, en un comando aparte.
 - Si alguien cambia los minutos del paso que se está cocinando, se cuentan los nuevos sin pararse.
 - El aviso de cambios no guardados dice cuántos hay y solo prepara los que se ven (R193, H180, R201).
 - Mirado en el emulador (Android 13). Si Android cierra la aplicación en segundo plano, lo escrito a medias se sigue perdiendo.
+
+## 2026-12-24 - Borrados, búsqueda y formularios en Android (3.2)
+
+- Nivel H, no M como decía la hoja de ruta: cambia la invitación de miembros y una prueba de la familia.
+- Borrar una receta, una foto, una valoración, un producto o una nota pregunta siempre antes. Al cancelar tras deslizar, la tarjeta vuelve a su sitio.
+- La búsqueda abre lo que se pulsa, aunque un filtro lo oculte en su lista. Al abrirla ya se puede escribir, y cambiar de apartado la cierra. La dificultad sale en español.
+- Los formularios del perfil y la valoración esperan la respuesta: si falla, siguen abiertos con lo escrito y dicen por qué junto al botón. Los de despensa y notas se desplazan en pantallas bajas (H150, H152).
+- Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma. La lista de miembros se vuelve a leer.
+- Al volver de una receta, toda la pantalla quedaba más abajo: el margen de las barras se contaba dos veces. Corregido, con prueba, en el commit de las pantallas nuevas.
+- Validado: 581 pruebas, 0 fallos; 39 de 39 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13). Sin mirar en un teléfono real ni en Android 15 o posterior.

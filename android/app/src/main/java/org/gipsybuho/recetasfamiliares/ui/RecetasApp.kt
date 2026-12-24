@@ -100,6 +100,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -423,6 +425,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     val chatUnread     by viewModel.chatUnread.collectAsState()
     var navigateToRecipeId by remember { mutableStateOf<String?>(null) }
     var recipeFullScreen by remember { mutableStateOf(false) }
+    var navigateToItemId by remember { mutableStateOf<String?>(null) } // de la despensa o de las notas
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Con el chat (familiar o privado) abierto, RecetasApp hace return antes de
@@ -484,7 +487,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     DiscardedChanges(viewModel)
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
-    if (searchActive) BackHandler { searchActive = false; searchQuery = "" }
+    fun closeSearch() { searchActive = false; searchQuery = "" }
+    if (searchActive) BackHandler(onBack = ::closeSearch)
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
@@ -506,23 +510,25 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             if (searchActive) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 TopAppBar(
                     title = {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Buscar recetas, stock, notas...") },
+                            placeholder = { Text("Buscar recetas, productos y notas") },
                             singleLine = true,
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 { IconButton(onClick = { searchQuery = "" }) {
                                     Icon(Icons.Filled.Clear, contentDescription = "Borrar")
                                 }}
                             } else null,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { searchActive = false; searchQuery = "" }) {
+                        IconButton(onClick = ::closeSearch) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar búsqueda")
                         }
                     }
@@ -592,7 +598,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         val news = entry.section in unseen || (entry == MainTab.FAMILY && unread > 0)
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { tab = entry; entry.section?.let(viewModel::markSectionSeen) },
+                            onClick = { closeSearch(); tab = entry; entry.section?.let(viewModel::markSectionSeen) },
                             icon = {
                                 BadgedBox(badge = { if (news) UnseenDot(selected) }) {
                                     Icon(
@@ -639,10 +645,10 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                 stockItems = stockItems,
                 notes = notes,
                 modifier = Modifier.padding(padding),
-                onNavigate = { selectedTab ->
-                    searchActive = false
-                    searchQuery = ""
+                onNavigate = { selectedTab, id ->
+                    closeSearch()
                     tab = selectedTab
+                    if (selectedTab == MainTab.RECIPES) navigateToRecipeId = id else navigateToItemId = id
                 }
             )
         } else {
@@ -660,6 +666,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         viewModel = viewModel, onRefresh = viewModel::refresh,
                         openRecipeId = navigateToRecipeId,
                         onRecipeOpened = { navigateToRecipeId = null },
+                        allRecipes = recipes,
                         filterByStock = filterByStock,
                         onToggleStockFilter = viewModel::toggleStockFilter,
                         onPlan = { tab = MainTab.PLAN },
@@ -682,13 +689,21 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         },
                         shopping = { ShoppingListScreen(shoppingLists, Modifier, viewModel, snackbarHostState) }
                     )
-                    MainTab.PANTRY  -> StockList(stockItems, Modifier.padding(padding), viewModel)
+                    MainTab.PANTRY  -> StockList(
+                        stockItems, Modifier.padding(padding), viewModel,
+                        openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                    )
                     MainTab.FAMILY  -> FamilyScreen(
                         chatUnread, privateChatUnread.values.sum(),
                         onOpenChat = { chatOpen = true },
                         onOpenConversations = { conversationsOpen = true },
                         modifier = Modifier.padding(padding),
-                        notes = { NotesScreen(notes, Modifier, viewModel) }
+                        notes = {
+                            NotesScreen(
+                                notes, Modifier, viewModel,
+                                openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                            )
+                        }
                     )
                     MainTab.PROFILE -> ProfileScreen(
                         viewModel,

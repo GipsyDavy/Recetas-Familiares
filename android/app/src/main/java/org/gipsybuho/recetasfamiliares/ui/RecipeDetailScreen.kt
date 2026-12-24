@@ -177,6 +177,7 @@ internal fun RecipeDetail(
     val stock by viewModel.stockItems.collectAsState()
     val openListNames by viewModel.openListNames.collectAsState()
     var showMenu by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val paper = colors.surfaceContainerLow
@@ -275,7 +276,9 @@ internal fun RecipeDetail(
                 Box(Modifier.padding(horizontal = SheetPadding)) {
                     RatingsSection(
                         ratings, viewModel.myUserId,
-                        onSubmit = { stars, comment, existingId, onError -> viewModel.submitRating(recipe.id, stars, comment, existingId, onError) },
+                        onSubmit = { stars, comment, existingId, onDone, onError ->
+                            viewModel.submitRating(recipe.id, stars, comment, existingId, onDone, onError)
+                        },
                         onDelete = { ratingId -> viewModel.deleteRating(recipe.id, ratingId) }
                     )
                 }
@@ -299,11 +302,19 @@ internal fun RecipeDetail(
             )
         }
     }
+    if (confirmingDelete) {
+        ConfirmDelete(
+            title = "¿Eliminar receta?",
+            text = "«${recipe.title}» se eliminará para toda la familia.",
+            onDismiss = { confirmingDelete = false },
+            onConfirm = { confirmingDelete = false; onDelete() }
+        )
+    }
     if (showMenu) {
         RecipeMenu(
             recipe, ingredients, steps, viewModel, context,
             onAddPhoto = { photoPicker.launch("image/*") },
-            onEdit = { onEdit(ingredients, steps) }, onDelete = onDelete,
+            onEdit = { onEdit(ingredients, steps) }, onDelete = { confirmingDelete = true },
             onDismiss = { showMenu = false }
         )
     }

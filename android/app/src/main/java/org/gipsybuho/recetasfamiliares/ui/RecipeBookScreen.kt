@@ -77,6 +77,7 @@ internal fun RecipeList(
     onRefresh: () -> Unit,
     openRecipeId: String? = null,
     onRecipeOpened: () -> Unit = {},
+    allRecipes: List<RecipeEntity> = recipes, // la que se pide abrir puede no estar en [recipes], que va filtrada
     filterByStock: Boolean = false,
     onToggleStockFilter: () -> Unit = {},
     onPlan: () -> Unit = {},
@@ -91,11 +92,8 @@ internal fun RecipeList(
     var cookingMode by remember { mutableStateOf(false) }
     var filters by remember { mutableStateOf(RecipeFilters()) }
 
-    LaunchedEffect(openRecipeId, recipes) {
-        if (openRecipeId != null && recipes.isNotEmpty()) {
-            val found = recipes.find { it.id == openRecipeId }
-            if (found != null) { selectedRecipe = found; onRecipeOpened() }
-        }
+    LaunchedEffect(openRecipeId, allRecipes) {
+        allRecipes.find { it.id == openRecipeId }?.let { selectedRecipe = it; onRecipeOpened() }
     }
 
     val preparation = remember(selectedRecipe?.id) { selectedRecipe?.let(::Preparation) }

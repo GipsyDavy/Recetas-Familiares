@@ -115,8 +115,8 @@ class FamilyInViewTest {
         coEvery { api.updateMember(A, ANA.userId, any()) } returns ANA.copy(displayName = "Otro nombre")
 
         viewModel.updateMemberRole(A, ANA.userId, "ADMIN")
-        viewModel.updateMember(A, ANA.userId, "Otro nombre", ANA.email, null, null)
-        viewModel.inviteMember(A, "nueva@example.test", "MEMBER")
+        viewModel.updateMember(A, ANA.userId, "Otro nombre", ANA.email, null, null, {}, {})
+        viewModel.inviteMember(A, "nueva@example.test", "MEMBER", {}, {})
         viewModel.removeMember(A, ANA.userId)
         runCurrent()
 
