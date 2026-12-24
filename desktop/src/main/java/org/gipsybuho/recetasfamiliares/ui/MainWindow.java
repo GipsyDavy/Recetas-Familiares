@@ -67,6 +67,7 @@ public class MainWindow {
     private final BorderPane pages = new BorderPane();
     private final SectionTabs tabs = new SectionTabs(this::navigateTo);
     private SideMenu sideMenu;
+    private boolean withoutFamily;
     private Unseen unseen = new Unseen();
     /** A qué pantalla se vuelve al pulsar cada apartado: la última que se vio. */
     private final Map<Section, String> lastViews = new EnumMap<>(Section.class);
@@ -191,11 +192,14 @@ public class MainWindow {
         // hilo de JavaFX antes de tocar la sidebar, igual que los listeners anteriores.
         context.getChatRepository().setActivityListener(
                 sections -> Platform.runLater(() -> updateActivityBadges(sections)));
+        // Si el servidor corta el chat puede que la persona ya no esté en la familia: al releer la lista se pasa a la que le quede.
+        context.getChatRepository().setRejectedListener(() -> Platform.runLater(this::loadFamily));
         profileView = new ProfileView(context, stage, this::setStatus, this::showLogin);
         settingsList = null;
         activeSettingsTab = SETTINGS_TAB_PROFILE;
         familyMembersView = new FamilyMembersView(context, this::loadFamily, this::openConversationWith);
 
+        withoutFamily = false;
         unseen = new Unseen();
         lastViews.clear();
         sideMenu = buildSideMenu();
@@ -308,13 +312,22 @@ public class MainWindow {
                         .filter(family -> family.id().equals(activeId)).findFirst()
                         .orElse(families.isEmpty() ? null : families.getFirst());
                 if (active == null) {
+                    Platform.runLater(() -> {
+                        if (sideMenu == asking && context.getSession().isLoggedIn()) {
+                            withoutFamily = true;
+                            closeChats(); // el servidor los rechazaría una y otra vez
+                            asking.showNoFamily();
+                        }
+                    });
                     return;
                 }
                 Platform.runLater(() -> {
                     if (sideMenu != asking || !context.getSession().isLoggedIn()) {
                         return;
                     }
-                    if (active.id().equals(context.getSession().getFamilyId())) {
+                    if (withoutFamily && active.id().equals(context.getSession().getFamilyId())) {
+                        showMain(); // ha vuelto a entrar, y los chats estaban cerrados
+                    } else if (active.id().equals(context.getSession().getFamilyId())) {
                         asking.showFamilies(families, active, this::switchActiveFamily);
                     } else {
                         switchActiveFamily(active); // ya no está en la que tenía abierta

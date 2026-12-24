@@ -42,7 +42,9 @@ final class SideMenu extends VBox {
             Section.FAMILY, Pizarra.Icon.CHATS,
             Section.PROFILE, Pizarra.Icon.PERSON);
 
-    private final Label familyName = new Label("Recetas Familiares");
+    private static final String APP_NAME = "Recetas Familiares";
+
+    private final Label familyName = new Label(APP_NAME);
     private final Label familySize = new Label();
     private final Button familyButton = new Button();
     private final StackPane brandArrow = Pizarra.icon(Pizarra.Icon.EXPAND, 20, "icon-side");
@@ -159,6 +161,13 @@ final class SideMenu extends VBox {
         }
         familyButton.setTooltip(tooltip("Cambiar de familia"));
         familyButton.setOnAction(e -> choices.show(familyButton, Side.BOTTOM, 0, 0));
+    }
+
+    void showNoFamily() {
+        familyName.setText(APP_NAME);
+        familySize.setText("No estás en ninguna familia");
+        familyButton.setDisable(true);
+        showArrow(false);
     }
 
     void showMembers(long members) {

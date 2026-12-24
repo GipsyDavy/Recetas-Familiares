@@ -7580,3 +7580,9 @@ DESPUES del `204`, en un comando aparte.
 - Si la semana ya tiene una lista, se elige entre abrirla y crear otra. Sin recetas, sin conexión o sin permiso lo dice.
 - Si entretanto se cambia de apartado, de familia o de sesión, no se abre nada: la lista queda en Compra.
 - Validado: 309 pruebas, 0 fallos, 1 omitida; arnés de pantalla con servidor simulado; 17 de 17 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. Sin probar con el servidor real ni con el instalador.
+
+## 2026-12-24 - El chat deja de reconectar en bucle, en el escritorio (6.1)
+
+- Nivel H. Al expulsar a alguien, el servidor corta su chat (cierre 1008) y rechaza sus suscripciones si vuelve. Antes se reconectaba cada 2 segundos sin fin. Ahora cada intento espera más, hasta 30 segundos, y la cuenta solo vuelve a empezar si la conexión aguantó 30 segundos.
+- Al recibir el corte o el rechazo se vuelve a leer la lista de familias: si queda otra, se pasa a ella; si no, se cierran los chats y se dice «No estás en ninguna familia». Si más tarde vuelve a entrar en la misma, los chats se abren otra vez sin reiniciar.
+- Validado: 317 pruebas, 0 fallos, 1 omitida; arnés de ventana con servidor simulado; 16 de 16 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. Sin probar con una expulsión en el servidor real.
