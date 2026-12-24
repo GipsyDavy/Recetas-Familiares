@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,8 @@ fun ConversationsScreen(
         )
         return
     }
+
+    BackHandler(onBack = onClose)
 
     // Con un detalle de conversacion abierto, esta pantalla hace return antes de
     // componer su propio SnackbarHost, asi que PrivateChatScreen muestra los avisos

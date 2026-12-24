@@ -60,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -126,7 +127,9 @@ internal fun CookingScreen(
     var index by remember { mutableIntStateOf(0) }
     val step = steps.getOrNull(index)
     val finished = steps.isNotEmpty() && index >= steps.size
-    val timer = remember(index, step?.timerMinutes) { step?.timerMinutes?.takeIf { it > 0 }?.let { StepTimer(it * 60) } }
+    // En marcha es cosa del paso: si alguien le cambia los minutos, se cuentan los nuevos sin pararse
+    val ticking = remember(index) { mutableStateOf(false) }
+    val timer = remember(index, step?.timerMinutes) { step?.timerMinutes?.takeIf { it > 0 }?.let { StepTimer(it * 60, ticking) } }
 
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -230,10 +233,10 @@ internal fun CookingScreen(
     if (showIngredients) IngredientsSheet(recipe, viewModel, preparation) { showIngredients = false }
 }
 
-private class StepTimer(seconds: Int) {
+private class StepTimer(seconds: Int, ticking: MutableState<Boolean>) {
     var total by mutableIntStateOf(seconds)
     var left by mutableIntStateOf(seconds)
-    var running by mutableStateOf(false)
+    var running by ticking
 }
 
 private fun clock(seconds: Int) = "%02d:%02d".format(seconds / 60, seconds % 60)

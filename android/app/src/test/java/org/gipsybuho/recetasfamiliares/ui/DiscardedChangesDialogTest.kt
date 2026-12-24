@@ -3,9 +3,13 @@ package org.gipsybuho.recetasfamiliares.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -14,6 +18,7 @@ import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +109,29 @@ class DiscardedChangesDialogTest {
         shown("Pan", yes = false)
         shown("Leche", yes = true)
         verify(exactly = 0) { viewModel.acknowledgeDiscarded(any()) }
+    }
+
+    @Test
+    fun `con varios dice cuantos hay`() {
+        compose.setContent { DiscardedChanges(viewModel) }
+        compose.onNodeWithText("Son", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithText("Más tarde").performClick()
+        stored.value = listOf(discarded("Leche"), discarded("Sal"))
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Son 2 avisos.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `con muchisimos solo prepara los que se ven y se llega al ultimo`() {
+        stored.value = List(1_000) { discarded("$it") }
+        compose.setContent { DiscardedChanges(viewModel) }
+
+        assertTrue(compose.onAllNodesWithText("• ", substring = true).fetchSemanticsNodes().size in 1..100)
+        compose.onNodeWithText("Entendido").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("«999»", substring = true))
+        shown("999", yes = true)
     }
 
     private fun shown(name: String, yes: Boolean) {

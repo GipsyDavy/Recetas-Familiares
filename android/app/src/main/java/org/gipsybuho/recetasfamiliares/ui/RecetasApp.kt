@@ -395,7 +395,7 @@ private fun ForgotPasswordDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
+internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
     // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
     var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
     var searchActive by remember { mutableStateOf(false) }
@@ -482,6 +482,9 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
 
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
+
+    if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
+    if (searchActive) BackHandler { searchActive = false; searchQuery = "" }
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })

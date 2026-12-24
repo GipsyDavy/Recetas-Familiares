@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.FlowRow
@@ -101,6 +102,8 @@ internal fun StockList(
         .let { list -> if (query.isBlank()) list else list.filter { it.name.contains(query, ignoreCase = true) } }
         .let { list -> if (onlyLow) list.filter { it.runningLow() } else list }
         .let { list -> if (sortByExpiry) list.sortedBy { it.expiresAt ?: "9999-99-99" } else list }
+
+    if (selectedItem != null && editingItem == null) BackHandler { selectedItem = null }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Box(Modifier.fillMaxSize()) {
@@ -304,6 +307,8 @@ internal fun StockForm(
     var nameError by remember { mutableStateOf(false) }
     var quantityError by remember { mutableStateOf(false) }
     var thresholdError by remember { mutableStateOf(false) }
+
+    LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
 
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial?.expiresAt?.take(10)?.let {
