@@ -7573,3 +7573,10 @@ DESPUES del `204`, en un comando aparte.
 - Corrige los aplazables de Codex en el 4.2 (R267 a R270) y que un cambio de rol o de tema tapara la búsqueda.
 - Validado en local: 304 pruebas, 0 fallos, 1 omitida; 285 recorridos con la ventana real contra un servidor simulado; 31 de 31 errores a propósito detectados; escaneo sin bloqueantes; capturas en claro, oscuro, Bosque y ventana mínima.
   Sin probar con el servidor real ni en el instalador.
+
+## 2026-12-24 - Generar la lista de la compra desde el menú, en el escritorio (5)
+
+- Nivel H, junto con la parte de Android. «Generar lista de la compra» está en la cabecera del menú, en la vista de semana y solo para quien administra la familia. Abre la lista en Compra.
+- Si la semana ya tiene una lista, se elige entre abrirla y crear otra. Sin recetas, sin conexión o sin permiso lo dice.
+- Si entretanto se cambia de apartado, de familia o de sesión, no se abre nada: la lista queda en Compra.
+- Validado: 309 pruebas, 0 fallos, 1 omitida; arnés de pantalla con servidor simulado; 17 de 17 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. Sin probar con el servidor real ni con el instalador.

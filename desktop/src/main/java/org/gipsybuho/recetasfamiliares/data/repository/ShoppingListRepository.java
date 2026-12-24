@@ -9,6 +9,7 @@ import org.gipsybuho.recetasfamiliares.core.AppSession;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -119,6 +120,14 @@ public class ShoppingListRepository {
         var req = new SyncDtos.ShoppingDtos.CreateShoppingListRequest(validName(name), null, null, null, false);
         if (scope.generation() != generation()) return null;
         String path = "api/v1/families/" + scope.familyId() + "/shopping-lists";
+        return remember(api.post(path, req, ShoppingListDto.class), scope.generation());
+    }
+
+    /** El servidor suma los ingredientes de las recetas del menú entre esas dos fechas. Mismas reglas que createList. */
+    public ShoppingListDto generateFromMenu(Scope scope, LocalDate from, LocalDate to, String name) throws ApiException {
+        var req = new SyncDtos.ShoppingDtos.GenerateShoppingListRequest(validName(name), from.toString(), to.toString(), null);
+        if (scope.generation() != generation()) return null;
+        String path = "api/v1/families/" + scope.familyId() + "/shopping-lists/generate-from-menu";
         return remember(api.post(path, req, ShoppingListDto.class), scope.generation());
     }
 

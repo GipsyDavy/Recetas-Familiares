@@ -2,11 +2,13 @@ package org.gipsybuho.recetasfamiliares.ui.state;
 
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeIngredientDto;
 import org.gipsybuho.recetasfamiliares.api.dto.StockDtos.StockItemDto;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListItemDto;
 import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions.ShoppingSuggestion;
 import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions.Source;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -144,5 +146,27 @@ class ShoppingSuggestionsTest {
 
     private static RecipeIngredientDto ingredient(String name, boolean deleted) {
         return new RecipeIngredientDto("r-" + name, "receta", 1, name, null, null, null, "t", 1L, deleted);
+    }
+
+    @Test
+    void laListaDelMenuLlevaLasFechasDeLaSemana() {
+        assertEquals("Menú del 21 al 27 de diciembre", ShoppingSuggestions.menuListName(LocalDate.of(2026, 12, 21)));
+        assertEquals("Menú del 28 de diciembre al 3 de enero", ShoppingSuggestions.menuListName(LocalDate.of(2026, 12, 28)));
+    }
+
+    @Test
+    void encuentraLaListaQueYaSeHizoParaEsaSemana() {
+        ShoppingListDto otra = plannedList("l1", "2026-12-14", "2026-12-20");
+        ShoppingListDto suelta = plannedList("l2", null, null);
+        ShoppingListDto empiezaIgual = plannedList("l4", "2026-12-21", "2026-12-23");
+        ShoppingListDto acabaIgual = plannedList("l5", "2026-12-25", "2026-12-27");
+        ShoppingListDto deLaSemana = plannedList("l3", "2026-12-21", "2026-12-27");
+
+        assertEquals(deLaSemana, ShoppingSuggestions.listOfWeek(List.of(otra, suelta, empiezaIgual, acabaIgual, deLaSemana), LocalDate.of(2026, 12, 21)).orElseThrow());
+        assertTrue(ShoppingSuggestions.listOfWeek(List.of(otra, suelta, empiezaIgual, acabaIgual), LocalDate.of(2026, 12, 21)).isEmpty());
+    }
+
+    private static ShoppingListDto plannedList(String id, String from, String to) {
+        return new ShoppingListDto(id, "fam-1", "Compra", from, to, null, false, null, null, 1L, false);
     }
 }

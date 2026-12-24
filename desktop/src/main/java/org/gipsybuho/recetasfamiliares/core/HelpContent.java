@@ -52,6 +52,7 @@ public final class HelpContent {
             "Pulsa un hueco (la raya discontinua) y elige la receta: puedes buscarla por su nombre.",
             "Pulsa un plato para abrir su receta, añadir otro a la misma comida o quitarlo del menú.",
             "«Mes» enseña el mes entero; pulsa un día para ir a su semana.",
+            "«Generar lista de la compra» junta los ingredientes de las recetas de esa semana. Lo ve quien administra la familia.",
             "Lo que planifiques lo ve toda la familia en cuanto se sincroniza."))),
 
         Map.entry("shopping", new Topic("Lista de la compra", List.of(
@@ -140,7 +141,8 @@ public final class HelpContent {
         new Section("Menú semanal", List.of(
             "Planifica qué se come cada día asignando recetas a las comidas de la semana.",
             "Una comida puede llevar varios platos. Para cambiar uno, quítalo y añade el nuevo; la receta no se borra.",
-            "El menú es compartido: lo que planifiques lo ve toda la familia.")),
+            "El menú es compartido: lo que planifiques lo ve toda la familia.",
+            "Con «Generar lista de la compra», quien administra la familia junta los ingredientes de las recetas de esa semana en una lista. Se suman los que se repiten con la misma unidad.")),
 
         new Section("Lista de la compra", List.of(
             "Crea una lista con «Nueva lista» y escribe lo que necesites. Cantidad, unidad y observaciones son opcionales.",

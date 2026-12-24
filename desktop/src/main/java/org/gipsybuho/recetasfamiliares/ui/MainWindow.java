@@ -173,7 +173,8 @@ public class MainWindow {
         recipeListView = new RecipeListView(context, () -> navigateTo("menu"));
         stockView = new StockView(context, this::triggerSync, this::setStatus);
         weeklyMenuView = new WeeklyMenuView(context, this::triggerSync,
-                recipe -> { navigateTo("recipes"); recipeListView.open(recipe); });
+                recipe -> { navigateTo("recipes"); recipeListView.open(recipe); },
+                list -> { navigateTo("shopping"); shoppingListView.open(list); });
         shoppingListView = new ShoppingListView(context, this::triggerSync);
         notesView = new NotesView(context, this::triggerSync);
         chatView = new ChatView(context, this::setStatus);
@@ -268,6 +269,7 @@ public class MainWindow {
                         // Solo lo que depende del rol: rehacer la ventana borraría lo que se esté escribiendo.
                         familyMembersView.showRole();
                         profileView.showRole();
+                        weeklyMenuView.showRole();
                         loadFamily();
                         if (managed != context.getSession().isAdmin()) {
                             refreshSettingsView(null); // pone o quita los apartados de administración

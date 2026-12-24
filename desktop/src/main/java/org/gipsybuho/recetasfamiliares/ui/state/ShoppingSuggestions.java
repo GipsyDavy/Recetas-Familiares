@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.ui.state;
 
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeIngredientDto;
 import org.gipsybuho.recetasfamiliares.api.dto.StockDtos.StockItemDto;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListItemDto;
 
 import java.text.Normalizer;
@@ -95,6 +96,20 @@ public final class ShoppingSuggestions {
     /** Nombre propuesto para una lista nueva: «Compra del 17 de diciembre». */
     public static String defaultListName(java.time.LocalDate date) {
         return "Compra del " + DAY_MONTH.format(date);
+    }
+
+    /** «Menú del 21 al 27 de diciembre», o con los dos meses si la semana los cruza. */
+    public static String menuListName(java.time.LocalDate monday) {
+        java.time.LocalDate sunday = monday.plusDays(6);
+        String start = monday.getMonth() == sunday.getMonth() ? String.valueOf(monday.getDayOfMonth()) : DAY_MONTH.format(monday);
+        return "Menú del " + start + " al " + DAY_MONTH.format(sunday);
+    }
+
+    /** La lista que ya se hizo desde el menú de esa semana, si la hay. */
+    public static java.util.Optional<ShoppingListDto> listOfWeek(List<ShoppingListDto> lists, java.time.LocalDate monday) {
+        return lists.stream()
+                .filter(l -> monday.toString().equals(l.plannedFrom()) && monday.plusDays(6).toString().equals(l.plannedTo()))
+                .findFirst();
     }
 
     /** Cantidad escrita a mano: vacío es sin cantidad; acepta «1,5» y «1.5». */
