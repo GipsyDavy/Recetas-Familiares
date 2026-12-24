@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
@@ -338,7 +339,7 @@ public class PrivateChatView extends VBox {
 
     /** Ha llegado algo que solo el servidor sabe si se ve. */
     private void askIfNeeded() {
-        if (log.needsHistory()) {
+        if (log.needsHistory() && retry.getStatus() != Animation.Status.RUNNING) { // si ha fallado, ya se repetirá
             loadInitialHistory();
         }
     }
@@ -381,7 +382,7 @@ public class PrivateChatView extends VBox {
     // ── Tiempo real ─────────────────────────────────────────────────────────────
 
     private void onRealtimeMessage(PrivateChatDtos.PrivateMessage message) {
-        if (message == null || message.id() == null || !message.conversationId().equals(conversationId)) {
+        if (!open || message == null || message.id() == null || !message.conversationId().equals(conversationId)) {
             return;
         }
         boolean nearBottom = scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
@@ -691,6 +692,9 @@ public class PrivateChatView extends VBox {
     // ── Render ─────────────────────────────────────────────────────────────────────
 
     private void renderMessages() {
+        if (!open && conversationId != null) {
+            return; // no se ve: al volver se pide y se pinta entera
+        }
         messagesBox.getChildren().clear();
         if (log.messages().isEmpty()) {
             if (conversationId == null || log.isLoaded()) { // aún no se sabe si está vacía

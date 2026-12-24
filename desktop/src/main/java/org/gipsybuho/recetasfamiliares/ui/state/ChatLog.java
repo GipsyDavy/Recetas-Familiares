@@ -34,6 +34,7 @@ public final class ChatLog<M> {
     private final List<M> messages = new ArrayList<>();
     private final Map<String, M> held = new HashMap<>();
     private final Set<String> heldWhenAsked = new HashSet<>();
+    private final Set<String> knownBefore = new HashSet<>();
     private Instant visibleFrom;
     private boolean complete;
     private Object history = new Object();
@@ -72,12 +73,20 @@ public final class ChatLog<M> {
         loaded = false;
         emptied = false;
         failure = null;
+        knownBefore.clear();
     }
 
-    /** Vacía la vista porque se ha borrado el chat: lo que el servidor enseñe desde ahora es posterior, y por tanto nuevo. */
+    /**
+     * Vacía la vista porque se ha borrado el chat: lo que el servidor enseñe desde ahora es posterior, y por tanto
+     * nuevo, salvo lo que ya hubiera llegado antes de saber que se había borrado.
+     */
     public void emptied() {
+        Set<String> known = new HashSet<>(knownBefore);
+        known.addAll(held.keySet());
+        messages.forEach(message -> known.add(id.apply(message)));
         clear();
         emptied = true;
+        knownBefore.addAll(known);
     }
 
     /** Cambia al vaciar: hay que tomarlo al empezar un envío y devolverlo en {@link #sent}. */
@@ -158,7 +167,7 @@ public final class ChatLog<M> {
 
     /** Si es la primera vez que se sabe de él: ni una edición ni un borrado. Hay que mirarlo antes de {@link #receive}. */
     public boolean isNew(M message) {
-        return version.applyAsLong(message) == 0 && !knows(id.apply(message));
+        return version.applyAsLong(message) == 0 && !knows(id.apply(message)) && !knownBefore.contains(id.apply(message));
     }
 
     /** Está a la vista o pendiente de saber si se ve. Deja de estarlo cuando el servidor no lo enseña. */
