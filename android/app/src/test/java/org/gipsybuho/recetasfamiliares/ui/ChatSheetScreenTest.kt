@@ -1,0 +1,176 @@
+package org.gipsybuho.recetasfamiliares.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import kotlinx.coroutines.flow.emptyFlow
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** La hoja que comparten el chat familiar y los privados. */
+@RunWith(RobolectricTestRunner::class)
+class ChatSheetScreenTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var lines by mutableStateOf(emptyList<ChatLine>())
+    private var connected by mutableStateOf(true)
+    private var loading by mutableStateOf(false)
+    private var more by mutableStateOf(false)
+    private var answer: (() -> Unit)? = null
+    private val done = mutableListOf<String>()
+
+    private fun show() = compose.setContent {
+        ChatSheet(
+            ChatWords("Chat", "Cerrar", null, "Escribe algo.", "Exportar", "Se vacía.", "Se borra."),
+            lines, "ana", connected, loading, more, maxLength = 200, notices = emptyFlow(),
+            ChatCalls(
+                send = { text, onDone -> done += "send $text"; answer = onDone },
+                sendPicture = { _, _, _ -> },
+                edit = { id, text, onDone -> done += "edit $id $text"; answer = onDone },
+                delete = { done += "delete $it" },
+                loadOlder = { done += "older" },
+                clear = { done += "clear" },
+                export = { },
+                savePicture = { }
+            ),
+            onClose = { }
+        )
+    }
+
+    private fun line(id: String, author: String, body: String?, deleted: Boolean = false) =
+        ChatLine(id, author, author.replaceFirstChar(Char::uppercase), body, emptyList(), "2026-12-24T08:0$id:00Z", deleted)
+
+    @Test
+    fun soloLoPropioYNoEliminadoSePuedeCambiar() {
+        lines = listOf(line("1", "luis", "¿Quién trae el pan?"), line("2", "ana", "Yo"), line("3", "ana", null, deleted = true))
+        show()
+        compose.onAllNodesWithContentDescription("Opciones del mensaje").assertCountEquals(1)
+        compose.onNodeWithText("Mensaje eliminado").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun elNombreSaleUnaVezPorTurnoYElPropioNunca() {
+        lines = listOf(line("1", "luis", "Uno"), line("2", "luis", "Dos"), line("3", "ana", "Tres"), line("4", "luis", "Cuatro"))
+        show()
+        compose.onAllNodesWithText("Luis").assertCountEquals(2)
+        compose.onAllNodesWithText("Ana").assertCountEquals(0)
+    }
+
+    @Test
+    fun loEscritoSeQuedaHastaQueSeEnvia() {
+        show()
+        compose.onNodeWithContentDescription("Mensaje no listo para enviar").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput(" Hola ")
+        compose.onNodeWithContentDescription("Enviar mensaje").performClick()
+        assertEquals(listOf("send Hola"), done)
+        compose.onNodeWithText(" Hola ").assertExists()
+
+        compose.runOnIdle { answer!!() }
+        compose.onNodeWithText(" Hola ").assertDoesNotExist()
+    }
+
+    @Test
+    fun loQueSeEscribeMientrasSeEnviaNoSeBorra() {
+        show()
+        compose.onNode(hasSetTextAction()).performTextInput("Hola")
+        compose.onNodeWithContentDescription("Enviar mensaje").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Otra cosa")
+        compose.runOnIdle { answer!!() }
+        compose.onNodeWithText("Otra cosa").assertExists()
+    }
+
+    @Test
+    fun sinConexionNoSeEnvia() {
+        connected = false
+        show()
+        compose.onNode(hasSetTextAction()).performTextInput("Hola")
+        val off = compose.onAllNodesWithContentDescription("Sin conexión en tiempo real")
+        off.assertCountEquals(2)
+        off[0].assertIsNotEnabled()
+        off[1].assertIsNotEnabled()
+    }
+
+    @Test
+    fun editarSeCierraAlGuardarYSiElMensajeSeEliminaDesdeOtroSitio() {
+        lines = listOf(line("1", "ana", "Hola"))
+        show()
+        fun openEdit() {
+            compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+            compose.onNodeWithText("Editar").performClick()
+            compose.onNodeWithText("Editar mensaje").assertExists()
+        }
+        openEdit()
+        compose.onNodeWithText("Guardar").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction() and hasText("Hola")).performTextReplacement("Buenas")
+        compose.onNodeWithText("Guardar").performClick()
+        assertEquals(listOf("edit 1 Buenas"), done)
+        compose.onNodeWithText("Editar mensaje").assertExists() // aún no ha contestado
+        compose.runOnIdle { answer!!() }
+        compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
+
+        openEdit()
+        lines = listOf(line("1", "ana", null, deleted = true))
+        compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
+    }
+
+    @Test
+    fun eliminarYVaciarPreguntanAntes() {
+        lines = listOf(line("1", "ana", "Hola"))
+        show()
+        compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+        compose.onNodeWithText("Eliminar").performClick()
+        compose.onNodeWithText("Se borra.").assertExists()
+        assertEquals(emptyList<String>(), done)
+        compose.onNodeWithText("Eliminar").performClick()
+
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Borrar chat para mí").performClick()
+        compose.onNodeWithText("Se vacía.").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        assertEquals(listOf("delete 1"), done)
+    }
+
+    @Test
+    fun seCargaLoAntiguoAlLlegarArriba() {
+        more = true
+        lines = List(60) { ChatLine("$it", "luis", "Luis", "Mensaje $it", emptyList(), "2026-12-24T08:00:00Z", false) }
+        show()
+        compose.onNodeWithText("Mensaje 59").assertExists()
+        compose.onNodeWithText("Mensaje 0").assertDoesNotExist()
+        val before = done.size
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.waitForIdle()
+        assertEquals(before + 1, done.size)
+    }
+
+    @Test
+    fun mientrasCargaNoSeDiceQueEstaVacio() {
+        loading = true
+        show()
+        compose.onNodeWithText("Aún no hay mensajes").assertDoesNotExist()
+        loading = false
+        compose.onNodeWithText("Aún no hay mensajes").assertExists()
+    }
+}

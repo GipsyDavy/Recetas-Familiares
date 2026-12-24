@@ -7,7 +7,6 @@ import java.time.LocalDate
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -818,35 +817,19 @@ private fun FamilyMembersSection(
                         .clickable(enabled = canManage) { onEditMember(member) }
                 ) {
                     Box {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(36.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (!member.avatarUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = member.avatarUrl,
-                                        contentDescription = "Foto de ${member.displayName}",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                    )
-                                } else {
-                                    Text(
-                                        member.displayName.split(" ").filter { it.isNotBlank() }.take(2)
-                                            .map { it.first().uppercaseChar() }.joinToString(""),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                        }
+                        Face(member.displayName, member.avatarUrl, 40.dp)
                         val online = member.userId in onlineUserIds
+                        // Relleno si está, hueco si no: el color no es la única señal
+                        val paper = MaterialTheme.colorScheme.surfaceContainerLow
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(10.dp)
-                                .background(
-                                    color = if (online) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape
-                                )
-                                .border(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
+                                .size(12.dp)
+                                .background(paper, CircleShape)
+                                .padding(1.5.dp)
+                                .background(if (online) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline, CircleShape)
+                                .padding(if (online) 0.dp else 2.dp)
+                                .background(if (online) Color.Transparent else paper, CircleShape)
                                 .semantics {
                                     contentDescription = if (online) "En línea" else "Desconectado"
                                 }
@@ -854,18 +837,14 @@ private fun FamilyMembersSection(
                     }
                     Spacer(Modifier.size(Spacing.md))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(member.displayName, style = MaterialTheme.typography.bodyLarge)
+                        Text(member.displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(familyRoleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text(
                             member.email,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        familyRoleLabel(role),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                     if (member.userId != myUserId) {
                         IconButton(onClick = { onMessageMember(member) }) {
                             Icon(

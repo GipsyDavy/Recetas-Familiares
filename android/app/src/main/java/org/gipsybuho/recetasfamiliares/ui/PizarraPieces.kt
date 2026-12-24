@@ -24,6 +24,7 @@ import androidx.compose.foundation.Canvas
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -66,9 +67,19 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import coil3.compose.AsyncImage
 import kotlin.math.floor
 import kotlin.random.Random
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
@@ -362,3 +373,35 @@ internal fun AddButton(label: String, description: String, onClick: () -> Unit, 
 /** Fila sin fondo propio: deja ver el papel de la ficha o de la hoja. */
 @Composable
 internal fun clearRow(): ListItemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+/** Un aviso escrito en una pizarra colgada, donde todavía no hay nada que enseñar. */
+@Composable
+internal fun BoardNote(title: String, text: String, modifier: Modifier = Modifier) {
+    val type = MaterialTheme.typography
+    FramedBoard(modifier.padding(Spacing.xl).fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), Arrangement.spacedBy(Spacing.md)) {
+            Text(title, Modifier.semantics { heading() }, style = type.headlineSmall.copy(fontStyle = FontStyle.Italic))
+            Text(text, style = type.bodyLarge)
+        }
+    }
+}
+
+/** Una persona: su foto o sus iniciales en un redondel de pizarra. */
+@Composable
+internal fun Face(name: String, avatarUrl: String?, size: Dp) {
+    val board = LocalBoardColors.current
+    // De noche la pizarra casi no se separa del papel
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val edge = if (night) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape) else Modifier
+    Box(Modifier.size(size).clip(CircleShape).background(board.slate).then(edge), contentAlignment = Alignment.Center) {
+        val type = MaterialTheme.typography
+        Text(
+            name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
+            Modifier.clearAndSetSemantics { }, color = board.chalk,
+            style = type.labelLarge.copy(fontFamily = type.titleLarge.fontFamily, fontSize = with(LocalDensity.current) { (size * 0.38f).toSp() }) // no crece con la letra del sistema
+        )
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(avatarUrl, contentDescription = "Foto de $name", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}

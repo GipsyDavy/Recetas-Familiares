@@ -127,10 +127,10 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithText("Chat privado").performClick()
         compose.onNodeWithText("Ana").performClick()
-        compose.onNodeWithContentDescription("Cerrar conversacion").assertExists()
+        compose.onNodeWithContentDescription("Cerrar conversación").assertExists()
         activeFamily.value = "fam-a"
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Cerrar conversacion").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
         compose.onNodeWithText("Chat familiar").assertExists()
     }
 

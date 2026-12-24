@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui.theme
 
 import android.app.Activity
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
@@ -107,6 +108,17 @@ internal fun animateBoardColors(target: BoardColors): BoardColors {
         color(target.slate), color(target.chalk), color(target.chalkMuted), color(target.active), color(target.onActive),
         color(target.link), color(target.frame),
     )
+}
+
+/** Al salir el teclado, la pantalla encoge. Si no se pide, Android la sube entera y la cabecera deja de verse. */
+@Composable
+internal fun ShrinkForKeyboard() {
+    val window = (LocalView.current.context as? Activity)?.window ?: return
+    DisposableEffect(window) {
+        val previous = window.attributes.softInputMode
+        window.setSoftInputMode(SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { window.setSoftInputMode(previous) }
+    }
 }
 
 /** Bajo una barra de pizarra, los botones del sistema tienen que ser claros también de día. */

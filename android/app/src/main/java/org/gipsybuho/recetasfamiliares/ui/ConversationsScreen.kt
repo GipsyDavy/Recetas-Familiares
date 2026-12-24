@@ -1,20 +1,18 @@
 package org.gipsybuho.recetasfamiliares.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,9 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,10 +33,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
+import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
+import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,33 +77,38 @@ fun ConversationsScreen(
         viewModel.userMessage.collect { message -> snackbarHostState.showSnackbar(message) }
     }
 
+    MaterialTheme.colorScheme.background.let { BoardSystemBar(it, darkIcons = it.luminance() > 0.5f) }
     Scaffold(
+        modifier = Modifier.kraftPaper(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar conversaciones")
                     }
                 },
-                title = { Text("Conversaciones") }
+                title = { Text("Chats privados", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall) }
             )
         }
     ) { padding ->
         if (conversations.isEmpty()) {
             Box(Modifier.padding(padding)) {
-                EmptyStateView(
-                    icon = Icons.Outlined.Lock,
-                    title = "Sin conversaciones todavía",
-                    subtitle = "Escribe a un miembro de la familia desde Perfil para empezar una conversación privada."
-                )
+                BoardNote("¿Con quién hablamos?", "Aún no hay conversaciones privadas. Para empezar una, ve a Perfil, busca a la persona en Miembros y toca el icono del mensaje.")
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
                 items(conversations, key = { it.conversationId }) { conversation ->
-                    ConversationRow(
+                    ConversationCard(
                         conversation = conversation,
-                        unreadCount = unreadByConversation[conversation.conversationId] ?: 0,
+                        unread = unreadByConversation[conversation.conversationId] ?: 0,
                         onClick = { selectedConversation = conversation }
                     )
                 }
@@ -109,53 +118,31 @@ fun ConversationsScreen(
 }
 
 @Composable
-private fun ConversationRow(
-    conversation: PrivateConversationDto,
-    unreadCount: Int,
-    onClick: () -> Unit
-) {
+private fun ConversationCard(conversation: PrivateConversationDto, unread: Int, onClick: () -> Unit) {
+    val board = LocalBoardColors.current
+    val name = conversation.otherUserDisplayName
     Row(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
+            .paperCard()
             .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = Spacing.lg, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {
+                if (unread > 0) contentDescription = "$name, $unread mensajes nuevos"
+            },
+        Arrangement.spacedBy(Spacing.lg),
+        Alignment.CenterVertically
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.padding(end = Spacing.md).size(48.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (!conversation.otherUserAvatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = conversation.otherUserAvatarUrl,
-                        contentDescription = "Foto de ${conversation.otherUserDisplayName}",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Text(
-                        conversation.otherUserDisplayName.take(1).uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(conversation.otherUserDisplayName, style = MaterialTheme.typography.bodyLarge)
+        Face(name, conversation.otherUserAvatarUrl, 44.dp)
+        Column(Modifier.weight(1f)) {
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             conversation.lastMessagePreview?.let {
                 Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    it, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
                 )
             }
         }
-        if (unreadCount > 0) {
-            Badge { Text(if (unreadCount > 9) "9+" else "$unreadCount") }
-        }
+        if (unread > 0) Badge(containerColor = board.active, contentColor = board.onActive) { Text(if (unread > 99) "99+" else "$unread") }
     }
 }
