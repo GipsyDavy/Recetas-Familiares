@@ -7564,3 +7564,14 @@ DESPUES del `204`, en un comando aparte.
 - Corregido de paso: Diagnóstico lanzaba tres programas de Windows en el hilo de la ventana cada vez que un administrador abría Ajustes; «Último cambio» enseñaba la fecha en
   crudo; y la bienvenida decía que la lista de la compra se genera sola, que llega con el sprint 5.
 - Sin tocar: verificar el correo, eliminar la cuenta y subir fotos funcionan igual. Queda la pantalla de entrada, que va con los cinco apartados (8.0a, nivel H).
+
+## 2026-12-24 - Pizarra en Android: todas las pantallas (8.0b, 8.1 a 8.3, 9.1 a 9.3 y perfil)
+
+- Nivel H, solo Android. Cinco apartados (Recetas, Planificar, Despensa, Familia y Perfil), «Hoy» y el recetario con fichas, el detalle con tachado, raciones y «+ Lista», el modo
+  cocina en pizarra, la semana del menú en pizarra, y despensa, compra, notas, perfil y chats en papel. Lo escrito en las pizarras parece tiza.
+- Inicio y «Salir de la aplicación» desaparecen: «Hoy» sustituye al primero y Android ya cierra solo. La dirección del servidor queda recogida en Ajustes.
+- Los dos chats comparten la misma hoja (`ChatSheet.kt`); antes eran dos copias casi iguales. Fallos anteriores corregidos: al abrir el teclado desaparecía la cabecera, y el diálogo
+  de editar seguía abierto si el mensaje se eliminaba desde otro dispositivo. En un chat privado ya no pone «En línea» bajo el nombre, porque no hablaba de esa persona.
+- La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
+- Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.
+- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), y «atrás» y girar en los formularios (3.1). No saca versión.

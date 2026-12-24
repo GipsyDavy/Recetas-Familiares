@@ -223,6 +223,8 @@ En el escritorio están en `Pizarra.java` y `style.css`. En Android, en `Pizarra
 - **Ficha:** papel con el canto de otras dos hojas debajo (`paperCard` en Android). También en despensa, notas, compra y perfil.
 - **Etiqueta de cartón con ojal:** las que filtran pasan a pizarra al elegirlas (de noche, a menta); las de datos no se tocan.
 - **Tachado:** raya de tiza de izquierda a derecha en 240 ms, sin rebote, en ingredientes, pasos y compra.
+- **Chats (Android):** los dos comparten `ChatSheet.kt`. Lo de los demás en papel, lo propio en pizarra, un rótulo por día y el nombre una vez por turno. Las iniciales van en un
+  redondel de pizarra (`Face`), también en Miembros. Lo que aún está vacío se dice en una pizarra (`BoardNote`).
 - **Textos:** cantidades como se dicen («1½ kg», «½») y fechas en palabras («Caduca mañana», «hoy»).
 
 **Una pantalla del escritorio.** A la izquierda, una columna con el título, la búsqueda y las fichas. A la derecha, papel con lo elegido, o una pizarra enmarcada cuando no hay nada
