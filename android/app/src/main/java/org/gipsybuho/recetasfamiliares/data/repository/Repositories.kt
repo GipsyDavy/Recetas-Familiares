@@ -430,9 +430,14 @@ private fun <T> SessionStore.familyScopedValueFlow(
     if (familyId.isNullOrBlank()) flowOf(null) else query(familyId)
 }
 
+/** Entrar vaciaría Room con cambios de la sesión anterior que no han llegado al servidor. */
+class UnsentChangesException : Exception()
+
 class AuthRepository(
     private val api: RecetasApi,
     private val sessionStore: SessionStore,
+    /** Si en Room queda algo sin subir, de cualquier familia. */
+    private val hasUnsentChanges: suspend () -> Boolean,
     /** Vacía Room. Si falla, Room tiene que seguir como estaba. */
     private val clearLocalData: suspend () -> Unit
 ) {
@@ -441,8 +446,11 @@ class AuthRepository(
     val isLoggedIn: Boolean
         get() = !sessionStore.accessToken.isNullOrBlank() && !sessionStore.familyId.isNullOrBlank()
 
-    /** [server]: el que atiende este acceso. Si Room es de otro, se vacía aunque la persona coincida. */
-    suspend fun login(email: String, password: String, server: String) {
+    /**
+     * [server]: el que atiende este acceso. Si Room es de otro, se vacía aunque la persona coincida. Si con eso se
+     * perdieran cambios sin subir, lanza [UnsentChangesException] sin tocar nada, salvo con [discardUnsent].
+     */
+    suspend fun login(email: String, password: String, server: String, discardUnsent: Boolean = false) {
         val response = api.login(LoginRequestDto(email.trim(), password))
         val session = sessionStore.cacheReplacement.withLock {
             val previousUser = sessionStore.lastKnownUserId
@@ -450,6 +458,11 @@ class AuthRepository(
             if (sessionStore.pendingWipe || (previousUser != null && previousUser != response.user.id) ||
                 (previousServer != null && previousServer != server)
             ) {
+                // Con un vaciado a medias no hay nada que preguntar: ya se avisó al cerrar la sesión
+                if (!discardUnsent && !sessionStore.pendingWipe && hasUnsentChanges()) {
+                    revoke(response.refreshToken)
+                    throw UnsentChangesException()
+                }
                 // Vaciar y anotarlo van juntos aunque se cancele el acceso. Se anota después: si no se pudo vaciar, lo que
                 // responda a lo anterior todavía vale.
                 withContext(NonCancellable) {
@@ -480,7 +493,11 @@ class AuthRepository(
     fun logout() {
         val refreshToken = sessionStore.refreshToken
         sessionStore.clear()
-        if (!refreshToken.isNullOrBlank()) background.launch { runCatching { api.logout(RefreshRequestDto(refreshToken)) } }
+        if (!refreshToken.isNullOrBlank()) revoke(refreshToken)
+    }
+
+    private fun revoke(refreshToken: String) {
+        background.launch { runCatching { api.logout(RefreshRequestDto(refreshToken)) } }
     }
 
     // ── Ciclo de vida de cuenta (CRIT-2) ────────────────────────────────────

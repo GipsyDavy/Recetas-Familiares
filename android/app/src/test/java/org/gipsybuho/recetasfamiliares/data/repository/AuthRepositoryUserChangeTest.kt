@@ -26,7 +26,7 @@ class AuthRepositoryUserChangeTest {
     private val sessionStore = mockk<SessionStore>(relaxed = true)
     private var wipes = 0
 
-    private val repository = AuthRepository(api, sessionStore) { wipes++ }
+    private val repository = AuthRepository(api, sessionStore, { false }) { wipes++ }
 
     private val opened = Any()
 
@@ -81,7 +81,7 @@ class AuthRepositoryUserChangeTest {
         every { sessionStore.invalidateCache() } answers { events += "invalidate" }
         stubLogin("user-nuevo")
         every { sessionStore.open(any(), any(), any(), any(), any(), any()) } answers { events += "session"; opened }
-        val repo = AuthRepository(api, sessionStore) { events += "wipe" }
+        val repo = AuthRepository(api, sessionStore, { false }) { events += "wipe" }
 
         repo.login("u@example.com", "password", SERVER)
 
@@ -92,7 +92,7 @@ class AuthRepositoryUserChangeTest {
     fun `si el wipe falla el login falla sin escribir la sesion`() = runTest {
         every { sessionStore.lastKnownUserId } returns "user-anterior"
         stubLogin("user-nuevo")
-        val repo = AuthRepository(api, sessionStore) { error("wipe fallido") }
+        val repo = AuthRepository(api, sessionStore, { false }) { error("wipe fallido") }
 
         val result = runCatching { repo.login("u@example.com", "password", SERVER) }
 

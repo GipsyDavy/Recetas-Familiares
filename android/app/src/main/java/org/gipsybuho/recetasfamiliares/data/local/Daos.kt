@@ -400,6 +400,24 @@ interface PendingSyncDao {
             AND recipeId IN (SELECT id FROM recipes WHERE familyId = :familyId AND deleted = 0)
     """)
     fun observePending(familyId: String): Flow<List<PendingRow>>
+
+    /** Lo mismo en cualquier familia: sin sesión no se sabe cuál era la activa. */
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM recipes WHERE syncVersion <= 0
+            UNION ALL SELECT 1 FROM stock_items WHERE syncVersion <= 0
+            UNION ALL SELECT 1 FROM favorite_recipes WHERE syncVersion <= 0
+            UNION ALL SELECT 1 FROM family_notes WHERE syncVersion <= 0
+            UNION ALL SELECT 1 FROM shopping_lists WHERE syncVersion <= 0
+            UNION ALL SELECT 1 FROM shopping_list_items WHERE syncVersion <= 0
+                AND shoppingListId IN (SELECT id FROM shopping_lists WHERE deleted = 0)
+            UNION ALL SELECT 1 FROM recipe_ingredients WHERE syncVersion <= 0
+                AND recipeId IN (SELECT id FROM recipes WHERE deleted = 0)
+            UNION ALL SELECT 1 FROM recipe_steps WHERE syncVersion <= 0
+                AND recipeId IN (SELECT id FROM recipes WHERE deleted = 0)
+        )
+    """)
+    suspend fun hasAny(): Boolean
 }
 
 /** Avisos que la persona aún no ha visto: ver [DiscardedChangeEntity]. */

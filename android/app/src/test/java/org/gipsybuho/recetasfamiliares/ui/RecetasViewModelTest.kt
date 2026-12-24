@@ -821,7 +821,7 @@ class RecetasViewModelTest {
 
             // AuthRepository.login persiste el usuario en la sesion (Repositories.kt).
             every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
-            coEvery { authRepository.login(any(), any(), "https://casa.example.test/") } answers {
+            coEvery { authRepository.login(any(), any(), "https://casa.example.test/", any()) } answers {
                 every { sessionStore.displayName } returns "Emma"
                 every { sessionStore.email } returns "emma@example.test"
                 Unit
@@ -844,7 +844,7 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel(loggedIn = false)
         every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
         val steps = mutableListOf<String>()
-        coEvery { authRepository.login(any(), any(), any()) } coAnswers {
+        coEvery { authRepository.login(any(), any(), any(), any()) } coAnswers {
             val email = firstArg<String>()
             steps += "pide $email"
             try {
@@ -880,7 +880,7 @@ class RecetasViewModelTest {
             every { servers.baseUrl = any() } answers { steps += "dirección"; url = firstArg() }
             every { servers.reset() } answers { steps += "dirección"; url = ServerUrlConfig.DEFAULT_API_BASE_URL }
             every { sessionStore.clear() } answers { steps += "sesión" }
-            coEvery { authRepository.login(any(), any(), any()) } coAnswers { try { awaitCancellation() } finally { discarded = true } }
+            coEvery { authRepository.login(any(), any(), any(), any()) } coAnswers { try { awaitCancellation() } finally { discarded = true } }
             viewModel.login("emma@example.test", "x") { steps += it }
             advanceUntilIdle()
 

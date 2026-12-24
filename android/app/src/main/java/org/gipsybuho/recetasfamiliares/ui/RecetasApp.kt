@@ -179,6 +179,31 @@ private fun LoginScreen(viewModel: RecetasViewModel) {
     var serverUrl by remember(configuredServerUrl) { mutableStateOf(configuredServerUrl) }
     var error by remember { mutableStateOf<String?>(null) }
     var showForgotPassword by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    fun enter(discardUnsent: Boolean) {
+        error = null
+        if (viewModel.saveServerBaseUrl(serverUrl) { error = it }) {
+            viewModel.login(email, password, discardUnsent, onUnsentChanges = { confirmDiscard = true }) { error = it }
+        }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Hay cambios sin subir") },
+            text = {
+                Text("En este dispositivo quedan cambios de la sesión anterior que no han llegado al servidor. " +
+                    "Si entras ahora, se perderán. Para conservarlos, entra primero con la cuenta y el servidor de antes.")
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; enter(discardUnsent = true) }) {
+                    Text("Entrar y perderlos", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } }
+        )
+    }
 
     if (showForgotPassword) {
         ForgotPasswordDialog(
@@ -259,12 +284,7 @@ private fun LoginScreen(viewModel: RecetasViewModel) {
         }
         Spacer(Modifier.height(Spacing.xxl))
         Button(
-            onClick = {
-                error = null
-                if (viewModel.saveServerBaseUrl(serverUrl) { error = it }) {
-                    viewModel.login(email, password) { error = it }
-                }
-            },
+            onClick = { enter(discardUnsent = false) },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Entrar")

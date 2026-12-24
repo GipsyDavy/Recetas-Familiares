@@ -91,7 +91,7 @@ class SessionChangeSyncTest {
         sessionStore = SessionStore(context)
         serverUrlStore = ServerUrlStore(context).apply { baseUrl = HOME }
         database = Room.inMemoryDatabaseBuilder(context, RecetasDatabase::class.java).build()
-        auth = AuthRepository(api, sessionStore) { wipe() }
+        auth = AuthRepository(api, sessionStore, database.pendingSyncDao()::hasAny) { wipe() }
         sync = SyncRepository(api, database, sessionStore, RoomTransactor(database))
         coEvery { api.families() } returns emptyList()
         coEvery { api.pullSync(FAMILY_ID, any(), any()) } returns pull(T2)
@@ -291,6 +291,77 @@ class SessionChangeSyncTest {
         assertEquals("solo la edición; ningún borrado", listOf(false), pushes.map { it.stockItems.orEmpty().single().deleted })
     }
 
+    /** Quien los hizo puede volver a entrar y subirlos: no se descartan sin preguntar. */
+    @Test
+    fun `si quedan cambios sin subir de otra persona no se entra sin confirmarlo`() = runTest {
+        logIn("user-1")
+        database.stockDao().upsertAll(listOf(milk(quantity = 7.0, updatedAt = T2)))
+        sessionStore.clear()
+        val revoked = CompletableDeferred<String>()
+        coEvery { api.logout(any()) } answers { revoked.complete(firstArg<RefreshRequestDto>().refreshToken) }
+
+        val refused = runCatching { logIn("user-2", discardUnsent = false) }
+
+        assertTrue("${refused.exceptionOrNull()}", refused.exceptionOrNull() is UnsentChangesException)
+        assertEquals(null, sessionStore.session)
+        assertEquals("la sesión que ha dado el servidor no se queda abierta", "r", withContext(Dispatchers.IO) { withTimeout(10_000) { revoked.await() } })
+        assertEquals(7.0, stock().single().quantity)
+        logIn("user-1", discardUnsent = false)
+        assertEquals("quien los hizo los conserva", 7.0, stock().single().quantity)
+
+        sessionStore.clear()
+        logIn("user-2", discardUnsent = true)
+
+        assertEquals(emptyList<StockItemEntity>(), stock())
+        assertEquals("user-2", sessionStore.userId)
+    }
+
+    @Test
+    fun `sin nada por subir otra persona entra sin que se le pregunte`() = runTest {
+        logIn("user-1")
+        database.stockDao().upsertAll(listOf(milk(quantity = 7.0, updatedAt = T2).copy(syncVersion = 3L)))
+        sessionStore.clear()
+
+        logIn("user-2", discardUnsent = false)
+
+        assertEquals("user-2", sessionStore.userId)
+        assertEquals(emptyList<StockItemEntity>(), stock())
+    }
+
+    /** Al cerrar la sesión ya se avisa de que se pierden: si el vaciado falló entonces, se completa sin preguntar. */
+    @Test
+    fun `lo que ya se acepto perder al salir no se vuelve a preguntar`() = runTest {
+        logIn("user-1")
+        database.stockDao().upsertAll(listOf(milk(quantity = 7.0, updatedAt = T2)))
+        sessionStore.clear()
+        sessionStore.pendingWipe = true
+
+        logIn("user-2", discardUnsent = false)
+
+        assertEquals("user-2", sessionStore.userId)
+        assertEquals(emptyList<StockItemEntity>(), stock())
+    }
+
+    /** Lo mismo que cuenta la sincronización, pero en todas las familias. */
+    @Test
+    fun `se detecta cualquier cambio sin subir`() = runTest {
+        val pending = database.pendingSyncDao()
+        val recipe = RecipeEntity("r-1", FAMILY_ID, "Sopa", null, null, null, null, null, T0, T0, 1L, false)
+        assertEquals(false, pending.hasAny())
+        database.recipeDao().upsertAll(listOf(recipe))
+        assertEquals(false, pending.hasAny())
+        val tables = listOf(
+            "recipes", "stock_items", "favorite_recipes", "family_notes", "shopping_lists", "shopping_list_items", "recipe_ingredients", "recipe_steps"
+        )
+        for (table in tables) {
+            for ((version, expected) in listOf(0L to true, -3L to true, 4L to false)) {
+                insertRow(table, version)
+                assertEquals("$table $version", expected, pending.hasAny())
+                withContext(Dispatchers.IO) { database.openHelper.writableDatabase.execSQL("DELETE FROM $table WHERE id = 'nueva'") }
+            }
+        }
+    }
+
     /** La respuesta espera a que acabe el vaciado; si no, vería Room vacía y todavía sin anotar. */
     @Test
     fun `la respuesta que llega durante el vaciado no toma por borrado lo que ya no esta`() = runTest {
@@ -469,16 +540,40 @@ class SessionChangeSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
-    private suspend fun logIn(userId: String) {
+    /** Una fila cualquiera, con lo obligatorio relleno, sin depender de cómo es cada tabla. */
+    private suspend fun insertRow(table: String, version: Long) = withContext(Dispatchers.IO) {
+        val db = database.openHelper.writableDatabase
+        val columns = db.query("PRAGMA table_info(`$table`)").use { rows ->
+            generateSequence { if (rows.moveToNext()) Triple(rows.getString(1), rows.getString(2), rows.getInt(3) == 1) else null }.toList()
+        }.filter { (name, _, required) -> required || name == "syncVersion" }
+        val values: List<Any> = columns.map { (name, type, _) ->
+            when {
+                name == "id" -> "nueva"
+                name == "syncVersion" -> version
+                name == "familyId" -> "otra-familia"
+                name == "recipeId" -> "r-1"
+                type == "TEXT" -> "x"
+                else -> 0
+            }
+        }
+        if (table == "shopping_list_items") db.execSQL(
+            "INSERT OR REPLACE INTO shopping_lists (id, familyId, name, completed, createdAt, updatedAt, syncVersion, deleted) VALUES ('x', 'otra-familia', 'x', 0, 'x', 'x', 1, 0)"
+        )
+        db.execSQL(
+            "INSERT INTO `$table` (${columns.joinToString { it.first }}) VALUES (${columns.joinToString { "?" }})", values.toTypedArray<Any>()
+        )
+    }
+
+    private suspend fun logIn(userId: String, discardUnsent: Boolean = true) {
         coEvery { api.login(any()) } returns AuthResponseDto(
             accessToken = "a", refreshToken = "r",
             user = AuthUserDto(id = userId, email = "u@example.com", displayName = "U"),
             family = AuthFamilyDto(id = FAMILY_ID, name = "Familia")
         )
-        logInHere()
+        logInHere(discardUnsent)
     }
 
-    private suspend fun logInHere() = auth.login("u@example.com", "x", serverUrlStore.baseUrl)
+    private suspend fun logInHere(discardUnsent: Boolean = true) = auth.login("u@example.com", "x", serverUrlStore.baseUrl, discardUnsent)
 
     /** Lo que hace la pantalla de acceso, sin sesión, al pulsar «Entrar» o «¿Has olvidado tu contraseña?». */
     private fun chooseServer(url: String) {

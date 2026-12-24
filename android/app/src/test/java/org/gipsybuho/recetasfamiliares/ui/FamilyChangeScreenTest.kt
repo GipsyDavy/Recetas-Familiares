@@ -26,10 +26,13 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
+import org.gipsybuho.recetasfamiliares.data.repository.UnsentChangesException
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Lo que se tenía abierto sobre una familia se cierra si la activa pasa a ser otra. */
 @RunWith(RobolectricTestRunner::class)
@@ -150,6 +153,30 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
         compose.onNodeWithText("Ya no estás en la familia que veías. Ahora ves Los de B").assertExists()
+    }
+
+    /** Entrar con otra cuenta vacía lo guardado: si hay algo sin subir, lo decide quien entra. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun entrarConOtraCuentaPreguntaSiSePierdenCambiosSinSubir() {
+        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+        every { container.authRepository.isLoggedIn } returns false
+        val asked = mutableListOf<Boolean>()
+        coEvery { container.authRepository.login(any(), any(), any(), capture(asked)) } answers { if (!asked.last()) throw UnsentChangesException() }
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+
+        compose.onNodeWithText("Entrar").performClick()
+        compose.onNodeWithText("Hay cambios sin subir").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText("Hay cambios sin subir").assertDoesNotExist()
+        assertEquals(listOf(false), asked)
+
+        compose.onNodeWithText("Entrar").performClick()
+        compose.onNodeWithText("Entrar y perderlos").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hay cambios sin subir").assertDoesNotExist()
+        assertEquals(listOf(false, false, true), asked)
     }
 
     /** Antes volvía a salir cada vez que se cerraba un chat, hasta verlo diez segundos seguidos. */
