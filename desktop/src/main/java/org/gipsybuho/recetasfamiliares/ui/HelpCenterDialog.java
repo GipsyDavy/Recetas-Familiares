@@ -40,27 +40,33 @@ final class HelpCenterDialog {
         // horizontal y se lee "Apariencia, sonido y accesibilida".
         index.setPrefWidth(285);
         index.setMinWidth(285);
+        index.getStyleClass().add("help-index");
         index.setCellFactory(list -> new ListCell<>() {
             @Override
             protected void updateItem(HelpContent.Section section, boolean empty) {
                 super.updateItem(section, empty);
-                setText(empty || section == null ? null : section.emoji() + "  " + section.title());
+                setText(empty || section == null ? null : section.title());
             }
         });
 
         VBox detail = new VBox(10);
-        detail.setPadding(new Insets(4, 8, 4, 16));
+        detail.getStyleClass().add("help-paper");
         ScrollPane detailScroll = new ScrollPane(detail);
         DesktopScroll.configurePage(detailScroll, detail);
-        detailScroll.setPrefViewportHeight(420);
+        detailScroll.getStyleClass().add("paper-scroll");
+        detailScroll.setFitToHeight(true);
+        detailScroll.setPrefViewportHeight(480);
 
         index.getSelectionModel().selectedItemProperty().addListener(
-                (obs, previous, selected) -> renderSection(detail, selected));
+                (obs, previous, selected) -> {
+                    renderSection(detail, selected);
+                    detailScroll.setVvalue(0);
+                });
         index.getSelectionModel().selectFirst();
 
-        HBox content = new HBox(index, detailScroll);
+        HBox content = new HBox(12, index, detailScroll);
         HBox.setHgrow(detailScroll, Priority.ALWAYS);
-        content.setPrefWidth(820);
+        content.setPrefWidth(860);
         content.setPadding(new Insets(12, 12, 4, 12));
 
         dialog.getDialogPane().setContent(content);
@@ -75,15 +81,10 @@ final class HelpCenterDialog {
             return;
         }
 
-        Label title = new Label(section.emoji() + "  " + section.title());
-        title.setStyle("-fx-font-size: 17px; -fx-font-weight: bold;");
+        Label title = new Label(section.title());
+        title.getStyleClass().add("help-title");
+        title.setWrapText(true);
         detail.getChildren().add(title);
-
-        for (String block : section.blocks()) {
-            Label paragraph = new Label("•  " + block);
-            paragraph.setWrapText(true);
-            paragraph.setMaxWidth(480);
-            detail.getChildren().add(paragraph);
-        }
+        section.blocks().forEach(block -> detail.getChildren().add(HelpDialog.paragraph(block)));
     }
 }

@@ -214,8 +214,8 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - El temporizador es un aro de tiza que se va vaciando. Los ingredientes salen en una hoja a la derecha, sin tapar el paso.
 - El desgaste de tiza va solo en lo escrito y en el aro, no en los botones.
 
-### Por construir
-Cada pieza se hace en la primera pantalla que la usa:
+### Piezas propias
+En el escritorio están todas en `Pizarra.java` y `style.css`. En Android se hacen en la primera pantalla que las usa:
 
 | Pieza | Sprint |
 |---|---|
@@ -225,6 +225,10 @@ Cada pieza se hace en la primera pantalla que la usa:
 | Trazo de tiza al tachar un ingrediente o un paso (240 ms, sin rebote) | 8.2 y 8.3 |
 | Trazo de tiza en la compra | 9.1 |
 | Menú de la semana en pizarra, con el día de hoy enmarcado en oro | 9.2 |
+
+**Una pantalla del escritorio.** A la izquierda, una columna con el título, la búsqueda y las fichas. A la derecha, papel con lo elegido, o una pizarra enmarcada cuando no hay nada
+abierto. Perfil y ajustes siguen el mismo reparto; las secciones van una debajo de otra sobre el mismo papel, con su rótulo en Vollkorn y sin tarjetas dentro. La pizarra se guarda para
+lo que se diría en voz alta: el ranking, la versión, la bienvenida.
 
 ## 8. Do's and Don'ts
 

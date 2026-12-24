@@ -9,6 +9,9 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import javafx.util.Duration;
@@ -40,24 +43,15 @@ final class HelpDialog {
         ButtonType guideType = new ButtonType("Guía de bienvenida", ButtonBar.ButtonData.LEFT);
         dialog.getDialogPane().getButtonTypes().addAll(centerType, guideType, closeType);
 
-        Label emojiLabel = new Label(topic.emoji());
-        emojiLabel.setStyle("-fx-font-size: 40px;");
         Label titleLabel = new Label(topic.title());
-        titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
-        HBox headerRow = new HBox(12, emojiLabel, titleLabel);
-        headerRow.setAlignment(Pos.CENTER_LEFT);
+        titleLabel.getStyleClass().add("help-title");
 
-        VBox tipsBox = new VBox(8);
-        for (String tip : topic.tips()) {
-            Label tipLabel = new Label("•  " + tip);
-            tipLabel.setWrapText(true);
-            tipLabel.setMaxWidth(440);
-            tipsBox.getChildren().add(tipLabel);
-        }
-
-        VBox content = new VBox(14, headerRow, tipsBox);
-        content.setPadding(new Insets(20, 28, 12, 28));
-        content.setPrefWidth(540);
+        VBox paper = new VBox(10, titleLabel);
+        topic.tips().forEach(tip -> paper.getChildren().add(paragraph(tip)));
+        paper.getStyleClass().add("help-paper");
+        paper.setPrefWidth(580);
+        StackPane content = new StackPane(paper);
+        content.setPadding(new Insets(12, 12, 4, 12));
         dialog.getDialogPane().setContent(content);
         DialogStyler.apply(dialog);
 
@@ -99,5 +93,20 @@ final class HelpDialog {
         }
 
         dialog.showAndWait();
+    }
+
+    /** El punto va aparte para que las líneas siguientes no se metan debajo de él. */
+    static HBox paragraph(String text) {
+        Label dot = new Label("•");
+        dot.getStyleClass().add("help-dot");
+        dot.setMinWidth(Region.USE_PREF_SIZE);
+        Label label = new Label(text);
+        label.getStyleClass().add("help-text");
+        label.setWrapText(true);
+        label.setMinHeight(Region.USE_PREF_SIZE);
+        HBox.setHgrow(label, Priority.ALWAYS);
+        HBox row = new HBox(10, dot, label);
+        row.setAlignment(Pos.TOP_LEFT);
+        return row;
     }
 }

@@ -9,11 +9,9 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.shape.Circle;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
+import javafx.scene.transform.Shear;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
@@ -21,8 +19,10 @@ import org.gipsybuho.recetasfamiliares.core.FamilyRole;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Vista de perfil (UX-5), accesible a todos los roles: avatar, nombre editable,
@@ -30,8 +30,8 @@ import java.util.Locale;
  */
 public class ProfileView extends ScrollPane {
 
-    private static final int AVATAR_SIZE = 88;
-    private static final int FAMILY_AVATAR_SIZE = 40;
+    private static final int AVATAR_SIZE = 104;
+    private static final int FAMILY_AVATAR_SIZE = 48;
 
     private final AppContext context;
     private final Stage stage;
@@ -44,10 +44,10 @@ public class ProfileView extends ScrollPane {
     private final Label emailLabel = new Label();
     private final Label familyLabel = new Label();
     private final Label roleBadge = new Label();
-    private final HBox statsSection = new HBox(16);
-    private final VBox rankingSection = new VBox(8);
+    private final FlowPane statsSection = new FlowPane(12, 10);
+    private final VBox rankingSection = new VBox(4);
     private final Label verificationLabel = new Label();
-    private final HBox verificationActions = new HBox(10);
+    private final FlowPane verificationActions = new FlowPane(10, 10);
     private final StackPane familyAvatarSlot = new StackPane();
     private final Button changeFamilyPhotoBtn = new Button("Cambiar imagen del grupo");
     // Solo FX thread: invalida cargas antiguas del avatar de familia
@@ -67,100 +67,72 @@ public class ProfileView extends ScrollPane {
 
     private void build() {
         setFitToWidth(true);
+        setFitToHeight(true);
         setHbarPolicy(ScrollBarPolicy.NEVER);
-        getStyleClass().add("settings-scroll");
+        getStyleClass().add("paper-scroll");
 
-        Label title = new Label("Mi perfil");
-        title.getStyleClass().add("settings-title");
-        Label subtitle = new Label("Tu cuenta, tu familia y la actividad compartida.");
-        subtitle.getStyleClass().add("settings-muted");
-        VBox header = new VBox(3, title, subtitle);
-
-        VBox content = new VBox(18, header, buildIdentityCard(), buildFamilyCard(),
-                buildAccountCard(), buildHelpCard());
-        content.getStyleClass().add("settings-tab-content");
-        content.setPadding(new Insets(24, 28, 28, 28));
-        setContent(content);
+        VBox page = new VBox(32, buildIdentity(), buildFamily(), buildRanking(), buildAccount());
+        page.setPadding(new Insets(28, 34, 34, 34));
+        page.getStyleClass().add("recipe-paper");
+        page.setMinHeight(Region.USE_PREF_SIZE); // que ruede, y no que encoja los textos
+        setContent(page);
     }
 
-    private VBox buildIdentityCard() {
-        avatarSlot.setPrefSize(AVATAR_SIZE, AVATAR_SIZE);
-        avatarSlot.setMinSize(AVATAR_SIZE, AVATAR_SIZE);
-        avatarSlot.setMaxSize(AVATAR_SIZE, AVATAR_SIZE);
-
-        Button changePhotoBtn = new Button("Cambiar foto");
-        changePhotoBtn.getStyleClass().add("action-button-secondary");
-        changePhotoBtn.setOnAction(e -> chooseAndUploadAvatar());
-
+    private HBox buildIdentity() {
+        fix(avatarSlot, AVATAR_SIZE);
         nameLabel.getStyleClass().add("profile-name");
-        Button editNameBtn = new Button("✏");
-        editNameBtn.getStyleClass().add("action-button-secondary");
-        editNameBtn.setPadding(new Insets(2, 8, 2, 8));
-        Tooltip tooltip = new Tooltip("Editar nombre");
-        tooltip.setShowDelay(Duration.millis(400));
-        Tooltip.install(editNameBtn, tooltip);
-        editNameBtn.setOnAction(e -> editDisplayName());
-        HBox nameRow = new HBox(8, nameLabel, editNameBtn);
+        nameLabel.setWrapText(true);
+        nameLabel.setMinHeight(Region.USE_PREF_SIZE);
+        HBox nameRow = new HBox(4, nameLabel, Pizarra.iconButton(Pizarra.Icon.EDIT, "Cambiar el nombre", this::editDisplayName));
         nameRow.setAlignment(Pos.CENTER_LEFT);
+        emailLabel.getStyleClass().add("recipe-meta");
 
-        emailLabel.getStyleClass().add("settings-muted");
+        Button changePhotoBtn = new Button("Cambiar la foto");
+        changePhotoBtn.getStyleClass().add("text-button");
+        changePhotoBtn.setOnAction(e -> chooseAndUploadAvatar());
+        VBox.setMargin(changePhotoBtn, new Insets(4, 0, 0, -10)); // su texto, a plomo con el nombre
 
-        VBox textCol = new VBox(6, nameRow, emailLabel, changePhotoBtn);
-        textCol.setAlignment(Pos.CENTER_LEFT);
-
-        HBox row = new HBox(20, avatarSlot, textCol);
+        VBox text = new VBox(nameRow, emailLabel, changePhotoBtn);
+        text.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        HBox row = new HBox(22, avatarSlot, text);
         row.setAlignment(Pos.CENTER_LEFT);
-
-        VBox card = new VBox(10, row);
-        card.getStyleClass().add("settings-section");
-        return card;
+        return row;
     }
 
-    private VBox buildFamilyCard() {
-        Label sectionTitle = new Label("Mi familia");
-        sectionTitle.getStyleClass().add("settings-section-title");
-
-        familyAvatarSlot.setPrefSize(FAMILY_AVATAR_SIZE, FAMILY_AVATAR_SIZE);
-        familyAvatarSlot.setMinSize(FAMILY_AVATAR_SIZE, FAMILY_AVATAR_SIZE);
-        familyAvatarSlot.setMaxSize(FAMILY_AVATAR_SIZE, FAMILY_AVATAR_SIZE);
-
-        familyLabel.getStyleClass().add("profile-family-name");
+    private VBox buildFamily() {
+        fix(familyAvatarSlot, FAMILY_AVATAR_SIZE);
+        familyLabel.getStyleClass().add("recipe-cell-title");
         familyLabel.setWrapText(true);
-        familyLabel.setMinWidth(0);
-        roleBadge.getStyleClass().addAll("profile-role-badge", "profile-family-role-badge");
-        roleBadge.setMaxWidth(Region.USE_PREF_SIZE);
-
-        VBox familyDetails = new VBox(3, familyLabel, roleBadge);
+        roleBadge.getStyleClass().add("recipe-meta");
+        VBox familyDetails = new VBox(familyLabel, roleBadge);
         familyDetails.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(familyDetails, Priority.ALWAYS);
 
-        HBox familyRow = new HBox(12, familyAvatarSlot, familyDetails);
-        familyRow.setAlignment(Pos.CENTER_LEFT);
-
-        changeFamilyPhotoBtn.getStyleClass().add("action-button-secondary");
+        changeFamilyPhotoBtn.getStyleClass().add("text-button");
+        changeFamilyPhotoBtn.setMinWidth(Region.USE_PREF_SIZE);
         changeFamilyPhotoBtn.setOnAction(e -> chooseAndUploadFamilyAvatar());
         boolean isAdmin = context.getSession().isAdmin();
         changeFamilyPhotoBtn.setVisible(isAdmin);
         changeFamilyPhotoBtn.setManaged(isAdmin);
 
-        statsSection.setPadding(new Insets(6, 0, 0, 0));
-        Label rankingTitle = new Label("Ranking de recetas");
-        rankingTitle.getStyleClass().add("settings-section-title");
-        rankingSection.setPadding(new Insets(4, 0, 0, 0));
-
-        VBox card = new VBox(10, sectionTitle, familyRow, changeFamilyPhotoBtn, statsSection,
-                rankingTitle, rankingSection);
-        card.getStyleClass().add("settings-section");
-        return card;
+        HBox familyRow = new HBox(14, familyAvatarSlot, familyDetails, changeFamilyPhotoBtn);
+        familyRow.setAlignment(Pos.CENTER_LEFT);
+        return new VBox(14, RecipeDetailView.sectionHead("Tu familia", null), familyRow, statsSection);
     }
 
-    private VBox buildAccountCard() {
-        Label sectionTitle = new Label("Cuenta");
-        sectionTitle.getStyleClass().add("settings-section-title");
+    private Node buildRanking() {
+        Label title = new Label("Ranking de recetas");
+        title.getStyleClass().add("board-dish");
+        title.getTransforms().add(new Shear(-0.18, 0, 0, 26)); // Vollkorn va sin su cursiva: se inclina, como en «Hoy»
+        VBox writing = new VBox(12, title, rankingSection);
+        writing.setPadding(new Insets(20, 26, 22, 28));
+        return Pizarra.framedBoard(writing);
+    }
 
+    private VBox buildAccount() {
         verificationLabel.getStyleClass().add("settings-muted");
         verificationLabel.setWrapText(true);
-        verificationLabel.setText("Comprobando estado del correo...");
 
         Button sendVerificationBtn = new Button("Enviar correo de verificación");
         sendVerificationBtn.getStyleClass().add("action-button-secondary");
@@ -183,26 +155,16 @@ public class ProfileView extends ScrollPane {
         deleteAccountBtn.getStyleClass().add("danger-button");
         deleteAccountBtn.setOnAction(e -> confirmDeleteAccount());
 
-        VBox card = new VBox(10, sectionTitle, verificationLabel, verificationActions,
-                new Separator(), dangerLabel, deleteAccountBtn);
-        card.getStyleClass().add("settings-section");
-        return card;
+        VBox account = new VBox(10, RecipeDetailView.sectionHead("Tu cuenta", null),
+                verificationLabel, verificationActions, dangerLabel, deleteAccountBtn);
+        VBox.setMargin(dangerLabel, new Insets(14, 0, 0, 0));
+        return account;
     }
 
-    private VBox buildHelpCard() {
-        Label sectionTitle = new Label("Ayuda");
-        sectionTitle.getStyleClass().add("settings-section-title");
-        Label desc = new Label("Vuelve a ver la guia de primeros pasos cuando quieras.");
-        desc.getStyleClass().add("settings-muted");
-        desc.setWrapText(true);
-
-        Button onboardingBtn = new Button("Ver guía de bienvenida");
-        onboardingBtn.getStyleClass().add("action-button-secondary");
-        onboardingBtn.setOnAction(e -> OnboardingDialog.showAgain(stage));
-
-        VBox card = new VBox(10, sectionTitle, desc, onboardingBtn);
-        card.getStyleClass().add("settings-section");
-        return card;
+    private static void fix(Region slot, double size) {
+        slot.setMinSize(size, size);
+        slot.setPrefSize(size, size);
+        slot.setMaxSize(size, size);
     }
 
     // ── Data ──────────────────────────────────────────────────────────────────
@@ -215,14 +177,14 @@ public class ProfileView extends ScrollPane {
         renderAvatar(cleanName);
 
         updateRoleBadge(null);
-        familyLabel.setText("Cargando...");
+        familyLabel.setText("Cargando…");
         loadFamilyInfo();
         loadVerificationState();
     }
 
     /** Consulta /users/me para saber si el correo esta verificado (CRIT-2). */
     private void loadVerificationState() {
-        verificationLabel.setText("Comprobando estado del correo...");
+        verificationLabel.setText("Comprobando tu correo…");
         verificationActions.setVisible(false);
         verificationActions.setManaged(false);
         Thread.ofVirtual().start(() -> {
@@ -230,7 +192,7 @@ public class ProfileView extends ScrollPane {
                 var me = context.getUserRepository().fetchMe();
                 Platform.runLater(() -> {
                     if (me.emailVerified()) {
-                        verificationLabel.setText("✓ Correo verificado");
+                        verificationLabel.setText("Tu correo está verificado: podrás recuperar la cuenta si olvidas la contraseña.");
                     } else {
                         verificationLabel.setText("Tu correo aún no está verificado. "
                                 + "Verifícalo para poder recuperar tu cuenta si olvidas la contraseña.");
@@ -240,7 +202,7 @@ public class ProfileView extends ScrollPane {
                 });
             } catch (Exception ex) {
                 Platform.runLater(() ->
-                        verificationLabel.setText("Estado del correo no disponible sin conexión."));
+                        verificationLabel.setText("Sin conexión no se puede saber si tu correo está verificado."));
             }
         });
     }
@@ -277,16 +239,18 @@ public class ProfileView extends ScrollPane {
     }
 
     private Node initialsNode(String displayName) {
-        String text = displayName != null && !displayName.isBlank() ? initials(displayName) : "👤";
-        Label label = new Label(text);
-        // Clase propia: .avatar-circle fija 38px por CSS y pisaría el tamaño de código
-        label.getStyleClass().add("profile-avatar-circle");
-        label.setTextFill(javafx.scene.paint.Color.WHITE);
-        label.setFont(Font.font("System", FontWeight.BOLD, 32));
-        label.setAlignment(Pos.CENTER);
-        label.setMinSize(AVATAR_SIZE, AVATAR_SIZE);
-        label.setPrefSize(AVATAR_SIZE, AVATAR_SIZE);
-        return label;
+        return displayName != null && !displayName.isBlank()
+                ? chalkCircle(new Label(initials(displayName)), AVATAR_SIZE, "profile-initials")
+                : chalkCircle(Pizarra.icon(Pizarra.Icon.PERSON, 54), AVATAR_SIZE, null);
+    }
+
+    /** Sin foto: un redondel de pizarra, con las iniciales en tiza. */
+    private static StackPane chalkCircle(Node inside, double size, String textClass) {
+        if (textClass != null) inside.getStyleClass().add(textClass);
+        StackPane circle = new StackPane(inside);
+        circle.getStyleClass().add("profile-slate");
+        fix(circle, size);
+        return circle;
     }
 
     private String initials(String displayName) {
@@ -362,13 +326,9 @@ public class ProfileView extends ScrollPane {
     /** Imagen del grupo familiar (punto 15 del roadmap); fallback a inicial del nombre. */
     private void renderFamilyAvatar(String familyName, String avatarUrl) {
         int generation = ++familyAvatarLoadGeneration;
-        Label fallback = new Label(familyName != null && !familyName.isBlank()
-                ? String.valueOf(Character.toUpperCase(familyName.charAt(0))) : "👪");
-        fallback.getStyleClass().add("profile-family-avatar-circle");
-        fallback.setAlignment(Pos.CENTER);
-        fallback.setMinSize(FAMILY_AVATAR_SIZE, FAMILY_AVATAR_SIZE);
-        fallback.setPrefSize(FAMILY_AVATAR_SIZE, FAMILY_AVATAR_SIZE);
-        fallback.setMaxSize(FAMILY_AVATAR_SIZE, FAMILY_AVATAR_SIZE);
+        StackPane fallback = familyName != null && !familyName.isBlank()
+                ? chalkCircle(new Label(String.valueOf(Character.toUpperCase(familyName.charAt(0)))), FAMILY_AVATAR_SIZE, "profile-initial")
+                : chalkCircle(Pizarra.icon(Pizarra.Icon.PERSON, 26), FAMILY_AVATAR_SIZE, null);
         familyAvatarSlot.getChildren().setAll(fallback);
         if (avatarUrl == null || avatarUrl.isBlank()) return;
         // Carga autenticada en segundo plano: /uploads/** requiere JWT (SEC-3)
@@ -452,12 +412,15 @@ public class ProfileView extends ScrollPane {
         statsSection.getChildren().clear();
         if (stats == null) return;
         statsSection.getChildren().addAll(
-                statChip(stats.totalRecipes() + (stats.totalRecipes() == 1 ? " receta" : " recetas")),
-                statChip(stats.totalMembers() + (stats.totalMembers() == 1 ? " miembro" : " miembros")),
-                statChip(stats.totalStockItems() + " en despensa"));
-        if (stats.lastActivityAt() != null && stats.lastActivityAt().length() >= 10) {
-            statsSection.getChildren().add(statChip("Última actividad: " + stats.lastActivityAt().substring(0, 10)));
-        }
+                Pizarra.factTag(UserText.count((int) stats.totalRecipes(), "receta", "recetas")),
+                Pizarra.factTag(UserText.count((int) stats.totalMembers(), "miembro", "miembros")),
+                Pizarra.factTag(stats.totalStockItems() + " en la despensa"));
+        addLastChange(stats.lastActivityAt());
+    }
+
+    private void addLastChange(String instant) {
+        String day = UserText.day(instant, ZonedDateTime.now());
+        if (day != null) statsSection.getChildren().add(Pizarra.factTag("Último cambio: " + day));
     }
 
     /** Fallback local mínimo cuando /stats falla (mismo criterio que DashboardView). */
@@ -468,26 +431,15 @@ public class ProfileView extends ScrollPane {
                 .filter(recipe -> !recipe.deleted())
                 .toList();
         if (cachedRecipes.isEmpty()) return;
-        statsSection.getChildren().add(
-                statChip(cachedRecipes.size() + (cachedRecipes.size() == 1 ? " receta" : " recetas")));
-        cachedRecipes.stream()
-                .map(RecipeDtos.RecipeDto::updatedAt)
-                .filter(value -> value != null && value.length() >= 10)
-                .max(String::compareTo)
-                .ifPresent(value -> statsSection.getChildren().add(
-                        statChip("Última actividad: " + value.substring(0, 10))));
-    }
-
-    private Label statChip(String text) {
-        Label chip = new Label(text);
-        chip.getStyleClass().add("recipe-cell-meta");
-        return chip;
+        statsSection.getChildren().add(Pizarra.factTag(UserText.count(cachedRecipes.size(), "receta", "recetas")));
+        addLastChange(cachedRecipes.stream().map(RecipeDtos.RecipeDto::updatedAt).filter(Objects::nonNull)
+                .max(String::compareTo).orElse(null));
     }
 
     private void loadRecipeRanking(String familyId) {
         rankingSection.getChildren().clear();
         if (familyId == null || familyId.isBlank()) return;
-        rankingSection.getChildren().add(mutedLabel("Cargando ranking..."));
+        rankingSection.getChildren().add(boardLine("Cargando…"));
         Thread.ofVirtual().start(() -> {
             try {
                 var ranking = context.getFamilyRepository().loadRecipeRanking(familyId);
@@ -495,7 +447,7 @@ public class ProfileView extends ScrollPane {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     rankingSection.getChildren().clear();
-                    rankingSection.getChildren().add(mutedLabel("Ranking no disponible sin conexión."));
+                    rankingSection.getChildren().add(boardLine("Sin conexión no se puede ver."));
                 });
             }
         });
@@ -504,7 +456,7 @@ public class ProfileView extends ScrollPane {
     private void renderRecipeRanking(FamilyDtos.UserRecipeRankingResponse[] ranking) {
         rankingSection.getChildren().clear();
         if (ranking == null || ranking.length == 0) {
-            rankingSection.getChildren().add(mutedLabel("Sin datos de ranking."));
+            rankingSection.getChildren().add(boardLine("Aún no hay recetas que contar."));
             return;
         }
         int limit = Math.min(ranking.length, 10);
@@ -514,29 +466,34 @@ public class ProfileView extends ScrollPane {
     }
 
     private HBox rankingRow(FamilyDtos.UserRecipeRankingResponse item) {
-        Label rank = new Label("#" + item.rank());
-        rank.getStyleClass().add("profile-role-badge");
-        rank.setMinWidth(36);
+        Label rank = new Label(String.valueOf(item.rank()));
+        rank.getStyleClass().add("board-dish");
+        if (item.rank() == 1) rank.getStyleClass().add("board-now");
+        rank.setMinWidth(30);
 
-        Label name = new Label(item.displayName() != null ? item.displayName() : "Usuario");
-        name.getStyleClass().add("settings-section-title");
-        Label meta = mutedLabel(item.recipesCreated() + (item.recipesCreated() == 1 ? " receta" : " recetas")
-                + " · " + item.ratingsReceived()
-                + (item.ratingsReceived() == 1 ? " valoración" : " valoraciones")
+        Label name = new Label(item.displayName() != null ? item.displayName() : "Sin nombre");
+        name.getStyleClass().add("board-day");
+        name.setWrapText(true);
+        Label meta = boardLine(UserText.count((int) item.recipesCreated(), "receta", "recetas") + " · "
+                + UserText.count((int) item.ratingsReceived(), "valoración", "valoraciones")
                 + " · " + averageText(item.averageStars()));
-        VBox text = new VBox(2, name, meta);
+        VBox text = new VBox(-2, name, meta);
+        text.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(text, Priority.ALWAYS);
 
-        Label score = new Label(item.score() + " pts");
-        score.getStyleClass().add("recipe-cell-meta");
+        Label score = new Label(item.score() + " puntos");
+        score.getStyleClass().add("board-label");
+        score.setMinWidth(Region.USE_PREF_SIZE);
         HBox row = new HBox(10, rank, text, score);
+        row.setPadding(new Insets(4, 0, 4, 0));
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }
 
-    private Label mutedLabel(String text) {
+    private Label boardLine(String text) {
         Label label = new Label(text);
-        label.getStyleClass().add("settings-muted");
+        label.getStyleClass().add("board-muted");
+        label.setWrapText(true);
         return label;
     }
 

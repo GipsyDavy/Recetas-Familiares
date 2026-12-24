@@ -7555,3 +7555,12 @@ DESPUES del `204`, en un comando aparte.
   hueco se busca entre todas las recetas (antes, solo entre las primeras cien y sin buscador).
 - Fallos anteriores corregidos: con dos platos en la misma comida solo se veía uno; el mes era siempre el actual y le podían faltar días; y al cambiar deprisa de
   semana podía quedar la respuesta de otra.
+
+## 2026-12-24 - Pizarra en el escritorio: perfil, ajustes y ayuda (9.4)
+
+- Nivel M, solo escritorio y solo aspecto. Ajustes deja las pestañas y pasa a una columna de apartados con el papel al lado. El perfil es una hoja: la foto o las iniciales en
+  pizarra, la familia con sus etiquetas kraft y el ranking escrito en una pizarra. La ayuda va en papel y la bienvenida en pizarra, con rayas de cuenta por paso.
+- A quien venía con el tema Bosque guardado por una versión anterior se le ofrece la Pizarra una sola vez, al entrar. Si dice que no, no cambia nada.
+- Corregido de paso: Diagnóstico lanzaba tres programas de Windows en el hilo de la ventana cada vez que un administrador abría Ajustes; «Último cambio» enseñaba la fecha en
+  crudo; y la bienvenida decía que la lista de la compra se genera sola, que llega con el sprint 5.
+- Sin tocar: verificar el correo, eliminar la cuenta y subir fotos funcionan igual. Queda la pantalla de entrada, que va con los cinco apartados (8.0a, nivel H).
