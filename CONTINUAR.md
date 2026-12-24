@@ -7595,3 +7595,11 @@ DESPUES del `204`, en un comando aparte.
 - Validado: servidor 304 pruebas y escritorio 320 (1 omitida), 0 fallos; Semgrep y TruffleHog sin hallazgos; errores a propósito: 5 de 6 detectados. El que queda no cambia nada: avisar antes de comprobar la contraseña no corta el chat, porque el aviso solo se aplica al confirmarse la transacción.
 - Sin desplegar. No cambia la base de datos ni la forma de las respuestas.
 - El 6.2 se parte: 6.2a (esto), 6.2b (sesión y cuentas en Android) y 6.2c (avisos y paginación del chat en Android).
+
+
+## 2026-12-24 - Lo que llega durante un corte, en los chats del escritorio
+
+- Nivel H, encima del 6.2a. Al volver la conexión, el chat familiar y la conversación privada abierta piden lo que falta. Antes solo cambiaba el rótulo a «En línea» y esos mensajes no se veían hasta reiniciar la aplicación.
+- Si la conexión vuelve con una carga a medias, se pide otra vez al acabar. Lo recuperado cuenta como no leído si el chat no está a la vista, y los mensajes antiguos ya cargados no se vuelven a ofrecer.
+- Validado: 326 pruebas, 0 fallos, 1 omitida; recorrido de la ventana real con servidor simulado, que corta la conexión de verdad; 17 errores a propósito, 15 detectados. Los otros dos solo cambian algo si se piden mensajes antiguos mientras espera un reintento, y ese reintento ya trae lo que falta. Semgrep y TruffleHog sin hallazgos bloqueantes.
+- Sin probar contra el servidor real.

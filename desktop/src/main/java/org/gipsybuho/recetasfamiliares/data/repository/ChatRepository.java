@@ -44,6 +44,7 @@ public class ChatRepository {
     private final java.util.Set<String> sectionsWithUnseenActivity = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile Consumer<java.util.Set<String>> activityListener;
     private volatile Runnable rejectedListener;
+    private volatile Runnable conversationConnectedListener;
 
     public ChatRepository(ApiClient api, AppSession session) {
         this.api = api;
@@ -115,6 +116,11 @@ public class ChatRepository {
 
     public void setInboxListener(Consumer<Map<String, Integer>> listener) {
         this.inboxListener = listener;
+    }
+
+    /** Avisa cada vez que hay conexión, a la conversación privada abierta. Llega en un hilo de OkHttp. */
+    public void setConversationConnectedListener(Runnable listener) {
+        this.conversationConnectedListener = listener;
     }
 
     /** Recibe los mensajes en vivo de la conversacion actualmente suscrita en el socket. */
@@ -283,7 +289,13 @@ public class ChatRepository {
                 session.getUserId(),
                 gson,
                 onMessage,
-                onConnectionChange,
+                connected -> {
+                    onConnectionChange.accept(connected);
+                    Runnable listener = conversationConnectedListener;
+                    if (connected && listener != null) {
+                        listener.run();
+                    }
+                },
                 this::handlePresenceUpdate,
                 this::handleInboxPing,
                 this::handlePrivateMessage,

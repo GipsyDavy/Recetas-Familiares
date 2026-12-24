@@ -41,6 +41,7 @@ public final class ChatLog<M> {
     private Object load;
     private boolean loaded = false;
     private boolean emptied = false;
+    private boolean behind = false;
 
     private ChatLog(Function<M, String> id, Function<M, String> createdAt, ToLongFunction<M> version) {
         this.id = id;
@@ -70,6 +71,7 @@ public final class ChatLog<M> {
         load = null;
         loaded = false;
         emptied = false;
+        behind = false;
         knownBefore.clear();
     }
 
@@ -100,8 +102,22 @@ public final class ChatLog<M> {
         return loaded;
     }
 
-    /** Lo que hay que devolver a {@link #finishLoading} o {@link #failLoading}, o null si ya se está cargando. */
+    /** Ha vuelto la conexión: puede faltar lo que haya llegado sin ella. */
+    public void reconnected() {
+        behind = true;
+    }
+
+    /** Para pedir lo reciente. Da lo que hay que devolver a {@link #finishLoading} o {@link #failLoading}, o null si ya se está cargando. */
     public Object startLoading() {
+        Object asked = startLoadingOlder();
+        if (asked != null) {
+            behind = false;
+        }
+        return asked;
+    }
+
+    /** Lo mismo para una página anterior, que no trae lo que se haya perdido en un corte. */
+    public Object startLoadingOlder() {
         if (load != null) {
             return null;
         }
@@ -130,6 +146,15 @@ public final class ChatLog<M> {
         return true;
     }
 
+    /**
+     * Si una página reciente llega hasta algo que ya se ve, y no queda nada por situar: entonces las anteriores siguen
+     * por donde iban. Si no, puede haber un hueco y se siguen pidiendo desde esa página. Hay que mirarlo antes de
+     * {@link #finishLoading}.
+     */
+    public boolean joins(String oldestInPage) {
+        return loaded && held.isEmpty() && messages.stream().anyMatch(message -> id.apply(message).equals(oldestInPage));
+    }
+
     /** Los mensajes nuevos que trae el historial. Ninguno al abrir el chat: hay que mirarlo antes de {@link #finishLoading}. */
     public List<M> newOnes(List<M> page) {
         return loaded || emptied ? page.stream().filter(this::isNew).toList() : List.of();
@@ -149,9 +174,9 @@ public final class ChatLog<M> {
         return true;
     }
 
-    /** Ha llegado algo que solo el servidor sabe si se ve: hay que pedir el historial. */
+    /** Hay que pedir el historial: ha vuelto la conexión o ha llegado algo que solo el servidor sabe si se ve. */
     public boolean needsHistory() {
-        return load == null && (complete || visibleFrom == null) && !held.isEmpty();
+        return load == null && (behind || (complete || visibleFrom == null) && !held.isEmpty());
     }
 
     /** Si es la primera vez que se sabe de él: ni una edición ni un borrado. Hay que mirarlo antes de {@link #receive}. */

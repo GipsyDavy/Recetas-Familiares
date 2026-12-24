@@ -216,6 +216,7 @@ public class PrivateChatView extends VBox {
         // marshalizar al hilo de JavaFX antes de tocar el scene graph, igual que ChatView.
         context.getChatRepository().setConversationMessageListener(
                 message -> Platform.runLater(() -> onRealtimeMessage(message)));
+        context.getChatRepository().setConversationConnectedListener(() -> Platform.runLater(this::onConnected));
         var socket = context.getChatRepository().activeSocket();
         if (socket != null) {
             socket.subscribeConversation(conversation.conversationId());
@@ -251,6 +252,7 @@ public class PrivateChatView extends VBox {
         }
         context.getChatRepository().setActiveConversation(null);
         context.getChatRepository().setConversationMessageListener(null);
+        context.getChatRepository().setConversationConnectedListener(null);
     }
 
     /** Se cambia de cuenta, de familia o de servidor: no queda nada de lo que había a la vista ni a medias. */
@@ -305,12 +307,15 @@ public class PrivateChatView extends VBox {
                         privateChatRepository().loadHistory(scope, targetConversation, null, PrivateChatRepository.PAGE_SIZE);
                 Platform.runLater(() -> {
                     boolean follow = !log.isLoaded() || scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
-                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), page.hasMore())) {
+                    boolean joins = log.joins(page.nextBefore());
+                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), joins ? hasMoreOlder : page.hasMore())) {
                         return;
                     }
                     loadFailed = false;
-                    hasMoreOlder = page.hasMore();
-                    nextBefore = page.nextBefore();
+                    if (!joins) {
+                        hasMoreOlder = page.hasMore();
+                        nextBefore = page.nextBefore();
+                    }
                     updateLoadOlderBtn();
                     renderMessages();
                     statusLabel.setText("");
@@ -337,7 +342,7 @@ public class PrivateChatView extends VBox {
         });
     }
 
-    /** Ha llegado algo que solo el servidor sabe si se ve. */
+    /** Pide el historial si falta algo que solo tiene el servidor. */
     private void askIfNeeded() {
         if (log.needsHistory() && retry.getStatus() != Animation.Status.RUNNING) { // si ha fallado, ya se repetirá
             loadInitialHistory();
@@ -345,7 +350,7 @@ public class PrivateChatView extends VBox {
     }
 
     private void loadOlder() {
-        Object asked = !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoading();
+        Object asked = !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoadingOlder();
         if (asked == null) {
             return;
         }
@@ -375,12 +380,20 @@ public class PrivateChatView extends VBox {
                     }
                     loadOlderBtn.setDisable(false);
                     onStatus.accept("No se han podido cargar los mensajes anteriores. " + UserText.error(ex));
+                    askIfNeeded();
                 });
             }
         });
     }
 
     // ── Tiempo real ─────────────────────────────────────────────────────────────
+
+    private void onConnected() {
+        if (open) {
+            log.reconnected();
+            askIfNeeded();
+        }
+    }
 
     private void onRealtimeMessage(PrivateChatDtos.PrivateMessage message) {
         if (!open || message == null || message.id() == null || !message.conversationId().equals(conversationId)) {

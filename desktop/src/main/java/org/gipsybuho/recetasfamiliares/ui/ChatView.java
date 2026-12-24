@@ -393,15 +393,18 @@ public class ChatView extends VBox {
                     boolean follow = !log.isLoaded() || scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
                     List<ChatDtos.ChatMessage> items = page.items() != null ? page.items() : List.of();
                     List<ChatDtos.ChatMessage> newOnes = log.newOnes(items);
-                    if (!log.finishLoading(asked, items, page.hasMore())) {
+                    boolean joins = log.joins(page.nextBefore());
+                    if (!log.finishLoading(asked, items, joins ? hasMoreOlder : page.hasMore())) {
                         return;
                     }
                     loadFailed = false;
                     forgetHiddenUnread();
                     countUnread(newOnes); // el historial puede adelantarse al aviso
                     askWho(); // y resolver lo que esperaba a esta carga
-                    hasMoreOlder = page.hasMore();
-                    nextBefore = page.nextBefore();
+                    if (!joins) {
+                        hasMoreOlder = page.hasMore();
+                        nextBefore = page.nextBefore();
+                    }
                     updateLoadOlderBtn();
                     renderMessages();
                     updateStatusLabel();
@@ -428,7 +431,7 @@ public class ChatView extends VBox {
         });
     }
 
-    /** Ha llegado algo que solo el servidor sabe si se ve. */
+    /** Pide el historial si falta algo que solo tiene el servidor. */
     private void askIfNeeded() {
         if (log.needsHistory() && retry.getStatus() != Animation.Status.RUNNING) { // si ha fallado, ya se repetirá
             loadInitialHistory();
@@ -436,7 +439,7 @@ public class ChatView extends VBox {
     }
 
     private void loadOlder() {
-        Object asked = !hasMoreOlder || nextBefore == null ? null : log.startLoading();
+        Object asked = !hasMoreOlder || nextBefore == null ? null : log.startLoadingOlder();
         if (asked == null) {
             return;
         }
@@ -467,6 +470,7 @@ public class ChatView extends VBox {
                     }
                     loadOlderBtn.setDisable(false);
                     onStatus.accept("No se han podido cargar los mensajes anteriores. " + UserText.error(ex));
+                    askIfNeeded();
                 });
             }
         });
@@ -1007,6 +1011,10 @@ public class ChatView extends VBox {
     private void setConnected(boolean isConnected) {
         this.connected = isConnected;
         updateStatusLabel();
+        if (isConnected && !closed) {
+            log.reconnected();
+            askIfNeeded();
+        }
     }
 
     private void setSending(boolean isSending) {

@@ -421,6 +421,67 @@ class ChatLogTest {
         assertFalse(log.isLoading());
     }
 
+    @Test
+    void alVolverLaConexionHayQuePedirElHistorialUnaVez() {
+        load(message("a", T0, "Hola", 0));
+        assertFalse(log.needsHistory());
+
+        log.reconnected();
+        assertTrue(log.needsHistory());
+        Object asked = log.startLoading();
+        assertFalse(log.needsHistory(), "Ya se está pidiendo");
+        log.finishLoading(asked, List.of(message("b", T1, "Durante el corte", 0), message("a", T0, "Hola", 0)), false);
+
+        assertFalse(log.needsHistory());
+        assertEquals(List.of("Hola", "Durante el corte"), bodies());
+    }
+
+    /** Lo que responda la carga a medias puede ser de antes del corte. */
+    @Test
+    void siLaConexionVuelveDuranteUnaCargaSePideOtraVezAlAcabar() {
+        Object asked = log.startLoading();
+        log.reconnected();
+        assertFalse(log.needsHistory(), "Primero acaba la que hay");
+
+        log.finishLoading(asked, List.of(), false);
+
+        assertTrue(log.needsHistory());
+    }
+
+    @Test
+    void cargarLosAnterioresNoTraeLoQueSePerdioEnElCorte() {
+        loadPage(message("b", T1, "Hola", 0));
+        log.reconnected();
+
+        Object older = log.startLoadingOlder();
+        assertNull(log.startLoading(), "Una carga cada vez");
+        log.finishLoading(older, List.of(message("a", T0, "Anterior", 0)), false);
+
+        assertTrue(log.needsHistory());
+    }
+
+    @Test
+    void abrirOtraConversacionOlvidaElCorte() {
+        log.reconnected();
+
+        log.clear();
+
+        assertFalse(log.needsHistory());
+    }
+
+    @Test
+    void loRecienteEnlazaSiLoMasAntiguoDeLaPaginaYaSeVeia() {
+        log.sent(log.history(), message("b", T1, "Segundo", 0));
+        assertFalse(log.joins("b"), "Sin cargar no se sabe qué hay antes");
+        loadPage(message("c", T2, "Tercero", 0), message("b", T1, "Segundo", 0));
+
+        assertTrue(log.joins("b"));
+        assertFalse(log.joins("x"), "Entre medias puede haber más mensajes");
+        assertFalse(log.joins(null), "La página lo trae todo");
+        log.receive(message("a", T0, "Una foto que empezó antes", 0));
+        assertFalse(log.joins("b"), "Hay que buscarlo en las anteriores");
+    }
+
     /** Una página con otras anteriores sin cargar. */
     private void loadPage(ChatMessage... page) {
         assertTrue(log.finishLoading(log.startLoading(), List.of(page), true));
