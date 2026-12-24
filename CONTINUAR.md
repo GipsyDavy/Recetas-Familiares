@@ -7608,3 +7608,12 @@ DESPUES del `204`, en un comando aparte.
 - Nivel H. Al expulsar a alguien, el servidor corta su chat (cierre 1008) y rechaza sus suscripciones si vuelve. Antes se reconectaba cada 2 segundos sin fin. Ahora cada intento espera más, hasta 30 segundos, y la cuenta solo vuelve a empezar si la conexión aguantó 30 segundos.
 - Al recibir el corte o el rechazo se vuelve a leer la lista de familias: si queda otra, se pasa a ella; si no, se cierran los chats y se dice «Ya no estás en ninguna familia».
 - Validado: 600 pruebas, 0 fallos; 13 de 13 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. Sin probar con una expulsión en el servidor real.
+
+## 2026-12-24 - Sesión y cuentas en Android (6.2b)
+
+- Nivel H. Cada petición va con la sesión en la que se preparó: si esa persona sale, no se envía ni se repite con la cuenta de quien entre después. Vale también para renovar el token y para subir fotos.
+- Quedarse sin red, o que falle el servidor, justo al renovar el token ya no obliga a volver a entrar. Solo se cierra la sesión si el servidor la rechaza (400, 401 o 403).
+- Al entrar otra persona, vaciar la caché y anotarlo va junto y no se puede interrumpir a medias; lo que llegue tarde de la anterior no se guarda.
+- Cerrar sesión revoca el token en segundo plano. Un acceso a la vez: pulsar «Entrar» de nuevo descarta el anterior. Cambiar de servidor cierra antes la sesión; en ese caso el token no se revoca, para no enviarlo al servidor nuevo.
+- Validado: pruebas de sesión, sincronización y pantallas en verde; la suite completa se repite con el 6.2c, que va encima. Errores a propósito: 42 de 42 detectados. Semgrep y TruffleHog sin hallazgos.
+- Sin probar en un teléfono real ni contra el servidor real.

@@ -10,7 +10,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.DELETE
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange.EDIT_OF_DELETED
@@ -50,7 +49,7 @@ class DiscardedChangeTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
 

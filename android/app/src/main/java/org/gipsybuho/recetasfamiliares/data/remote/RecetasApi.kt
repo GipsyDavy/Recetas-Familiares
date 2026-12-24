@@ -26,6 +26,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.ConfirmPasswordResetReque
 import org.gipsybuho.recetasfamiliares.data.remote.dto.DeleteAccountRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EmailVerificationRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.LoginRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RefreshRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PasswordResetRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PageDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PresenceResponseDto
@@ -89,6 +90,10 @@ interface RecetasApi {
 
     @POST("api/v1/auth/login")
     suspend fun login(@Body request: LoginRequestDto): AuthResponseDto
+
+    /** Público: basta el token de renovación, que deja de valer. */
+    @POST("api/v1/auth/logout")
+    suspend fun logout(@Body request: RefreshRequestDto)
 
     // ── Ciclo de vida de cuenta (CRIT-2) ────────────────────────────────────
 

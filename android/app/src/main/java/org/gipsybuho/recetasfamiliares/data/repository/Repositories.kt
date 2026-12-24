@@ -3,9 +3,13 @@
 package org.gipsybuho.recetasfamiliares.data.repository
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
@@ -17,6 +21,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.core.during
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind
@@ -34,6 +39,8 @@ import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.SyncRow
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RefreshRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
@@ -426,42 +433,54 @@ private fun <T> SessionStore.familyScopedValueFlow(
 class AuthRepository(
     private val api: RecetasApi,
     private val sessionStore: SessionStore,
+    /** Vacía Room. Si falla, Room tiene que seguir como estaba. */
     private val clearLocalData: suspend () -> Unit
 ) {
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val isLoggedIn: Boolean
         get() = !sessionStore.accessToken.isNullOrBlank() && !sessionStore.familyId.isNullOrBlank()
 
     /** [server]: el que atiende este acceso. Si Room es de otro, se vacía aunque la persona coincida. */
     suspend fun login(email: String, password: String, server: String) {
         val response = api.login(LoginRequestDto(email.trim(), password))
-        val previousUser = sessionStore.lastKnownUserId
-        val previousServer = sessionStore.cacheServer
-        if (sessionStore.pendingWipe || (previousUser != null && previousUser != response.user.id) ||
-            (previousServer != null && previousServer != server)
-        ) {
-            sessionStore.invalidateCache()
-            clearLocalData()
-            sessionStore.pendingWipe = false
+        val session = sessionStore.cacheReplacement.withLock {
+            val previousUser = sessionStore.lastKnownUserId
+            val previousServer = sessionStore.cacheServer
+            if (sessionStore.pendingWipe || (previousUser != null && previousUser != response.user.id) ||
+                (previousServer != null && previousServer != server)
+            ) {
+                // Vaciar y anotarlo van juntos aunque se cancele el acceso. Se anota después: si no se pudo vaciar, lo que
+                // responda a lo anterior todavía vale.
+                withContext(NonCancellable) {
+                    clearLocalData()
+                    sessionStore.invalidateCache()
+                    sessionStore.pendingWipe = false
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            sessionStore.open(
+                server, response.accessToken, response.refreshToken, response.user.id, response.user.displayName, response.user.email
+            )
         }
-        sessionStore.cacheServer  = server
-        sessionStore.accessToken  = response.accessToken
-        sessionStore.refreshToken = response.refreshToken
-        sessionStore.userId       = response.user.id
-        sessionStore.displayName  = response.user.displayName
-        sessionStore.email        = response.user.email
-        try {
-            val families = api.families()
-            val active = families.firstOrNull { it.id == response.family.id }
-            sessionStore.setActiveFamily(response.family.id, active?.role)
+        val role = try {
+            api.families().firstOrNull { it.id == response.family.id }?.role
         } catch (e: CancellationException) {
+            sessionStore.clear(session)
             throw e
         } catch (_: Exception) {
-            sessionStore.setActiveFamily(response.family.id, null)
+            null
+        }
+        if (!sessionStore.during(session) { sessionStore.setActiveFamily(response.family.id, role) }) {
+            throw java.io.IOException("No se ha podido iniciar sesión. Prueba de nuevo.")
         }
     }
 
+    /** Aquí termina ya; el servidor se entera en segundo plano, si hay red, y el token de renovación deja de valer. */
     fun logout() {
+        val refreshToken = sessionStore.refreshToken
         sessionStore.clear()
+        if (!refreshToken.isNullOrBlank()) background.launch { runCatching { api.logout(RefreshRequestDto(refreshToken)) } }
     }
 
     // ── Ciclo de vida de cuenta (CRIT-2) ────────────────────────────────────
@@ -481,8 +500,9 @@ class AuthRepository(
 
     /** Borra (anonimiza) la cuenta autenticada; exige password actual. Limpia la sesion local. */
     suspend fun deleteAccount(password: String) {
+        val session = sessionStore.session
         api.deleteAccount(DeleteAccountRequestDto(password))
-        sessionStore.clear()
+        if (session != null) sessionStore.clear(session)
     }
 }
 
@@ -577,11 +597,11 @@ class FamilyMemberRepository(
         familyId: String,
         context: android.content.Context,
         uri: android.net.Uri
-    ): FamilyDto {
+    ): FamilyDto = sessionStore.asOneSession {
         val bytes = compressAvatarImage(context, uri)
         val body = bytes.toRequestBody("image/jpeg".toMediaType())
         val part = okhttp3.MultipartBody.Part.createFormData("file", "family-avatar.jpg", body)
-        return api.uploadFamilyAvatar(familyId, part)
+        api.uploadFamilyAvatar(familyId, part)
     }
 }
 
@@ -601,24 +621,26 @@ class RecipeRepository(
     val totalPages: Int get() = _totalPages
 
     suspend fun refresh() {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         val page = api.recipes(familyId, page = 0, size = 30)
         // Respuesta tardia de otra familia no debe pisar la paginacion activa.
         if (sessionStore.familyId == familyId) _totalPages = page.totalPages.coerceAtLeast(1)
-        saveUnlessNewer(page.items)
+        saveUnlessNewer(page.items, owner)
     }
 
     /** En una transacción: lo que se cambie entre leer lo que hay y guardar no se pisa. */
-    private suspend fun saveUnlessNewer(recipes: List<RecipeDto>) = transactor.run {
+    private suspend fun saveUnlessNewer(recipes: List<RecipeDto>, owner: CacheOwner) = transactor.runFor(owner, sessionStore) {
         val rows = recipes.map { it.toEntity() }
         database.recipeDao().upsertAll(rows.unlessNewerHere(database.recipeDao().findByIds(rows.map { it.id })))
     }
 
     suspend fun loadPage(pageNum: Int) {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         val page = api.recipes(familyId, page = pageNum, size = 30)
         if (sessionStore.familyId == familyId) _totalPages = page.totalPages.coerceAtLeast(1)
-        saveUnlessNewer(page.items)
+        saveUnlessNewer(page.items, owner)
     }
 
     /**
@@ -747,9 +769,10 @@ class StockRepository(
         sessionStore.familyScopedListFlow { familyId -> stockDao.observeStock(familyId) }
 
     suspend fun refresh() {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         val rows = api.stockItems(familyId).items.map { it.toEntity() }
-        transactor.run { stockDao.upsertAll(rows.unlessNewerHere(stockDao.findByIds(rows.map { it.id }))) }
+        transactor.runFor(owner, sessionStore) { stockDao.upsertAll(rows.unlessNewerHere(stockDao.findByIds(rows.map { it.id }))) }
     }
 
     private suspend fun liveItem(id: String, familyId: String): StockItemEntity? =
@@ -825,6 +848,21 @@ class RoomTransactor(private val database: RoomDatabase) : Transactor {
     override suspend fun <R> run(block: suspend () -> R): R = database.withTransaction(block)
 }
 
+/**
+ * De quién es lo que hay en Room, y qué contenido. No basta con la persona: cerrar la sesión vacía Room, y si vuelve a entrar
+ * con la misma cuenta, una respuesta anterior tomaría por borrado todo lo que ya no está.
+ */
+private data class CacheOwner(val userId: String, val cacheGeneration: Int)
+
+private fun SessionStore.cacheOwner(): CacheOwner? {
+    val generation = cacheGeneration // antes que la persona: si cambia entre medias, no coincidirá
+    return userId?.let { CacheOwner(it, generation) }
+}
+
+/** Para guardar en Room una respuesta del servidor: no se guarda si entretanto terminó la sesión de [owner]. */
+private suspend fun Transactor.runFor(owner: CacheOwner, sessionStore: SessionStore, block: suspend () -> Unit) =
+    run { if (sessionStore.cacheOwner() == owner) block() }
+
 /** El pull se cortó en el tope de páginas: el worker reintenta y sigue desde el avance guardado. */
 class IncompletePullException : java.io.IOException("Sincronización incompleta")
 
@@ -837,15 +875,13 @@ class SyncRepository(
     /** El worker y «Actualizar» comparten instancia: dos push con la misma cola se pisarían los ACK. */
     private val syncMutex = Mutex()
 
-    /**
-     * Quién sincroniza y sobre qué contenido de Room. No basta con la persona: cerrar la sesión vacía Room, y si
-     * vuelve a entrar con la misma cuenta, una respuesta anterior tomaría por borrado todo lo que ya no está.
-     */
-    private data class SyncSession(val userId: String, val cacheGeneration: Int)
-
-    private fun currentSession(): SyncSession? {
-        val generation = sessionStore.cacheGeneration // antes que la persona: si cambia entre medias, no coincidirá
-        return sessionStore.userId?.let { SyncSession(it, generation) }
+    /** Una sincronización a la vez, y toda con la sesión con la que empieza. */
+    private suspend fun syncing(block: suspend (familyId: String, session: CacheOwner) -> Unit) = syncMutex.withLock {
+        sessionStore.asOneSession {
+            val session = sessionStore.cacheOwner() ?: return@asOneSession
+            val familyId = sessionStore.familyId ?: return@asOneSession
+            block(familyId, session)
+        }
     }
 
     /** Avisos de la familia activa. */
@@ -854,24 +890,20 @@ class SyncRepository(
 
     suspend fun forgetDiscarded(seen: List<DiscardedChangeEntity>) = database.discardedChangeDao().forget(seen.map { it.occurrence })
 
-    private fun isCurrent(session: SyncSession): Boolean = currentSession() == session
+    private fun isCurrent(session: CacheOwner): Boolean = sessionStore.cacheOwner() == session
 
     /** Con la sesión caducada los ACK aún valen: Room es la misma y dicen sobre qué versión va lo que se editó después. */
-    private fun acceptsAcks(session: SyncSession): Boolean =
+    private fun acceptsAcks(session: CacheOwner): Boolean =
         sessionStore.cacheGeneration == session.cacheGeneration && sessionStore.userId.let { it == null || it == session.userId }
 
-    suspend fun pullOnce() = syncMutex.withLock {
-        val session = currentSession() ?: return@withLock
-        val familyId = sessionStore.familyId ?: return@withLock
-        pullOnce(familyId, session, protectPending = true)
-    }
+    suspend fun pullOnce() = syncing { familyId, session -> pullOnce(familyId, session, protectPending = true) }
 
     /** Opera SIEMPRE sobre la familia capturada por el llamador: si el usuario
      *  cambia de familia con un sync en vuelo, ni el cursor ni el pull sin
      *  proteccion pueden tocar la familia nueva. Devuelve false si la sesion
      *  cambio y se dejo a medias. */
     private suspend fun pullOnce(
-        familyId: String, session: SyncSession, protectPending: Boolean,
+        familyId: String, session: CacheOwner, protectPending: Boolean,
         from: String? = sessionStore.lastSyncTimeFor(familyId), maxPages: Int = MAX_PULL_PAGES,
         onPage: (SyncPullDto) -> Unit = {}
     ): Boolean {
@@ -917,7 +949,7 @@ class SyncRepository(
      * otro tocó. Si la fila que chocó no llega, quedó detrás del cursor y cada push repetiría el mismo
      * 409: se busca desde el principio. Lo pendiente que el servidor no cambió se conserva siempre.
      */
-    private suspend fun recoverFromConflict(familyId: String, session: SyncSession, sent: Map<String, Long>) {
+    private suspend fun recoverFromConflict(familyId: String, session: CacheOwner, sent: Map<String, Long>) {
         val cursor = sessionStore.lastSyncTimeFor(familyId)
         var explained = false
         pullOnce(familyId, session, protectPending = false, from = cursor) {
@@ -930,7 +962,7 @@ class SyncRepository(
 
     /** Devuelve si conservó alguna fila pendiente que el servidor también cambió, o null si la sesión ya no es la misma. */
     private suspend fun applyPullPage(
-        familyId: String, session: SyncSession, response: SyncPullDto, protectPending: Boolean, noticed: DownloadNotices
+        familyId: String, session: CacheOwner, response: SyncPullDto, protectPending: Boolean, noticed: DownloadNotices
     ): Boolean? =
         // Los pendientes se leen en la misma transacción que se escribe: una edición de la
         // pantalla entre medias no puede quedar pisada por la versión del servidor.
@@ -1074,7 +1106,7 @@ class SyncRepository(
      * cerrarse antes de saber si llegó. Devuelve lo que no estaba ya apuntado, o null si la sesión ya no es la misma.
      */
     private suspend fun rememberSent(
-        familyId: String, session: SyncSession, batch: PendingBatch
+        familyId: String, session: CacheOwner, batch: PendingBatch
     ): List<SentChangeEntity>? = transactor.run {
         // Dentro: mientras se leía Room pudo entrar otra persona, y el lote saldría con su sesión
         if (!isCurrent(session)) return@run null
@@ -1150,11 +1182,7 @@ class SyncRepository(
         return lists.conflict || items.conflict
     }
 
-    suspend fun pushThenPull() = syncMutex.withLock {
-        val session = currentSession() ?: return@withLock
-        val familyId = sessionStore.familyId ?: return@withLock
-        pushThenPullLocked(familyId, session)
-    }
+    suspend fun pushThenPull() = syncing { familyId, session -> pushThenPullLocked(familyId, session) }
 
     /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
     suspend fun hasPending(): Boolean {
@@ -1182,7 +1210,7 @@ class SyncRepository(
      * Tras actualizar desde la app anterior, antes de subir nada: una descarga completa dice qué filas
      * con versión 0 eran copias y cuáles cambios propios. Si falla, se repite entera la próxima vez.
      */
-    private suspend fun resolveLegacyCopies(familyId: String, session: SyncSession): Boolean {
+    private suspend fun resolveLegacyCopies(familyId: String, session: CacheOwner): Boolean {
         val dao = database.legacyCopyDao()
         if (!dao.exist(familyId, UNRESOLVED_SYNC_VERSION)) return true
         if (!pullOnce(familyId, session, protectPending = true, from = null, maxPages = MAX_FULL_PULL_PAGES)) return false
@@ -1332,7 +1360,7 @@ class SyncRepository(
      * Como [pullOnce], opera siempre sobre la familia y la persona capturadas por el llamador.
      * [retry]: segunda y última subida de esta sincronización, con lo que sigue siendo válido tras un 409 o un 400.
      */
-    private suspend fun pushThenPullLocked(familyId: String, session: SyncSession, retry: PendingBatch? = null) {
+    private suspend fun pushThenPullLocked(familyId: String, session: CacheOwner, retry: PendingBatch? = null) {
         if (retry == null && !resolveLegacyCopies(familyId, session)) return
 
         var batch = retry ?: readPendingBatch(familyId)
@@ -1426,7 +1454,7 @@ class SyncRepository(
         if (unmarked.isNotEmpty()) transactor.run { if (isCurrent(session)) database.favoriteRecipeDao().forgetUnsentDeletes(unmarked) }
     }
 
-    private suspend fun applyAcks(familyId: String, session: SyncSession, batch: PendingBatch, response: SyncPullDto) {
+    private suspend fun applyAcks(familyId: String, session: CacheOwner, batch: PendingBatch, response: SyncPullDto) {
         val (pendingRecipes, pendingRecipeDel) = batch.recipes
         val pendingIngredients = batch.ingredients
         val pendingSteps = batch.steps
@@ -1437,7 +1465,7 @@ class SyncRepository(
         val (pendingNotes, pendingNoteDelete) = batch.notes
         // Lectura del estado actual y escritura de los ACK en una transacción: una escritura de la
         // pantalla entre ambas quedaría pisada por un ACK calculado sobre la lectura anterior.
-        transactor.run {
+        sessionStore.cacheReplacement.withLock { transactor.run {
             // Dentro, como en el pull: tras vaciar Room, cada fila que falta parecería borrada a propósito.
             if (!acceptsAcks(session)) return@run
             val recipeAcks = response.recipes.orEmpty().map { it.toEntity() }
@@ -1517,7 +1545,7 @@ class SyncRepository(
             ))
             database.familyNoteDao().forgetUnsentDeletes(pendingNoteDelete.map { it.id } - noteAcks.map { it.id }.toSet())
             database.recipePhotoDao().upsertAll(response.recipePhotos.orEmpty().map { it.toEntity() })
-        }
+        } }
     }
 
     /**
@@ -1840,20 +1868,23 @@ class FamilyNoteRepository(
 class MenuItemRepository(
     private val api: RecetasApi,
     private val database: RecetasDatabase,
-    private val sessionStore: SessionStore
+    private val sessionStore: SessionStore,
+    private val transactor: Transactor
 ) {
     suspend fun assign(recipeId: String, plannedDate: String, mealType: String) {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
         val dto = api.assignMenuItem(familyId, AssignMenuItemRequestDto(recipeId, plannedDate, mealType))
-        database.menuItemDao().upsertAll(listOf(dto.toEntity()))
+        transactor.runFor(owner, sessionStore) { database.menuItemDao().upsertAll(listOf(dto.toEntity())) }
     }
 
     suspend fun remove(item: MenuItemEntity) {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         if (item.familyId != familyId) return
         api.removeMenuItem(familyId, item.id)
-        database.menuItemDao().upsertAll(listOf(item.copy(deleted = true)))
+        transactor.runFor(owner, sessionStore) { database.menuItemDao().upsertAll(listOf(item.copy(deleted = true))) }
     }
 }
 
@@ -1885,33 +1916,37 @@ class RecipeRatingRepository(
 class RecipePhotoRepository(
     private val api: RecetasApi,
     private val database: RecetasDatabase,
-    private val sessionStore: SessionStore
+    private val sessionStore: SessionStore,
+    private val transactor: Transactor
 ) {
     fun photosFor(recipeId: String): Flow<List<RecipePhotoEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.recipePhotoDao().observePhotos(recipeId, familyId) }
 
     suspend fun loadPhotos(recipeId: String) {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
         val dtos = api.photos(familyId, recipeId)
-        database.recipePhotoDao().upsertAll(dtos.filter { !it.deleted }.map { it.toEntity() })
+        transactor.runFor(owner, sessionStore) { database.recipePhotoDao().upsertAll(dtos.filter { !it.deleted }.map { it.toEntity() }) }
     }
 
     suspend fun upload(recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
         val requestFile = bytes.toRequestBody(contentType.toMediaType())
         val filePart = MultipartBody.Part.createFormData("file", "photo.jpg", requestFile)
         val captionPart = caption?.toRequestBody("text/plain".toMediaType())
         val dto = api.uploadPhoto(familyId, recipeId, filePart, captionPart)
-        database.recipePhotoDao().upsertAll(listOf(dto.toEntity()))
+        transactor.runFor(owner, sessionStore) { database.recipePhotoDao().upsertAll(listOf(dto.toEntity())) }
     }
 
     suspend fun delete(photo: RecipePhotoEntity) {
+        val owner = sessionStore.cacheOwner() ?: return
         val familyId = sessionStore.familyId ?: return
         if (database.recipeDao().findByIdForFamily(photo.recipeId, familyId) == null) return
         api.deletePhoto(familyId, photo.recipeId, photo.id)
-        database.recipePhotoDao().upsertAll(listOf(photo.copy(deleted = true)))
+        transactor.runFor(owner, sessionStore) { database.recipePhotoDao().upsertAll(listOf(photo.copy(deleted = true))) }
     }
 }
 

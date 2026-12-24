@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
@@ -43,6 +44,8 @@ import org.gipsybuho.recetasfamiliares.core.SoundEffect
 import org.gipsybuho.recetasfamiliares.core.SoundLevel
 import org.gipsybuho.recetasfamiliares.core.SoundPlayer
 import org.gipsybuho.recetasfamiliares.data.local.PendingRow
+import org.gipsybuho.recetasfamiliares.data.local.wipe
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
 import org.gipsybuho.recetasfamiliares.data.remote.ChatSocket
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatMessageDto
 import org.gipsybuho.recetasfamiliares.data.repository.CHAT_MAX_BODY_LENGTH
@@ -233,9 +236,14 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _userMessage = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
 
+    private var loginJob: Job? = null
+
+    /** Un acceso cada vez: pulsar otra vez «Entrar» descarta el anterior, que pudo pedirse con otros datos o a otro servidor. */
     fun login(email: String, password: String, onError: (String) -> Unit) {
-        viewModelScope.launch {
-            runCatching {
+        val previous = loginJob
+        loginJob = viewModelScope.launch {
+            try {
+                previous?.cancelAndJoin()
                 // Un wipe de logout aun en vuelo debe terminar antes de cargar
                 // la sesion nueva: si no, podria borrar datos recien sincronizados.
                 wipeJob?.join()
@@ -249,7 +257,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 _avatarUrl.value = container.sessionStore.avatarUrl
                 _isLoggedIn.value = true
                 refresh()
-            }.onFailure { onError(it.message ?: "No se pudo iniciar sesion") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e.message ?: "No se pudo iniciar sesion")
+            }
         }
     }
 
@@ -291,7 +303,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         container.sessionStore.pendingWipe = true
         container.sessionStore.invalidateCache()
         wipeJob = viewModelScope.launch(Dispatchers.IO) {
-            runCatching { container.database.clearAllTables() }
+            runCatching { container.database.wipe() }
                 .onSuccess { container.sessionStore.pendingWipe = false }
         }
     }
@@ -367,7 +379,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 closeChat()
                 container.authRepository.deleteAccount(password)
             }.onSuccess {
-                logout()
+                if (container.sessionStore.session == null) logout()
             }.onFailure {
                 val message = when ((it as? retrofit2.HttpException)?.code()) {
                     403 -> "Contraseña incorrecta"
@@ -393,33 +405,32 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             onError(ex.message ?: "URL de servidor no valida")
             return false
         }
-        val before = container.serverUrlStore.baseUrl
-        container.serverUrlStore.baseUrl = normalized
-        _serverBaseUrl.value = normalized
-        if (before != normalized && _isLoggedIn.value) {
-            container.sessionStore.clear()
-            wipeLocalCaches()
-            sessionEnded()
-        } else if (before != normalized && container.sessionStore.cacheServer == null) {
-            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
-            container.sessionStore.cacheServer = before
-        }
+        useServer(normalized) { container.serverUrlStore.baseUrl = normalized }
         return true
     }
 
-    fun resetServerBaseUrl() {
+    private fun useServer(url: String, save: () -> Unit) {
         val before = container.serverUrlStore.baseUrl
-        container.serverUrlStore.reset()
-        val after = container.serverUrlStore.baseUrl
-        _serverBaseUrl.value = after
-        if (before != after && _isLoggedIn.value) {
-            container.sessionStore.clear()
+        if (before == url) {
+            save()
+            return
+        }
+        // Antes de cambiarlo: ni un acceso a medias ni esta sesión pueden acabar en el servidor nuevo
+        loginJob?.cancel()
+        container.sessionStore.clear()
+        save()
+        _serverBaseUrl.value = url
+        if (_isLoggedIn.value) {
             wipeLocalCaches()
             sessionEnded()
-        } else if (before != after && container.sessionStore.cacheServer == null) {
+        } else if (container.sessionStore.cacheServer == null) {
             // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
             container.sessionStore.cacheServer = before
         }
+    }
+
+    fun resetServerBaseUrl() {
+        useServer(ServerUrlConfig.DEFAULT_API_BASE_URL) { container.serverUrlStore.reset() }
     }
 
     private fun clearFamilyScopedState() {
@@ -686,9 +697,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun toggleStockFilter() { _filterByStock.value = !_filterByStock.value }
 
     fun updateDisplayName(newName: String, onDone: () -> Unit, onError: (String) -> Unit) {
+        val account = account()
         viewModelScope.launch {
             runCatching { container.userRepository.updateDisplayName(newName) }
                 .onSuccess { response ->
+                    if (account() != account) return@onSuccess
                     _displayName.value = response.displayName
                     onDone()
                     _userMessage.emit("Nombre actualizado")
@@ -698,9 +711,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun uploadAvatar(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val account = account()
+        viewModelScope.launch {
             runCatching {
-                val response = container.userRepository.uploadAvatar(uri, context)
+                val response = withContext(Dispatchers.IO) { container.userRepository.uploadAvatar(uri, context) }
+                if (account() != account) return@launch
                 _avatarUrl.value = response.avatarUrl
                 _userMessage.emit("Foto de perfil actualizada")
             }.onFailure {
@@ -1262,10 +1277,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun launchUploadPhoto(context: Context, recipeId: String, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             runCatching {
-                val (bytes, contentType) = compressImage(context, uri)
-                container.recipePhotoRepository.upload(recipeId, bytes, contentType, null)
+                asOneSession {
+                    val (bytes, contentType) = compressImage(context, uri)
+                    container.recipePhotoRepository.upload(recipeId, bytes, contentType, null)
+                }
             }.onSuccess { _userMessage.emit("Foto añadida") }
              .onFailure { _userMessage.emit("Error al subir la foto") }
         }
@@ -1663,7 +1680,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
+                asOneSession {
                     val image = compressImage(context, uri)
                     container.privateChatRepository.sendImages(chat.familyId, chat.conversationId, text, listOf(image))
                 }
@@ -1850,7 +1867,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
+                asOneSession {
                     val image = compressImage(context, uri)
                     container.chatRepository.sendImages(chat.familyId, text, listOf(image))
                 }
@@ -2050,6 +2067,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         closePrivateChat()
         super.onCleared()
     }
+
+    /** Preparar una foto tarda: si la sesión termina entretanto, no se sube con la de otra persona. */
+    private suspend fun <T> asOneSession(block: suspend () -> T): T =
+        container.sessionStore.asOneSession { withContext(Dispatchers.IO) { block() } }
 
     private fun compressImage(context: Context, uri: Uri): Pair<ByteArray, String> {
         val maxDim = 1080

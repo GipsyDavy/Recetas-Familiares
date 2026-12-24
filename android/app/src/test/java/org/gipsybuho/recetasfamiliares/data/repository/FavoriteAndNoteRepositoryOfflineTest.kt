@@ -10,7 +10,6 @@ import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteDao
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeDao
@@ -27,7 +26,7 @@ import org.junit.Test
 class FavoriteAndNoteRepositoryOfflineTest {
 
     private val database = mockk<RecetasDatabase>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private val recipeDao = mockk<RecipeDao>()
     private val favoriteDao = mockk<FavoriteRecipeDao>()
     private val noteDao = mockk<FamilyNoteDao>()

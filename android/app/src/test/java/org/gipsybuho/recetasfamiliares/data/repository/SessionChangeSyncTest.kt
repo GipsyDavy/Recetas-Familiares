@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.data.repository
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -10,32 +11,51 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
+import io.mockk.spyk
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.ServerUrlStore
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.wipe
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthFamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthResponseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthUserDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.MenuItemDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.PageDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipePhotoDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RefreshRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
 import org.gipsybuho.recetasfamiliares.ui.RecetasViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.gipsybuho.recetasfamiliares.data.remote.RequestSession
+import org.gipsybuho.recetasfamiliares.data.remote.SessionCallFactory
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,6 +77,7 @@ class SessionChangeSyncTest {
     private lateinit var serverUrlStore: ServerUrlStore
     private lateinit var auth: AuthRepository
     private lateinit var sync: SyncRepository
+    private var wipe: suspend () -> Unit = { withContext(Dispatchers.IO) { database.wipe() } }
 
     @Before
     fun setUp() {
@@ -79,7 +100,7 @@ class SessionChangeSyncTest {
             val request = pushes.last()
             val version = pushes.size + 1L
             sent.complete(Unit)
-            answer.await()
+            withContext(Dispatchers.IO) { withTimeout(10_000) { answer.await() } } // si la prueba falla antes de contestar, que no se quede esperando
             pull(T2, request.stockItems.orEmpty().map {
                 StockItemDto(it.id, FAMILY_ID, it.name ?: "Leche", it.quantity, null, null, null, null, T0, T2, version, it.deleted)
             })
@@ -211,6 +232,210 @@ class SessionChangeSyncTest {
         assertEquals(false, sync.hasPending())
     }
 
+    /** Room sigue como estaba: lo que responda a la subida anterior todavía vale. */
+    @Test
+    fun `si no se puede vaciar al entrar otra persona no se pierde lo editado durante la subida`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+        val realWipe = wipe
+
+        sessionStore.clear()
+        wipe = { throw IOException("disco lleno") }
+        assertTrue(runCatching { logIn("user-2") }.isFailure)
+        assertEquals(null, sessionStore.session)
+        wipe = realWipe
+        answer.complete(Unit)
+        upload.join()
+        logIn("user-1")
+        sync.pushThenPull()
+
+        assertTheLaterEditWasUploaded()
+    }
+
+    @Test
+    fun `si la respuesta llega tras un vaciado fallido y volver a entrar tampoco se pierde`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+        val realWipe = wipe
+
+        sessionStore.clear()
+        wipe = { throw IOException("disco lleno") }
+        assertTrue(runCatching { logIn("user-2") }.isFailure)
+        wipe = realWipe
+        logIn("user-1")
+        answer.complete(Unit)
+        upload.join()
+        sync.pushThenPull()
+
+        assertTheLaterEditWasUploaded()
+    }
+
+    /** Con Room vacía y sin anotarlo, la respuesta tomaría por borrado lo que falta y lo borraría en el servidor. */
+    @Test
+    fun `si se descarta el acceso mientras se vacia queda anotado que se vacio`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+        val realWipe = wipe
+        lateinit var access: Job
+
+        sessionStore.clear()
+        wipe = { realWipe(); access.cancel() }
+        access = launch { logIn("user-2") }
+        access.join()
+        val opened = sessionStore.session
+        wipe = realWipe
+        answer.complete(Unit)
+        upload.join() // antes de comprobar nada: con la subida a medias la prueba no acabaría
+        assertEquals("no se llega a abrir", null, opened)
+        assertEquals(emptyList<StockItemEntity>(), stock())
+        logIn("user-1")
+        sync.pushThenPull()
+
+        assertEquals("solo la edición; ningún borrado", listOf(false), pushes.map { it.stockItems.orEmpty().single().deleted })
+    }
+
+    /** La respuesta espera a que acabe el vaciado; si no, vería Room vacía y todavía sin anotar. */
+    @Test
+    fun `la respuesta que llega durante el vaciado no toma por borrado lo que ya no esta`() = runTest {
+        val upload = givenAnUploadInFlightAndALaterEdit()
+        val realWipe = wipe
+
+        sessionStore.clear()
+        wipe = { realWipe(); answer.complete(Unit); withContext(Dispatchers.IO) { Thread.sleep(300) } }
+        logIn("user-2")
+        upload.join()
+
+        assertEquals(emptyList<StockItemEntity>(), stock())
+        assertEquals(false, sync.hasPending())
+    }
+
+    /** clearAllTables compacta el archivo después de borrar: si eso falla, Room ya está vacía. */
+    @Test
+    fun `un vaciado que falla con todo ya borrado cuenta como hecho`() = runTest {
+        logIn("user-1")
+        database.stockDao().upsertAll(listOf(milk(quantity = 5.0, updatedAt = T1)))
+        val failing = spyk(database)
+        every { failing.clearAllTables() } answers { throw SQLiteException("disco lleno") }
+
+        assertTrue("sin borrar, se avisa", withContext(Dispatchers.IO) { runCatching { failing.wipe() } }.exceptionOrNull() is SQLiteException)
+        withContext(Dispatchers.IO) { database.wipe() }
+        assertEquals(emptyList<StockItemEntity>(), stock())
+        withContext(Dispatchers.IO) { failing.wipe() }
+    }
+
+    /** Lo descargado para una persona no aparece en Room cuando ya ha salido, ni cuando ha entrado otra. */
+    @Test
+    fun `una descarga que llega tras cerrar la sesion no guarda nada`() = runTest {
+        val transactor = RoomTransactor(database)
+        val recipes = RecipeRepository(api, database, sessionStore, transactor)
+        val stock = StockRepository(api, database, sessionStore, transactor)
+        val menu = MenuItemRepository(api, database, sessionStore, transactor)
+        val photos = RecipePhotoRepository(api, database, sessionStore, transactor)
+        val recipeDto = RecipeDto("r-1", FAMILY_ID, "Sopa nueva", null, null, null, null, null, T0, T1, 2L, false)
+        val stockDto = StockItemDto("s-9", FAMILY_ID, "Sal", 1.0, null, null, null, null, T0, T0, 1L, false)
+        val menuDto = MenuItemDto("m-1", FAMILY_ID, "r-1", "Sopa", "2026-12-24", "DINNER", null, T0, T0, 1L, false)
+        val photoDto = RecipePhotoDto("p-1", "r-1", 0, "/p-1.jpg", null, null, null, null, T0, T0, 1L, false)
+        var meanwhile: suspend () -> Unit = {}
+        coEvery { api.recipes(any(), any(), any()) } coAnswers { meanwhile(); PageDto(listOf(recipeDto), 0, 30, 1L, 1) }
+        coEvery { api.stockItems(any(), any(), any()) } coAnswers { meanwhile(); PageDto(listOf(stockDto), 0, 30, 1L, 1) }
+        coEvery { api.assignMenuItem(any(), any()) } coAnswers { meanwhile(); menuDto }
+        coEvery { api.removeMenuItem(any(), any()) } coAnswers { meanwhile() }
+        coEvery { api.photos(any(), any()) } coAnswers { meanwhile(); listOf(photoDto) }
+        coEvery { api.uploadPhoto(any(), any(), any(), any()) } coAnswers { meanwhile(); photoDto }
+        coEvery { api.deletePhoto(any(), any(), any()) } coAnswers { meanwhile() }
+        val recipe = RecipeEntity("r-1", FAMILY_ID, "Sopa", null, null, null, null, null, T0, T0, 1L, false)
+        val planned = MenuItemEntity("m-1", FAMILY_ID, "r-1", "Sopa", "2026-12-24", "DINNER", null, T0, T0, 1L, false)
+        val photo = RecipePhotoEntity("p-1", "r-1", 0, "/p-1.jpg", null, null, null, null, T0, T0, 1L, false)
+        val downloads = listOf<Pair<String, suspend () -> Unit>>(
+            "recetas" to { recipes.refresh() }, "página de recetas" to { recipes.loadPage(1) }, "despensa" to { stock.refresh() },
+            "poner en el menú" to { menu.assign("r-1", "2026-12-24", "DINNER") }, "quitar del menú" to { menu.remove(planned) },
+            "fotos" to { photos.loadPhotos("r-1") }, "subir foto" to { photos.upload("r-1", ByteArray(1), "image/jpeg", null) },
+            "quitar foto" to { photos.delete(photo) }
+        )
+
+        for (next in listOf(null, "user-1", "user-2")) for ((name, download) in downloads) {
+            logIn("user-1")
+            database.recipeDao().upsertAll(listOf(recipe))
+            meanwhile = { logOut(); next?.let { logIn(it) } }
+
+            download()
+
+            assertEquals("$name, después $next", emptyList<String>(), rows())
+            logOut()
+        }
+        meanwhile = {}
+        for ((name, download) in downloads) {
+            logIn("user-1")
+            database.recipeDao().upsertAll(listOf(recipe))
+            val before = rows()
+            download()
+            assertNotEquals("$name se guarda si la sesión sigue", before, rows())
+            logOut()
+        }
+    }
+
+    /** Entre comprobar la sesión y preparar la petición puede entrar otra persona: no puede salir con su cuenta. */
+    @Test
+    fun `lo que pide una sincronizacion va con la sesion con la que empezo`() = runTest {
+        logIn("user-1")
+        val session = sessionStore.session
+        val calls = SessionCallFactory(OkHttpClient(), sessionStore)
+        var prepared: RequestSession? = null
+        coEvery { api.pullSync(any(), any(), any()) } coAnswers {
+            sessionStore.clear()
+            sessionStore.open("https://casa.example.test/", "otro", "otro", "user-2", null, null)
+            prepared = calls.newCall(Request.Builder().url("https://casa.example.test/").build()).request().tag(RequestSession::class.java)
+            throw IOException()
+        }
+
+        runCatching { sync.pullOnce() }
+
+        assertSame(session, prepared?.session)
+    }
+
+    @Test
+    fun `al salir se avisa al servidor con el token de esa sesion`() = runTest {
+        val revoked = CompletableDeferred<String>()
+        coEvery { api.logout(any()) } answers { revoked.complete(firstArg<RefreshRequestDto>().refreshToken) }
+        logIn("user-1")
+
+        auth.logout()
+
+        assertEquals(null, sessionStore.session)
+        assertEquals("r", withContext(Dispatchers.IO) { withTimeout(5_000) { revoked.await() } })
+    }
+
+    /** Si la sesión termina mientras se pide el papel en la familia, no queda la familia puesta sin sesión. */
+    @Test
+    fun `si la sesion termina antes de completar el acceso no se da por hecho`() = runTest {
+        coEvery { api.families() } answers { sessionStore.clear(); emptyList() }
+
+        assertTrue(runCatching { logIn("user-1") }.exceptionOrNull() is IOException)
+
+        assertEquals(null to null, sessionStore.familyId to sessionStore.session)
+        sessionStore.setActiveFamily(FAMILY_ID, "OWNER")
+        assertEquals("sin sesión no hay familia activa", null, sessionStore.familyIdFlow.value)
+    }
+
+    @Test
+    fun `si se descarta el acceso antes de completarlo no queda la sesion abierta`() = runTest {
+        val asked = CompletableDeferred<Unit>()
+        coEvery { api.families() } coAnswers { asked.complete(Unit); awaitCancellation() }
+        val access = launch { logIn("user-1") }
+        asked.await()
+
+        access.cancelAndJoin()
+
+        assertEquals(null to null, sessionStore.accessToken to sessionStore.session)
+    }
+
+    @Test
+    fun `borrar la cuenta no cierra la sesion de quien entra entretanto`() = runTest {
+        logIn("user-1")
+        coEvery { api.deleteAccount(any()) } coAnswers { sessionStore.clear(); logIn("user-2") }
+
+        auth.deleteAccount("x")
+
+        assertEquals("user-2", sessionStore.userId)
+    }
+
     /** Con el cursor avanzado y Room vacía, lo anterior no volvería a bajar. */
     @Test
     fun `tras cerrar la sesion una descarga anterior no deja su cursor`() = runTest {
@@ -272,7 +497,13 @@ class SessionChangeSyncTest {
         wipe()
     }
 
-    private suspend fun wipe() = withContext(Dispatchers.IO) { database.clearAllTables() }
+    private suspend fun rows(): List<String> = withContext(Dispatchers.IO) {
+        listOf("recipes", "stock_items", "menu_items", "recipe_photos").flatMap { table ->
+            database.query("SELECT id || ' ' || syncVersion || ' ' || deleted FROM $table", null).use { rows ->
+                generateSequence { if (rows.moveToNext()) "$table ${rows.getString(0)}" else null }.toList()
+            }
+        }
+    }
 
     private suspend fun stock() = database.stockDao().observeStock(FAMILY_ID).first()
 

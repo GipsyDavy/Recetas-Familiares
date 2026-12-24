@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
@@ -57,7 +56,7 @@ import retrofit2.Response
 class SyncRepositoryRoomTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private lateinit var database: RecetasDatabase
     private lateinit var repository: SyncRepository
     private var cursor: String? = null
@@ -391,7 +390,9 @@ class SyncRepositoryRoomTest {
             throw http(400)
         }
 
-        runCatching { syncWithChangeAfterComparing(milk) { database.stockDao().upsertAll(listOf(milk)) } }
+        val error = runCatching { syncWithChangeAfterComparing(milk) { database.stockDao().upsertAll(listOf(milk)) } }.exceptionOrNull()
+
+        assertEquals(400, (error as? HttpException)?.code())
 
         assertEquals(listOf(5.0, 7.0), sent)
     }
@@ -400,7 +401,9 @@ class SyncRepositoryRoomTest {
     fun `tras un 400 no se repite si se cambia de familia al leer lo pendiente`() = runTest {
         val milk = givenARejectedStockEdit()
 
-        runCatching { syncWithChangeAfterComparing(milk) { every { sessionStore.familyId } returns "fam-2" } }
+        val error = runCatching { syncWithChangeAfterComparing(milk) { every { sessionStore.familyId } returns "fam-2" } }.exceptionOrNull()
+
+        assertEquals(400, (error as? HttpException)?.code())
 
         coVerify(exactly = 1) { api.pushSync(any(), any()) }
     }

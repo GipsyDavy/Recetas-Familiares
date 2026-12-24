@@ -9,7 +9,9 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.core.during
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateUserRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import java.io.ByteArrayOutputStream
@@ -22,24 +24,27 @@ class UserRepository(
      *  Guarda el avatar en la sesion: la respuesta del login no lo trae, asi que
      *  sin esto solo se veria en el dispositivo donde se subio. */
     suspend fun me(): UserResponseDto {
+        val session = sessionStore.session
         val response = api.getMe()
-        sessionStore.avatarUrl = response.avatarUrl
+        sessionStore.during(session) { sessionStore.avatarUrl = response.avatarUrl }
         return response
     }
 
     suspend fun updateDisplayName(newName: String): UserResponseDto {
+        val session = sessionStore.session
         val response = api.updateMe(UpdateUserRequestDto(newName.trim()))
-        sessionStore.displayName = response.displayName
+        sessionStore.during(session) { sessionStore.displayName = response.displayName }
         return response
     }
 
-    suspend fun uploadAvatar(uri: Uri, context: Context): UserResponseDto {
+    suspend fun uploadAvatar(uri: Uri, context: Context): UserResponseDto = sessionStore.asOneSession {
+        val session = sessionStore.session
         val bytes = compressImage(context, uri)
         val requestBody = bytes.toRequestBody("image/jpeg".toMediaTypeOrNull())
         val part = MultipartBody.Part.createFormData("file", "avatar.jpg", requestBody)
         val response = api.uploadAvatar(part)
-        sessionStore.avatarUrl = response.avatarUrl
-        return response
+        sessionStore.during(session) { sessionStore.avatarUrl = response.avatarUrl }
+        response
     }
 
     private fun compressImage(context: Context, uri: Uri): ByteArray =

@@ -13,7 +13,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
@@ -56,7 +55,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     internal enum class Start { NEVER_MARKED, MARKED, REMOVED, MARKED_UNSEEN, REMOVED_UNSEEN }
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
     private lateinit var favorites: FavoriteRepository

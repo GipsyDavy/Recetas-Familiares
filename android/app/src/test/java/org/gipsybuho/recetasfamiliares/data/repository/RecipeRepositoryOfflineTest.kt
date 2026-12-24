@@ -12,7 +12,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeDao
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.RecipeDao
@@ -37,7 +36,7 @@ class RecipeRepositoryOfflineTest {
 
     private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private val recipeDao = mockk<RecipeDao>()
     private val ingredientDao = mockk<RecipeIngredientDao>()
     private val stepDao = mockk<RecipeStepDao>()

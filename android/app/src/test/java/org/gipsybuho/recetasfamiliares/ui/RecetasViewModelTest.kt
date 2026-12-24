@@ -1,5 +1,10 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import org.gipsybuho.recetasfamiliares.core.ServerUrlConfig
+import org.gipsybuho.recetasfamiliares.core.ServerUrlStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -832,6 +837,112 @@ class RecetasViewModelTest {
             )
             assertEquals("emma@example.test", viewModel.email.value)
         }
+
+    /** Tocar dos veces «Entrar», o corregir los datos sin esperar: vale lo último. */
+    @Test
+    fun `un segundo acceso descarta el primero`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel(loggedIn = false)
+        every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
+        val steps = mutableListOf<String>()
+        coEvery { authRepository.login(any(), any(), any()) } coAnswers {
+            val email = firstArg<String>()
+            steps += "pide $email"
+            try {
+                if (email == "mal@example.test") awaitCancellation()
+            } catch (e: CancellationException) {
+                steps += "descarta $email"
+                throw e
+            }
+        }
+        val errors = mutableListOf<String>()
+
+        viewModel.login("mal@example.test", "x") { errors += it }
+        advanceUntilIdle()
+        assertFalse(viewModel.isLoggedIn.value)
+        viewModel.login("emma@example.test", "x") { errors += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("pide mal@example.test", "descarta mal@example.test", "pide emma@example.test"), steps)
+        assertEquals("descartarlo no es un error que enseñar", emptyList<String>(), errors)
+        assertTrue(viewModel.isLoggedIn.value)
+    }
+
+    @Test
+    fun `elegir otro servidor descarta el acceso a medias antes de cambiar de direccion`() = runTest(mainDispatcherRule.dispatcher) {
+        for (choose in listOf<(RecetasViewModel) -> Unit>({ it.saveServerBaseUrl("https://otro.example.test") {} }, { it.resetServerBaseUrl() })) {
+            val viewModel = buildViewModel(loggedIn = false)
+            val steps = mutableListOf<String>()
+            var discarded = false
+            var url = "https://casa.example.test/"
+            val servers = mockk<ServerUrlStore>()
+            every { container.serverUrlStore } returns servers
+            every { servers.baseUrl } answers { url }
+            every { servers.baseUrl = any() } answers { steps += "dirección"; url = firstArg() }
+            every { servers.reset() } answers { steps += "dirección"; url = ServerUrlConfig.DEFAULT_API_BASE_URL }
+            every { sessionStore.clear() } answers { steps += "sesión" }
+            coEvery { authRepository.login(any(), any(), any()) } coAnswers { try { awaitCancellation() } finally { discarded = true } }
+            viewModel.login("emma@example.test", "x") { steps += it }
+            advanceUntilIdle()
+
+            choose(viewModel)
+            advanceUntilIdle()
+
+            assertTrue(discarded)
+            assertEquals(listOf("sesión", "dirección"), steps)
+            assertFalse(viewModel.isLoggedIn.value)
+            assertEquals(url, viewModel.serverBaseUrl.value)
+        }
+    }
+
+    /** Primero se cierra la sesión: su token no puede salir hacia el servidor nuevo. */
+    @Test
+    fun `con la sesion abierta elegir otro servidor la cierra antes de cambiar de direccion`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel()
+        every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
+
+        viewModel.saveServerBaseUrl("https://casa.example.test") {}
+        verify(exactly = 0) { sessionStore.clear() }
+        viewModel.saveServerBaseUrl("https://otro.example.test") {}
+
+        verifyOrder {
+            sessionStore.clear()
+            container.serverUrlStore.baseUrl = "https://otro.example.test/"
+        }
+        assertFalse(viewModel.isLoggedIn.value)
+    }
+
+    @Test
+    fun `el nombre que llega tras salir no se le pone a quien entra despues`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel()
+        every { container.userRepository } returns userRepository
+        every { sessionStore.userId } returns "u1"
+        val answer = CompletableDeferred<UserResponseDto>()
+        coEvery { userRepository.updateDisplayName(any()) } coAnswers { answer.await() }
+        var done = false
+
+        viewModel.updateDisplayName("Emma", { done = true }) {}
+        advanceUntilIdle()
+        viewModel.logout()
+        every { sessionStore.userId } returns "u2"
+        answer.complete(UserResponseDto("u1", "emma@example.test", "Emma", null, true))
+        advanceUntilIdle()
+
+        assertNull(viewModel.displayName.value)
+        assertFalse(done)
+    }
+
+    @Test
+    fun `borrar la cuenta solo cierra la sesion si no ha entrado otra persona`() = runTest(mainDispatcherRule.dispatcher) {
+        for (now in listOf(null, "la de otra persona")) {
+            val viewModel = buildViewModel()
+            every { sessionStore.session } returns now
+
+            viewModel.deleteAccount("x") {}
+            advanceUntilIdle()
+
+            assertEquals(now != null, viewModel.isLoggedIn.value)
+        }
+    }
 
     @Test
     fun `el avatar del servidor llega al perfil aunque no se haya subido en este dispositivo`() =
