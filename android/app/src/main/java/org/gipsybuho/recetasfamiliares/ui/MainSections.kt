@@ -43,15 +43,20 @@ import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 /** Menú de la semana y lista de la compra, en el mismo apartado. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlanScreen(modifier: Modifier, menu: @Composable () -> Unit, shopping: @Composable () -> Unit) {
-    var showShopping by rememberSaveable { mutableStateOf(false) }
+internal fun PlanScreen(
+    showShopping: Boolean,
+    onShowShopping: (Boolean) -> Unit,
+    modifier: Modifier,
+    menu: @Composable () -> Unit,
+    shopping: @Composable () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.xs)) {
             listOf("Menú", "Compra").forEachIndexed { index, label ->
                 SegmentedButton(
                     selected = showShopping == (index == 1),
-                    onClick = { showShopping = index == 1 },
+                    onClick = { onShowShopping(index == 1) },
                     shape = SegmentedButtonDefaults.itemShape(index, 2),
                     colors = boardSegments()
                 ) { Text(label) }

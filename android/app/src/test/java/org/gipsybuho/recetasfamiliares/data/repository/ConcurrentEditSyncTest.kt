@@ -208,7 +208,7 @@ class ConcurrentEditSyncTest {
     /** El servidor guarda tres decimales y sin espacios en los extremos: así vuelve lo que se subió. */
     @Test
     fun `lo cambiado en la compra tras una respuesta perdida no se pierde`() = runTest {
-        val shopping = ShoppingListRepository(database, sessionStore, RoomTransactor(database))
+        val shopping = ShoppingListRepository(database, sessionStore, RoomTransactor(database), api)
         val list = ShoppingListEntity("l-1", FAMILY_ID, "Primera ", null, null, null, false, T0, T1, -3L, false)
         val item = ShoppingListItemEntity("i-1", "l-1", 1, "Pan", 1.23456, null, true, " ", T0, T1, -3L, false)
         database.shoppingListDao().upsertAll(listOf(list))
@@ -962,7 +962,7 @@ class ConcurrentEditSyncTest {
         }
     }
 
-    private val shopping get() = ShoppingListRepository(database, sessionStore, RoomTransactor(database))
+    private val shopping get() = ShoppingListRepository(database, sessionStore, RoomTransactor(database), api)
 
     /** Un producto que el servidor tiene sin marcar en la versión 3 y que aquí se acaba de marcar. */
     private suspend fun pendingItem(): ShoppingListItemEntity {

@@ -44,6 +44,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.GenerateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EditPrivateMessageRequestDto
@@ -171,6 +172,12 @@ interface RecetasApi {
     suspend fun createShoppingList(
         @Path("familyId") familyId: String,
         @Body request: CreateShoppingListRequestDto
+    ): ShoppingListDto
+
+    @POST("api/v1/families/{familyId}/shopping-lists/generate-from-menu")
+    suspend fun generateShoppingList(
+        @Path("familyId") familyId: String,
+        @Body request: GenerateShoppingListRequestDto
     ): ShoppingListDto
 
     @PUT("api/v1/families/{familyId}/shopping-lists/{listId}")

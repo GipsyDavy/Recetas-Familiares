@@ -57,7 +57,7 @@ class ShoppingListRepositoryOfflineTest {
         coEvery { itemDao.maxPosition(any()) } returns null
         coEvery { itemDao.findByList(any()) } returns emptyList()
         coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 2L))
-        repository = ShoppingListRepository(database, sessionStore, transactor)
+        repository = ShoppingListRepository(database, sessionStore, transactor, mockk())
     }
 
     @Test

@@ -38,8 +38,10 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.GenerateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateFamilyRequestDto
@@ -1580,7 +1582,8 @@ class SyncRepository(
 class ShoppingListRepository(
     private val database: RecetasDatabase,
     private val sessionStore: SessionStore,
-    private val transactor: Transactor
+    private val transactor: Transactor,
+    private val api: RecetasApi
 ) {
     val shoppingLists: Flow<List<ShoppingListEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.shoppingListDao().observeShoppingLists(familyId) }
@@ -1607,6 +1610,17 @@ class ShoppingListRepository(
             id
         }
     }
+
+    /** La lista que ya se hizo con el menú de esa semana, si está en el teléfono. */
+    suspend fun listOfWeek(familyId: String, monday: LocalDate): ShoppingListEntity? =
+        listDao.observeShoppingLists(familyId).first()
+            .firstOrNull { it.plannedFrom == monday.toString() && it.plannedTo == monday.plusDays(6).toString() }
+
+    /** La hace el servidor con las recetas del menú de esa semana. Llega al teléfono al sincronizar. */
+    suspend fun generateFromMenu(familyId: String, monday: LocalDate, name: String): String =
+        api.generateShoppingList(
+            familyId, GenerateShoppingListRequestDto(name, monday.toString(), monday.plusDays(6).toString())
+        ).id
 
     suspend fun renameList(list: ShoppingListEntity, name: String): Boolean {
         val familyId = sessionStore.familyId ?: return false

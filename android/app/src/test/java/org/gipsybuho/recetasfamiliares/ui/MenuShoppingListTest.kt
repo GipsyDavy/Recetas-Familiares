@@ -1,0 +1,186 @@
+package org.gipsybuho.recetasfamiliares.ui
+
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.coVerifyOrder
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.gipsybuho.recetasfamiliares.MainDispatcherRule
+import org.gipsybuho.recetasfamiliares.core.AppContainer
+import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListDao
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.dto.GenerateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
+import java.io.IOException
+import java.time.LocalDate
+
+/** Hacer la lista de la compra con el menú de una semana. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MenuShoppingListTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val monday = LocalDate.of(2026, 12, 21)
+    private val activeFamily = MutableStateFlow<String?>("fam-a")
+    private val session = mockk<SessionStore>(relaxed = true) {
+        every { familyId } answers { activeFamily.value }
+        every { familyIdFlow } returns activeFamily
+        every { familyRoleFlow } returns MutableStateFlow("OWNER")
+    }
+    private val api = mockk<RecetasApi>(relaxed = true) {
+        coEvery { generateShoppingList(any(), any()) } returns mockk(relaxed = true) { every { id } returns "nueva" }
+    }
+    private var saved = listOf<ShoppingListEntity>()
+    private val lists = mockk<ShoppingListDao>(relaxed = true) {
+        every { observeShoppingLists("fam-a") } answers { flowOf(saved) }
+    }
+    private val shopping =
+        ShoppingListRepository(mockk { every { shoppingListDao() } returns lists }, session, mockk(), api)
+    private val container = mockk<AppContainer>(relaxed = true) {
+        every { sessionStore } returns session
+        every { recipeRepository.recipes } returns emptyFlow()
+        every { stockRepository.stockItems } returns emptyFlow()
+        every { shoppingListRepository } returns shopping
+        coEvery { syncRepository.syncUntilComplete() } returns true
+    }
+    private val viewModel by lazy { RecetasViewModel(container) }
+    private val messages = mutableListOf<String>()
+    private val opened = mutableListOf<String>()
+    private val existing = mutableListOf<String>()
+
+    private fun test(body: suspend TestScope.() -> Unit) = runTest(mainDispatcherRule.dispatcher) {
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        runCurrent()
+        body()
+    }
+
+    private fun make(another: Boolean = false) =
+        viewModel.makeShoppingListFromMenu(monday, another, onExisting = { existing += it.id }) { opened += it }
+
+    @Test
+    fun `el nombre lleva las fechas de la semana`() {
+        assertEquals("Menú del 21 al 27 de diciembre", menuShoppingListName(monday))
+        assertEquals("Menú del 28 de diciembre al 3 de enero", menuShoppingListName(LocalDate.of(2026, 12, 28)))
+    }
+
+    @Test
+    fun `sube lo pendiente, la pide y la descarga antes de abrirla`() = test {
+        make()
+        runCurrent()
+
+        val request = GenerateShoppingListRequestDto("Menú del 21 al 27 de diciembre", "2026-12-21", "2026-12-27")
+        coVerifyOrder {
+            container.syncRepository.syncUntilComplete()
+            api.generateShoppingList("fam-a", request)
+            container.syncRepository.syncUntilComplete()
+        }
+        assertEquals(listOf("nueva"), opened)
+        assertEquals(emptyList<String>(), messages)
+        assertEquals(false, viewModel.makingShoppingList.value)
+    }
+
+    @Test
+    fun `si la semana ya tiene lista, tambien la que acaba de llegar, se pregunta antes`() = test {
+        coEvery { container.syncRepository.syncUntilComplete() } answers {
+            saved = listOf(
+                list("otra-semana", "2026-12-14", "2026-12-20"), list("a-mano", null, null),
+                list("solo-empieza-igual", "2026-12-21", "2026-12-23"), list("solo-acaba-igual", "2026-12-25", "2026-12-27"),
+                list("hecha", "2026-12-21", "2026-12-27")
+            )
+            true
+        }
+
+        make()
+        runCurrent()
+        assertEquals(listOf("hecha"), existing)
+        assertEquals(emptyList<String>(), opened)
+        coVerify(exactly = 0) { api.generateShoppingList(any(), any()) }
+        assertEquals(false, viewModel.makingShoppingList.value)
+
+        make(another = true)
+        runCurrent()
+        assertEquals(listOf("nueva"), opened)
+        assertEquals(listOf("hecha"), existing)
+    }
+
+    @Test
+    fun `tocar dos veces no hace dos listas`() = test {
+        val sync = CompletableDeferred<Boolean>()
+        coEvery { container.syncRepository.syncUntilComplete() } coAnswers { sync.await() }
+        make()
+        make()
+        runCurrent()
+        assertEquals(true, viewModel.makingShoppingList.value)
+        sync.complete(true)
+        runCurrent()
+
+        coVerify(exactly = 1) { api.generateShoppingList(any(), any()) }
+    }
+
+    @Test
+    fun `cada fallo se explica y deja volver a probar`() = test {
+        coEvery { container.syncRepository.syncUntilComplete() } throws IOException("sin red")
+        make()
+        runCurrent()
+        coVerify(exactly = 0) { api.generateShoppingList(any(), any()) }
+
+        coEvery { container.syncRepository.syncUntilComplete() } returns true
+        coEvery { api.generateShoppingList(any(), any()) } throws HttpException(Response.error<Any>(403, "".toResponseBody()))
+        make()
+        runCurrent()
+        coEvery { api.generateShoppingList(any(), any()) } throws HttpException(Response.error<Any>(500, "".toResponseBody()))
+        make()
+        runCurrent()
+
+        assertEquals(listOf(MENU_LIST_NEEDS_NETWORK, FORBIDDEN_SHOPPING, MENU_LIST_FAILED), messages)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(false, viewModel.makingShoppingList.value)
+    }
+
+    @Test
+    fun `si se corta despues de hacerla no se dice que ha fallado`() = test {
+        coEvery { container.syncRepository.syncUntilComplete() } returns true andThenThrows IOException("sin red")
+
+        make()
+        runCurrent()
+
+        assertEquals(listOf(MENU_LIST_ON_ITS_WAY), messages)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun `si entretanto cambia la familia se hace en la que se veia y no se abre en la otra`() = test {
+        coEvery { api.generateShoppingList(any(), any()) } coAnswers {
+            activeFamily.value = "fam-b"
+            mockk(relaxed = true) { every { id } returns "nueva" }
+        }
+
+        make()
+        runCurrent()
+
+        coVerify(exactly = 1) { api.generateShoppingList("fam-a", any()) }
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(emptyList<String>(), messages)
+    }
+
+    private fun list(id: String, from: String?, to: String?) =
+        ShoppingListEntity(id, "fam-a", id, from, to, null, false, "2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", 1, false)
+}

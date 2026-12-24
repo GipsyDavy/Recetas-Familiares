@@ -81,7 +81,7 @@ class AppContainer(context: Context) {
     val recipeRepository = RecipeRepository(api, database, sessionStore, transactor)
     val stockRepository = StockRepository(api, database, sessionStore, transactor)
     val syncRepository = SyncRepository(api, database, sessionStore, transactor)
-    val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor)
+    val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor, api)
     val favoriteRepository = FavoriteRepository(database, sessionStore, transactor)
     val familyNoteRepository = FamilyNoteRepository(database, sessionStore, transactor)
     val recipePhotoRepository = RecipePhotoRepository(api, database, sessionStore)

@@ -52,7 +52,8 @@ object HelpContent {
             "Está en Planificar. Toca un hueco de la pizarra y elige la receta.",
             "La flecha de cada día despliega el desayuno y la merienda. Si está más clara, hay algo dentro.",
             "Toca un plato para ver su receta, añadir otro a la misma comida o quitarlo.",
-            "El menú es compartido: lo que planifiques lo ve toda la familia."
+            "El menú es compartido: lo que planifiques lo ve toda la familia.",
+            "Con «Generar lista de la compra», quien administra la familia junta los ingredientes de las recetas de esa semana en una lista. Se suman los que se repiten con la misma unidad."
         )),
 
         Section("🛒", "Lista de la compra", listOf(

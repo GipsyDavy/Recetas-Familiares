@@ -78,6 +78,7 @@ internal fun shellViewModel(steps: Flow<List<RecipeStepEntity>> = flowOf(emptyLi
     every { shoppingLists } returns MutableStateFlow(emptyList())
     every { notes } returns MutableStateFlow(emptyList())
     every { menuItems } returns MutableStateFlow(emptyList())
+    every { makingShoppingList } returns MutableStateFlow(false)
     every { discardedChanges } returns MutableStateFlow(emptyList())
     every { selectedTheme } returns MutableStateFlow(AppTheme.entries.first())
     every { themeMode } returns MutableStateFlow(ThemeMode.entries.first())

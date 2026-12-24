@@ -40,7 +40,7 @@ class FormOwnerTest {
     }
     private val stock = StockRepository(mockk(), database, sessionStore, transactor)
     private val notes = FamilyNoteRepository(database, sessionStore, transactor)
-    private val shopping = ShoppingListRepository(database, sessionStore, transactor)
+    private val shopping = ShoppingListRepository(database, sessionStore, transactor, mockk())
 
     @After
     fun tearDown() = database.close()

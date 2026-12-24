@@ -116,6 +116,9 @@ internal const val FORBIDDEN_NOTE =
     "Solo quien administra la familia puede cambiar las notas. Lo que has guardado se queda solo en este móvil."
 internal const val FORBIDDEN_DELETE =
     "Solo quien administra la familia puede borrar. Lo que has quitado sigue estando para los demás."
+internal const val MENU_LIST_NEEDS_NETWORK = "Para hacer la compra desde el menú hace falta conexión. Inténtalo cuando la tengas."
+internal const val MENU_LIST_FAILED = "No se ha podido hacer la lista de la compra. Inténtalo de nuevo en un momento."
+internal const val MENU_LIST_ON_ITS_WAY = "La lista ya está hecha. La verás en la compra cuando vuelva la conexión."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
@@ -126,6 +129,13 @@ private val shoppingListDateFormat: DateTimeFormatter =
 
 internal fun defaultShoppingListName(date: LocalDate): String =
     "Compra del " + date.format(shoppingListDateFormat)
+
+/** «Menú del 21 al 27 de diciembre», o con los dos meses si la semana los cruza. */
+internal fun menuShoppingListName(monday: LocalDate): String {
+    val sunday = monday.plusDays(6)
+    val start = if (monday.month == sunday.month) monday.dayOfMonth.toString() else monday.format(shoppingListDateFormat)
+    return "Menú del $start al ${sunday.format(shoppingListDateFormat)}"
+}
 
 class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -906,6 +916,51 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 if (e.code() == 403) _userMessage.emit(forbiddenMessage)
             } catch (e: Exception) {
                 // Queda pendiente: lo sube SyncWorker cuando haya red
+            }
+        }
+    }
+
+    private val _makingShoppingList = MutableStateFlow(false)
+    val makingShoppingList: StateFlow<Boolean> = _makingShoppingList.asStateFlow()
+
+    /**
+     * La lista la hace el servidor con lo que él tiene: antes se sube lo pendiente y después se descarga.
+     * Si la semana ya tiene una, se avisa con [onExisting] en vez de hacer otra, salvo que se pida con [another].
+     */
+    fun makeShoppingListFromMenu(
+        monday: LocalDate,
+        another: Boolean = false,
+        onExisting: (ShoppingListEntity) -> Unit = {},
+        onReady: (String) -> Unit
+    ) {
+        val family = container.sessionStore.familyId ?: return
+        if (_makingShoppingList.value) return
+        _makingShoppingList.value = true
+        viewModelScope.launch {
+            var created: String? = null
+            try {
+                container.syncRepository.syncUntilComplete()
+                val existing = if (another) null else container.shoppingListRepository.listOfWeek(family, monday)
+                if (existing == null) {
+                    created = container.shoppingListRepository.generateFromMenu(family, monday, menuShoppingListName(monday))
+                    container.syncRepository.syncUntilComplete()
+                }
+                if (isActive(family)) {
+                    if (existing != null) onExisting(existing) else created?.let(onReady)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isActive(family)) _userMessage.emit(
+                    when {
+                        created != null -> MENU_LIST_ON_ITS_WAY
+                        e is java.io.IOException -> MENU_LIST_NEEDS_NETWORK
+                        e is retrofit2.HttpException && e.code() == 403 -> FORBIDDEN_SHOPPING
+                        else -> MENU_LIST_FAILED
+                    }
+                )
+            } finally {
+                _makingShoppingList.value = false
             }
         }
     }

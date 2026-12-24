@@ -400,6 +400,11 @@ private fun ForgotPasswordDialog(
 internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
     // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
     var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
+    var planShowsShopping by rememberSaveable { mutableStateOf(false) }
+    var shoppingListToOpen by remember { mutableStateOf<String?>(null) }
+    fun openShoppingList(id: String) { shoppingListToOpen = id; planShowsShopping = true; tab = MainTab.PLAN }
+    val canEditShopping by viewModel.isAdmin.collectAsState()
+    val makingShoppingList by viewModel.makingShoppingList.collectAsState()
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -673,6 +678,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         onFullScreen = { recipeFullScreen = it }
                     )
                     MainTab.PLAN    -> PlanScreen(
+                        planShowsShopping, { planShowsShopping = it },
                         Modifier.padding(padding),
                         menu = {
                             MenuScreen(
@@ -684,10 +690,21 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                                 onNavigateToRecipe = { recipeId ->
                                     navigateToRecipeId = recipeId
                                     tab = MainTab.RECIPES
-                                }
+                                },
+                                canMakeShoppingList = canEditShopping,
+                                makingShoppingList = makingShoppingList,
+                                onMakeShoppingList = { monday, another, onExisting ->
+                                    viewModel.makeShoppingListFromMenu(monday, another, onExisting, ::openShoppingList)
+                                },
+                                onOpenShoppingList = ::openShoppingList
                             )
                         },
-                        shopping = { ShoppingListScreen(shoppingLists, Modifier, viewModel, snackbarHostState) }
+                        shopping = {
+                            ShoppingListScreen(
+                                shoppingLists, Modifier, viewModel, snackbarHostState,
+                                openListId = shoppingListToOpen, onListOpened = { shoppingListToOpen = null }
+                            )
+                        }
                     )
                     MainTab.PANTRY  -> StockList(
                         stockItems, Modifier.padding(padding), viewModel,
@@ -763,7 +780,9 @@ internal fun ShoppingListScreen(
     lists: List<ShoppingListEntity>,
     modifier: Modifier,
     viewModel: RecetasViewModel,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    openListId: String? = null,
+    onListOpened: () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
@@ -771,6 +790,9 @@ internal fun ShoppingListScreen(
     // El servidor solo deja escribir listas a OWNER y ADMIN: no se ofrece lo que rechazaría
     val canEdit by viewModel.isAdmin.collectAsState()
     var selectedListId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openListId) {
+        if (openListId != null) { selectedListId = openListId; onListOpened() }
+    }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
     var renaming by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var confirmDelete by remember { mutableStateOf<ShoppingListEntity?>(null) }
