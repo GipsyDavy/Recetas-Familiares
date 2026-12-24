@@ -28,7 +28,10 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
 - **Validado sobre `8fa8746`:** 294 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 204 recorridos con la ventana principal real y 68 con las vistas, contra un servidor simulado; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 21 de 21 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
 - **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Recetas, compra, notas, menú y despensa
   siguen usando la cuenta del momento.
-- **Siguiente paso:** ronda 1 de Codex, y la de Antigravity cuando tenga cuota (26 de diciembre por la noche). Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 1 sobre `8fa8746`:** Codex aprueba con reservas y da por cerrados R263 a R266. No dictamina la cuenta y la familia de cada operación ni la renovación del token: queda para Antigravity.
+  Quedan aplazados, y se corrigen en la tarea del menú lateral, que rehace esas pantallas: un mensaje ya visto puede volver a contar si se estaba vaciando el chat (R267), cambiar de tema y pulsar enseguida otro apartado
+  puede dejar a la vista Ajustes (R268), un aviso adelanta el reintento de una carga fallida (R269) y una conversación oculta puede pintar mensajes en segundo plano (R270).
+- **Siguiente paso:** ronda 1 de Antigravity, cuando tenga cuota (26 de diciembre por la noche). El encargo está en `.superpowers/revision-52`. Con ella favorable, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
