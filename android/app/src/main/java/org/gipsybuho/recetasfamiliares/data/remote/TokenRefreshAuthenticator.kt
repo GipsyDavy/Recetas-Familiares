@@ -35,7 +35,7 @@ class TokenRefreshAuthenticator(
         }
         // Solo se renueva la sesión con la que se pidió: la abierta ahora puede ser de otra persona
         val session = response.request.tag(RequestSession::class.java)?.session ?: return null
-        if (responseCount(response) >= 2) {
+        if (refusals(response) >= 2) {
             sessionStore.clear(session)
             return null
         }
@@ -92,12 +92,8 @@ class TokenRefreshAuthenticator(
         return url.scheme == api.scheme && url.host == api.host && url.port == api.port
     }
 
-    private fun responseCount(response: Response): Int {
-        var count = 1
-        var r = response.priorResponse
-        while (r != null) { count++; r = r.priorResponse }
-        return count
-    }
+    /** Veces que se ha rechazado el token: las redirecciones no cuentan. */
+    private fun refusals(response: Response): Int = generateSequence(response) { it.priorResponse }.count { it.code == 401 }
 
     private companion object {
         /** Respuestas con las que el servidor dice que esa sesión ya no vale. */

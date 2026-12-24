@@ -20,11 +20,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -163,23 +166,43 @@ internal fun FormProblem(problem: String?) {
     }
 }
 
-/** «Atrás» en un formulario: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. */
+/** El formulario que esté abierto. Quien vaya a quitarlo de la pantalla pasa por aquí. */
+internal class OpenForm {
+    var ask: ((then: () -> Unit) -> Unit)? = null
+
+    /** Hace [then], si no hay nada escrito que perder o si se acepta perderlo. */
+    fun leave(then: () -> Unit) = ask?.invoke(then) ?: then()
+}
+
+internal val LocalOpenForm = staticCompositionLocalOf { OpenForm() }
+
+/** Al salir de un formulario: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. Mientras está [busy] no se sale. */
 @Composable
-internal fun LeaveFormOnBack(typed: () -> Any, onLeave: () -> Unit) {
+internal fun AskBeforeLeavingForm(typed: () -> Any, onLeave: () -> Unit, busy: Boolean = false) {
     val opened = remember { typed() }
-    var asking by remember { mutableStateOf(false) }
-    BackHandler { if (typed() == opened) onLeave() else asking = true }
-    if (asking) {
+    var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val leave by rememberUpdatedState { then: () -> Unit ->
+        if (!busy) { if (typed() == opened) then() else asking = then }
+    }
+    val close by rememberUpdatedState(onLeave)
+    BackHandler { leave(close) }
+    val form = LocalOpenForm.current
+    DisposableEffect(form) {
+        val ask = { then: () -> Unit -> leave { close(); then() } }
+        form.ask = ask
+        onDispose { if (form.ask === ask) form.ask = null }
+    }
+    asking?.let { then ->
         AlertDialog(
-            onDismissRequest = { asking = false },
+            onDismissRequest = { asking = null },
             title = { Text("¿Salir sin guardar?") },
             text = { Text("Se perderá lo que has escrito.") },
             confirmButton = {
-                TextButton(onClick = { asking = false; onLeave() }) {
+                TextButton(onClick = { asking = null; then() }) {
                     Text("Salir sin guardar", color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Seguir editando") } }
+            dismissButton = { TextButton(onClick = { asking = null }) { Text("Seguir editando") } }
         )
     }
 }

@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -266,21 +267,33 @@ internal fun ChatSheet(
             )
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                failed && rows.isEmpty() -> RetryNote("No se han podido cargar los mensajes", calls.retry, Modifier.align(Alignment.Center))
-                loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                rows.isEmpty() -> BoardNote("Aún no hay mensajes", words.empty, Modifier.align(Alignment.Center))
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.md)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            // Lo que llega mientras la carga falla no puede parecer el chat entero
+            AnimatedVisibility(failed && rows.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.xl),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // El rótulo del día va dentro de su mensaje: así, al cargar más antiguos, la lista no pierde el sitio
-                    items(rows, key = { it.line.id }) { row ->
-                        Column(Modifier.animateItem().fillMaxWidth()) {
-                            row.day?.let { DayTag(it, Modifier.align(Alignment.CenterHorizontally)) }
-                            MessageRow(row, onEdit = { editing = row.line }, onDelete = { deleting = row.line }, onPicture = { viewing = it })
+                    Text("Faltan mensajes por cargar", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = calls.retry) { Text("Reintentar") }
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    failed && rows.isEmpty() -> RetryNote("No se han podido cargar los mensajes", calls.retry, Modifier.align(Alignment.Center))
+                    loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    rows.isEmpty() -> BoardNote("Aún no hay mensajes", words.empty, Modifier.align(Alignment.Center))
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.md)
+                    ) {
+                        // El rótulo del día va dentro de su mensaje: así, al cargar más antiguos, la lista no pierde el sitio
+                        items(rows, key = { it.line.id }) { row ->
+                            Column(Modifier.animateItem().fillMaxWidth()) {
+                                row.day?.let { DayTag(it, Modifier.align(Alignment.CenterHorizontally)) }
+                                MessageRow(row, onEdit = { editing = row.line }, onDelete = { deleting = row.line }, onPicture = { viewing = it })
+                            }
                         }
                     }
                 }

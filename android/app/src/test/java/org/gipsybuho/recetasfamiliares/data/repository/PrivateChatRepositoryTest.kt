@@ -66,9 +66,9 @@ class PrivateChatRepositoryTest {
             body = "Hola", attachments = emptyList(), createdAt = "2026-07-23T10:00:00Z",
             updatedAt = "2026-07-23T10:00:00Z", syncVersion = 1, deleted = false
         )
-        coEvery { api.sendPrivateMessage("fam-1", "c1", any()) } returns message
+        coEvery { api.sendPrivateMessage("fam-1", "c1", SendPrivateMessageRequestDto("id-1", "Hola")) } returns message
 
-        val result = repository.send("fam-1", "c1", "Hola")
+        val result = repository.send("fam-1", "c1", "Hola", "id-1")
 
         assertEquals("m1", result.id)
     }
@@ -77,7 +77,7 @@ class PrivateChatRepositoryTest {
     fun sendVacioLanzaIllegalArgument() = runTest {
 
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { repository.send("fam-1", "c1", "   ") }
+            runBlocking { repository.send("fam-1", "c1", "   ", "id-1") }
         }
     }
 
@@ -86,7 +86,7 @@ class PrivateChatRepositoryTest {
         val images = (1..6).map { byteArrayOf(1, 2, 3) to "image/jpeg" }
 
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { repository.sendImages("fam-1", "c1", "texto", images) }
+            runBlocking { repository.sendImages("fam-1", "c1", "texto", images, "id-1") }
         }
     }
 
@@ -107,7 +107,7 @@ class PrivateChatRepositoryTest {
         )
         coEvery { api.sendPrivateImageMessage("fam-1", "c1", any(), any(), any()) } returns message
 
-        val result = repository.sendImages("fam-1", "c1", "pie de foto", listOf(image))
+        val result = repository.sendImages("fam-1", "c1", "pie de foto", listOf(image), "id-1")
 
         assertEquals("https://recetas.test/uploads/dm/foo.jpg", result.attachments!![0].url)
         assertEquals("https://recetas.test/uploads/dm_thumbnails/foo.jpg", result.attachments!![0].thumbnailUrl)
@@ -118,7 +118,7 @@ class PrivateChatRepositoryTest {
         val images = listOf(byteArrayOf(1, 2, 3) to "image/gif")
 
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { repository.sendImages("fam-1", "c1", "texto", images) }
+            runBlocking { repository.sendImages("fam-1", "c1", "texto", images, "id-1") }
         }
     }
 
@@ -190,7 +190,7 @@ class PrivateChatRepositoryTest {
         )
         coEvery { api.sendPrivateMessage("fam-1", "c1", any()) } returns message
 
-        val result = repository.send("fam-1", "c1", "Mira")
+        val result = repository.send("fam-1", "c1", "Mira", "id-1")
 
         assertEquals("https://recetas.test/uploads/dm/foo.jpg", result.attachments!![0].url)
         assertEquals("https://recetas.test/uploads/dm_thumbnails/foo.jpg", result.attachments!![0].thumbnailUrl)
@@ -212,7 +212,7 @@ class PrivateChatRepositoryTest {
         )
         coEvery { api.sendPrivateMessage("fam-1", "c1", any()) } returns message
 
-        val result = repository.send("fam-1", "c1", "Mira")
+        val result = repository.send("fam-1", "c1", "Mira", "id-1")
 
         assertEquals("http://localhost:8080/uploads/chat/foo.jpg", result.attachments!![0].url)
         assertEquals("http://localhost:8080/uploads/chat_thumbnails/foo.jpg", result.attachments!![0].thumbnailUrl)

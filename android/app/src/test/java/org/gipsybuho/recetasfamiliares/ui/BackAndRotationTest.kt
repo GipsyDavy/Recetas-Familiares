@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -34,12 +36,14 @@ import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.repository.FormOwner
 import org.gipsybuho.recetasfamiliares.ui.theme.AppTheme
 import org.gipsybuho.recetasfamiliares.ui.theme.ThemeMode
 import org.gipsybuho.recetasfamiliares.core.SoundLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -298,6 +302,97 @@ class BackAndRotationTest {
 
         compose.onNodeWithText("Buscar en la despensa").assertDoesNotExist()
         compose.onNodeWithText("Recetario").assertExists()
+    }
+
+    /** «Atrás» no es la única salida: cualquiera que quite el formulario pregunta antes. */
+    @Test
+    fun `un formulario a medias pregunta tambien al irse por otro camino`() {
+        val exits = listOf<Pair<String, () -> Unit>>(
+            "Buscar en la despensa" to { compose.onNodeWithText("Despensa").performClick() },
+            "Los de casa" to { compose.onNodeWithContentDescription("Mi perfil", useUnmergedTree = true).performClick() },
+            "Buscar recetas, productos y notas" to { compose.onNodeWithContentDescription("Buscar en todo").performClick() },
+            "Escribe un mensaje…" to { compose.onNodeWithText("Chat familiar").performClick() }
+        )
+        every { viewModel.email } returns MutableStateFlow("yo@example.test")
+        every { viewModel.serverBaseUrl } returns MutableStateFlow("https://recetas.test/")
+        every { viewModel.emailVerified } returns MutableStateFlow(true)
+        every { viewModel.familyMembers } returns MutableStateFlow(emptyList())
+        every { viewModel.userRecipeRankings } returns MutableStateFlow(emptyList())
+        every { viewModel.familyInfo } returns MutableStateFlow(FamilyDto("fam-1", "Los de casa", role = "OWNER"))
+        every { viewModel.familyStats } returns MutableStateFlow(null)
+        show { key(form) { MainShell(viewModel) } }
+        for ((arrives, leave) in exits) {
+            compose.onNodeWithText("Familia").performClick()
+            compose.onNodeWithContentDescription("Nueva nota").performClick()
+            compose.onNode(hasText("Título") and hasSetTextAction()).performTextInput("Canela")
+
+            leave()
+            compose.onNodeWithText("Seguir editando").performClick()
+            compose.onNode(hasText("Canela") and hasSetTextAction()).assertExists()
+
+            leave()
+            compose.onNodeWithText("Salir sin guardar").performClick()
+            compose.waitForIdle()
+            compose.onNode(hasText("Canela") and hasSetTextAction()).assertDoesNotExist()
+            assertTrue(arrives, compose.onAllNodes(hasText(arrives)).fetchSemanticsNodes().isNotEmpty())
+            form++
+            compose.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `un formulario sin tocar deja irse sin preguntar`() {
+        show { MainShell(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+
+        compose.onNodeWithText("Despensa").performClick()
+
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
+    }
+
+    /** Lo escrito ya no está: volver a preguntar por ello confundiría. */
+    @Test
+    fun `un formulario ya cerrado no vuelve a preguntar`() {
+        show { MainShell(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+        compose.onNode(hasText("Título") and hasSetTextAction()).performTextInput("Canela")
+        back()
+        compose.onNodeWithText("Salir sin guardar").performClick()
+
+        compose.onNodeWithText("Despensa").performClick()
+
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
+    }
+
+    @Test
+    fun `mientras se guarda una receta tampoco se sale por la barra`() {
+        show { MainShell(viewModel) }
+        compose.onNodeWithContentDescription("Nueva receta").performClick()
+        compose.onNode(hasText("Título *") and hasSetTextAction()).performTextInput("Tarta")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guardar receta"))
+        compose.onNodeWithText("Guardar receta").performClick()
+
+        compose.onNodeWithText("Despensa").performClick()
+
+        compose.onNodeWithText("Guardar receta", substring = true).assertExists()
+        compose.onNodeWithText("Seguir editando").assertDoesNotExist()
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp")
+    fun `planificar desde la pizarra de hoy abre el menu aunque antes se viera la compra`() {
+        show { MainShell(viewModel) }
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Compra").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Compra").assertIsSelected()
+        compose.onNodeWithText("Recetas").performClick()
+
+        compose.onAllNodes(hasContentDescription("sin planificar", substring = true))[0].performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Menú").assertIsSelected()
     }
 
     /** Sincronizar vuelve a leer los pasos: si el tiempo del paso no cambia, la cuenta atrás sigue. */

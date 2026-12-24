@@ -118,6 +118,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestions
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
@@ -315,10 +316,21 @@ internal fun RecipeDetail(
             onConfirm = { confirmingDelete = false; onDelete() }
         )
     }
+    var deletingPhoto by remember { mutableStateOf<RecipePhotoEntity?>(null) }
+    deletingPhoto?.let { photo ->
+        ConfirmDelete(
+            title = "¿Eliminar foto?",
+            text = "Se eliminará de la receta para toda la familia.",
+            onDismiss = { deletingPhoto = null },
+            onConfirm = { deletingPhoto = null; viewModel.deletePhoto(photo) }
+        )
+    }
     if (showMenu) {
         RecipeMenu(
             recipe, ingredients, steps, viewModel, context,
             onAddPhoto = { photoPicker.launch("image/*") },
+            // Con más de una, se borran en la tira de fotos
+            onDeletePhoto = photos.singleOrNull()?.let { photo -> { deletingPhoto = photo } },
             onEdit = { onEdit(ingredients, steps) }, onDelete = { confirmingDelete = true },
             onDismiss = { showMenu = false }
         )
@@ -491,7 +503,7 @@ internal fun IngredientLine(
                     },
                     Modifier.weight(1f), color = ink, style = type.bodyLarge
                 )
-                if (missing && onAddToList != null && !ready) {
+                if (pantry != PantryState.HOME && onAddToList != null && !ready) {
                     TextButton(
                         onAddToList, enabled = !listed, contentPadding = PaddingValues(horizontal = 8.dp),
                         colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.onSurfaceVariant)
@@ -544,6 +556,7 @@ private fun RecipeMenu(
     viewModel: RecetasViewModel,
     context: Context,
     onAddPhoto: () -> Unit,
+    onDeletePhoto: (() -> Unit)?,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -578,6 +591,7 @@ private fun RecipeMenu(
             } else {
                 entry("Editar", Icons.Filled.Edit, action = onEdit)
                 entry("Añadir foto", Icons.Outlined.PhotoCamera, action = onAddPhoto)
+                onDeletePhoto?.let { entry("Eliminar foto", Icons.Filled.Delete, action = it) }
                 entry("Compartir", Icons.Filled.Share) { shareRecipe(context, recipe, ingredients, steps) }
                 entry("Buscar en la web", Icons.Filled.Search) { searchRecipeOnWeb(context, recipe.title) }
                 if (copyTargets.isNotEmpty()) {

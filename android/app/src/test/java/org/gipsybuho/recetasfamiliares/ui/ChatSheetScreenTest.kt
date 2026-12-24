@@ -177,9 +177,26 @@ class ChatSheetScreenTest {
         loading = false
         compose.onNodeWithText("Reintentar").performClick()
         assertEquals(listOf("retry"), done)
+        compose.onNodeWithText("Faltan mensajes por cargar").assertDoesNotExist()
+        failed = false
         lines = listOf(line("1", "luis", "Hola"))
         compose.onNodeWithText("Reintentar").assertDoesNotExist()
         compose.onNodeWithText("Hola").assertExists()
+    }
+
+    /** Un mensaje que llega mientras la carga falla no puede parecer el chat entero. */
+    @Test
+    fun siSoloSeVeLoQueHaLlegadoDespuesSeDiceQueFalta() {
+        failed = true
+        lines = listOf(line("1", "luis", "Hola"))
+        show()
+        compose.onNodeWithText("Hola").assertExists()
+        compose.onNodeWithText("Faltan mensajes por cargar").assertExists()
+        compose.onNodeWithText("Reintentar").performClick()
+        assertEquals("retry", done.last())
+        failed = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Faltan mensajes por cargar").assertDoesNotExist()
     }
 
     @Test

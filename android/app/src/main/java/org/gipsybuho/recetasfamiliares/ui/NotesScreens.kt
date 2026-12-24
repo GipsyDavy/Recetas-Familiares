@@ -272,7 +272,7 @@ internal fun NoteForm(
     // Al cambiar algo, el motivo ya no habla de lo que hay escrito
     LaunchedEffect(title, body, pinned) { problem = null }
 
-    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, onLeave = onCancel)
+    AskBeforeLeavingForm(typed = { Triple(title, body, pinned) }, onLeave = onCancel)
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initialTitle.isEmpty()) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.headlineSmall)

@@ -199,6 +199,24 @@ class RequestSessionTest {
         assertNull(store.accessToken)
     }
 
+    /** Una redirección no es un intento de renovar. */
+    @Test
+    fun `un 401 tras una redireccion renueva la sesion en vez de cerrarla`() {
+        logIn("ana")
+        answer = { path, token ->
+            when {
+                path == "/datos" -> 307 to "{}"
+                path == "/api/v1/auth/refresh" -> 200 to tokens("ana-2")
+                token == "ana-2" -> 200 to "{}"
+                else -> 401 to "{}"
+            }
+        }
+
+        assertEquals(200, get().code)
+
+        assertEquals("ana-2", store.accessToken)
+    }
+
     /** Antes, quedarse sin red justo al renovar obligaba a volver a entrar. */
     @Test
     fun `si la renovacion falla por la red o el servidor la sesion sigue abierta`() {
@@ -245,7 +263,7 @@ class RequestSessionTest {
                 requests += "$path $token"
                 val (code, body) = answer(path, token)
                 if (code != CUT.first) it.getOutputStream().write(
-                    "HTTP/1.1 $code X\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray()
+                    "HTTP/1.1 $code X\r\nConnection: close\r\n${if (code == 307) "Location: /otro\r\n" else ""}Content-Length: ${body.length}\r\n\r\n$body".toByteArray()
                 )
             }
         }

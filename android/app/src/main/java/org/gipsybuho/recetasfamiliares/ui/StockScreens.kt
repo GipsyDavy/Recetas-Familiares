@@ -309,7 +309,7 @@ internal fun StockForm(
     // Al cambiar algo, el motivo ya no habla de lo que hay escrito
     LaunchedEffect(name, quantity, unit, expiresAt, lowStockThreshold, note) { problem = null }
 
-    LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
+    AskBeforeLeavingForm(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
 
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial?.expiresAt?.take(10)?.let {

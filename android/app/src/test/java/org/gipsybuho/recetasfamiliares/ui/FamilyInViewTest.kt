@@ -32,11 +32,14 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateInboxPingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageExportDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageHistoryDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SendChatMessageRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.SendPrivateMessageRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UserResponseDto
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1104,8 +1107,7 @@ class FamilyInViewTest {
         viewModel.openPrivateChat("c-1")
         opened.forEach { it.connected(true) }
         runCurrent()
-        coVerify(exactly = 1) { api.chatMessages(A, any(), any()) }
-        coVerify(exactly = 1) { api.privateMessages(A, "c-1", any(), any()) }
+        assertEquals(emptyList<String>(), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
         opened.forEach { it.connected(false) }
         answerBoth()
 
@@ -1114,6 +1116,109 @@ class FamilyInViewTest {
 
         assertEquals(listOf("m-2"), viewModel.chatMessages.value.map { it.id })
         assertEquals(listOf("p-2"), viewModel.privateMessages.value.map { it.id })
+    }
+
+    @Test
+    fun `pulsar Enviar dos veces no manda dos mensajes`() = test {
+        val sent = CompletableDeferred<Unit>()
+        coEvery { api.sendChatMessage(A, any()) } coAnswers { sent.await(); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", any()) } coAnswers { sent.await(); privateMessage("p-1", "c-1") }
+        openBoth()
+
+        repeat(2) { sayHello() }
+        sent.complete(Unit)
+        runCurrent()
+
+        coVerify(exactly = 1) { api.sendChatMessage(A, any()) }
+        coVerify(exactly = 1) { api.sendPrivateMessage(A, "c-1", any()) }
+        assertEquals(2, delivered)
+    }
+
+    /** Si se cortó al contestar, el servidor ya lo tiene: con el mismo id lo devuelve en vez de guardar otro. */
+    @Test
+    fun `volver a enviar lo que ha fallado lleva el mismo id`() = test {
+        val inFamily = mutableListOf<SendChatMessageRequestDto>()
+        val inPrivate = mutableListOf<SendPrivateMessageRequestDto>()
+        var cut = true
+        coEvery { api.sendChatMessage(A, capture(inFamily)) } answers { if (cut) throw java.io.IOException("sin red"); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", capture(inPrivate)) } answers { if (cut) throw java.io.IOException("sin red"); privateMessage("p-1", "c-1") }
+        openBoth()
+
+        sayHello()
+        cut = false
+        sayHello()
+        sayHello()
+
+        for (ids in listOf(inFamily.map { it.id }, inPrivate.map { it.id })) {
+            assertEquals(3, ids.size)
+            assertEquals("El reintento es el mismo mensaje", ids[0], ids[1])
+            assertNotEquals("Decir lo mismo otra vez es otro mensaje", ids[1], ids[2])
+        }
+        assertNotEquals(inFamily[0].id, inPrivate[0].id)
+    }
+
+    /** Lo que falló quedó atrás: repetir esas palabras más tarde es decirlas otra vez, y tiene que llegar. */
+    @Test
+    fun `si el chat ha seguido, lo mismo es otro mensaje`() = test {
+        val inFamily = mutableListOf<SendChatMessageRequestDto>()
+        val inPrivate = mutableListOf<SendPrivateMessageRequestDto>()
+        var cut = false
+        coEvery { api.sendChatMessage(A, capture(inFamily)) } answers { if (cut) throw java.io.IOException("sin red"); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", capture(inPrivate)) } answers { if (cut) throw java.io.IOException("sin red"); privateMessage("p-1", "c-1") }
+        coEvery { api.deleteChatMessage(A, "m-1") } returns message("m-1", A)
+        coEvery { api.deletePrivateMessage(A, "c-1", "p-1") } returns privateMessage("p-1", "c-1")
+        openBoth()
+        val goesOn = listOf(
+            { viewModel.sendChat("Otra cosa"); viewModel.sendPrivateMessage("Otra cosa") },
+            { viewModel.deleteChatMessage(message("m-1", A)); viewModel.deletePrivateMessage(privateMessage("p-1", "c-1")) },
+            { viewModel.clearChat(); viewModel.clearPrivateChat() }
+        )
+
+        for ((n, next) in goesOn.withIndex()) {
+            cut = true
+            sayHello()
+            cut = false
+            next()
+            runCurrent()
+            sayHello()
+            for (ids in listOf(inFamily.filter { it.body == "Hola" }.map { it.id }, inPrivate.filter { it.body == "Hola" }.map { it.id })) {
+                assertEquals(2 * (n + 1), ids.size)
+                assertEquals("${n + 1}: ninguno se confunde con otro", ids.size, ids.toSet().size)
+            }
+        }
+    }
+
+    /** Lo enviado en un chat no tiene que ver con lo que falló en otro. */
+    @Test
+    fun `seguir hablando en otro chat no olvida lo que ha fallado`() = test {
+        val inPrivate = mutableListOf<SendPrivateMessageRequestDto>()
+        var cut = true
+        coEvery { api.sendChatMessage(A, any()) } returns message("m-1", A)
+        coEvery { api.sendPrivateMessage(A, "c-1", capture(inPrivate)) } answers { if (cut) throw java.io.IOException("sin red"); privateMessage("p-1", "c-1") }
+        openBoth()
+
+        sayHello()
+        cut = false
+        viewModel.sendChat("Otra cosa")
+        runCurrent()
+        sayHello()
+
+        assertEquals(1, inPrivate.map { it.id }.toSet().size)
+    }
+
+    private var delivered = 0
+
+    private fun TestScope.openBoth() {
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        opened.forEach { it.connected(true) }
+        runCurrent()
+    }
+
+    private fun TestScope.sayHello() {
+        viewModel.sendChat("Hola") { delivered++ }
+        viewModel.sendPrivateMessage("Hola") { delivered++ }
+        runCurrent()
     }
 
     /** Ni un momento: si después no se pudiera volver a cargar, se quedaría ahí. */
@@ -1209,6 +1314,184 @@ class FamilyInViewTest {
         change()
 
         assertEquals(emptyList<String>(), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
+    }
+
+    /** Puede ser de antes de vaciar el chat: hasta que el servidor no lo enseñe, no se ve, y menos si la carga falla. */
+    @Test
+    fun `un cambio en un mensaje que no se tiene no se ve mientras carga ni si la carga falla`() = test {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { api.chatMessages(A, any(), any()) } coAnswers { gate.await(); throw java.io.IOException() }
+        coEvery { api.privateMessages(A, "c-1", any(), any()) } coAnswers { gate.await(); throw java.io.IOException() }
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+
+        opened[0].message(message("m-1", A).copy(body = "Editado", updatedAt = LATER, syncVersion = 2))
+        opened[1].privateMessage(privateMessage("p-1", "c-1").copy(body = "Editado", updatedAt = LATER, syncVersion = 2))
+        assertEquals(emptyList<String>(), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
+        assertEquals(true to true, viewModel.chatFailed.value to viewModel.privateChatFailed.value)
+    }
+
+    @Test
+    fun `un mensaje nuevo que se edita mientras carga el historial no se pierde`() = test {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { api.chatMessages(A, any(), any()) } coAnswers { gate.await(); ChatHistoryDto(emptyList(), false) }
+        coEvery { api.privateMessages(A, "c-1", any(), any()) } coAnswers { gate.await(); PrivateMessageHistoryDto(emptyList(), false) }
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+
+        opened[0].message(message("m-1", A))
+        opened[0].message(message("m-1", A).copy(body = "Editado", updatedAt = LATER, syncVersion = 2))
+        opened[1].privateMessage(privateMessage("p-1", "c-1"))
+        opened[1].privateMessage(privateMessage("p-1", "c-1").copy(body = "Editado", updatedAt = LATER, syncVersion = 2))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("Editado", "Editado"), viewModel.chatMessages.value.map { it.body } + viewModel.privateMessages.value.map { it.body })
+    }
+
+    /** Lo que responde a esa carga puede ser de antes del corte. */
+    @Test
+    fun `si la conexion se corta y vuelve mientras carga el historial tambien se trae lo que falta`() = test {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { api.chatMessages(A, any(), any()) } coAnswers { gate.await(); ChatHistoryDto(emptyList(), false) }
+        coEvery { api.privateMessages(A, "c-1", any(), any()) } coAnswers { gate.await(); PrivateMessageHistoryDto(emptyList(), false) }
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        for (connected in listOf(true, false, true)) opened.forEach { it.connected(connected) }
+        runCurrent()
+        answerBoth()
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("m-2", "p-2"), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
+        coVerify(exactly = 2) { api.chatMessages(A, any(), any()) }
+        coVerify(exactly = 2) { api.privateMessages(A, "c-1", any(), any()) }
+    }
+
+    @Test
+    fun `si la conexion se corta y vuelve mientras cargan los anteriores tambien se trae lo que falta`() = test {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { api.privateMessages(A, "c-1", null, any()) } returns PrivateMessageHistoryDto(listOf(privateMessage("p-1", "c-1")), true, "p-1")
+        coEvery { api.privateMessages(A, "c-1", "p-1", any()) } coAnswers { gate.await(); PrivateMessageHistoryDto(emptyList(), false) }
+        viewModel.openPrivateChat("c-1")
+        opened.single().connected(true)
+        runCurrent()
+        viewModel.loadOlderPrivateChat()
+        runCurrent()
+        opened.single().connected(false)
+        opened.single().connected(true)
+        runCurrent()
+        coEvery { api.privateMessages(A, "c-1", null, any()) } returns PrivateMessageHistoryDto(listOf(privateMessage("p-1", "c-1"), privateMessage("p-2", "c-1")), true, "p-1")
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("p-1", "p-2"), viewModel.privateMessages.value.map { it.id })
+        assertEquals("sin perder por dónde iban los anteriores", false, viewModel.privateChatHasMoreOlder.value)
+    }
+
+    @Test
+    fun `lo que llega entre pedir el historial y conectar se ve`() = test {
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        answerBoth()
+
+        opened.forEach { it.connected(true) }
+        runCurrent()
+
+        assertEquals(listOf("m-2", "p-2"), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
+    }
+
+    /** La respuesta puede ser anterior al cambio. */
+    @Test
+    fun `un cambio en un mensaje anterior que llega mientras se pide vale`() = test {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { api.chatMessages(A, null, any()) } returns ChatHistoryDto(listOf(message("m-2", A)), true, "m-2")
+        coEvery { api.chatMessages(A, "m-2", any()) } coAnswers { gate.await(); ChatHistoryDto(listOf(message("m-1", A)), false) }
+        coEvery { api.privateMessages(A, "c-1", null, any()) } returns PrivateMessageHistoryDto(listOf(privateMessage("p-2", "c-1")), true, "p-2")
+        coEvery { api.privateMessages(A, "c-1", "p-2", any()) } coAnswers { gate.await(); PrivateMessageHistoryDto(listOf(privateMessage("p-1", "c-1")), false) }
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        viewModel.loadOlderChat()
+        viewModel.loadOlderPrivateChat()
+        runCurrent()
+
+        opened[0].message(message("m-1", A).copy(body = "Editado", updatedAt = LATER, syncVersion = 2))
+        opened[1].privateMessage(privateMessage("p-1", "c-1").copy(body = "Editado", updatedAt = LATER, syncVersion = 2))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals("Editado", viewModel.chatMessages.value.single { it.id == "m-1" }.body)
+        assertEquals("Editado", viewModel.privateMessages.value.single { it.id == "p-1" }.body)
+    }
+
+    @Test
+    fun `si falla traer lo perdido en un corte se vuelve a intentar`() = test {
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        opened.forEach { it.connected(true) }
+        runCurrent()
+        coEvery { api.chatMessages(A, any(), any()) } throws java.io.IOException()
+        coEvery { api.privateMessages(A, "c-1", any(), any()) } throws java.io.IOException()
+        repeat(2) { opened.forEach { it.connected(false); it.connected(true) } }
+        runCurrent()
+        answerBoth()
+
+        testScheduler.advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(listOf("m-2", "p-2"), viewModel.chatMessages.value.map { it.id } + viewModel.privateMessages.value.map { it.id })
+        testScheduler.advanceTimeBy(60_000)
+        runCurrent()
+        // La de abrir, la de conectar, la fallida y la que lo trae. Ni una por cada aviso de conexión, ni más después
+        coVerify(exactly = 4) { api.chatMessages(A, any(), any()) }
+        coVerify(exactly = 4) { api.privateMessages(A, "c-1", any(), any()) }
+    }
+
+    /** Dos envíos de antes de vaciar que se confirman después piden recargar dos veces, y pueden contestarse al revés. */
+    @Test
+    fun `si se recarga dos veces vale la ultima aunque la primera falle despues`() = test {
+        val sent = CompletableDeferred<Unit>()
+        coEvery { api.sendChatMessage(A, any()) } coAnswers { sent.await(); message("m-1", A) }
+        coEvery { api.sendPrivateMessage(A, "c-1", any()) } coAnswers { sent.await(); privateMessage("p-1", "c-1") }
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        opened.forEach { it.connected(true) }
+        runCurrent()
+        repeat(2) { viewModel.sendChat("Hola $it"); viewModel.sendPrivateMessage("Hola $it") }
+        runCurrent()
+        viewModel.clearChat()
+        viewModel.clearPrivateChat()
+        runCurrent()
+        val first = CompletableDeferred<Unit>()
+        var chats = 0
+        var privates = 0
+        coEvery { api.chatMessages(A, any(), any()) } coAnswers {
+            if (chats++ == 0) { first.await(); throw java.io.IOException() }
+            ChatHistoryDto(listOf(message("m-2", A)), true, "m-2")
+        }
+        coEvery { api.privateMessages(A, "c-1", any(), any()) } coAnswers {
+            if (privates++ == 0) { first.await(); throw java.io.IOException() }
+            PrivateMessageHistoryDto(listOf(privateMessage("p-2", "c-1")), true, "p-2")
+        }
+
+        sent.complete(Unit)
+        runCurrent()
+        assertEquals("se han pedido las dos", 2 to 2, chats to privates)
+        first.complete(Unit)
+        runCurrent()
+
+        checkBothLoaded()
     }
 
     private fun TestScope.failToOpenBoth() {

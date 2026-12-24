@@ -16,7 +16,6 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateInboxPingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SendChatMessageRequestDto
-import java.util.UUID
 
 const val CHAT_MAX_BODY_LENGTH = 2_000
 const val CHAT_MAX_IMAGE_ATTACHMENTS = 5
@@ -40,18 +39,19 @@ class ChatRepository(
         return history.copy(items = history.items.map(::normalizeAttachments))
     }
 
-    suspend fun send(family: String, body: String): ChatMessageDto {
+    suspend fun send(family: String, body: String, id: String): ChatMessageDto {
         val text = body.trim()
         require(text.isNotEmpty()) { "Chat message body is blank" }
         require(text.length <= CHAT_MAX_BODY_LENGTH) { "Chat message body is too long" }
-        val request = SendChatMessageRequestDto(id = UUID.randomUUID().toString(), body = text)
+        val request = SendChatMessageRequestDto(id = id, body = text)
         return normalizeAttachments(api.sendChatMessage(family, request))
     }
 
     suspend fun sendImages(
         family: String,
         body: String?,
-        images: List<Pair<ByteArray, String>>
+        images: List<Pair<ByteArray, String>>,
+        id: String
     ): ChatMessageDto {
         val text = body?.trim().orEmpty()
         require(text.length <= CHAT_MAX_BODY_LENGTH) { "Chat message body is too long" }
@@ -67,9 +67,9 @@ class ChatRepository(
                 bytes.toRequestBody(safeContentType.toMediaType())
             )
         }
-        val id = UUID.randomUUID().toString().toRequestBody(TEXT_PLAIN)
+        val idPart = id.toRequestBody(TEXT_PLAIN)
         val bodyPart = text.takeIf { it.isNotEmpty() }?.toRequestBody(TEXT_PLAIN)
-        return normalizeAttachments(api.sendChatImageMessage(family, id, bodyPart, parts))
+        return normalizeAttachments(api.sendChatImageMessage(family, idPart, bodyPart, parts))
     }
 
     suspend fun edit(family: String, messageId: String, body: String): ChatMessageDto {

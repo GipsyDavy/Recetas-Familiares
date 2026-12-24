@@ -74,7 +74,7 @@ class AppContainer(context: Context) {
         .build()
         .create(RecetasApi::class.java)
 
-    val authRepository = AuthRepository(api, sessionStore) {
+    val authRepository = AuthRepository(api, sessionStore, { database.pendingSyncDao().hasAny() }) {
         // Cambio de usuario en el mismo dispositivo: la cache local es del
         // usuario anterior; los datos maestros viven en el servidor.
         withContext(Dispatchers.IO) { database.wipe() }

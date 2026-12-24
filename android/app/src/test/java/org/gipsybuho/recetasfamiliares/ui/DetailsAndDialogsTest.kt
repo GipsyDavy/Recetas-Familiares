@@ -103,6 +103,29 @@ class DetailsAndDialogsTest {
         }
     }
 
+    /** Con una sola foto no hay tira de fotos: se borra desde el menú de la receta. */
+    @Test
+    fun borrarLaUnicaFotoDeUnaRecetaPregunta() {
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        asksBeforeDeleting("¿Eliminar foto?", { verify(exactly = it) { viewModel.deletePhoto(photo) } }) {
+            compose.onNodeWithContentDescription("Más opciones").performClick()
+            compose.onNodeWithText("Eliminar foto").performSemanticsAction(SemanticsActions.OnClick)
+        }
+    }
+
+    /** Quien no lleva la despensa también puede apuntar lo que necesita. */
+    @Test
+    fun conLaDespensaVaciaSePuedeApuntarUnIngrediente() {
+        every { viewModel.stockItems } returns MutableStateFlow(emptyList())
+        every { viewModel.ingredientsFor(any()) } returns
+            flowOf(listOf(org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity("i1", "r1", 0, "Canela", null, null, null, T0, T0, 1L, false)))
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+
+        compose.onNodeWithContentDescription("Añadir Canela a la lista de la compra").performSemanticsAction(SemanticsActions.OnClick)
+
+        verify(exactly = 1) { viewModel.addMissingToShopping("Canela", null, null) }
+    }
+
     @Test
     fun borrarMiValoracionPregunta() {
         compose.setContent {
