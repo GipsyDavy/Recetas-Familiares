@@ -6,9 +6,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import org.gipsybuho.recetasfamiliares.BuildConfig
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.local.wipe
 import org.gipsybuho.recetasfamiliares.data.remote.AuthInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.DynamicBaseUrlInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.SessionCallFactory
 import org.gipsybuho.recetasfamiliares.data.remote.TokenRefreshAuthenticator
 import org.gipsybuho.recetasfamiliares.data.repository.LEGACY_SYNC_VERSION
 import org.gipsybuho.recetasfamiliares.data.repository.UNRESOLVED_SYNC_VERSION
@@ -67,7 +69,7 @@ class AppContainer(context: Context) {
 
     private val api: RecetasApi = Retrofit.Builder()
         .baseUrl(retrofitBaseUrl)
-        .client(httpClient)
+        .callFactory(SessionCallFactory(httpClient, sessionStore))
         .addConverterFactory(GsonConverterFactory.create())
         .build()
         .create(RecetasApi::class.java)
@@ -75,17 +77,17 @@ class AppContainer(context: Context) {
     val authRepository = AuthRepository(api, sessionStore) {
         // Cambio de usuario en el mismo dispositivo: la cache local es del
         // usuario anterior; los datos maestros viven en el servidor.
-        withContext(Dispatchers.IO) { database.clearAllTables() }
+        withContext(Dispatchers.IO) { database.wipe() }
     }
     private val transactor = RoomTransactor(database)
     val recipeRepository = RecipeRepository(api, database, sessionStore, transactor)
     val stockRepository = StockRepository(api, database, sessionStore, transactor)
     val syncRepository = SyncRepository(api, database, sessionStore, transactor)
-    val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor)
+    val shoppingListRepository = ShoppingListRepository(database, sessionStore, transactor, api)
     val favoriteRepository = FavoriteRepository(database, sessionStore, transactor)
     val familyNoteRepository = FamilyNoteRepository(database, sessionStore, transactor)
-    val recipePhotoRepository = RecipePhotoRepository(api, database, sessionStore)
-    val menuItemRepository = MenuItemRepository(api, database, sessionStore)
+    val recipePhotoRepository = RecipePhotoRepository(api, database, sessionStore, transactor)
+    val menuItemRepository = MenuItemRepository(api, database, sessionStore, transactor)
     val recipeRatingRepository = RecipeRatingRepository(api, sessionStore)
     val userRepository = UserRepository(api, sessionStore)
     val updateRepository = UpdateRepository(api)

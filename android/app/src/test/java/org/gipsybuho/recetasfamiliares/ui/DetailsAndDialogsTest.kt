@@ -1,0 +1,360 @@
+package org.gipsybuho.recetasfamiliares.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import io.mockk.every
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Borrar pregunta antes, la búsqueda abre lo que se pulsa y un formulario no se cierra hasta que se ha guardado. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class DetailsAndDialogsTest {
+
+    // La versión 2 pone las corrutinas en cola, como en el móvil
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val lentils = recipe("r1", "Lentejas")
+    private val stew = recipe("r2", "Lentejas de la abuela")
+    private val rice = StockItemEntity("s1", "fam-1", "Arroz", null, null, null, null, "Del pueblo", T0, T0, 1L, false)
+    private val note = FamilyNoteEntity("n1", "fam-1", null, null, "Secreto", "Más canela", false, T0, T0, 1L, false)
+    private val myRating = RecipeRatingDto("v1", "r1", "yo", "Yo", 4, "Muy rica", T0, T0, 1L, false)
+    private val photo = RecipePhotoEntity("f1", "r1", 0, "", null, "Foto del plato", null, null, "", "", 1L, false)
+    private val ana = FamilyMemberDto("ana", "Ana", "ana@example.test", role = "MEMBER")
+    private val viewModel = shellViewModel().apply {
+        every { recipes } returns MutableStateFlow(listOf(lentils, stew))
+        every { filteredRecipes } returns MutableStateFlow(listOf(lentils)) // con el filtro de la despensa puesto
+        every { stockItems } returns MutableStateFlow(listOf(rice))
+        every { notes } returns MutableStateFlow(listOf(note))
+        every { photosFor(any()) } returns flowOf(listOf(photo))
+        every { recipeRatings } returns MutableStateFlow(listOf(myRating))
+        every { myUserId } returns "yo"
+        every { isAdmin } returns MutableStateFlow(true)
+        every { displayName } returns MutableStateFlow("Yo")
+        every { email } returns MutableStateFlow("yo@example.test")
+        every { avatarUrl } returns MutableStateFlow(null)
+        every { serverBaseUrl } returns MutableStateFlow("https://recetas.test/")
+        every { emailVerified } returns MutableStateFlow(false)
+        every { familyMembers } returns MutableStateFlow(listOf(ana))
+        every { userRecipeRankings } returns MutableStateFlow(emptyList())
+        every { familyInfo } returns MutableStateFlow(FamilyDto("fam-1", "Los de casa", role = "OWNER"))
+        every { familyStats } returns MutableStateFlow(null)
+    }
+
+    // ── Borrar ──
+
+    @Test
+    fun borrarUnaRecetaPregunta() {
+        every { viewModel.recipeRatings } returns MutableStateFlow(emptyList()) // su «Eliminar» se confunde con el del menú
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        asksBeforeDeleting("¿Eliminar receta?", { verify(exactly = it) { viewModel.deleteRecipe(lentils) } }) {
+            compose.onNodeWithContentDescription("Más opciones").performClick()
+            compose.onNodeWithText("Eliminar").performSemanticsAction(SemanticsActions.OnClick)
+        }
+        compose.onNodeWithContentDescription("Más opciones").assertDoesNotExist()
+    }
+
+    @Test
+    fun borrarUnaFotoPregunta() {
+        compose.setContent { PhotoThumbnail(photo, onDelete = { viewModel.deletePhoto(photo) }) }
+        asksBeforeDeleting("¿Eliminar foto?", { verify(exactly = it) { viewModel.deletePhoto(photo) } }) {
+            compose.onNodeWithContentDescription("Foto del plato").performSemanticsAction(SemanticsActions.OnLongClick)
+            compose.onNodeWithText("Eliminar foto").performClick()
+        }
+    }
+
+    @Test
+    fun borrarMiValoracionPregunta() {
+        compose.setContent {
+            RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, _, _ -> }, onDelete = { viewModel.deleteRating("r1", it) })
+        }
+        asksBeforeDeleting("¿Eliminar tu valoración?", { verify(exactly = it) { viewModel.deleteRating("r1", "v1") } }) {
+            compose.onNodeWithText("Eliminar").performClick()
+        }
+    }
+
+    @Test
+    fun borrarUnArticuloPregunta() {
+        compose.setContent { StockList(listOf(rice), Modifier, viewModel) }
+        compose.onNodeWithText("Arroz").performClick()
+        asksBeforeDeleting("¿Quitar de la despensa?", { verify(exactly = it) { viewModel.deleteStockItem(rice) } }) {
+            compose.onNodeWithText("Eliminar").performClick()
+        }
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
+    }
+
+    @Test
+    fun borrarUnaNotaPregunta() {
+        compose.setContent { NotesScreen(listOf(note), Modifier, viewModel) }
+        compose.onNodeWithText("Secreto").performClick()
+        asksBeforeDeleting("¿Eliminar nota?", { verify(exactly = it) { viewModel.deleteNote(note) } }) {
+            compose.onNodeWithText("Eliminar").performClick()
+        }
+        compose.onNodeWithText("Buscar notas").assertExists()
+    }
+
+    /** Antes se quedaba apartada, con el fondo rojo a la vista, aunque no se hubiera borrado. */
+    @Test
+    fun cancelarTrasDeslizarDevuelveLaTarjetaASuSitio() {
+        var tab by mutableStateOf("despensa")
+        compose.setContent {
+            if (tab == "despensa") StockList(listOf(rice), Modifier, viewModel) else NotesScreen(listOf(note), Modifier, viewModel)
+        }
+        for ((name, card, question) in listOf(
+            Triple("despensa", "Arroz", "¿Quitar de la despensa?"), Triple("notas", "Secreto", "¿Eliminar nota?")
+        )) {
+            tab = name
+            compose.waitForIdle()
+            val before = compose.onNodeWithText(card).fetchSemanticsNode().positionInRoot.x
+            compose.onNodeWithText(card).performTouchInput { swipeLeft() }
+            compose.onNodeWithText(question).assertExists()
+
+            compose.onNodeWithText("Cancelar").performClick()
+
+            compose.onNodeWithText(question).assertDoesNotExist()
+            assertEquals(before, compose.onNodeWithText(card).fetchSemanticsNode().positionInRoot.x)
+        }
+        verify(exactly = 0) { viewModel.deleteStockItem(any()); viewModel.deleteNote(any()) }
+    }
+
+    private fun asksBeforeDeleting(question: String, deleted: (times: Int) -> Unit, delete: () -> Unit) {
+        delete()
+        compose.onNodeWithText(question).assertExists()
+        deleted(0)
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        deleted(0)
+
+        delete()
+        compose.onNode(hasText("Eliminar") and hasClickAction() and hasConfirm(question)).performClick()
+        compose.waitForIdle()
+        deleted(1)
+        compose.onNodeWithText(question).assertDoesNotExist()
+    }
+
+    /** El «Eliminar» del diálogo, no el que hay debajo. */
+    private fun hasConfirm(question: String) = hasAnyAncestor(
+        isDialog() and hasAnyDescendant(hasText(question))
+    )
+
+    // ── Buscar ──
+
+    @Test
+    fun laBusquedaAbreLaRecetaAunqueElFiltroDeLaDespensaLaOculte() {
+        search("abuela", "Lentejas de la abuela")
+        compose.onNodeWithContentDescription("Más opciones").assertExists()
+        compose.onNodeWithText("Lentejas de la abuela").assertExists()
+    }
+
+    @Test
+    fun laBusquedaAbreElArticuloDeLaDespensa() {
+        search("arr", "Arroz")
+        compose.onNodeWithText("Del pueblo").assertExists()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
+    }
+
+    @Test
+    fun laBusquedaAbreLaNota() {
+        search("secr", "Secreto")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithText("Buscar notas").assertExists()
+    }
+
+    @Test
+    fun alAbrirLaBusquedaYaSePuedeEscribir() {
+        openSearch()
+        compose.onNode(hasSetTextAction() and hasText("Buscar recetas, productos y notas")).assertIsFocused()
+    }
+
+    @Test
+    fun cambiarDeApartadoCierraLaBusqueda() {
+        openSearch()
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
+        compose.onNodeWithText("Buscar notas").assertExists()
+    }
+
+    @Test
+    fun losResultadosHablanComoElRestoDeLaAplicacion() {
+        val quick = RecipeEntity("r3", "fam-1", "Gazpacho", null, null, 10, null, "EASY", T0, T0, 1L, false)
+        compose.setContent { GlobalSearchScreen("a", listOf(quick), emptyMap(), listOf(rice), emptyList(), Modifier) { _, _ -> } }
+        compose.onNodeWithText("Fácil", substring = true).assertExists()
+        compose.onNodeWithText("Despensa  (1)").assertExists()
+    }
+
+    private fun openSearch() {
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Despensa").performClick()
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+    }
+
+    private fun search(typed: String, result: String) {
+        openSearch()
+        compose.onNodeWithText("Buscar recetas, productos y notas").performTextInput(typed)
+        compose.onNodeWithText(result).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
+    }
+
+    // ── Formularios que esperan al servidor ──
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun invitarNoSeCierraHastaQueSale() {
+        val answer = Answer()
+        every { viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", any(), any()) } answers { answer.take(arg(3), arg(4)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithText("Invitar miembro a la familia").performScrollTo().performClick()
+        staysOpen(answer, "Email del miembro", "leo@example.test", "Invitar")
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun crearUnaFamiliaNoSeCierraHastaQueSale() {
+        val answer = Answer()
+        every { viewModel.createFamily("Los López", any(), any()) } answers { answer.take(arg(1), arg(2)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithText("Crear familia").performScrollTo().performClick()
+        staysOpen(answer, "Nombre de la nueva familia", "Los López", "Crear")
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun editarAUnaPersonaNoSeCierraHastaQueSale() {
+        val answer = Answer()
+        every { viewModel.updateMember("fam-1", "ana", "Ana María", "ana@example.test", null, null, any(), any()) } answers {
+            answer.take(arg(6), arg(7))
+        }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
+        compose.onNodeWithText("Editar").performClick()
+        staysOpen(answer, "Nombre", "Ana María", "Guardar")
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun verificarElCorreoNoSeCierraHastaQueSale() {
+        val answer = Answer()
+        every { viewModel.confirmEmailVerification("ABC", any(), any()) } answers { answer.take(arg(1), arg(2)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithText("Ya tengo el código").performScrollTo().performClick()
+        staysOpen(answer, "Código del correo", "ABC", "Verificar")
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun cambiarElNombreNoSeCierraHastaQueSale() {
+        val answer = Answer()
+        every { viewModel.updateDisplayName("Yo misma", any(), any()) } answers { answer.take(arg(1), arg(2)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
+        staysOpen(answer, "Nombre", "Yo misma", "Guardar", dialog = false)
+    }
+
+    @Test
+    fun valorarNoSeCierraHastaQueSale() {
+        val answer = Answer()
+        compose.setContent {
+            RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) }, onDelete = {})
+        }
+        compose.onNodeWithText("Editar").performClick()
+        staysOpen(answer, "Comentario (opcional)", "Le falta sal", "Guardar", dialog = false)
+    }
+
+    @Test
+    fun alVolverAValorarNoSigueElErrorDeAntes() {
+        compose.setContent {
+            RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, _, onError -> onError("No ha podido ser") }, onDelete = {})
+        }
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.onNodeWithText("No ha podido ser").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+
+        compose.onNodeWithText("Editar").performClick()
+
+        compose.onNodeWithText("No ha podido ser").assertDoesNotExist()
+    }
+
+    /** Lo que responde el servidor, cuando la prueba quiere. */
+    private class Answer {
+        var asked = 0
+        lateinit var done: () -> Unit
+        lateinit var failed: (String) -> Unit
+        fun take(onDone: () -> Unit, onError: (String) -> Unit) {
+            asked++
+            done = onDone
+            failed = onError
+        }
+    }
+
+    private fun staysOpen(answer: Answer, field: String, typed: String, button: String, dialog: Boolean = true) {
+        val input = hasSetTextAction() and hasText(field)
+        var save = hasText(button) and hasClickAction() // el perfil tiene otro «Guardar», más abajo
+        if (dialog) save = save and hasAnyAncestor(isDialog())
+        compose.onNode(input).performTextReplacement(typed)
+        compose.onAllNodes(save).onFirst().performClick()
+        assertEquals(1, answer.asked)
+        compose.onAllNodes(save).onFirst().assertIsNotEnabled()
+
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNodeWithText("No ha podido ser").assertExists()
+        compose.onNode(input and hasText(typed)).assertExists()
+
+        compose.onAllNodes(save).onFirst().assertIsEnabled().performClick()
+        assertEquals(2, answer.asked)
+        compose.onNodeWithText("No ha podido ser").assertDoesNotExist()
+        compose.runOnUiThread { answer.done() }
+        compose.onNode(input).assertDoesNotExist()
+    }
+
+    private fun recipe(id: String, title: String) = RecipeEntity(id, "fam-1", title, null, null, null, null, null, T0, T0, 1L, false)
+
+    private companion object {
+        const val T0 = "2026-12-20T10:00:00Z"
+
+        /** Con la ventana grande, Robolectric no deja de medir los diálogos que se abren sobre el perfil. */
+        const val SMALL = "w320dp-h470dp"
+    }
+}

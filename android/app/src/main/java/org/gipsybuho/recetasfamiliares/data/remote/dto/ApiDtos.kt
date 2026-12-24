@@ -329,6 +329,13 @@ data class CreateShoppingListRequestDto(
     val completed: Boolean = false
 )
 
+/** El servidor suma los ingredientes de las recetas del menú entre esas fechas. */
+data class GenerateShoppingListRequestDto(
+    val name: String,
+    val startDate: String,
+    val endDate: String
+)
+
 data class UpdateShoppingListRequestDto(
     val name: String,
     val plannedFrom: String? = null,

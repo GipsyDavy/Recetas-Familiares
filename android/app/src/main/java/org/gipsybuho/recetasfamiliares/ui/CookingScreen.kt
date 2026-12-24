@@ -1,571 +1,466 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package org.gipsybuho.recetasfamiliares.ui
 
+import android.app.Activity
+import android.content.res.Configuration
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import android.content.res.Configuration
 import kotlinx.coroutines.delay
 import org.gipsybuho.recetasfamiliares.core.SoundEffect
 import org.gipsybuho.recetasfamiliares.core.SoundPlayer
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
+import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val SwipeThreshold = 80.dp
+
+/** Un paso, una pizarra. Se pasa con los botones, deslizando o con las teclas de volumen. */
 @Composable
 internal fun CookingScreen(
     recipe: RecipeEntity,
     viewModel: RecetasViewModel,
+    preparation: Preparation,
     onExit: () -> Unit
 ) {
     val steps by viewModel.stepsFor(recipe.id).collectAsState(initial = emptyList())
-    val currentIndexState = remember { mutableStateOf(0) }
-    var currentIndex by currentIndexState
-    var timerSecondsLeft by remember(currentIndex, steps) {
-        mutableStateOf(steps.getOrNull(currentIndex)?.timerMinutes?.let { it * 60 })
-    }
-    var timerRunning by remember(currentIndex) { mutableStateOf(false) }
+    var index by remember { mutableIntStateOf(0) }
+    val step = steps.getOrNull(index)
+    val finished = steps.isNotEmpty() && index >= steps.size
+    // En marcha es cosa del paso: si alguien le cambia los minutos, se cuentan los nuevos sin pararse
+    val ticking = remember(index) { mutableStateOf(false) }
+    val timer = remember(index, step?.timerMinutes) { step?.timerMinutes?.takeIf { it > 0 }?.let { StepTimer(it * 60, ticking) } }
 
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val focusRequester = remember { FocusRequester() }
-    var totalDrag by remember { mutableStateOf(0f) }
-    val swipeThresh = 80f
     var showHint by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        try { focusRequester.requestFocus() } catch (_: Exception) {}
-    }
+    var showIngredients by remember { mutableStateOf(false) }
 
-    LaunchedEffect(timerRunning) {
-        if (timerRunning) {
-            val hadTimer = timerSecondsLeft != null
-            while ((timerSecondsLeft ?: 0) > 0) {
-                delay(1_000L)
-                timerSecondsLeft = (timerSecondsLeft ?: 0) - 1
-            }
-            timerRunning = false
-            if (hadTimer) if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (hadTimer) SoundPlayer.play(SoundEffect.TIMER)
+    fun buzz() { if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+    /** [index] igual al número de pasos es «terminada». */
+    fun go(to: Int) {
+        if (to == index || to !in 0..steps.size || steps.isEmpty()) return
+        SoundPlayer.play(SoundEffect.STEP)
+        buzz()
+        index = to
+    }
+    val goTo by rememberUpdatedState(::go)
+
+    BackHandler(onBack = onExit)
+    // Al cerrar los ingredientes el foco se pierde, y con él las teclas de volumen
+    LaunchedEffect(showIngredients) { if (!showIngredients) runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(Unit) { delay(3_000L); showHint = false }
+    LaunchedEffect(timer, timer?.running) {
+        if (timer == null || !timer.running) return@LaunchedEffect
+        while (timer.left > 0) {
+            delay(1_000L)
+            timer.left--
         }
+        timer.running = false
+        buzz()
+        SoundPlayer.play(SoundEffect.TIMER)
     }
-    LaunchedEffect("hint") { delay(3_000L); showHint = false }
+    BehindSystemBars(darkIcons = false)
+    KeepScreenOnWithoutBars()
 
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        val activity = view.context as android.app.Activity
-        val window   = activity.window
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val insetsController = WindowCompat.getInsetsController(window, view)
-        insetsController.hide(WindowInsetsCompat.Type.systemBars())
-        insetsController.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        onDispose {
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            WindowCompat.setDecorFitsSystemWindows(window, true)
-            insetsController.show(WindowInsetsCompat.Type.systemBars())
-        }
+    val board = LocalBoardColors.current
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val next: @Composable () -> Unit = {
+        AnimatedContent(if (showHint) "" else steps.getOrNull(index + 1)?.instruction, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) }, label = "next") { NextStep(it) }
+    }
+    val buttons: @Composable () -> Unit = {
+        CookButtons(index, steps.size, onPrevious = { go(index - 1) }, onNext = { if (finished || steps.isEmpty()) onExit() else go(index + 1) })
     }
 
-    val currentStep = steps.getOrNull(currentIndex)
-    val finished    = steps.isNotEmpty() && currentIndex >= steps.size
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    Surface(
-        modifier = Modifier
+    Box(
+        Modifier
             .fillMaxSize()
-            .pointerInput(steps.size) {
+            .background(board.frame)
+            .pointerInput(Unit) {
+                var drag = 0f
                 detectHorizontalDragGestures(
+                    onDragStart = { drag = 0f },
                     onDragEnd = {
-                        val idx = currentIndexState.value
-                        val n   = steps.size
-                        when {
-                            totalDrag < -swipeThresh && idx < n - 1 -> {
-                                SoundPlayer.play(SoundEffect.STEP)
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentIndexState.value = idx + 1; timerRunning = false
-                            }
-                            totalDrag < -swipeThresh && idx == n - 1 && n > 0 -> {
-                                SoundPlayer.play(SoundEffect.STEP)
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentIndexState.value = n
-                            }
-                            totalDrag > swipeThresh && idx > 0 -> {
-                                SoundPlayer.play(SoundEffect.STEP)
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentIndexState.value = idx - 1; timerRunning = false
-                            }
-                        }
-                        totalDrag = 0f
+                        if (drag < -SwipeThreshold.toPx() / 2) goTo(index + 1) else if (drag > SwipeThreshold.toPx() / 2) goTo(index - 1)
                     },
-                    onHorizontalDrag = { _, delta -> totalDrag += delta }
+                    onHorizontalDrag = { _, delta -> drag += delta }
                 )
             }
             .focusRequester(focusRequester)
             .focusable()
             .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                val stepsSize = steps.size
-                when (event.nativeKeyEvent.keyCode) {
-                    android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
-                        val idx = currentIndexState.value
-                        if (idx < stepsSize - 1) {
-                            SoundPlayer.play(SoundEffect.STEP)
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            currentIndexState.value = idx + 1
-                        } else if (idx == stepsSize - 1 && stepsSize > 0) {
-                            SoundPlayer.play(SoundEffect.STEP)
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            currentIndexState.value = stepsSize
-                        }
-                        true
-                    }
-                    android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        val idx = currentIndexState.value
-                        if (idx > 0) {
-                            SoundPlayer.play(SoundEffect.STEP)
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            currentIndexState.value = idx - 1
-                        }
-                        true
-                    }
-                    else -> false
+                val forward = when (event.nativeKeyEvent.keyCode) {
+                    KeyEvent.KEYCODE_VOLUME_UP   -> 1
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+                    else                         -> return@onKeyEvent false
                 }
-            },
-        color = MaterialTheme.colorScheme.background
+                if (event.type == KeyEventType.KeyDown) goTo(index + forward)
+                true
+            }
+            .padding(9.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .boardSurface(board.slate)
+            .displayCutoutPadding()
     ) {
-        Box(Modifier.fillMaxSize()) {
-            if (isLandscape) {
-                // ── Landscape: paso izquierda, controles derecha ──────────
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = Spacing.xl, vertical = Spacing.sm)
-                ) {
-                    // Left column — header + step text
-                    Column(
-                        modifier            = Modifier
-                            .weight(1.5f)
-                            .fillMaxHeight()
-                            .padding(end = Spacing.xl),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment     = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier              = Modifier.fillMaxWidth()
-                        ) {
-                            TextButton(onClick = onExit) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                                Spacer(Modifier.width(Spacing.xs))
-                                Text("Salir")
-                            }
-                            Text(
-                                recipe.title,
-                                style    = MaterialTheme.typography.titleMedium,
-                                color    = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f, fill = false).padding(start = Spacing.md)
-                            )
-                        }
-                        Box(
-                            modifier         = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .padding(vertical = Spacing.lg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            when {
-                                steps.isEmpty() -> Text(
-                                    "Esta receta no tiene pasos registrados",
-                                    style     = MaterialTheme.typography.headlineSmall,
-                                    color     = MaterialTheme.colorScheme.outline,
-                                    textAlign = TextAlign.Center
-                                )
-                                finished -> Text(
-                                    "¡Buen provecho!",
-                                    style     = MaterialTheme.typography.displaySmall,
-                                    color     = MaterialTheme.colorScheme.primary,
-                                    textAlign = TextAlign.Center
-                                )
-                                else -> Text(
-                                    currentStep!!.instruction,
-                                    style      = MaterialTheme.typography.headlineMedium,
-                                    textAlign  = TextAlign.Center,
-                                    lineHeight = MaterialTheme.typography.headlineMedium.lineHeight
-                                )
-                            }
-                        }
+        CompositionLocalProvider(LocalContentColor provides board.chalk) {
+            val top: @Composable () -> Unit = {
+                CookTop(recipe.title, onExit, onIngredients = { showIngredients = true })
+                if (steps.isNotEmpty()) StepTally(index, steps.size)
+            }
+            if (landscape) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
+                    Column(Modifier.weight(1.5f).fillMaxHeight()) {
+                        top()
+                        StepText(step, index, steps, finished, Modifier.weight(1f))
                     }
-
-                    // Right column — progress + timer + nav buttons
-                    Column(
-                        modifier            = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        if (steps.isNotEmpty()) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier            = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    if (finished) "¡Receta completada!" else "Paso ${currentIndex + 1} de ${steps.size}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(Modifier.padding(top = Spacing.md))
-                                LinearProgressIndicator(
-                                    progress = { minOf(1f, (currentIndex + 1).toFloat() / steps.size) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier         = Modifier.weight(1f).fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (currentStep?.timerMinutes != null && !finished) {
-                                val totalSeconds = currentStep.timerMinutes * 60
-                                val secs         = timerSecondsLeft ?: totalSeconds
-                                val mm           = secs / 60
-                                val ss           = secs % 60
-                                val timerDone    = secs == 0
-                                val progress     = if (totalSeconds > 0) secs.toFloat() / totalSeconds else 0f
-                                val timerColor   = when {
-                                    timerDone    -> MaterialTheme.colorScheme.error
-                                    timerRunning -> MaterialTheme.colorScheme.primary
-                                    else         -> MaterialTheme.colorScheme.outline
-                                }
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier            = Modifier.fillMaxWidth()
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(
-                                            progress    = { progress },
-                                            modifier    = Modifier.size(96.dp),
-                                            strokeWidth = 6.dp,
-                                            color       = timerColor,
-                                            trackColor  = MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            AnimatedContent(
-                                                targetState    = if (timerDone) "done" else "%02d:%02d".format(mm, ss),
-                                                transitionSpec = {
-                                                    slideInVertically { -it } + fadeIn() togetherWith
-                                                    slideOutVertically { it } + fadeOut()
-                                                },
-                                                label = "timer"
-                                            ) { state ->
-                                                Text(
-                                                    if (state == "done") "¡Listo!" else state,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = timerColor
-                                                )
-                                            }
-                                        }
-                                    }
-                                    IconButton(onClick = {
-                                        if (timerDone) {
-                                            timerSecondsLeft = totalSeconds
-                                            timerRunning = false
-                                        } else {
-                                            timerRunning = !timerRunning
-                                        }
-                                    }) {
-                                        Icon(
-                                            imageVector        = if (timerRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                            contentDescription = if (timerRunning) "Pausar" else "Iniciar temporizador"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
-                            modifier              = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (currentIndex > 0) {
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        currentIndex--; timerRunning = false
-                                    }
-                                },
-                                enabled  = currentIndex > 0,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("← Anterior") }
-                            if (finished) {
-                                Button(onClick = onExit, modifier = Modifier.weight(1f)) { Text("Cerrar") }
-                            } else if (currentIndex < steps.size - 1) {
-                                Button(
-                                    onClick = {
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        currentIndex++; timerRunning = false
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Siguiente →") }
-                            } else {
-                                Button(
-                                    onClick = {
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        currentIndex = steps.size
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("¡Finalizar!") }
-                            }
-                        }
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.weight(1f), Alignment.Center) { timer?.let { TimerRing(it, size = 148) } }
+                        buttons()
                     }
                 }
             } else {
-                // ── Portrait: layout original ──────────────────────────────
-                Column(
-                    modifier            = Modifier.fillMaxSize().padding(
-                        horizontal = Spacing.xxl,
-                        vertical   = Spacing.xxl
+                Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 20.dp)) {
+                    top()
+                    StepText(step, index, steps, finished, Modifier.weight(1f))
+                    timer?.let { Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) { TimerRing(it, size = 196) } }
+                    Box(Modifier.heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 8.dp), Alignment.CenterStart) { next() }
+                    buttons()
+                }
+            }
+        }
+    }
+    if (showIngredients) IngredientsSheet(recipe, viewModel, preparation) { showIngredients = false }
+}
+
+private class StepTimer(seconds: Int, ticking: MutableState<Boolean>) {
+    var total by mutableIntStateOf(seconds)
+    var left by mutableIntStateOf(seconds)
+    var running by ticking
+}
+
+private fun clock(seconds: Int) = "%02d:%02d".format(seconds / 60, seconds % 60)
+
+@Composable
+private fun KeepScreenOnWithoutBars() {
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window ?: return
+    DisposableEffect(window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}
+
+@Composable
+private fun CookTop(title: String, onExit: () -> Unit, onIngredients: () -> Unit) {
+    val board = LocalBoardColors.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onExit) { Icon(Icons.Filled.Close, contentDescription = "Salir del modo cocina") }
+        Text(
+            title, Modifier.weight(1f).padding(horizontal = 4.dp), color = board.chalkMuted,
+            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onIngredients), Alignment.Center) {
+            FactTag(hole = board.slate) {
+                Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null, Modifier.size(17.dp))
+                Text("Ingredientes")
+            }
+        }
+    }
+}
+
+/** Rayas de cuenta: hechos en tiza, el actual en oro y los que quedan en discontinuo. */
+@Composable
+private fun StepTally(index: Int, count: Int) {
+    val board = LocalBoardColors.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp).clearAndSetSemantics {},
+        Arrangement.spacedBy(if (count > 12) 3.dp else 7.dp)
+    ) {
+        repeat(count) { i ->
+            val fill by animateColorAsState(
+                if (i < index) board.chalk.copy(alpha = 0.85f) else if (i == index) board.active else Color.Transparent, label = "tally"
+            )
+            Spacer(Modifier.weight(1f).height(7.dp).drawBehind {
+                val radius = CornerRadius(size.height / 2)
+                if (i > index) {
+                    val line = 1.5.dp.toPx()
+                    drawRoundRect(
+                        board.chalk.copy(alpha = 0.45f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), radius,
+                        style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+                    )
+                }
+                drawRoundRect(fill, cornerRadius = radius)
+            })
+        }
+    }
+}
+
+@Composable
+private fun StepText(step: RecipeStepEntity?, index: Int, steps: List<RecipeStepEntity>, finished: Boolean, modifier: Modifier) {
+    val board = LocalBoardColors.current
+    val type = MaterialTheme.typography
+    AnimatedContent(
+        index to step?.instruction, modifier.fillMaxWidth().chalkWriting().padding(horizontal = 10.dp),
+        transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "step"
+    ) { (shown, instruction) ->
+        if (instruction == null) {
+            Box(Modifier.fillMaxSize(), Alignment.Center) {
+                if (finished) {
+                    Text("¡Buen provecho!", color = board.active, style = type.displaySmall.copy(fontStyle = FontStyle.Italic), textAlign = TextAlign.Center)
+                } else if (steps.isEmpty()) {
+                    Text("Esta receta aún no tiene pasos", color = board.chalkMuted, style = type.headlineSmall, textAlign = TextAlign.Center)
+                }
+            }
+        } else {
+            // Un paso largo o la letra grande se desplazan: nunca se cortan ni tapan el temporizador
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Row(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                    Text("Paso ${shown + 1}", Modifier.alignByBaseline(), color = board.active, style = type.headlineMedium.copy(fontSize = 27.sp, fontStyle = FontStyle.Italic))
+                    Text(" de ${steps.size}", Modifier.alignByBaseline().padding(start = 4.dp), color = board.chalkMuted, style = type.bodyLarge)
+                }
+                Text(
+                    instruction, Modifier.padding(top = 8.dp, bottom = 12.dp),
+                    style = type.bodyLarge.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerRing(timer: StepTimer, size: Int) {
+    val board = LocalBoardColors.current
+    val type = MaterialTheme.typography
+    val done = timer.left == 0
+    val progress by animateFloatAsState(timer.left.toFloat() / timer.total, tween(if (timer.running) 1_000 else 250, easing = LinearEasing), label = "timer")
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.size(size.dp).drawBehind {
+                val width = 6.dp.toPx()
+                val area = Size(this.size.width - 2 * width, this.size.height - 2 * width)
+                val corner = Offset(width, width)
+                drawArc(board.chalk.copy(alpha = 0.22f), 0f, 360f, false, corner, area, style = Stroke(width * 0.8f))
+                chalk { drawArc(board.active, -90f, 360f * progress, false, corner, area, style = Stroke(width, cap = StrokeCap.Round)) }
+            },
+            Alignment.Center
+        ) {
+            Column(Modifier.chalkWriting(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val hours = timer.left >= 6_000
+                Text(
+                    if (done) "¡Listo!" else clock(timer.left),
+                    Modifier.semantics { contentDescription = if (done) "Tiempo cumplido" else "Quedan ${timer.left / 60} minutos y ${timer.left % 60} segundos" },
+                    color = if (done) board.active else board.chalk,
+                    style = type.displayLarge.copy(
+                        fontSize = (size * (if (done) 0.2f else if (hours) 0.22f else 0.27f)).sp / LocalConfiguration.current.fontScale,
+                        fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum, lnum"
                     ),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment     = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier              = Modifier.fillMaxWidth()
-                    ) {
-                        TextButton(onClick = onExit) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("Salir")
-                        }
-                        Text(
-                            recipe.title,
-                            style    = MaterialTheme.typography.titleMedium,
-                            color    = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f, fill = false).padding(start = Spacing.md)
-                        )
-                    }
-
-                    if (steps.isNotEmpty()) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                if (finished) "¡Receta completada!" else "Paso ${currentIndex + 1} de ${steps.size}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.padding(top = Spacing.md))
-                            LinearProgressIndicator(
-                                progress = { minOf(1f, (currentIndex + 1).toFloat() / steps.size) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier         = Modifier.weight(1f).fillMaxWidth().padding(vertical = Spacing.xxl),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when {
-                            steps.isEmpty() -> Text(
-                                "Esta receta no tiene pasos registrados",
-                                style     = MaterialTheme.typography.headlineSmall,
-                                color     = MaterialTheme.colorScheme.outline,
-                                textAlign = TextAlign.Center
-                            )
-                            finished -> Text(
-                                "¡Buen provecho!",
-                                style     = MaterialTheme.typography.displaySmall,
-                                color     = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center
-                            )
-                            else -> Text(
-                                currentStep!!.instruction,
-                                style      = MaterialTheme.typography.headlineMedium,
-                                textAlign  = TextAlign.Center,
-                                lineHeight = MaterialTheme.typography.headlineMedium.lineHeight
-                            )
-                        }
-                    }
-
-                    if (currentStep?.timerMinutes != null && !finished) {
-                        val totalSeconds = currentStep.timerMinutes * 60
-                        val secs         = timerSecondsLeft ?: totalSeconds
-                        val mm           = secs / 60
-                        val ss           = secs % 60
-                        val timerDone    = secs == 0
-                        val progress     = if (totalSeconds > 0) secs.toFloat() / totalSeconds else 0f
-                        val timerColor   = when {
-                            timerDone    -> MaterialTheme.colorScheme.error
-                            timerRunning -> MaterialTheme.colorScheme.primary
-                            else         -> MaterialTheme.colorScheme.outline
-                        }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier            = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    progress    = { progress },
-                                    modifier    = Modifier.size(96.dp),
-                                    strokeWidth = 6.dp,
-                                    color       = timerColor,
-                                    trackColor  = MaterialTheme.colorScheme.surfaceVariant
-                                )
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    AnimatedContent(
-                                        targetState    = if (timerDone) "done" else "%02d:%02d".format(mm, ss),
-                                        transitionSpec = {
-                                            slideInVertically { -it } + fadeIn() togetherWith
-                                            slideOutVertically { it } + fadeOut()
-                                        },
-                                        label = "timer"
-                                    ) { state ->
-                                        Text(
-                                            if (state == "done") "¡Listo!" else state,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = timerColor
-                                        )
-                                    }
-                                }
-                            }
-                            IconButton(onClick = {
-                                if (timerDone) {
-                                    timerSecondsLeft = totalSeconds
-                                    timerRunning = false
-                                } else {
-                                    timerRunning = !timerRunning
-                                }
-                            }) {
-                                Icon(
-                                    imageVector        = if (timerRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (timerRunning) "Pausar" else "Iniciar temporizador"
-                                )
-                            }
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = {
-                                if (currentIndex > 0) {
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    currentIndex--; timerRunning = false
-                                }
-                            },
-                            enabled  = currentIndex > 0,
-                            modifier = Modifier.weight(1f)
-                        ) { Text("← Anterior") }
-
-                        if (finished) {
-                            Button(onClick = onExit, modifier = Modifier.weight(1f)) { Text("Cerrar") }
-                        } else if (currentIndex < steps.size - 1) {
-                            Button(
-                                onClick = {
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    currentIndex++; timerRunning = false
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Siguiente →") }
-                        } else {
-                            Button(
-                                onClick = {
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    currentIndex = steps.size
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("¡Finalizar!") }
-                        }
-                    }
-                }
+                    maxLines = 1, softWrap = false
+                )
+                Text("de ${clock(timer.total)}", color = board.chalkMuted, style = type.bodyMedium)
             }
-            AnimatedVisibility(
-                visible  = showHint,
-                enter    = fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 2 },
-                exit     = fadeOut(tween(500)) + slideOutVertically(tween(500)) { it / 2 },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ChalkButton({ timer.total += 60; timer.left += 60 }, "Un minuto más") {
+                Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(19.dp))
+                Text("1 min", style = type.labelLarge)
+            }
+            ChalkButton({ if (done) timer.left = timer.total; timer.running = !timer.running || done }) {
+                Icon(if (timer.running) Icons.Filled.Pause else if (done) Icons.Filled.Replay else Icons.Filled.PlayArrow, contentDescription = null, Modifier.size(19.dp))
+                Text(
+                    when {
+                        timer.running            -> "Pausa"
+                        done                     -> "Otra vez"
+                        timer.left < timer.total -> "Seguir"
+                        else                     -> "Empezar"
+                    },
+                    style = type.labelLarge
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChalkButton(onClick: () -> Unit, description: String? = null, content: @Composable RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier
+            .clip(shape)
+            .border(1.5.dp, LocalBoardColors.current.chalk.copy(alpha = 0.5f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { description?.let { contentDescription = it } }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically, content
+    )
+}
+
+/** Lo que viene después; en blanco, la pista de cómo pasar de paso. */
+@Composable
+private fun NextStep(instruction: String?) {
+    if (instruction == null) return
+    val board = LocalBoardColors.current
+    Row(Modifier.fillMaxWidth().chalkWriting(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(22.dp), tint = board.chalkMuted)
+        Text(
+            if (instruction.isEmpty()) buildAnnotatedString { append("Desliza o usa las teclas de volumen para cambiar de paso") }
+            else buildAnnotatedString {
+                withStyle(SpanStyle(color = board.chalk, fontWeight = FontWeight.SemiBold)) { append("Después: ") }
+                append(instruction.replaceFirstChar { it.lowercase() })
+            },
+            color = board.chalkMuted, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CookButtons(index: Int, count: Int, onPrevious: () -> Unit, onNext: () -> Unit) {
+    val board = LocalBoardColors.current
+    val style = MaterialTheme.typography.titleMedium.copy(fontFamily = MaterialTheme.typography.labelLarge.fontFamily, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    val shape = RoundedCornerShape(18.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
+        AnimatedVisibility(index > 0, Modifier.weight(1f)) {
+            Row(
+                Modifier.fillMaxWidth().clip(shape).border(2.dp, board.chalk.copy(alpha = 0.75f), shape).clickable(role = Role.Button, onClick = onPrevious).heightIn(min = 64.dp),
+                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
             ) {
-                Surface(
-                    shape          = MaterialTheme.shapes.large,
-                    color          = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
-                    tonalElevation = 2.dp
-                ) {
-                    Row(
-                        modifier              = Modifier.padding(horizontal = 28.dp, vertical = Spacing.lg),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
-                        verticalAlignment     = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            "Desliza para navegar",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, Modifier.size(22.dp))
+                Text("Anterior", style = style, maxLines = 1)
+            }
+        }
+        Row(
+            Modifier.weight(1.35f).clip(shape).background(board.chalk).clickable(role = Role.Button, onClick = onNext).heightIn(min = 64.dp),
+            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
+        ) {
+            Text(if (index >= count) "Cerrar" else if (index == count - 1) "Terminar" else "Siguiente", color = board.slate, style = style, maxLines = 1)
+            if (index < count - 1) Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.size(22.dp), tint = board.slate)
+        }
+    }
+}
+
+/** Los ingredientes sin salir del paso, con las mismas raciones y lo ya tachado. */
+@Composable
+private fun IngredientsSheet(recipe: RecipeEntity, viewModel: RecetasViewModel, preparation: Preparation, onDismiss: () -> Unit) {
+    val ingredients by viewModel.ingredientsFor(recipe.id).collectAsState(initial = emptyList())
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        LazyColumn(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.SpaceBetween) {
+                    Text("Ingredientes", Modifier.alignByBaseline().semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                    preparation.servings?.let {
+                        Text(if (it == 1) "1 ración" else "$it raciones", Modifier.alignByBaseline(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                if (ingredients.isEmpty()) Text("Esta receta aún no tiene ingredientes", style = MaterialTheme.typography.bodyMedium)
             }
+            items(ingredients, key = { it.id }) { IngredientLine(it, preparation, pantry = null, listed = false, onAddToList = null) }
         }
     }
 }

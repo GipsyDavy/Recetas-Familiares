@@ -21,12 +21,14 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 2.3c | Que invitar, cambiar roles o datos de miembros, expulsar, abrir una conversación privada, la foto del grupo y el chat actúen siempre en la familia que se ve, aunque la activa cambie sola (H151, C1). **Antes de la próxima versión de Android** | Android | H |
 | 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube así recetas, despensa y notas | Servidor | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar, y los formularios abiertos; que «Más tarde» en el aviso de cambios perdidos aguante el giro, y que diga cuántos hay (R193, H180) sin cargar todos a la vez (R201) | Android | H |
-| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que los de despensa y notas se desplacen en pantallas bajas, digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | M |
+| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que los de despensa y notas se desplacen en pantallas bajas, digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | H |
 | 4.1 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía, y una búsqueda que abra lo elegido | Escritorio | M |
 | 4.2 | Lo mismo, errores y ortografía, en los chats, los miembros de la familia y la dirección del servidor. La **1.6.0** queda en espera | Escritorio | H |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | H |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
-| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
+| 6.2a | Cortar el chat al borrar una cuenta; que la lista de chats privados no falle si la otra persona borró la suya; revocar la sesión al salir en escritorio | Servidor, escritorio | H |
+| 6.2b | En Android, que una petición preparada para una persona no salga con la sesión de otra (R10); que una descarga que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26) | Android | H |
+| 6.2c | En Android, avisos repetidos o en otra pantalla (H209, R222), chat que no carga sin decirlo ni dejar reintentar (H211), paginación tras recuperarse (R225) y mensajes que volvían tras vaciar el chat. La **1.7.0** queda en espera | Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
 | 8.0a | Pizarra: el menú lateral pasa de catorce entradas a los cinco apartados de la maqueta (nota abajo) | Escritorio | H |
 | 8.0b | Pizarra: los mismos cinco apartados en la barra de pestañas. Va antes del 3.1, que se rehace encima | Android | H |
@@ -47,7 +49,7 @@ Notas:
 - **Pizarra (7 a 9.4).** Cada pantalla se compara con su [maqueta](propuestas-interfaz-2026-12-17/README.md) antes de darla por hecha. El 7 deja la paleta, las letras, las barras de navegación y `DESIGN.md`. Cada pieza propia (ficha de receta, etiqueta con ojal, trazo de
   tiza, «Pizarra de hoy») se hace en el primer sprint que la usa; la tabla está en `DESIGN.md` §7. En el escritorio, las versiones anteriores guardaban el tema Bosque
   al arrancar aunque nadie lo eligiera, así que a esas personas no les sale Pizarra sola: desde el 9.4 se les ofrece una vez, al entrar, y si no la quieren
-  conservan el suyo. Hecho en el escritorio, a 2026-12-24: 8.1, 8.2, 8.3, 9.1, 9.2 y, del 9.4, perfil, ajustes y ayuda. La entrada y el 9.3 van con el 8.0a, en la misma tarea.
+  conservan el suyo. En Android están hechas todas, chats incluidos, y en el escritorio también, menú lateral, entrada y chats incluidos; a 2026-12-24, a la espera de revisión lo que toca sesión, familia y chats.
 - **Nivel de los cinco apartados y de las pantallas de Android.** Tocan la sesión, la familia y los chats, así que van como H aunque la tabla diga M.
 - **Antes de corregir, reproducir.** El 2026-12-22 se comprobó en el código que siguen abiertos: «atrás» (solo resuelto en la
   compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en
@@ -88,12 +90,9 @@ Notas:
   de más si otra persona borra la receta (R192); un cambio de la 1.4 o anterior que nunca se subió puede perderse sin aviso (R185); el aviso de un producto
   no dice de qué lista era (H173); y una página de descarga con más de 999 listas o recetas distintas a la misma hora superaría el tope de SQLite hasta
   Android 11 (R200). Antes de publicar Android hay que probar la actualización desde la 1.5.0 instalada (Room 4 a 6).
-- **Del 2.3c quedan para el 6.2** (Android, todos de severidad baja salvo los dos anteriores a él, sin valorar): si la persona se queda sin familia con un chat
-  abierto, el chat no se cierra (H205.1); el aviso de error de la bandeja sale aunque ya se haya cerrado (R222); el de cambio de familia se repite si se
-  abre un chat antes de que se quite (H209); si la primera carga del chat falla y lo recupera la consulta de respaldo, no se pueden pedir los mensajes
-  anteriores hasta reabrirlo (R225), y sin conexión pone «Aún no hay mensajes» en vez de decir que no se pudo cargar y dejar repetirlo (H211); y una prueba del vaciado no asegura que la petición haya salido antes de cerrar (R226). Anteriores: el nombre o la foto del perfil guardados justo
-  antes de cerrar sesión pueden quedar puestos a la cuenta siguiente (`UserRepository` y `RecetasViewModel`), y un mensaje de camino al vaciar un chat, o editado después por otra persona,
-  vuelve a verse. Detalle en los informes de [Codex](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/codex.md) y [Antigravity](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/antigravity.md),
+- **Lo que quedaba del 2.3c** se reparte: que el chat siga abierto al quedarse sin familia (H205.1), en el 6.1; el nombre o la foto que pasaban a la cuenta
+  siguiente, en el 6.2b; y R222, H209, R225, H211, R226 y lo que volvía tras vaciar un chat, en el 6.2c. Detalle en los informes de
+  [Codex](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/codex.md) y [Antigravity](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/antigravity.md),
   y en los de [la tarea que sustituye](operations/validation/fix-2026-12-23-familia-miembros-chat/codex.md).
 - **El 3.1 es H** porque cambia el manifiesto de Android, y **el 4 se parte en dos** porque los chats, los miembros y la conexión son rutas H.
 - **Guardar una receta en el escritorio** se hace en tres pasos (datos, ingredientes y pasos). Si falla a medias, reintentar un alta puede duplicar la receta;

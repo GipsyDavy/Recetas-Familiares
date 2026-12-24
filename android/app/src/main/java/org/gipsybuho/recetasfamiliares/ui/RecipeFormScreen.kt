@@ -1,7 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -24,7 +23,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,6 +93,16 @@ internal fun RecipeForm(
         else mutableListOf(StepDraft()).toMutableStateList()
     }
 
+    LeaveFormOnBack(
+        typed = {
+            listOf(title, description, servings, prepMinutes, cookMinutes, difficulty) +
+                ingredients.map { Triple(it.name, it.quantity, it.unit) } + steps.map { it.instruction to it.timerMinutes }
+        },
+        onLeave = onCancel
+    )
+    // Mientras guarda no se sale: el resultado cierra el formulario o explica por qué no se pudo
+    if (saving) BackHandler {}
+
     val difficulties = listOf("EASY" to "Fácil", "MEDIUM" to "Media", "HARD" to "Difícil")
 
     val listState = rememberLazyListState()
@@ -128,6 +136,7 @@ internal fun RecipeForm(
         }
         item(key = "field_title") {
             OutlinedTextField(
+                colors = paperFields(),
                 value = title, onValueChange = { title = it; if (titleError) { titleError = false; error = null } },
                 label = { Text("Título *") }, isError = titleError, singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -135,18 +144,19 @@ internal fun RecipeForm(
         }
         item(key = "field_desc") {
             OutlinedTextField(
+                colors = paperFields(),
                 value = description, onValueChange = { description = it },
                 label = { Text("Descripción") }, maxLines = 3, modifier = Modifier.fillMaxWidth()
             )
         }
         item(key = "field_meta") {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                OutlinedTextField(value = servings, onValueChange = { servings = it },
-                    label = { Text("Porciones") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = prepMinutes, onValueChange = { prepMinutes = it },
-                    label = { Text("Prep (min)") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = cookMinutes, onValueChange = { cookMinutes = it },
-                    label = { Text("Cocción (min)") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(colors = paperFields(), value = servings, onValueChange = { servings = it },
+                    label = { Text("Raciones") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(colors = paperFields(), value = prepMinutes, onValueChange = { prepMinutes = it },
+                    label = { Text("Preparar") }, suffix = { Text("min") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(colors = paperFields(), value = cookMinutes, onValueChange = { cookMinutes = it },
+                    label = { Text("Cocinar") }, suffix = { Text("min") }, singleLine = true, modifier = Modifier.weight(1f))
             }
         }
         item(key = "field_diff") {
@@ -155,7 +165,8 @@ internal fun RecipeForm(
                     SegmentedButton(
                         selected = difficulty == value,
                         onClick  = { difficulty = if (difficulty == value) "" else value },
-                        shape    = SegmentedButtonDefaults.itemShape(index, difficulties.size)
+                        shape    = SegmentedButtonDefaults.itemShape(index, difficulties.size),
+                        colors   = boardSegments()
                     ) { Text(label) }
                 }
             }
@@ -166,8 +177,7 @@ internal fun RecipeForm(
                 modifier              = Modifier.fillMaxWidth(),
                 verticalAlignment     = Alignment.CenterVertically
             ) {
-                Text("Ingredientes", style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary)
+                Text("Ingredientes", style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { ingredients.add(IngredientDraft()) }) { Text("+ Añadir") }
             }
         }
@@ -184,6 +194,7 @@ internal fun RecipeForm(
                         tint               = MaterialTheme.colorScheme.outline
                     )
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = ing.name,
                         onValueChange = {
                             val idx = ingredients.indexOfFirst { it.id == ing.id }
@@ -194,6 +205,7 @@ internal fun RecipeForm(
                         modifier = Modifier.weight(2f)
                     )
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = ing.quantity,
                         onValueChange = {
                             val idx = ingredients.indexOfFirst { it.id == ing.id }
@@ -204,6 +216,7 @@ internal fun RecipeForm(
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = ing.unit,
                         onValueChange = {
                             val idx = ingredients.indexOfFirst { it.id == ing.id }
@@ -229,8 +242,7 @@ internal fun RecipeForm(
                 modifier              = Modifier.fillMaxWidth(),
                 verticalAlignment     = Alignment.CenterVertically
             ) {
-                Text("Pasos", style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary)
+                Text("Pasos", style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { steps.add(StepDraft()) }) { Text("+ Añadir") }
             }
         }
@@ -248,20 +260,12 @@ internal fun RecipeForm(
                             .align(Alignment.CenterVertically),
                         tint               = MaterialTheme.colorScheme.outline
                     )
-                    Surface(
-                        shape    = CircleShape,
-                        color    = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp).align(Alignment.CenterVertically)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                "$stepNum",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
+                    Text(
+                        "$stepNum", Modifier.align(Alignment.CenterVertically),
+                        style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary
+                    )
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = step.instruction,
                         onValueChange = {
                             val idx = steps.indexOfFirst { it.id == step.id }
@@ -272,6 +276,7 @@ internal fun RecipeForm(
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = step.timerMinutes,
                         onValueChange = {
                             val idx = steps.indexOfFirst { it.id == step.id }

@@ -12,7 +12,6 @@ import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.StockDao
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
@@ -31,7 +30,7 @@ class StockRepositoryOfflineTest {
 
     private val api = mockk<RecetasApi>()
     private val stockDao = mockk<StockDao>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
 
     private lateinit var repository: StockRepository
 

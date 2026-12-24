@@ -1,7 +1,13 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import org.gipsybuho.recetasfamiliares.core.ServerUrlConfig
+import org.gipsybuho.recetasfamiliares.core.ServerUrlStore
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -22,6 +28,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
@@ -258,7 +265,7 @@ class RecetasViewModelTest {
         val chat = mockk<org.gipsybuho.recetasfamiliares.data.repository.ChatRepository>(relaxed = true)
         val onPing = io.mockk.slot<(org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto) -> Unit>()
         every { container.chatRepository } returns chat
-        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), capture(onPing)) } returns mockk(relaxed = true)
+        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), capture(onPing), any()) } returns mockk(relaxed = true)
         every { sessionStore.userId } returns "yo"
         val viewModel = buildViewModel()
         viewModel.startChatBadge()
@@ -346,9 +353,9 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel()
         val owner = FormOwner("otra-familia", "otra-persona", 7)
 
-        viewModel.createStockItem("Sal", null, null, null, null, null, owner) {}
+        viewModel.createStockItem("Sal", null, null, null, null, null, owner, noProblem) {}
         advanceUntilIdle()
-        viewModel.createNote("Nota", "Texto", false, owner) {}
+        viewModel.createNote("Nota", "Texto", false, owner, noProblem) {}
         advanceUntilIdle()
 
         coVerify(exactly = 1) { stockRepository.create("Sal", null, null, null, null, null, owner) }
@@ -407,6 +414,74 @@ class RecetasViewModelTest {
         }
     }
 
+    /** Cada petición del perfil avisa a su formulario: solo se cierra si ha salido. */
+    @Test
+    fun `lo pedido desde un formulario dice si ha salido o por que no`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        val members = mockk<org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository>(relaxed = true)
+        val ratings = mockk<org.gipsybuho.recetasfamiliares.data.repository.RecipeRatingRepository>(relaxed = true)
+        val auth = container.authRepository
+        val users = mockk<org.gipsybuho.recetasfamiliares.data.repository.UserRepository>(relaxed = true)
+        every { container.familyMemberRepository } returns members
+        every { container.recipeRatingRepository } returns ratings
+        every { container.userRepository } returns users
+        var done = 0
+        val errors = mutableListOf<String>()
+        val onDone: () -> Unit = { done++ }
+        val onError: (String) -> Unit = { errors += it }
+        val asked = listOf<Pair<String, () -> Unit>>(
+            "No se pudo crear la familia" to { viewModel.createFamily("Los López", onDone, onError) },
+            "No se pudo invitar: usuario no encontrado o sin permisos" to { viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", onDone, onError) },
+            "No se pudo actualizar el miembro" to { viewModel.updateMember("fam-1", "ana", "Ana", "ana@example.test", null, null, onDone, onError) },
+            "Error al actualizar el nombre" to { viewModel.updateDisplayName("Yo", onDone, onError) },
+            "El código no es válido o ha caducado" to { viewModel.confirmEmailVerification("ABC", onDone, onError) },
+            "No se pudo guardar la valoración" to { viewModel.submitRating("r1", 4, null, null, onDone, onError) }
+        )
+
+        asked.forEachIndexed { index, (_, ask) ->
+            ask()
+            advanceUntilIdle()
+            assertEquals(index + 1, done)
+        }
+        runCurrent()
+        assertEquals(emptyList<String>(), errors)
+        assertEquals("Cada una dice que ha salido", asked.size, messages.size)
+
+        messages.clear()
+        coEvery { members.createFamily(any()) } throws IllegalStateException("HTTP 500")
+        coEvery { members.invite(any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        coEvery { members.updateMember(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        coEvery { users.updateDisplayName(any()) } throws IllegalStateException("HTTP 500")
+        coEvery { auth.confirmEmailVerification(any()) } throws IllegalStateException("HTTP 500")
+        coEvery { ratings.create(any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        asked.forEach { (_, ask) -> ask() }
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(asked.map { it.first }.sorted(), errors.sorted())
+        assertEquals(asked.size, done)
+        assertEquals(emptyList<String>(), messages)
+    }
+
+    /** El servidor no dice si ese correo tiene cuenta: la aplicación tampoco puede darlo por hecho. */
+    @Test
+    fun `al invitar no se afirma que la persona ya este y se vuelven a leer los miembros`() = runTest(mainDispatcherRule.dispatcher) {
+        val members = mockk<org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository>(relaxed = true)
+        every { container.familyMemberRepository } returns members
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        advanceUntilIdle()
+
+        viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", {}, {})
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(listOf("Si ese correo ya tiene cuenta, la persona está ahora en la familia"), messages)
+        coVerifyOrder { members.invite("fam-1", "leo@example.test", "MEMBER"); members.members() }
+    }
+
     /** Si no, se perdería lo escrito. */
     @Test
     fun `si despensa o notas no se guardan el formulario sigue abierto y dice por que`() = runTest(mainDispatcherRule.dispatcher) {
@@ -417,13 +492,15 @@ class RecetasViewModelTest {
         val messages = mutableListOf<String>()
         backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
 
-        saveStockAndNotes(viewModel) { throw AssertionError("se cerró") }.forEach { (_, action) ->
-            messages.clear()
+        val problems = mutableListOf<String>()
+        saveStockAndNotes(viewModel, { problems += it }) { throw AssertionError("se cerró") }.forEach { (_, action) ->
+            problems.clear()
             action()
             advanceUntilIdle()
             runCurrent()
-            assertEquals(listOf("No vale"), messages)
+            assertEquals(listOf("No vale"), problems)
         }
+        assertEquals("Se dice en el formulario, no abajo", emptyList<String>(), messages)
         coVerify(exactly = 0) { syncRepository.syncUntilComplete() }
     }
 
@@ -436,14 +513,14 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel()
         var closed = 0
 
-        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null, null) { closed++ } }
+        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null, null, noProblem) { closed++ } }
         advanceUntilIdle()
         written.complete(null)
         advanceUntilIdle()
         assertEquals(1, closed)
         coVerify(exactly = 1) { stockRepository.create(any(), any(), any(), any(), any(), any(), any()) }
 
-        viewModel.createStockItem("Pan", null, null, null, null, null, null) { closed++ }
+        viewModel.createStockItem("Pan", null, null, null, null, null, null, noProblem) { closed++ }
         advanceUntilIdle()
         assertEquals("el siguiente sí se guarda", 2, closed)
     }
@@ -455,11 +532,13 @@ class RecetasViewModelTest {
         coEvery { familyNoteRepository.update(any(), any(), any(), any()) } returns problem
     }
 
-    private fun saveStockAndNotes(viewModel: RecetasViewModel, onSaved: () -> Unit) = listOf<Pair<String, () -> Unit>>(
-        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, null, onSaved) },
-        FORBIDDEN_STOCK to { viewModel.updateStockItem(mockk(relaxed = true), "Sal", null, null, null, null, null, onSaved) },
-        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, null, onSaved) },
-        FORBIDDEN_NOTE to { viewModel.updateNote(mockk(relaxed = true), "Nota", "Texto", false, onSaved) }
+    private val noProblem: (String) -> Unit = { throw AssertionError(it) }
+
+    private fun saveStockAndNotes(viewModel: RecetasViewModel, onProblem: (String) -> Unit = noProblem, onSaved: () -> Unit) = listOf<Pair<String, () -> Unit>>(
+        FORBIDDEN_STOCK to { viewModel.createStockItem("Sal", null, null, null, null, null, null, onProblem, onSaved) },
+        FORBIDDEN_STOCK to { viewModel.updateStockItem(mockk(relaxed = true), "Sal", null, null, null, null, null, onProblem, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.createNote("Nota", "Texto", false, null, onProblem, onSaved) },
+        FORBIDDEN_NOTE to { viewModel.updateNote(mockk(relaxed = true), "Nota", "Texto", false, onProblem, onSaved) }
     )
 
     @Test
@@ -587,6 +666,48 @@ class RecetasViewModelTest {
         coVerify(exactly = 1) { shopping.restoreItem(item) }
         coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
     }
+    /** Desde una receta: va a la última lista sin terminar. */
+    @Test
+    fun `lo que falta de una receta va a la lista abierta`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("vieja", completed = true), shoppingList("l1"), shoppingList("l2")))
+        every { shopping.itemsFor("l1") } returns flowOf(listOf(shoppingItem("i1", "l1", "Pan")))
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addMissingToShopping("Mantequilla", 66.66666, "g")
+        viewModel.addMissingToShopping("pan", 1.0, "ud")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.addItem(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { shopping.addItem("l1", "Mantequilla", 66.667, "g", null) }
+        coVerify(exactly = 0) { shopping.createList(any()) }
+        assertEquals(listOf("Mantequilla, en la lista «Lista l1»", "pan ya está en la lista «Lista l1»"), messages)
+    }
+
+    @Test
+    fun `sin lista abierta se crea una sola aunque se toque dos veces`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val lists = MutableStateFlow(emptyList<ShoppingListEntity>())
+        every { shopping.shoppingLists } returns lists
+        every { shopping.itemsFor(any()) } returns flowOf(emptyList())
+        coEvery { shopping.createList(any()) } coAnswers { kotlinx.coroutines.delay(50); lists.value = listOf(shoppingList("nueva")); "nueva" }
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val viewModel = buildViewModel()
+
+        viewModel.addMissingToShopping("Harina", null, null)
+        viewModel.addMissingToShopping("Leche", 1.0, "l")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.createList(any()) }
+        coVerify(exactly = 1) { shopping.addItem("nueva", "Harina", null, null, null) }
+        coVerify(exactly = 1) { shopping.addItem("nueva", "Leche", 1.0, "l", null) }
+    }
+
     @Test
     fun `una cantidad que no es un numero no se guarda y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
         val shopping = mockk<ShoppingListRepository>(relaxed = true)
@@ -717,6 +838,112 @@ class RecetasViewModelTest {
             assertEquals("emma@example.test", viewModel.email.value)
         }
 
+    /** Tocar dos veces «Entrar», o corregir los datos sin esperar: vale lo último. */
+    @Test
+    fun `un segundo acceso descarta el primero`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel(loggedIn = false)
+        every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
+        val steps = mutableListOf<String>()
+        coEvery { authRepository.login(any(), any(), any()) } coAnswers {
+            val email = firstArg<String>()
+            steps += "pide $email"
+            try {
+                if (email == "mal@example.test") awaitCancellation()
+            } catch (e: CancellationException) {
+                steps += "descarta $email"
+                throw e
+            }
+        }
+        val errors = mutableListOf<String>()
+
+        viewModel.login("mal@example.test", "x") { errors += it }
+        advanceUntilIdle()
+        assertFalse(viewModel.isLoggedIn.value)
+        viewModel.login("emma@example.test", "x") { errors += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("pide mal@example.test", "descarta mal@example.test", "pide emma@example.test"), steps)
+        assertEquals("descartarlo no es un error que enseñar", emptyList<String>(), errors)
+        assertTrue(viewModel.isLoggedIn.value)
+    }
+
+    @Test
+    fun `elegir otro servidor descarta el acceso a medias antes de cambiar de direccion`() = runTest(mainDispatcherRule.dispatcher) {
+        for (choose in listOf<(RecetasViewModel) -> Unit>({ it.saveServerBaseUrl("https://otro.example.test") {} }, { it.resetServerBaseUrl() })) {
+            val viewModel = buildViewModel(loggedIn = false)
+            val steps = mutableListOf<String>()
+            var discarded = false
+            var url = "https://casa.example.test/"
+            val servers = mockk<ServerUrlStore>()
+            every { container.serverUrlStore } returns servers
+            every { servers.baseUrl } answers { url }
+            every { servers.baseUrl = any() } answers { steps += "dirección"; url = firstArg() }
+            every { servers.reset() } answers { steps += "dirección"; url = ServerUrlConfig.DEFAULT_API_BASE_URL }
+            every { sessionStore.clear() } answers { steps += "sesión" }
+            coEvery { authRepository.login(any(), any(), any()) } coAnswers { try { awaitCancellation() } finally { discarded = true } }
+            viewModel.login("emma@example.test", "x") { steps += it }
+            advanceUntilIdle()
+
+            choose(viewModel)
+            advanceUntilIdle()
+
+            assertTrue(discarded)
+            assertEquals(listOf("sesión", "dirección"), steps)
+            assertFalse(viewModel.isLoggedIn.value)
+            assertEquals(url, viewModel.serverBaseUrl.value)
+        }
+    }
+
+    /** Primero se cierra la sesión: su token no puede salir hacia el servidor nuevo. */
+    @Test
+    fun `con la sesion abierta elegir otro servidor la cierra antes de cambiar de direccion`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel()
+        every { container.serverUrlStore.baseUrl } returns "https://casa.example.test/"
+
+        viewModel.saveServerBaseUrl("https://casa.example.test") {}
+        verify(exactly = 0) { sessionStore.clear() }
+        viewModel.saveServerBaseUrl("https://otro.example.test") {}
+
+        verifyOrder {
+            sessionStore.clear()
+            container.serverUrlStore.baseUrl = "https://otro.example.test/"
+        }
+        assertFalse(viewModel.isLoggedIn.value)
+    }
+
+    @Test
+    fun `el nombre que llega tras salir no se le pone a quien entra despues`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = buildViewModel()
+        every { container.userRepository } returns userRepository
+        every { sessionStore.userId } returns "u1"
+        val answer = CompletableDeferred<UserResponseDto>()
+        coEvery { userRepository.updateDisplayName(any()) } coAnswers { answer.await() }
+        var done = false
+
+        viewModel.updateDisplayName("Emma", { done = true }) {}
+        advanceUntilIdle()
+        viewModel.logout()
+        every { sessionStore.userId } returns "u2"
+        answer.complete(UserResponseDto("u1", "emma@example.test", "Emma", null, true))
+        advanceUntilIdle()
+
+        assertNull(viewModel.displayName.value)
+        assertFalse(done)
+    }
+
+    @Test
+    fun `borrar la cuenta solo cierra la sesion si no ha entrado otra persona`() = runTest(mainDispatcherRule.dispatcher) {
+        for (now in listOf(null, "la de otra persona")) {
+            val viewModel = buildViewModel()
+            every { sessionStore.session } returns now
+
+            viewModel.deleteAccount("x") {}
+            advanceUntilIdle()
+
+            assertEquals(now != null, viewModel.isLoggedIn.value)
+        }
+    }
+
     @Test
     fun `el avatar del servidor llega al perfil aunque no se haya subido en este dispositivo`() =
         runTest(mainDispatcherRule.dispatcher) {
@@ -842,6 +1069,9 @@ class RecetasViewModelTest {
             assertEquals(listOf("Aceitunas", "Arroz", "Ajo"), found.map { it.name })
             assertTrue("lo que ya está en la lista no se sugiere", withLeche.isEmpty())
         }
+
+    private fun shoppingList(id: String, completed: Boolean = false) =
+        ShoppingListEntity(id, "f1", "Lista $id", null, null, null, completed, "", "", 1L, false)
 
     private fun shoppingItem(id: String, listId: String, name: String) = ShoppingListItemEntity(
         id, listId, 1, name, null, null, false, null, CREATED_AT, CREATED_AT, 1L, false

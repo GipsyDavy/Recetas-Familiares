@@ -10,7 +10,6 @@ import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListDao
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
@@ -32,7 +31,7 @@ import org.junit.Test
 class ShoppingListRepositoryOfflineTest {
 
     private val database = mockk<RecetasDatabase>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private val listDao = mockk<ShoppingListDao>()
     private val itemDao = mockk<ShoppingListItemDao>()
     private val transactor = RecordingTransactor()
@@ -57,7 +56,7 @@ class ShoppingListRepositoryOfflineTest {
         coEvery { itemDao.maxPosition(any()) } returns null
         coEvery { itemDao.findByList(any()) } returns emptyList()
         coEvery { listDao.findByIds(listOf(LIST_ID)) } returns listOf(list(syncVersion = 2L))
-        repository = ShoppingListRepository(database, sessionStore, transactor)
+        repository = ShoppingListRepository(database, sessionStore, transactor, mockk())
     }
 
     @Test

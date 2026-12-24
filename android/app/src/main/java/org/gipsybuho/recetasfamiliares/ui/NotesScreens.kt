@@ -1,5 +1,10 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -30,9 +30,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,7 +46,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -60,8 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -73,7 +70,9 @@ import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 internal fun NotesScreen(
     notes: List<FamilyNoteEntity>,
     modifier: Modifier,
-    viewModel: RecetasViewModel
+    viewModel: RecetasViewModel,
+    openItemId: String? = null,
+    onItemOpened: () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     var selectedNote by remember { mutableStateOf<FamilyNoteEntity?>(null) }
@@ -81,14 +80,18 @@ internal fun NotesScreen(
     var showCreateForm by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val haptic         = LocalHapticFeedback.current
-    val hapticsEnabled = LocalHapticsEnabled.current
     var pendingDeleteNote by remember { mutableStateOf<FamilyNoteEntity?>(null) }
     var pendingNoteSwipeState by remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
     val filtered = if (query.isBlank()) notes
         else notes.filter {
             it.title.contains(query, ignoreCase = true) || it.body.contains(query, ignoreCase = true)
         }
+
+    LaunchedEffect(openItemId, notes) {
+        notes.find { it.id == openItemId }?.let { selectedNote = it; onItemOpened() }
+    }
+
+    if (selectedNote != null && editingNote == null) BackHandler { selectedNote = null }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Box(Modifier.fillMaxSize()) {
@@ -98,8 +101,8 @@ internal fun NotesScreen(
                     val owner = remember { viewModel.formOwner() }
                     NoteForm(
                         initialTitle = "", initialBody = "", initialPinned = false,
-                        onSave = { title, body, pinned ->
-                            viewModel.createNote(title, body, pinned, owner) { showCreateForm = false }
+                        onSave = { title, body, pinned, onProblem ->
+                            viewModel.createNote(title, body, pinned, owner, onProblem) { showCreateForm = false }
                         },
                         onCancel = { showCreateForm = false }
                     )
@@ -107,8 +110,8 @@ internal fun NotesScreen(
                 editingNote != null -> NoteForm(
                     initialTitle = editingNote!!.title, initialBody = editingNote!!.body,
                     initialPinned = editingNote!!.pinned,
-                    onSave = { title, body, pinned ->
-                        viewModel.updateNote(editingNote!!, title, body, pinned) { editingNote = null; selectedNote = null }
+                    onSave = { title, body, pinned, onProblem ->
+                        viewModel.updateNote(editingNote!!, title, body, pinned, onProblem) { editingNote = null; selectedNote = null }
                     },
                     onCancel = { editingNote = null }
                 )
@@ -116,34 +119,10 @@ internal fun NotesScreen(
                     note = selectedNote!!,
                     onBack = { selectedNote = null },
                     onEdit = { editingNote = selectedNote },
-                    onDelete = { viewModel.deleteNote(selectedNote!!); selectedNote = null }
+                    onDelete = { pendingDeleteNote = selectedNote }
                 )
                 else -> {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Notas familiares", style = MaterialTheme.typography.headlineSmall)
-                        Row {
-                            IconButton(onClick = { viewModel.refresh() }, enabled = !isRefreshing) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Actualizar notas")
-                            }
-                            IconButton(onClick = { showCreateForm = true }) {
-                                Icon(Icons.Filled.Add, contentDescription = "Nueva nota")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(Spacing.md))
-                    OutlinedTextField(
-                        value = query, onValueChange = { query = it },
-                        placeholder = { Text("Buscar notas...") },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Borrar") } }
-                        } else null,
-                        singleLine = true, modifier = Modifier.fillMaxWidth()
-                    )
+                    SearchField(query, { query = it }, "Buscar notas")
                     Spacer(Modifier.height(Spacing.md))
                     if (notes.isEmpty() && isRefreshing) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -161,12 +140,12 @@ internal fun NotesScreen(
                                 )
                             } else {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("Sin resultados para \"$query\"",
+                                    Text("Sin resultados para «${query.trim()}»",
                                         color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.Center)
                                 }
                             }
                         } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
                                 items(filtered, key = { it.id }) { note ->
                                     val swipeState = rememberSwipeToDismissBoxState()
                                     LaunchedEffect(swipeState.currentValue) {
@@ -180,6 +159,8 @@ internal fun NotesScreen(
                                         modifier = Modifier.animateItem(),
                                         enableDismissFromStartToEnd = false,
                                         backgroundContent = {
+                                            // En reposo asomaría por el canto de la ficha
+                                            if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
                                             Box(
                                                 Modifier.fillMaxSize()
                                                     .clip(MaterialTheme.shapes.medium)
@@ -205,34 +186,25 @@ internal fun NotesScreen(
             }
         }
         if (!showCreateForm && editingNote == null && selectedNote == null) {
-            FloatingActionButton(
-                onClick = { showCreateForm = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xl)
-            ) { Icon(Icons.Filled.Add, contentDescription = "Nueva nota") }
+            AddButton("Nota", "Nueva nota", { showCreateForm = true }, Modifier.align(Alignment.BottomEnd))
         }
         }
     }
 
     pendingDeleteNote?.let { note ->
-        AlertDialog(
-            onDismissRequest = {
-                scope.launch { pendingNoteSwipeState?.reset() }
+        ConfirmDelete(
+            title = "¿Eliminar nota?",
+            text = "«${note.title}» se eliminará de las notas familiares.",
+            onDismiss = {
+                // Guardado antes: al arrancar la corrutina ya se ha puesto a null
+                val swiped = pendingNoteSwipeState
+                scope.launch { swiped?.reset() }
                 pendingDeleteNote = null; pendingNoteSwipeState = null
             },
-            title = { Text("¿Eliminar nota?") },
-            text = { Text("\"${note.title}\" se eliminará de las notas familiares.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.deleteNote(note)
-                    pendingDeleteNote = null; pendingNoteSwipeState = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    scope.launch { pendingNoteSwipeState?.reset() }
-                    pendingDeleteNote = null; pendingNoteSwipeState = null
-                }) { Text("Cancelar") }
+            onConfirm = {
+                viewModel.deleteNote(note)
+                pendingDeleteNote = null; pendingNoteSwipeState = null
+                selectedNote = null
             }
         )
     }
@@ -241,23 +213,14 @@ internal fun NotesScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NoteCard(note: FamilyNoteEntity, onClick: () -> Unit) {
-    Card(onClick = onClick) {
-        ListItem(
-            headlineContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    if (note.pinned) Text("📌", style = MaterialTheme.typography.bodyMedium)
-                    Text(note.title)
-                }
-            },
-            supportingContent = {
-                val preview = note.body.take(80).replace('\n', ' ')
-                Text(if (note.body.length > 80) "$preview…" else preview,
-                    maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            },
-            trailingContent = note.recipeTitle?.let {
-                { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline) }
-            }
-        )
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().paperCard().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            Text(note.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
+            if (note.pinned) Icon(Icons.Filled.PushPin, contentDescription = "Fijada", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Text(note.body.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, color = muted, style = MaterialTheme.typography.bodyMedium)
+        note.recipeTitle?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
     }
 }
 
@@ -274,11 +237,11 @@ internal fun NoteDetail(note: FamilyNoteEntity, onBack: () -> Unit, onEdit: () -
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                if (note.pinned) MetaChip("📌 Fijada")
-                note.recipeTitle?.let { MetaChip(it) }
+                if (note.pinned) FactTag { Text("Fijada") }
+                note.recipeTitle?.let { FactTag { Text(it) } }
             }
         }
-        item { Text(note.body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) }
+        item { Text(note.body, Modifier.fillMaxWidth().paperCard().padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Button(onClick = onEdit) {
@@ -299,24 +262,31 @@ internal fun NoteDetail(note: FamilyNoteEntity, onBack: () -> Unit, onEdit: () -
 @Composable
 internal fun NoteForm(
     initialTitle: String, initialBody: String, initialPinned: Boolean,
-    onSave: (String, String, Boolean) -> Unit, onCancel: () -> Unit
+    onSave: (title: String, body: String, pinned: Boolean, onProblem: (String) -> Unit) -> Unit, onCancel: () -> Unit
 ) {
     var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var pinned by remember(initialPinned) { mutableStateOf(initialPinned) }
+    var problem by remember { mutableStateOf<String?>(null) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+    // Al cambiar algo, el motivo ya no habla de lo que hay escrito
+    LaunchedEffect(title, body, pinned) { problem = null }
+
+    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, onLeave = onCancel)
+
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initialTitle.isEmpty()) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(value = title, onValueChange = { title = it },
+        OutlinedTextField(colors = paperFields(), value = title, onValueChange = { title = it },
             label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = body, onValueChange = { body = it },
+        OutlinedTextField(colors = paperFields(), value = body, onValueChange = { body = it },
             label = { Text("Contenido") }, minLines = 6, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Checkbox(checked = pinned, onCheckedChange = { pinned = it })
             Text("Fijar nota")
         }
+        FormProblem(problem)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Button(onClick = { if (title.isNotBlank()) onSave(title.trim(), body.trim(), pinned) },
+            Button(onClick = { if (title.isNotBlank()) onSave(title.trim(), body.trim(), pinned) { problem = it } },
                 enabled = title.isNotBlank()) { Text("Guardar") }
             OutlinedButton(onClick = onCancel) { Text("Cancelar") }
         }

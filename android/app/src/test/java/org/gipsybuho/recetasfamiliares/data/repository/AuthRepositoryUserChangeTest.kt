@@ -4,6 +4,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
@@ -27,7 +28,12 @@ class AuthRepositoryUserChangeTest {
 
     private val repository = AuthRepository(api, sessionStore) { wipes++ }
 
+    private val opened = Any()
+
     private fun stubLogin(userId: String) {
+        every { sessionStore.cacheReplacement } returns Mutex()
+        every { sessionStore.open(any(), any(), any(), any(), any(), any()) } returns opened
+        every { sessionStore.session } returns opened
         every { sessionStore.cacheServer } returns SERVER
         coEvery { api.login(any()) } returns AuthResponseDto(
             accessToken = "access",
@@ -73,13 +79,13 @@ class AuthRepositoryUserChangeTest {
         val events = mutableListOf<String>()
         every { sessionStore.lastKnownUserId } returns "user-anterior"
         every { sessionStore.invalidateCache() } answers { events += "invalidate" }
-        every { sessionStore.accessToken = any() } answers { events += "session" }
         stubLogin("user-nuevo")
+        every { sessionStore.open(any(), any(), any(), any(), any(), any()) } answers { events += "session"; opened }
         val repo = AuthRepository(api, sessionStore) { events += "wipe" }
 
         repo.login("u@example.com", "password", SERVER)
 
-        assertEquals(listOf("invalidate", "wipe", "session"), events)
+        assertEquals(listOf("wipe", "invalidate", "session"), events)
     }
 
     @Test
@@ -91,7 +97,8 @@ class AuthRepositoryUserChangeTest {
         val result = runCatching { repo.login("u@example.com", "password", SERVER) }
 
         assertTrue(result.isFailure)
-        verify(exactly = 0) { sessionStore.accessToken = any() }
+        verify(exactly = 0) { sessionStore.open(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { sessionStore.invalidateCache() }
     }
 
     @Test

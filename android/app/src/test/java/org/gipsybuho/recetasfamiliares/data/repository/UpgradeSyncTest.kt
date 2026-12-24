@@ -12,7 +12,6 @@ import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.AppContainer
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
@@ -40,7 +39,7 @@ class UpgradeSyncTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private var cursor: String? = T1
     private var database: RecetasDatabase? = null
 

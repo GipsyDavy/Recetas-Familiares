@@ -10,7 +10,6 @@ import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteDao
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeDao
@@ -51,7 +50,7 @@ class SyncRepositoryTest {
 
     private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
 
     private val recipeDao = mockk<RecipeDao>()
     private val ingredientDao = mockk<RecipeIngredientDao>()

@@ -5,6 +5,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -85,6 +86,17 @@ enum class AppTheme {
 
 enum class ThemeMode { LIGHT, DARK, SYSTEM }
 
+/** Sin esto, Material pone su lila en las fichas, los diálogos y lo elegido. */
+private fun ColorScheme.withOwnPaper() = copy(
+    inverseSurface = onSurface,
+    inverseOnSurface = surface,
+    surfaceContainerLowest = surface,
+    surfaceContainerLow = lerp(surface, surfaceVariant, 0.18f),
+    surfaceContainer = lerp(surface, surfaceVariant, 0.34f),
+    surfaceContainerHigh = lerp(surface, surfaceVariant, 0.52f),
+    surfaceContainerHighest = lerp(surface, surfaceVariant, 0.70f),
+)
+
 fun AppTheme.lightColors(): ColorScheme = when (this) {
     AppTheme.PIZARRA -> pizarraLightColors()
     AppTheme.BOSQUE -> lightColorScheme(
@@ -111,7 +123,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.TERRACOTA -> lightColorScheme(
         primary              = Color(0xFF8B3A2A),
         onPrimary            = Color(0xFFFFFFFF),
@@ -136,7 +148,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.OCASO -> lightColorScheme(
         primary              = Color(0xFFC84B2B),
         onPrimary            = Color(0xFFFFFFFF),
@@ -161,7 +173,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.MEDITERRANEO -> lightColorScheme(
         primary              = Color(0xFF1B5E8A),
         onPrimary            = Color(0xFFFFFFFF),
@@ -186,7 +198,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.LAVANDA -> lightColorScheme(
         primary              = Color(0xFF6750A4),
         onPrimary            = Color(0xFFFFFFFF),
@@ -211,7 +223,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFF9DEDC),
         onErrorContainer     = Color(0xFF410E0B),
-    )
+    ).withOwnPaper()
     AppTheme.OLIVA -> lightColorScheme(
         primary              = Color(0xFF4A5C2F),
         onPrimary            = Color(0xFFFFFFFF),
@@ -236,7 +248,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.CANELA -> lightColorScheme(
         primary              = Color(0xFF7B4F2A),
         onPrimary            = Color(0xFFFFFFFF),
@@ -261,7 +273,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.MENTA -> lightColorScheme(
         primary              = Color(0xFF00695C),
         onPrimary            = Color(0xFFFFFFFF),
@@ -286,7 +298,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.FRAMBUESA -> lightColorScheme(
         primary              = Color(0xFF9E1B4A),
         onPrimary            = Color(0xFFFFFFFF),
@@ -311,7 +323,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.NOCHE_VERANO -> lightColorScheme(
         primary              = Color(0xFF2C5282),
         onPrimary            = Color(0xFFFFFFFF),
@@ -336,7 +348,7 @@ fun AppTheme.lightColors(): ColorScheme = when (this) {
         onError              = Color(0xFFFFFFFF),
         errorContainer       = Color(0xFFFFDAD6),
         onErrorContainer     = Color(0xFF410002),
-    )
+    ).withOwnPaper()
     AppTheme.RUBI_NOCTURNO -> rubiNocturnoLightColors()
     AppTheme.AURORA_BOREAL -> auroraBorealLightColors()
     AppTheme.JADE_IMPERIAL -> jadeImperialLightColors()
@@ -371,7 +383,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.TERRACOTA -> darkColorScheme(
         primary              = Color(0xFFFFB4A0),
         onPrimary            = Color(0xFF551500),
@@ -396,7 +408,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.OCASO -> darkColorScheme(
         primary              = Color(0xFFFFB59E),
         onPrimary            = Color(0xFF5E1300),
@@ -421,7 +433,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.MEDITERRANEO -> darkColorScheme(
         primary              = Color(0xFF98CBFF),
         onPrimary            = Color(0xFF003258),
@@ -446,7 +458,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.LAVANDA -> darkColorScheme(
         primary              = Color(0xFFD0BCFF),
         onPrimary            = Color(0xFF381E72),
@@ -471,7 +483,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF601410),
         errorContainer       = Color(0xFF8C1D18),
         onErrorContainer     = Color(0xFFF9DEDC),
-    )
+    ).withOwnPaper()
     AppTheme.OLIVA -> darkColorScheme(
         primary              = Color(0xFFAFCE8D),
         onPrimary            = Color(0xFF203200),
@@ -496,7 +508,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.CANELA -> darkColorScheme(
         primary              = Color(0xFFF9BA82),
         onPrimary            = Color(0xFF452200),
@@ -521,7 +533,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.MENTA -> darkColorScheme(
         primary              = Color(0xFF80D8D0),
         onPrimary            = Color(0xFF003732),
@@ -546,7 +558,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.FRAMBUESA -> darkColorScheme(
         primary              = Color(0xFFFFB1C5),
         onPrimary            = Color(0xFF5F0028),
@@ -571,7 +583,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF601410),
         errorContainer       = Color(0xFF8C1D18),
         onErrorContainer     = Color(0xFFF9DEDC),
-    )
+    ).withOwnPaper()
     AppTheme.NOCHE_VERANO -> darkColorScheme(
         primary              = Color(0xFFADC8FF),
         onPrimary            = Color(0xFF002D6E),
@@ -596,7 +608,7 @@ fun AppTheme.darkColors(): ColorScheme = when (this) {
         onError              = Color(0xFF690005),
         errorContainer       = Color(0xFF93000A),
         onErrorContainer     = Color(0xFFFFDAD6),
-    )
+    ).withOwnPaper()
     AppTheme.RUBI_NOCTURNO -> rubiNocturnoDarkColors()
     AppTheme.AURORA_BOREAL -> auroraBorealDarkColors()
     AppTheme.JADE_IMPERIAL -> jadeImperialDarkColors()

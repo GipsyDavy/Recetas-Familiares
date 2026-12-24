@@ -7595,3 +7595,74 @@ DESPUES del `204`, en un comando aparte.
 - Validado: servidor 304 pruebas y escritorio 320 (1 omitida), 0 fallos; Semgrep y TruffleHog sin hallazgos; errores a propósito: 5 de 6 detectados. El que queda no cambia nada: avisar antes de comprobar la contraseña no corta el chat, porque el aviso solo se aplica al confirmarse la transacción.
 - Sin desplegar. No cambia la base de datos ni la forma de las respuestas.
 - El 6.2 se parte: 6.2a (esto), 6.2b (sesión y cuentas en Android) y 6.2c (avisos y paginación del chat en Android).
+
+## 2026-12-24 - Pizarra en Android: todas las pantallas (8.0b, 8.1 a 8.3, 9.1 a 9.3 y perfil)
+
+- Nivel H, solo Android. Cinco apartados (Recetas, Planificar, Despensa, Familia y Perfil), «Hoy» y el recetario con fichas, el detalle con tachado, raciones y «+ Lista», el modo
+  cocina en pizarra, la semana del menú en pizarra, y despensa, compra, notas, perfil y chats en papel. Lo escrito en las pizarras parece tiza.
+- Inicio y «Salir de la aplicación» desaparecen: «Hoy» sustituye al primero y Android ya cierra solo. La dirección del servidor queda recogida en Ajustes.
+- Los dos chats comparten la misma hoja (`ChatSheet.kt`); antes eran dos copias casi iguales. Fallos anteriores corregidos: al abrir el teclado desaparecía la cabecera, y el diálogo
+  de editar seguía abierto si el mensaje se eliminaba desde otro dispositivo. En un chat privado ya no pone «En línea» bajo el nombre, porque no hablaba de esa persona.
+- La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
+- Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.
+- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), y «atrás» y girar en los formularios (3.1). No saca versión.
+
+## 2026-12-24 - «Atrás» y giro en Android (3.1)
+
+- Nivel H, por el manifiesto y las pantallas de chat. «Atrás» vuelve a la pantalla anterior desde los chats, una nota, un producto y la búsqueda; desde otro apartado vuelve a Recetas.
+  Recetas, cocina y compra ya lo hacían. En un formulario con algo escrito pregunta antes de perderlo, y mientras se guarda una receta no se sale.
+- Al girar el móvil, cambiar a modo noche o conectar un teclado, Android ya no crea de nuevo la pantalla: se conservan el paso, el temporizador y lo escrito.
+- Si alguien cambia los minutos del paso que se está cocinando, se cuentan los nuevos sin pararse.
+- El aviso de cambios no guardados dice cuántos hay y solo prepara los que se ven (R193, H180, R201).
+- Mirado en el emulador (Android 13). Si Android cierra la aplicación en segundo plano, lo escrito a medias se sigue perdiendo.
+
+## 2026-12-24 - Borrados, búsqueda y formularios en Android (3.2)
+
+- Nivel H, no M como decía la hoja de ruta: cambia la invitación de miembros y una prueba de la familia.
+- Borrar una receta, una foto, una valoración, un producto o una nota pregunta siempre antes. Al cancelar tras deslizar, la tarjeta vuelve a su sitio.
+- La búsqueda abre lo que se pulsa, aunque un filtro lo oculte en su lista. Al abrirla ya se puede escribir, y cambiar de apartado la cierra. La dificultad sale en español.
+- Los formularios del perfil y la valoración esperan la respuesta: si falla, siguen abiertos con lo escrito y dicen por qué junto al botón. Los de despensa y notas se desplazan en pantallas bajas (H150, H152).
+- Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma. La lista de miembros se vuelve a leer.
+- Al volver de una receta, toda la pantalla quedaba más abajo: el margen de las barras se contaba dos veces. Corregido, con prueba, en el commit de las pantallas nuevas.
+- Validado: 575 pruebas, 0 fallos; 39 de 39 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13). Sin mirar en un teléfono real ni en Android 15 o posterior.
+
+## 2026-12-24 - Generar la lista de la compra desde el menú, en Android (5)
+
+- Nivel H: llama al servidor y cambia el repositorio de la compra. En Planificar, «Generar lista de la compra» junta los ingredientes de las recetas de la semana que se ve y abre la lista en «Compra». Solo lo ve quien administra la familia.
+- Antes sube lo pendiente y después descarga la lista. Si la semana ya tiene una, se elige entre abrirla y crear otra. Sin conexión lo dice y no hace nada.
+- Planificar recuerda si se estaba en «Menú» o en «Compra» al volver de otro apartado.
+- Validado: 589 pruebas, 0 fallos; 25 de 25 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13) contra el servidor local.
+
+## 2026-12-24 - El chat deja de reconectar en bucle, en Android (6.1)
+
+- Nivel H. Al expulsar a alguien, el servidor corta su chat (cierre 1008) y rechaza sus suscripciones si vuelve. Antes se reconectaba cada 2 segundos sin fin. Ahora cada intento espera más, hasta 30 segundos, y la cuenta solo vuelve a empezar si la conexión aguantó 30 segundos.
+- Al recibir el corte o el rechazo se vuelve a leer la lista de familias: si queda otra, se pasa a ella; si no, se cierran los chats y se dice «Ya no estás en ninguna familia».
+- Validado: 600 pruebas, 0 fallos; 13 de 13 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. Sin probar con una expulsión en el servidor real.
+
+## 2026-12-24 - Sesión y cuentas en Android (6.2b)
+
+- Nivel H. Cada petición va con la sesión en la que se preparó: si esa persona sale, no se envía ni se repite con la cuenta de quien entre después. Vale también para renovar el token y para subir fotos.
+- Quedarse sin red, o que falle el servidor, justo al renovar el token ya no obliga a volver a entrar. Solo se cierra la sesión si el servidor la rechaza (400, 401 o 403).
+- Al entrar otra persona, vaciar la caché y anotarlo va junto y no se puede interrumpir a medias; lo que llegue tarde de la anterior no se guarda.
+- Cerrar sesión revoca el token en segundo plano. Un acceso a la vez: pulsar «Entrar» de nuevo descarta el anterior. Cambiar de servidor cierra antes la sesión; en ese caso el token no se revoca, para no enviarlo al servidor nuevo.
+- Validado: pruebas de sesión, sincronización y pantallas en verde; la suite completa se repite con el 6.2c, que va encima. Errores a propósito: 42 de 42 detectados. Semgrep y TruffleHog sin hallazgos.
+- Sin probar en un teléfono real ni contra el servidor real.
+
+
+## 2026-12-24 - Avisos y chats en Android (6.2c)
+
+- Nivel H, encima del 6.2b. Un chat, privado o familiar, que no carga lo dice y ofrece «Reintentar»; antes parecía vacío. Se carga solo al volver la conexión o al llegar un mensaje, y con la opción de ver los anteriores. La lista de chats privados distingue cargando, vacía y fallo.
+- Lo que llega durante un corte se ve al reconectar, sin cerrar el chat. Lo enviado antes de vaciarlo ya no reaparece, ni tampoco un mensaje que no se tenía porque alguien lo edite o lo borre.
+- El aviso de cambio de familia no se repite si ha estado tres segundos a la vista, aunque se abra un chat antes de que se quite solo.
+- Queda: si durante un corte llega más de una página de mensajes, puede faltar un tramo hasta volver a abrir el chat; y vaciar un chat en otro dispositivo no lo vacía aquí hasta reabrirlo.
+- Validado: 643 pruebas, 0 fallos, y después dos más con las clases afectadas en verde; 43 de 43 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. En un emulador con Android 16: sin red se ve el fallo y, al volver, el chat se carga solo.
+- También en ese emulador: actualizar desde la 1.5.0 con una nota, un producto y una casilla marcada sin subir conserva los datos, y todo llega al servidor sin duplicarse.
+
+
+## 2026-12-24 - Android 15 y posteriores
+
+- Encima del 6.2c. Al volver de una receta, la hora tapaba el título de todas las pantallas: desde Android 15 el contenido llega siempre hasta los bordes y el código le quitaba el margen al salir. La versión publicada (1.5.0) no tiene ese código.
+- Si el tema cambia de noche a día con la receta abierta, los iconos de la barra de estado van con el nuevo. La foto ampliada de un chat ocupa toda la pantalla, sin franjas.
+- Recorrido en emulador contra el servidor local. En Android 16: recetas, modo cocina (también girado), formularios con el teclado, compra desde el menú, chats, perfil, ajustes, ayuda, buscador y entrada, de día y, en parte, de noche. En Android 13: receta, vuelta al recetario y foto del chat. Sin mirar en un teléfono real.
+- Validado: 647 pruebas, 0 fallos; 2 de 2 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos.
+- Queda: si ninguna receta del menú tiene ingredientes, la lista generada sale vacía sin explicar por qué.

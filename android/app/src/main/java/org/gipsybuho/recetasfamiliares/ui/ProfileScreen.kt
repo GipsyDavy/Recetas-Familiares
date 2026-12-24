@@ -1,9 +1,12 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.outlined.Dns
+import java.time.LocalDate
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
@@ -96,6 +97,7 @@ internal fun ProfileScreen(
     val serverBaseUrl by viewModel.serverBaseUrl.collectAsState()
     var editing     by remember { mutableStateOf(false) }
     var editName    by remember { mutableStateOf("") }
+    val sendingName = remember(editing) { Sending() }
     var serverUrlInput by remember(serverBaseUrl) { mutableStateOf(serverBaseUrl) }
     var serverUrlError by remember { mutableStateOf<String?>(null) }
     // Con la familia como clave: si cambia, no queda abierto un diálogo sobre gente de la anterior.
@@ -124,10 +126,7 @@ internal fun ProfileScreen(
     if (showVerifyCode) {
         VerifyEmailCodeDialog(
             onDismiss = { showVerifyCode = false },
-            onConfirm = { code ->
-                viewModel.confirmEmailVerification(code)
-                showVerifyCode = false
-            }
+            onConfirm = viewModel::confirmEmailVerification
         )
     }
 
@@ -149,13 +148,10 @@ internal fun ProfileScreen(
         )
     }
 
-    if (showInvite) {
+    activeFamilyId?.takeIf { showInvite }?.let { familyId ->
         InviteMemberDialog(
             onDismiss = { showInvite = false },
-            onConfirm = { inviteEmail, role ->
-                activeFamilyId?.let { viewModel.inviteMember(it, inviteEmail, role) }
-                showInvite = false
-            }
+            onConfirm = { inviteEmail, role, onDone, onError -> viewModel.inviteMember(familyId, inviteEmail, role, onDone, onError) }
         )
     }
 
@@ -174,10 +170,7 @@ internal fun ProfileScreen(
     if (showCreateFamily) {
         CreateFamilyDialog(
             onDismiss = { showCreateFamily = false },
-            onConfirm = { name ->
-                viewModel.createFamily(name)
-                showCreateFamily = false
-            }
+            onConfirm = viewModel::createFamily
         )
     }
 
@@ -197,7 +190,7 @@ internal fun ProfileScreen(
         EditMemberDialog(
             member = member,
             onDismiss = { memberToEdit = null },
-            onConfirm = { displayName, memberEmail, passwordAction, temporaryPassword ->
+            onConfirm = { displayName, memberEmail, passwordAction, temporaryPassword, onDone, onError ->
                 activeFamilyId?.let { familyId ->
                     viewModel.updateMember(
                         familyId = familyId,
@@ -205,10 +198,11 @@ internal fun ProfileScreen(
                         displayName = displayName,
                         email = memberEmail,
                         passwordAction = passwordAction,
-                        temporaryPassword = temporaryPassword
+                        temporaryPassword = temporaryPassword,
+                        onDone = onDone,
+                        onError = onError
                     )
                 }
-                memberToEdit = null
             }
         )
     }
@@ -238,9 +232,7 @@ internal fun ProfileScreen(
             .padding(Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        Text("Perfil", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(Spacing.lg))
-
+        var showServer by rememberSaveable { mutableStateOf(false) }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Surface(
@@ -323,26 +315,31 @@ internal fun ProfileScreen(
         if (editing) {
             Spacer(Modifier.height(Spacing.md))
             OutlinedTextField(
+                colors = paperFields(),
                 value         = editName,
                 onValueChange = { editName = it },
                 label         = { Text("Nombre") },
                 singleLine    = true,
                 modifier      = Modifier.fillMaxWidth()
             )
+            FormProblem(sendingName.problem)
             Spacer(Modifier.height(Spacing.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { editing = false }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { editing = false },
+                    enabled = !sendingName.inProgress,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text("Cancelar")
                 }
                 Button(
                     onClick = {
-                        if (editName.isNotBlank()) {
-                            viewModel.updateDisplayName(editName)
-                            editing = false
+                        sendingName.send(onDone = { editing = false }) { onDone, onError ->
+                            viewModel.updateDisplayName(editName, onDone, onError)
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    enabled  = editName.isNotBlank()
+                    enabled  = editName.isNotBlank() && !sendingName.inProgress
                 ) {
                     Text("Guardar")
                 }
@@ -466,50 +463,6 @@ internal fun ProfileScreen(
             )
         }
 
-        Spacer(Modifier.height(Spacing.lg))
-        Text(
-            "Servidor",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        OutlinedTextField(
-            value = serverUrlInput,
-            onValueChange = {
-                serverUrlInput = it
-                serverUrlError = null
-            },
-            label = { Text("URL") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        serverUrlError?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = {
-                    serverUrlError = null
-                    viewModel.resetServerBaseUrl()
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Por defecto")
-            }
-            Button(
-                onClick = {
-                    viewModel.saveServerBaseUrl(serverUrlInput) { serverUrlError = it }
-                },
-                modifier = Modifier.weight(1f),
-                enabled = serverUrlInput.isNotBlank()
-            ) {
-                Text("Guardar")
-            }
-        }
-
         if (isAdmin) {
             Spacer(Modifier.height(Spacing.lg))
             OutlinedButton(
@@ -524,87 +477,127 @@ internal fun ProfileScreen(
         }
 
         Spacer(Modifier.height(Spacing.lg))
-        Text(
-            "Cuenta",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        when (emailVerified) {
-            true -> Text(
-                "✓ Correo verificado",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            false -> {
-                Text(
-                    "Tu correo aún no está verificado. Verifícalo para poder recuperar tu cuenta si olvidas la contraseña.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        PaperSection {
+            Column {
+                SectionTitle("Ajustes")
+                Spacer(Modifier.height(Spacing.xs))
+                ProfileOptionRow(
+                    icon = Icons.Filled.Palette,
+                    label = "Tema, sonido y hápticos",
+                    onClick = onOpenAppearance
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { viewModel.requestEmailVerification() },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Enviar correo") }
-                    OutlinedButton(
-                        onClick = { showVerifyCode = true },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Ya tengo el código") }
+                ProfileOptionRow(
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                    label = "Centro de ayuda",
+                    onClick = { showHelpCenter = true }
+                )
+                ProfileOptionRow(
+                    icon = Icons.Filled.Refresh,
+                    label = "Buscar actualizaciones",
+                    trailing = "Versión ${org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME}",
+                    onClick = {
+                        viewModel.checkForUpdateManually(
+                            org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME
+                        )
+                    }
+                )
+                ProfileOptionRow(
+                    icon = Icons.Outlined.Dns,
+                    label = "Servidor",
+                    trailing = if (showServer) "Ocultar" else null,
+                    onClick = { showServer = !showServer }
+                )
+                AnimatedVisibility(showServer) {
+                    Column(Modifier.padding(top = Spacing.md), Arrangement.spacedBy(Spacing.md)) {
+                        OutlinedTextField(
+                            colors = paperFields(),
+                            value = serverUrlInput,
+                            onValueChange = {
+                                serverUrlInput = it
+                                serverUrlError = null
+                            },
+                            label = { Text("URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        serverUrlError?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    serverUrlError = null
+                                    viewModel.resetServerBaseUrl()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Por defecto")
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.saveServerBaseUrl(serverUrlInput) { serverUrlError = it }
+                                },
+                                modifier = Modifier.weight(1f),
+                                enabled = serverUrlInput.isNotBlank()
+                            ) {
+                                Text("Guardar")
+                            }
+                        }
+                    }
                 }
             }
-            null -> Text(
-                "Estado del correo no disponible sin conexión.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        OutlinedButton(
-            onClick = { showDeleteAccount = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.error
-            )
-        ) {
-            Text("Eliminar cuenta")
         }
 
-        Spacer(Modifier.height(Spacing.xl))
-
-        // ── Ajustes de la aplicacion ─────────────────────────────────────────
-        // Una fila por opcion, con icono y texto: la version anterior gastaba
-        // tres pantallazos en titulo, descripcion y boton ancho para cada una.
-        // La paleta y la ayuda vivian en la barra de arriba como iconos sin
-        // nombre; aqui se entiende que hacen.
-        Text(
-            "Ajustes",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() }
-        )
-        Spacer(Modifier.height(Spacing.xs))
-
-        ProfileOptionRow(
-            icon = Icons.Filled.Palette,
-            label = "Tema, sonido y hápticos",
-            onClick = onOpenAppearance
-        )
-        ProfileOptionRow(
-            icon = Icons.AutoMirrored.Filled.HelpOutline,
-            label = "Centro de ayuda",
-            onClick = { showHelpCenter = true }
-        )
-        ProfileOptionRow(
-            icon = Icons.Filled.Refresh,
-            label = "Buscar actualizaciones",
-            trailing = "Versión ${org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME}",
-            onClick = {
-                viewModel.checkForUpdateManually(
-                    org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME
-                )
+        Spacer(Modifier.height(Spacing.lg))
+        PaperSection {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SectionTitle("Cuenta")
+                when (emailVerified) {
+                    true -> Text(
+                        "Correo verificado",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    false -> {
+                        Text(
+                            "Tu correo aún no está verificado. Verifícalo para poder recuperar tu cuenta si olvidas la contraseña.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { viewModel.requestEmailVerification() },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Enviar correo") }
+                            OutlinedButton(
+                                onClick = { showVerifyCode = true },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Ya tengo el código") }
+                        }
+                    }
+                    null -> Text(
+                        "Estado del correo no disponible sin conexión.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showDeleteAccount = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Eliminar cuenta")
+                }
             }
-        )
+        }
 
-        Spacer(Modifier.height(Spacing.xl))
-
+        Spacer(Modifier.height(Spacing.lg))
         Button(
             onClick = { showLogoutConfirm = true },
             modifier = Modifier.fillMaxWidth(),
@@ -614,12 +607,6 @@ internal fun ProfileScreen(
             )
         ) {
             Text("Cerrar sesión")
-        }
-        OutlinedButton(
-            onClick = { (context as? android.app.Activity)?.finish() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Salir de la aplicación")
         }
     }
 }
@@ -677,36 +664,47 @@ private enum class MemberPasswordAction(val apiValue: String?, val label: String
 @Composable
 private fun CreateFamilyDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    val sending = remember { Sending() }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title = { Text("Crear familia") },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Nombre de la nueva familia") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                OutlinedTextField(
+                    colors = paperFields(),
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nombre de la nueva familia") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FormProblem(sending.problem)
+            }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name.trim()) },
-                enabled = name.isNotBlank()
+                onClick = { sending.send(onDismiss) { onDone, onError -> onConfirm(name.trim(), onDone, onError) } },
+                enabled = name.isNotBlank() && !sending.inProgress
             ) {
                 Text("Crear")
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            OutlinedButton(onClick = onDismiss, enabled = !sending.inProgress) {
                 Text("Cancelar")
             }
         }
     )
 }
+
+@Composable
+private fun PaperSection(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().paperCard().padding(Spacing.lg)) { content() }
+
+@Composable
+private fun SectionTitle(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
 @Composable
 private fun FamilyStatsSection(
@@ -715,20 +713,10 @@ private fun FamilyStatsSection(
 ) {
     // Con red usa /stats del servidor; offline cae al cache local de recetas
     val totalRecipes = stats?.totalRecipes ?: recipes.size.toLong()
-    val lastActivity = stats?.lastActivityAt?.take(10)
-        ?: recipes.maxByOrNull { it.updatedAt }?.updatedAt?.take(10)
-        ?: "—"
-    Card(
-        modifier  = Modifier.fillMaxWidth(),
-        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape     = MaterialTheme.shapes.large
-    ) {
-        Column(modifier = Modifier.padding(Spacing.lg)) {
-            Text(
-                "Familia",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val lastActivity = (stats?.lastActivityAt ?: recipes.maxOfOrNull { it.updatedAt })?.let { dayLabel(it, LocalDate.now()) }
+    PaperSection {
+        Column {
+            SectionTitle("En casa")
             Spacer(Modifier.height(Spacing.md))
             Row(
                 modifier              = Modifier.fillMaxWidth(),
@@ -748,33 +736,25 @@ private fun FamilyStatsSection(
                     StatItem(
                         modifier = Modifier.weight(1f),
                         value    = "${stats.totalStockItems}",
-                        label    = "en despensa"
+                        label    = "despensa"
                     )
                 }
             }
-            Spacer(Modifier.height(Spacing.md))
-            StatItem(
-                modifier = Modifier.fillMaxWidth(),
-                value    = lastActivity,
-                label    = "última actividad"
-            )
+            lastActivity?.let {
+                Text(
+                    "Última actividad: $it", Modifier.fillMaxWidth().padding(top = Spacing.md), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun UserRecipeRankingSection(rankings: List<UserRecipeRankingDto>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = MaterialTheme.shapes.large
-    ) {
-        Column(modifier = Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Text(
-                "Ranking de recetas",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    PaperSection {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            SectionTitle("Ranking de recetas")
             rankings.take(10).forEach { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -824,17 +804,9 @@ private fun FamilyMembersSection(
     onRemoveMember: (FamilyMemberDto) -> Unit,
     onMessageMember: (FamilyMemberDto) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape    = MaterialTheme.shapes.large
-    ) {
-        Column(modifier = Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Text(
-                "Miembros (${members.size})",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    PaperSection {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            SectionTitle("Miembros (${members.size})")
             members.forEach { member ->
                 val role = member.role?.uppercase() ?: "MEMBER"
                 val canManage = isAdmin && member.userId != myUserId && role != "OWNER"
@@ -846,35 +818,19 @@ private fun FamilyMembersSection(
                         .clickable(enabled = canManage) { onEditMember(member) }
                 ) {
                     Box {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(36.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (!member.avatarUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = member.avatarUrl,
-                                        contentDescription = "Foto de ${member.displayName}",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                    )
-                                } else {
-                                    Text(
-                                        member.displayName.split(" ").filter { it.isNotBlank() }.take(2)
-                                            .map { it.first().uppercaseChar() }.joinToString(""),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                        }
+                        Face(member.displayName, member.avatarUrl, 40.dp)
                         val online = member.userId in onlineUserIds
+                        // Relleno si está, hueco si no: el color no es la única señal
+                        val paper = MaterialTheme.colorScheme.surfaceContainerLow
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(10.dp)
-                                .background(
-                                    color = if (online) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape
-                                )
-                                .border(1.5.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                                .size(12.dp)
+                                .background(paper, CircleShape)
+                                .padding(1.5.dp)
+                                .background(if (online) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline, CircleShape)
+                                .padding(if (online) 0.dp else 2.dp)
+                                .background(if (online) Color.Transparent else paper, CircleShape)
                                 .semantics {
                                     contentDescription = if (online) "En línea" else "Desconectado"
                                 }
@@ -882,18 +838,14 @@ private fun FamilyMembersSection(
                     }
                     Spacer(Modifier.size(Spacing.md))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(member.displayName, style = MaterialTheme.typography.bodyLarge)
+                        Text(member.displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(familyRoleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text(
                             member.email,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        familyRoleLabel(role),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                     if (member.userId != myUserId) {
                         IconButton(onClick = { onMessageMember(member) }) {
                             Icon(
@@ -970,8 +922,9 @@ private fun FamilyMembersSection(
 private fun EditMemberDialog(
     member: FamilyMemberDto,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String?, String?) -> Unit
+    onConfirm: (String, String, String?, String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
 ) {
+    val sending = remember(member.userId) { Sending() }
     var displayName by remember(member.userId) { mutableStateOf(member.displayName) }
     var email by remember(member.userId) { mutableStateOf(member.email) }
     var passwordAction by remember(member.userId) { mutableStateOf(MemberPasswordAction.NONE) }
@@ -981,11 +934,12 @@ private fun EditMemberDialog(
     val canSave = displayName.isNotBlank() && email.contains("@") && passwordValid
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title = { Text("Editar miembro") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = { Text("Nombre") },
@@ -993,6 +947,7 @@ private fun EditMemberDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
@@ -1005,6 +960,7 @@ private fun EditMemberDialog(
                     onExpandedChange = { passwordExpanded = it }
                 ) {
                     OutlinedTextField(
+                        colors = paperFields(),
                         value = passwordAction.label,
                         onValueChange = {},
                         readOnly = true,
@@ -1032,6 +988,7 @@ private fun EditMemberDialog(
                 }
                 if (passwordAction == MemberPasswordAction.SET_TEMPORARY) {
                     OutlinedTextField(
+                        colors = paperFields(),
                         value = temporaryPassword,
                         onValueChange = { temporaryPassword = it },
                         label = { Text("Contraseña temporal") },
@@ -1048,25 +1005,30 @@ private fun EditMemberDialog(
                         )
                     }
                 }
+                FormProblem(sending.problem)
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(
-                        displayName.trim(),
-                        email.trim(),
-                        passwordAction.apiValue,
-                        temporaryPassword.takeIf { passwordAction == MemberPasswordAction.SET_TEMPORARY }
-                    )
+                    sending.send(onDismiss) { onDone, onError ->
+                        onConfirm(
+                            displayName.trim(),
+                            email.trim(),
+                            passwordAction.apiValue,
+                            temporaryPassword.takeIf { passwordAction == MemberPasswordAction.SET_TEMPORARY },
+                            onDone,
+                            onError
+                        )
+                    }
                 },
-                enabled = canSave
+                enabled = canSave && !sending.inProgress
             ) {
                 Text("Guardar")
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            OutlinedButton(onClick = onDismiss, enabled = !sending.inProgress) {
                 Text("Cancelar")
             }
         }
@@ -1163,13 +1125,6 @@ private fun RemoveMemberDialog(
     )
 }
 
-private fun familyRoleLabel(role: String?): String =
-    when (role?.uppercase()) {
-        "OWNER" -> "Propietario"
-        "ADMIN" -> "Admin"
-        else -> "Miembro"
-    }
-
 private fun averageLabel(averageStars: Double?): String =
     if (averageStars == null) "sin media"
     else "media ${String.format(Locale.getDefault(), "%.1f", averageStars)}"
@@ -1179,7 +1134,7 @@ private fun StatItem(modifier: Modifier = Modifier, value: String, label: String
     Surface(
         modifier = modifier,
         shape    = MaterialTheme.shapes.medium,
-        color    = MaterialTheme.colorScheme.surface
+        color    = Color.Transparent
     ) {
         Column(
             modifier            = Modifier.padding(Spacing.md),
@@ -1201,27 +1156,36 @@ private fun StatItem(modifier: Modifier = Modifier, value: String, label: String
 }
 
 @Composable
-private fun VerifyEmailCodeDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun VerifyEmailCodeDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
+) {
     var code by remember { mutableStateOf("") }
+    val sending = remember { Sending() }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title = { Text("Verificar correo") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text("Pega el código que has recibido por correo.")
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = code, onValueChange = { code = it },
                     label = { Text("Código del correo") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                FormProblem(sending.problem)
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(code.trim()) }, enabled = code.isNotBlank()) {
+            Button(
+                onClick = { sending.send(onDismiss) { onDone, onError -> onConfirm(code.trim(), onDone, onError) } },
+                enabled = code.isNotBlank() && !sending.inProgress
+            ) {
                 Text("Verificar")
             }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !sending.inProgress) { Text("Cancelar") } }
     )
 }
 
@@ -1240,6 +1204,7 @@ private fun DeleteAccountDialog(viewModel: RecetasViewModel, onDismiss: () -> Un
                         "tus datos personales se anonimizarán. Esta acción no se puede deshacer."
                 )
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = password, onValueChange = { password = it },
                     label = { Text("Contraseña actual") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -1274,20 +1239,25 @@ private fun DeleteAccountDialog(viewModel: RecetasViewModel, onDismiss: () -> Un
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InviteMemberDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+private fun InviteMemberDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
+) {
     val roles = listOf("MEMBER" to "Miembro", "ADMIN" to "Administrador")
     var inviteEmail  by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf(roles[0]) }
     var roleExpanded by remember { mutableStateOf(false) }
+    val sending = remember { Sending() }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title  = { Text("Invitar miembro") },
         text   = {
             androidx.compose.foundation.layout.Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 OutlinedTextField(
+                    colors = paperFields(),
                     value         = inviteEmail,
                     onValueChange = { inviteEmail = it },
                     label         = { Text("Email del miembro") },
@@ -1300,6 +1270,7 @@ private fun InviteMemberDialog(onDismiss: () -> Unit, onConfirm: (String, String
                     onExpandedChange = { roleExpanded = it }
                 ) {
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = selectedRole.second,
                         onValueChange = {},
                         readOnly      = true,
@@ -1319,16 +1290,21 @@ private fun InviteMemberDialog(onDismiss: () -> Unit, onConfirm: (String, String
                         }
                     }
                 }
+                FormProblem(sending.problem)
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(inviteEmail.trim(), selectedRole.first) },
-                enabled = inviteEmail.isNotBlank()
+                onClick = {
+                    sending.send(onDismiss) { onDone, onError ->
+                        onConfirm(inviteEmail.trim(), selectedRole.first, onDone, onError)
+                    }
+                },
+                enabled = inviteEmail.isNotBlank() && !sending.inProgress
             ) { Text("Invitar") }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text("Cancelar") }
+            OutlinedButton(onClick = onDismiss, enabled = !sending.inProgress) { Text("Cancelar") }
         }
     )
 }
@@ -1371,5 +1347,5 @@ private fun ProfileOptionRow(
             )
         }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }

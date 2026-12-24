@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.FavoriteRecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
@@ -51,7 +50,7 @@ import org.robolectric.RobolectricTestRunner
 class ConcurrentEditSyncTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = openSessionStore()
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
     private lateinit var stock: StockRepository
@@ -208,7 +207,7 @@ class ConcurrentEditSyncTest {
     /** El servidor guarda tres decimales y sin espacios en los extremos: así vuelve lo que se subió. */
     @Test
     fun `lo cambiado en la compra tras una respuesta perdida no se pierde`() = runTest {
-        val shopping = ShoppingListRepository(database, sessionStore, RoomTransactor(database))
+        val shopping = ShoppingListRepository(database, sessionStore, RoomTransactor(database), api)
         val list = ShoppingListEntity("l-1", FAMILY_ID, "Primera ", null, null, null, false, T0, T1, -3L, false)
         val item = ShoppingListItemEntity("i-1", "l-1", 1, "Pan", 1.23456, null, true, " ", T0, T1, -3L, false)
         database.shoppingListDao().upsertAll(listOf(list))
@@ -962,7 +961,7 @@ class ConcurrentEditSyncTest {
         }
     }
 
-    private val shopping get() = ShoppingListRepository(database, sessionStore, RoomTransactor(database))
+    private val shopping get() = ShoppingListRepository(database, sessionStore, RoomTransactor(database), api)
 
     /** Un producto que el servidor tiene sin marcar en la versión 3 y que aquí se acaba de marcar. */
     private suspend fun pendingItem(): ShoppingListItemEntity {

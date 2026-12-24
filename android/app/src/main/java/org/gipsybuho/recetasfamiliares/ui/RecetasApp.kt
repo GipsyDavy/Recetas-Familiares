@@ -1,5 +1,16 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.foundation.selection.toggleable
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -32,11 +43,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,26 +51,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -74,7 +75,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PlainTooltip
@@ -101,11 +101,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Kitchen
+import androidx.compose.material.icons.outlined.Sync
 import androidx.work.WorkManager
 import org.gipsybuho.recetasfamiliares.R
 import org.gipsybuho.recetasfamiliares.core.SoundEffect
@@ -117,7 +131,14 @@ import org.gipsybuho.recetasfamiliares.ui.theme.BoardColors
 import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
-internal enum class MainTab { RECIPES, STOCK, SHOPPING, NOTES, MENU, PROFILE }
+/** Los cinco apartados. [section] es el nombre de sus novedades en el servidor. */
+internal enum class MainTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val section: String? = null) {
+    RECIPES("Recetas", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook, "RECIPE"),
+    PLAN("Planificar", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+    PANTRY("Despensa", Icons.Outlined.Kitchen, Icons.Filled.Kitchen, "STOCK"),
+    FAMILY("Familia", Icons.Outlined.Forum, Icons.Filled.Forum, "NOTE"),
+    PROFILE("Perfil", Icons.Outlined.Person, Icons.Filled.Person),
+}
 
 internal val LocalHapticsEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
 
@@ -378,11 +399,19 @@ private fun ForgotPasswordDialog(
     )
 }
 
+/** Lo que se tarda en leer el aviso de que la familia ha cambiado. */
+private const val NOTICE_READ_MS = 3_000L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
+internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
     // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
     var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
+    var planShowsShopping by rememberSaveable { mutableStateOf(false) }
+    var shoppingListToOpen by remember { mutableStateOf<String?>(null) }
+    fun openShoppingList(id: String) { shoppingListToOpen = id; planShowsShopping = true; tab = MainTab.PLAN }
+    val canEditShopping by viewModel.isAdmin.collectAsState()
+    val makingShoppingList by viewModel.makingShoppingList.collectAsState()
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -407,6 +436,8 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     val soundLevel     by viewModel.soundLevel.collectAsState()
     val chatUnread     by viewModel.chatUnread.collectAsState()
     var navigateToRecipeId by remember { mutableStateOf<String?>(null) }
+    var recipeFullScreen by remember { mutableStateOf(false) }
+    var navigateToItemId by remember { mutableStateOf<String?>(null) } // de la despensa o de las notas
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Con el chat (familiar o privado) abierto, RecetasApp hace return antes de
@@ -424,8 +455,21 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     LaunchedEffect(familyNotice, chatOpen || conversationsOpen) {
         val notice = familyNotice ?: return@LaunchedEffect
         if (chatOpen || conversationsOpen) return@LaunchedEffect
-        snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
-        viewModel.familyNoticeShown(notice)
+        var read = false
+        try {
+            coroutineScope {
+                val reading = launch {
+                    snapshotFlow { snackbarHostState.currentSnackbarData?.visuals?.message }.first { it == notice } // puede esperar a otro
+                    delay(NOTICE_READ_MS)
+                    read = true
+                }
+                snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
+                reading.cancel()
+            }
+            read = true
+        } finally {
+            if (read) viewModel.familyNoticeShown(notice) // aunque se haya abierto un chat: ya ha dado tiempo a leerlo
+        }
     }
 
     // Aviso de version nueva. Una sola consulta por arranque; si el servidor no
@@ -467,6 +511,10 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
 
+    if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
+    fun closeSearch() { searchActive = false; searchQuery = "" }
+    if (searchActive) BackHandler(onBack = ::closeSearch)
+
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
         return
@@ -482,110 +530,77 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     }
 
     Scaffold(
+        modifier = Modifier.kraftPaper(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             if (searchActive) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 TopAppBar(
                     title = {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Buscar recetas, stock, notas...") },
+                            placeholder = { Text("Buscar recetas, productos y notas") },
                             singleLine = true,
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 { IconButton(onClick = { searchQuery = "" }) {
                                     Icon(Icons.Filled.Clear, contentDescription = "Borrar")
                                 }}
                             } else null,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { searchActive = false; searchQuery = "" }) {
+                        IconButton(onClick = ::closeSearch) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar búsqueda")
                         }
                     }
                 )
-            } else {
+            } else if (!recipeFullScreen) {
                 TopAppBar(
                     title = {
-                        val tabTitle = when (tab) {
-                            MainTab.RECIPES  -> "Recetas"
-                            MainTab.STOCK    -> "Stock familiar"
-                            MainTab.SHOPPING -> "Lista de la compra"
-                            MainTab.NOTES    -> "Notas familiares"
-                            MainTab.MENU     -> "Menú semanal"
-                            MainTab.PROFILE  -> "Mi perfil"
-                        }
                         Text(
-                            tabTitle,
+                            when (tab) {
+                                MainTab.RECIPES -> "Recetario"
+                                MainTab.PLAN    -> "Planificar"
+                                MainTab.PANTRY  -> "Despensa"
+                                MainTab.FAMILY  -> "Familia"
+                                MainTab.PROFILE -> "Perfil"
+                            },
+                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
+                            maxLines = 1,
                             modifier = Modifier.semantics { heading() }
                         )
                     },
-                    // La paleta y la ayuda vivian aqui. Se han movido a Perfil, con
-                    // sus apartados: la barra de arriba tenia cinco iconos y en un
-                    // movil eso es una fila de simbolos sin nombre.
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     actions = {
-                        TooltipBox(
-                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text("Chat familiar") } },
-                            state = rememberTooltipState()
-                        ) {
-                            IconButton(onClick = { chatOpen = true }) {
-                                BadgedBox(
-                                    badge = {
-                                        if (chatUnread > 0) {
-                                            Badge {
-                                                Text(if (chatUnread > 9) "9+" else "$chatUnread")
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.ChatBubbleOutline,
-                                        contentDescription = if (chatUnread > 0) {
-                                            "Chat familiar, $chatUnread mensajes nuevos"
-                                        } else {
-                                            "Chat familiar"
-                                        }
-                                    )
+                        // El recetario ya tiene su buscador a la vista
+                        if (tab != MainTab.RECIPES) {
+                            TooltipBox(
+                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                tooltip = { PlainTooltip { Text("Buscar en todo") } },
+                                state = rememberTooltipState()
+                            ) {
+                                IconButton(onClick = { searchActive = true }) {
+                                    Icon(Icons.Filled.Search, contentDescription = "Buscar en todo")
                                 }
                             }
                         }
                         TooltipBox(
                             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text("Chat privado") } },
+                            tooltip = { PlainTooltip { Text("Actualizar") } },
                             state = rememberTooltipState()
                         ) {
-                            val privateUnreadTotal = privateChatUnread.values.sum()
-                            IconButton(onClick = { conversationsOpen = true }) {
-                                BadgedBox(
-                                    badge = {
-                                        if (privateUnreadTotal > 0) {
-                                            Badge {
-                                                Text(if (privateUnreadTotal > 9) "9+" else "$privateUnreadTotal")
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Lock,
-                                        contentDescription = if (privateUnreadTotal > 0) {
-                                            "Chat privado, $privateUnreadTotal mensajes nuevos"
-                                        } else {
-                                            "Chat privado"
-                                        }
-                                    )
-                                }
+                            IconButton(onClick = viewModel::refresh, enabled = !isRefreshing) {
+                                Icon(Icons.Outlined.Sync, contentDescription = if (isRefreshing) "Actualizando" else "Actualizar")
                             }
                         }
-                        TooltipBox(
-                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text("Buscar") } },
-                            state = rememberTooltipState()
-                        ) {
-                            IconButton(onClick = { searchActive = true }) {
-                                Icon(Icons.Filled.Search, contentDescription = "Buscar")
-                            }
+                        if (tab != MainTab.PROFILE) {
+                            val displayName by viewModel.displayName.collectAsState()
+                            val avatarUrl by viewModel.avatarUrl.collectAsState()
+                            IconButton(onClick = { tab = MainTab.PROFILE }) { MyAvatar(displayName, avatarUrl) }
                         }
                     }
                 )
@@ -593,47 +608,40 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
         },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
         bottomBar = {
-            val sectionsWithUnseenActivity by viewModel.sectionsWithUnseenActivity.collectAsState()
             val board = LocalBoardColors.current
-            val itemColors = boardNavigationColors(board)
-            BoardSystemBar(board.slate)
-            NavigationBar(containerColor = board.slate) {
-                NavigationBarItem(
-                    selected = tab == MainTab.RECIPES,
-                    onClick = { tab = MainTab.RECIPES; viewModel.markSectionSeen("RECIPE") },
-                    icon = {
-                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("RECIPE")) UnseenDot(selected = tab == MainTab.RECIPES) }) {
-                            Icon(if (tab == MainTab.RECIPES) Icons.Filled.Restaurant else Icons.Outlined.Restaurant, contentDescription = null)
-                        }
-                    },
-                    label = { Text("Recetas") }, colors = itemColors
-                )
-                NavigationBarItem(
-                    selected = tab == MainTab.STOCK,
-                    onClick = { tab = MainTab.STOCK; viewModel.markSectionSeen("STOCK") },
-                    icon = {
-                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("STOCK")) UnseenDot(selected = tab == MainTab.STOCK) }) {
-                            Icon(if (tab == MainTab.STOCK) Icons.Filled.Inventory2 else Icons.Outlined.Inventory2, contentDescription = null)
-                        }
-                    },
-                    label = { Text("Stock") }, colors = itemColors
-                )
-                NavigationBarItem(selected = tab == MainTab.SHOPPING, onClick = { tab = MainTab.SHOPPING },
-                    icon = { Icon(if (tab == MainTab.SHOPPING) Icons.Filled.ShoppingCart else Icons.Outlined.ShoppingCart, contentDescription = null) }, label = { Text("Lista") }, colors = itemColors)
-                NavigationBarItem(
-                    selected = tab == MainTab.NOTES,
-                    onClick = { tab = MainTab.NOTES; viewModel.markSectionSeen("NOTE") },
-                    icon = {
-                        BadgedBox(badge = { if (sectionsWithUnseenActivity.contains("NOTE")) UnseenDot(selected = tab == MainTab.NOTES) }) {
-                            Icon(if (tab == MainTab.NOTES) Icons.Filled.Description else Icons.Outlined.Description, contentDescription = null)
-                        }
-                    },
-                    label = { Text("Notas") }, colors = itemColors
-                )
-                NavigationBarItem(selected = tab == MainTab.MENU, onClick = { tab = MainTab.MENU },
-                    icon = { Icon(if (tab == MainTab.MENU) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth, contentDescription = null) }, label = { Text("Menú") }, colors = itemColors)
-                NavigationBarItem(selected = tab == MainTab.PROFILE, onClick = { tab = MainTab.PROFILE },
-                    icon = { Icon(if (tab == MainTab.PROFILE) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text("Perfil") }, colors = itemColors)
+            // Con una receta abierta, la hoja de papel llega hasta abajo
+            BoardSystemBar(
+                if (recipeFullScreen) Color.Transparent else board.slate,
+                darkIcons = recipeFullScreen && MaterialTheme.colorScheme.surfaceContainerLow.luminance() > 0.5f
+            )
+            if (!recipeFullScreen) {
+                val unseen by viewModel.sectionsWithUnseenActivity.collectAsState()
+                val unread = chatUnread + privateChatUnread.values.sum()
+                NavigationBar(containerColor = board.slate) {
+                    MainTab.entries.forEach { entry ->
+                        val selected = tab == entry
+                        val news = entry.section in unseen || (entry == MainTab.FAMILY && unread > 0)
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { closeSearch(); tab = entry; entry.section?.let(viewModel::markSectionSeen) },
+                            icon = {
+                                BadgedBox(badge = { if (news) UnseenDot(selected) }) {
+                                    Icon(
+                                        if (selected) entry.selectedIcon else entry.icon,
+                                        contentDescription = if (news) "Hay novedades" else null
+                                    )
+                                }
+                            },
+                            label = {
+                                // Cinco rótulos en el ancho de la pantalla: con la letra al máximo se cortarían
+                                val scale = LocalConfiguration.current.fontScale
+                                val style = LocalTextStyle.current
+                                Text(entry.label, maxLines = 1, softWrap = false, style = style.copy(fontSize = style.fontSize * (1.15f / scale).coerceAtMost(1f)))
+                            },
+                            colors = boardNavigationColors(board)
+                        )
+                    }
+                }
             }
         }
     ) { padding ->
@@ -662,10 +670,10 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                 stockItems = stockItems,
                 notes = notes,
                 modifier = Modifier.padding(padding),
-                onNavigate = { selectedTab ->
-                    searchActive = false
-                    searchQuery = ""
+                onNavigate = { selectedTab, id ->
+                    closeSearch()
                     tab = selectedTab
+                    if (selectedTab == MainTab.RECIPES) navigateToRecipeId = id else navigateToItemId = id
                 }
             )
         } else {
@@ -677,30 +685,66 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                 label = "tabContent"
             ) { currentTab ->
                 when (currentTab) {
-                    MainTab.RECIPES  -> RecipeList(
-                        recipes = filteredRecipes, modifier = Modifier.padding(padding),
+                    MainTab.RECIPES -> RecipeList(
+                        // A pantalla completa la foto llega hasta arriba: los márgenes del sistema los pone cada pantalla
+                        recipes = filteredRecipes, modifier = if (recipeFullScreen) Modifier else Modifier.padding(padding),
                         viewModel = viewModel, onRefresh = viewModel::refresh,
                         openRecipeId = navigateToRecipeId,
                         onRecipeOpened = { navigateToRecipeId = null },
+                        allRecipes = recipes,
                         filterByStock = filterByStock,
-                        onToggleStockFilter = viewModel::toggleStockFilter
+                        onToggleStockFilter = viewModel::toggleStockFilter,
+                        onPlan = { tab = MainTab.PLAN },
+                        onFullScreen = { recipeFullScreen = it }
                     )
-                    MainTab.STOCK    -> StockList(stockItems, Modifier.padding(padding), viewModel)
-                    MainTab.SHOPPING -> ShoppingListScreen(shoppingLists, Modifier.padding(padding), viewModel, snackbarHostState)
-                    MainTab.NOTES    -> NotesScreen(notes, Modifier.padding(padding), viewModel)
-                    MainTab.MENU     -> MenuScreen(
-                        menuItems = menuItems, recipes = recipes,
-                        recipeCovers = recipeCovers,
-                        modifier = Modifier.padding(padding),
-                        isRefreshing = isRefreshing, onRefresh = viewModel::refresh,
-                        onAssignToMenu = { date, recipeId, mealType -> viewModel.assignToMenu(recipeId, date, mealType) },
-                        onRemoveFromMenu = { item -> viewModel.removeFromMenu(item) },
-                        onNavigateToRecipe = { recipeId ->
-                            navigateToRecipeId = recipeId
-                            tab = MainTab.RECIPES
+                    MainTab.PLAN    -> PlanScreen(
+                        planShowsShopping, { planShowsShopping = it },
+                        Modifier.padding(padding),
+                        menu = {
+                            MenuScreen(
+                                menuItems = menuItems, recipes = recipes,
+                                recipeCovers = recipeCovers,
+                                isRefreshing = isRefreshing, onRefresh = viewModel::refresh,
+                                onAssignToMenu = { date, recipeId, mealType -> viewModel.assignToMenu(recipeId, date, mealType) },
+                                onRemoveFromMenu = { item -> viewModel.removeFromMenu(item) },
+                                onNavigateToRecipe = { recipeId ->
+                                    navigateToRecipeId = recipeId
+                                    tab = MainTab.RECIPES
+                                },
+                                canMakeShoppingList = canEditShopping,
+                                makingShoppingList = makingShoppingList,
+                                onMakeShoppingList = { monday, another, onExisting ->
+                                    viewModel.makeShoppingListFromMenu(monday, another, onExisting) { id ->
+                                        if (tab == MainTab.PLAN) openShoppingList(id) // en otro apartado puede haber algo a medio escribir
+                                    }
+                                },
+                                onOpenShoppingList = ::openShoppingList
+                            )
+                        },
+                        shopping = {
+                            ShoppingListScreen(
+                                shoppingLists, Modifier, viewModel, snackbarHostState,
+                                openListId = shoppingListToOpen, onListOpened = { shoppingListToOpen = null }
+                            )
                         }
                     )
-                    MainTab.PROFILE  -> ProfileScreen(
+                    MainTab.PANTRY  -> StockList(
+                        stockItems, Modifier.padding(padding), viewModel,
+                        openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                    )
+                    MainTab.FAMILY  -> FamilyScreen(
+                        chatUnread, privateChatUnread.values.sum(),
+                        onOpenChat = { chatOpen = true },
+                        onOpenConversations = { conversationsOpen = true },
+                        modifier = Modifier.padding(padding),
+                        notes = {
+                            NotesScreen(
+                                notes, Modifier, viewModel,
+                                openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                            )
+                        }
+                    )
+                    MainTab.PROFILE -> ProfileScreen(
                         viewModel,
                         Modifier.padding(padding),
                         onMessageMember = { familyId, member ->
@@ -758,7 +802,9 @@ internal fun ShoppingListScreen(
     lists: List<ShoppingListEntity>,
     modifier: Modifier,
     viewModel: RecetasViewModel,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    openListId: String? = null,
+    onListOpened: () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
@@ -766,45 +812,32 @@ internal fun ShoppingListScreen(
     // El servidor solo deja escribir listas a OWNER y ADMIN: no se ofrece lo que rechazaría
     val canEdit by viewModel.isAdmin.collectAsState()
     var selectedListId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openListId) {
+        if (openListId != null) { selectedListId = openListId; onListOpened() }
+    }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
     var renaming by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var confirmDelete by remember { mutableStateOf<ShoppingListEntity?>(null) }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
-        Column(Modifier.padding(Spacing.xl)) {
+        Column(Modifier.fillMaxSize().padding(Spacing.xl)) {
             if (selectedList != null) {
                 ShoppingListDetail(selectedList, viewModel, snackbarHostState, onBack = { selectedListId = null })
             } else {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Lista de la compra", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { viewModel.refresh() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Actualizar")
-                    }
-                }
-                if (canEdit) {
-                    Button(onClick = { viewModel.createShoppingList { selectedListId = it } }) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Text("  Nueva lista")
-                    }
-                }
-                Spacer(Modifier.height(Spacing.lg))
                 if (lists.isEmpty()) {
                     LottieEmptyStateView(
                         lottieRes = R.raw.lottie_empty_list,
                         title     = "Sin listas de la compra",
-                        subtitle  = if (canEdit) "Pulsa «Nueva lista» y apunta lo que necesitas comprar"
+                        subtitle  = if (canEdit) "Pulsa «+ Lista» y apunta lo que necesitas comprar"
                                     else "Aquí verás las listas que prepare quien administra la familia")
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
                         items(lists, key = { it.id }) { list ->
                             var menuOpen by remember { mutableStateOf(false) }
-                            Card(onClick = { selectedListId = list.id }, modifier = Modifier.animateItem()) {
+                            Box(Modifier.animateItem().paperCard().clickable { selectedListId = list.id }) {
                                 ListItem(
-                                    headlineContent = { Text(list.name) },
+                                    colors = clearRow(),
+                                    headlineContent = { Text(list.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp)) },
                                     supportingContent = {
                                         if (list.completed) Text("Completada", color = MaterialTheme.colorScheme.primary)
                                         else list.note?.takeIf { it.isNotBlank() }?.let { Text(it) }
@@ -828,6 +861,9 @@ internal fun ShoppingListScreen(
                     }
                 }
             }
+        }
+        if (canEdit && selectedList == null) {
+            AddButton("Lista", "Nueva lista", { viewModel.createShoppingList { selectedListId = it } }, Modifier.align(Alignment.BottomEnd))
         }
     }
 
@@ -892,13 +928,11 @@ private fun ShoppingListDetail(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
             }
             Text(list.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { shareShoppingList(context, list.name, items) }) { Text("Compartir") }
+            IconButton(onClick = { shareShoppingList(context, list.name, items) }) { Icon(Icons.Outlined.Share, contentDescription = "Compartir la lista") }
         }
         if (pending > 0) {
-            Text("$pending pendiente${if (pending != 1) "s" else ""}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(vertical = Spacing.xs))
+            Text(if (pending == 1) "Queda 1 por comprar" else "Quedan $pending por comprar",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(Spacing.md))
         if (canEdit) {
@@ -911,7 +945,7 @@ private fun ShoppingListDetail(
                 title     = "Lista vacía",
                 subtitle  = if (canEdit) "Escribe arriba el primer producto" else "Todavía no tiene productos")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            LazyColumn(Modifier.paperCard(), contentPadding = PaddingValues(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
                 items(items, key = { it.id }) { item ->
                     ShoppingItemRow(
                         item,
@@ -967,29 +1001,40 @@ private fun ShoppingItemRow(
     onRemove: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-    ) {
-        Checkbox(checked = item.checked, onCheckedChange = onCheckedChange)
-        Column(
-            Modifier
-                .weight(1f)
-                .then(if (onEdit != null) Modifier.clickable(onClickLabel = "Editar ${item.name}", onClick = onEdit) else Modifier)
-                .padding(vertical = Spacing.xs)
-        ) {
-            val color = if (item.checked) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
-            val decoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None
-            Text(item.name, style = MaterialTheme.typography.bodyLarge, color = color, textDecoration = decoration)
-            shoppingDetail(item.quantity, item.unit, item.note)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    val struck by animateFloatAsState(if (item.checked) 1f else 0f, tween(240), label = "strike")
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).toggleable(
+                    item.checked, enabled = onCheckedChange != null, role = Role.Checkbox, onValueChange = { onCheckedChange?.invoke(it) }
+                ).semantics { contentDescription = item.name },
+                contentAlignment = Alignment.Center
+            ) { CheckRing(struck, if (item.checked) colors.onSurfaceVariant else colors.onSurface) }
+            Row(
+                Modifier
+                    .weight(1f)
+                    .then(if (onEdit != null) Modifier.clickable(onClickLabel = "Editar ${item.name}", onClick = onEdit) else Modifier)
+                    .heightIn(min = 48.dp)
+                    .chalkStrike(struck, colors.primary),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
+                    Text(item.name, color = if (item.checked) colors.onSurfaceVariant else colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+                    item.note?.takeIf { it.isNotBlank() }?.let { Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+                }
+                Text(
+                    quantityLabel(item.quantity, item.unit), Modifier.padding(start = Spacing.md, end = Spacing.xs),
+                    color = if (item.checked) colors.onSurfaceVariant else colors.onSurface,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) {
+                    Icon(Icons.Filled.Close, contentDescription = "Quitar ${item.name}", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
             }
         }
-        if (onRemove != null) {
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Filled.Delete, contentDescription = "Quitar ${item.name}")
-            }
-        }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
     }
 }

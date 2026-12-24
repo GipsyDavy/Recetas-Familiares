@@ -1,6 +1,14 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -33,33 +34,26 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,11 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -84,14 +73,15 @@ import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.temporal.ChronoUnit
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun StockList(
     stockItems: List<StockItemEntity>,
     modifier: Modifier,
-    viewModel: RecetasViewModel
+    viewModel: RecetasViewModel,
+    openItemId: String? = null,
+    onItemOpened: () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     var selectedItem by remember { mutableStateOf<StockItemEntity?>(null) }
@@ -99,14 +89,20 @@ internal fun StockList(
     var showCreateForm by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sortByExpiry by remember { mutableStateOf(false) }
+    var onlyLow by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val haptic         = LocalHapticFeedback.current
-    val hapticsEnabled = LocalHapticsEnabled.current
     var pendingDeleteItem by remember { mutableStateOf<StockItemEntity?>(null) }
     var pendingDismissState by remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
     val filtered = stockItems
         .let { list -> if (query.isBlank()) list else list.filter { it.name.contains(query, ignoreCase = true) } }
+        .let { list -> if (onlyLow) list.filter { it.runningLow() } else list }
         .let { list -> if (sortByExpiry) list.sortedBy { it.expiresAt ?: "9999-99-99" } else list }
+
+    LaunchedEffect(openItemId, stockItems) {
+        stockItems.find { it.id == openItemId }?.let { selectedItem = it; onItemOpened() }
+    }
+
+    if (selectedItem != null && editingItem == null) BackHandler { selectedItem = null }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Box(Modifier.fillMaxSize()) {
@@ -116,16 +112,17 @@ internal fun StockList(
                         val owner = remember { viewModel.formOwner() }
                         StockForm(
                             initial = null,
-                            onSave = { name, qty, unit, threshold, expires, note ->
-                                viewModel.createStockItem(name, qty, unit, threshold, expires, note, owner) { showCreateForm = false }
+                            onSave = { name, qty, unit, threshold, expires, note, onProblem ->
+                                viewModel.createStockItem(name, qty, unit, threshold, expires, note, owner, onProblem) { showCreateForm = false }
                             },
                             onCancel = { showCreateForm = false }
                         )
                     }
                     editingItem != null -> StockForm(
                         initial = editingItem,
-                        onSave = { name, qty, unit, threshold, expires, note ->
-                            viewModel.updateStockItem(editingItem!!, name, qty, unit, threshold, expires, note) { editingItem = null; selectedItem = null }
+                        onSave = { name, qty, unit, threshold, expires, note, onProblem ->
+                            viewModel.updateStockItem(editingItem!!, name, qty, unit, threshold, expires, note, onProblem) {
+                                editingItem = null; selectedItem = null }
                         },
                         onCancel = { editingItem = null }
                     )
@@ -133,44 +130,14 @@ internal fun StockList(
                         item = selectedItem!!,
                         onBack = { selectedItem = null },
                         onEdit = { editingItem = selectedItem },
-                        onDelete = { viewModel.deleteStockItem(selectedItem!!); selectedItem = null }
+                        onDelete = { pendingDeleteItem = selectedItem }
                     )
                     else -> {
-                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("Stock Familiar", style = MaterialTheme.typography.headlineSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                                TooltipBox(
-                                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                                    tooltip = { PlainTooltip { Text(if (sortByExpiry) "Ordenando por caducidad (activo)" else "Ordenar por caducidad") } },
-                                    state = rememberTooltipState()
-                                ) {
-                                    IconButton(onClick = { sortByExpiry = !sortByExpiry }) {
-                                        Icon(Icons.Filled.Sort, contentDescription = "Ordenar por caducidad",
-                                            tint = if (sortByExpiry) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                                TooltipBox(
-                                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                                    tooltip = { PlainTooltip { Text("Actualizar") } },
-                                    state = rememberTooltipState()
-                                ) {
-                                    IconButton(onClick = { viewModel.refresh() }) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = "Actualizar")
-                                    }
-                                }
-                            }
+                        SearchField(query, { query = it }, "Buscar en la despensa")
+                        FlowRow(Modifier.padding(top = Spacing.xs), Arrangement.spacedBy(Spacing.md)) {
+                            FilterTag(sortByExpiry, { sortByExpiry = !sortByExpiry }) { Text("Lo que caduca antes") }
+                            FilterTag(onlyLow, { onlyLow = !onlyLow }) { Text("Queda poco") }
                         }
-                        Spacer(Modifier.height(Spacing.md))
-                        OutlinedTextField(
-                            value = query, onValueChange = { query = it },
-                            placeholder = { Text("Buscar en stock...") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            trailingIcon = if (query.isNotEmpty()) {
-                                { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Borrar") } }
-                            } else null,
-                            singleLine = true, modifier = Modifier.fillMaxWidth()
-                        )
                         Spacer(Modifier.height(Spacing.md))
                         if (stockItems.isEmpty() && isRefreshing) {
                             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -178,22 +145,22 @@ internal fun StockList(
                             }
                         } else Crossfade(targetState = filtered.isEmpty(), label = "stockListState") { isEmpty ->
                             if (isEmpty) {
-                                if (query.isBlank()) {
+                                if (query.isBlank() && !onlyLow) {
                                     LottieEmptyStateView(
                                         lottieRes   = R.raw.lottie_empty_list,
-                                        title       = "Stock vacío",
-                                        subtitle    = "Registra los ingredientes de casa para controlar caducidades y bajo stock",
-                                        actionLabel = "Añadir primer artículo",
+                                        title       = "La despensa está vacía",
+                                        subtitle    = "Apunta lo que hay en casa y te avisaremos de lo que caduca o se acaba",
+                                        actionLabel = "Añadir el primer producto",
                                         onAction    = { showCreateForm = true }
                                     )
                                 } else {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("Sin resultados para \"$query\"",
+                                        Text(if (query.isBlank()) "No hay nada a punto de acabarse" else "Sin resultados para «${query.trim()}»",
                                             color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.Center)
                                     }
                                 }
                             } else {
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
                                     items(filtered, key = { it.id }) { item ->
                                         val swipeState = rememberSwipeToDismissBoxState()
                                         LaunchedEffect(swipeState.currentValue) {
@@ -207,6 +174,8 @@ internal fun StockList(
                                             modifier = Modifier.animateItem(),
                                             enableDismissFromStartToEnd = false,
                                             backgroundContent = {
+                                                // En reposo asomaría por el canto de la ficha
+                                                if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
                                                 Box(
                                                     Modifier.fillMaxSize()
                                                         .clip(MaterialTheme.shapes.medium)
@@ -232,121 +201,80 @@ internal fun StockList(
                 }
             }
             if (!showCreateForm && editingItem == null && selectedItem == null) {
-                FloatingActionButton(
-                    onClick = { showCreateForm = true },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xl)
-                ) { Icon(Icons.Filled.Add, contentDescription = "Nuevo item de stock") }
+                AddButton("Producto", "Nuevo producto", { showCreateForm = true }, Modifier.align(Alignment.BottomEnd))
             }
         }
     }
 
     pendingDeleteItem?.let { item ->
-        AlertDialog(
-            onDismissRequest = {
-                scope.launch { pendingDismissState?.reset() }
+        ConfirmDelete(
+            title = "¿Quitar de la despensa?",
+            text = "«${item.name}» dejará de estar en la despensa de la familia.",
+            onDismiss = {
+                // Guardado antes: al arrancar la corrutina ya se ha puesto a null
+                val swiped = pendingDismissState
+                scope.launch { swiped?.reset() }
                 pendingDeleteItem = null; pendingDismissState = null
             },
-            title = { Text("¿Eliminar ítem?") },
-            text = { Text("\"${item.name}\" se eliminará del stock familiar.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.deleteStockItem(item)
-                    pendingDeleteItem = null; pendingDismissState = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    scope.launch { pendingDismissState?.reset() }
-                    pendingDeleteItem = null; pendingDismissState = null
-                }) { Text("Cancelar") }
+            onConfirm = {
+                viewModel.deleteStockItem(item)
+                pendingDeleteItem = null; pendingDismissState = null
+                selectedItem = null
             }
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun StockItemEntity.runningLow() = lowStockThreshold != null && quantity != null && quantity <= lowStockThreshold
+
 @Composable
 internal fun StockItemCard(item: StockItemEntity, onClick: () -> Unit = {}) {
-    val expiryDays = remember(item.expiresAt) {
-        item.expiresAt?.let { dateStr ->
-            runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(dateStr.substring(0, 10))) }.getOrNull()
+    val colors = MaterialTheme.colorScheme
+    val today = LocalDate.now()
+    val days = daysToExpiry(item.expiresAt, today)
+    val expiryColor by animateColorAsState(
+        if (days != null && days <= 3) colors.error else if (days != null && days <= 7) colors.tertiary else colors.onSurfaceVariant, label = "expiryColor"
+    )
+    Row(
+        Modifier.fillMaxWidth().paperCard().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(item.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
+            expiryLabel(item.expiresAt, today)?.let { Text(it, color = expiryColor, style = MaterialTheme.typography.bodyMedium) }
         }
-    }
-    val isLowStock = item.lowStockThreshold != null && item.quantity != null && item.quantity <= item.lowStockThreshold
-    val targetExpiryColor = when {
-        expiryDays != null && expiryDays <= 3 -> MaterialTheme.colorScheme.error
-        expiryDays != null && expiryDays <= 7 -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val expiryColor by animateColorAsState(targetValue = targetExpiryColor, label = "expiryColor")
-    Card(onClick = onClick) {
-        ListItem(
-            headlineContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.name)
-                    if (isLowStock) {
-                        Surface(shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.errorContainer) {
-                            Text("Bajo stock", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs))
-                        }
-                    }
-                }
-            },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                    val qty = "${item.quantity ?: "-"} ${item.unit ?: ""}".trim()
-                    Text(qty, style = MaterialTheme.typography.bodySmall)
-                    item.expiresAt?.let {
-                        val label = when {
-                            expiryDays == null -> "Caduca: ${it.substring(0, 10)}"
-                            expiryDays < 0 -> "Caducado"
-                            expiryDays == 0L -> "Caduca hoy"
-                            expiryDays <= 7 -> "Caduca en $expiryDays días"
-                            else -> "Caduca: ${it.substring(0, 10)}"
-                        }
-                        Text(label, style = MaterialTheme.typography.bodySmall, color = expiryColor)
-                    }
-                }
-            }
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(quantityLabel(item.quantity, item.unit), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+            if (item.runningLow()) Text("Queda poco", color = colors.error, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp))
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StockDetail(item: StockItemEntity, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
-    val isLowStock = item.lowStockThreshold != null && item.quantity != null && item.quantity <= item.lowStockThreshold
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-            }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver") }
             Text(item.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            val qty = "${item.quantity ?: "—"} ${item.unit ?: ""}".trim()
-            MetaChip(qty)
-            item.expiresAt?.let { MetaChip("Caduca: ${it.take(10)}") }
-            item.lowStockThreshold?.let { MetaChip(if (isLowStock) "⚠ Bajo stock (mín: $it)" else "Mín: $it") }
+        Column(Modifier.fillMaxWidth().paperCard().padding(16.dp), Arrangement.spacedBy(Spacing.lg)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                quantityLabel(item.quantity, item.unit).takeIf { it.isNotEmpty() }?.let { FactTag { Text(it) } }
+                expiryLabel(item.expiresAt, LocalDate.now())?.let { FactTag { Text(it) } }
+                item.lowStockThreshold?.let {
+                    FactTag { Text(if (item.runningLow()) "Queda poco" else "Avisar con ${quantityLabel(it, item.unit)}") }
+                }
+            }
+            item.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
         }
-        item.note?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
-        Spacer(Modifier.height(Spacing.xs))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Button(onClick = onEdit) {
                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Spacing.xs))
                 Text("Editar")
             }
-            Button(
-                onClick = onDelete,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor   = MaterialTheme.colorScheme.onErrorContainer
-                )
-            ) {
+            OutlinedButton(onClick = onDelete, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                 Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Spacing.xs))
                 Text("Eliminar")
@@ -359,7 +287,10 @@ internal fun StockDetail(item: StockItemEntity, onBack: () -> Unit, onEdit: () -
 @Composable
 internal fun StockForm(
     initial: StockItemEntity?,
-    onSave: (name: String, quantity: Double?, unit: String?, lowStockThreshold: Double?, expiresAt: String?, note: String?) -> Unit,
+    onSave: (
+        name: String, quantity: Double?, unit: String?, lowStockThreshold: Double?, expiresAt: String?, note: String?,
+        onProblem: (String) -> Unit
+    ) -> Unit,
     onCancel: () -> Unit
 ) {
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
@@ -373,6 +304,12 @@ internal fun StockForm(
     var nameError by remember { mutableStateOf(false) }
     var quantityError by remember { mutableStateOf(false) }
     var thresholdError by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    // Al cambiar algo, el motivo ya no habla de lo que hay escrito
+    LaunchedEffect(name, quantity, unit, expiresAt, lowStockThreshold, note) { problem = null }
+
+    LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
 
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial?.expiresAt?.take(10)?.let {
@@ -395,50 +332,47 @@ internal fun StockForm(
         ) { DatePicker(state = datePickerState) }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-        Text(if (initial == null) "Nuevo item de stock" else "Editar item de stock", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(value = name, onValueChange = { name = it; nameError = false },
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        Text(if (initial == null) "Nuevo producto" else "Editar producto", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(colors = paperFields(), value = name, onValueChange = { name = it; nameError = false },
             label = { Text("Nombre *") }, isError = nameError, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedTextField(value = quantity, onValueChange = { quantity = it; quantityError = false },
+            OutlinedTextField(colors = paperFields(), value = quantity, onValueChange = { quantity = it; quantityError = false },
                 label = { Text("Cantidad") }, isError = quantityError, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = unit, onValueChange = { unit = it },
+            OutlinedTextField(colors = paperFields(), value = unit, onValueChange = { unit = it },
                 label = { Text("Unidad") }, singleLine = true, modifier = Modifier.weight(1f))
         }
         OutlinedTextField(
+            colors = paperFields(),
             value = if (expiresAt.isEmpty()) "" else "Caduca: $expiresAt",
             onValueChange = {}, label = { Text("Fecha de caducidad") }, readOnly = true,
             trailingIcon = { TextButton(onClick = { showDatePicker = true }) { Text("Seleccionar") } },
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (showAdvanced) "Ocultar avanzado ▲" else "Mostrar avanzado ▼")
+            Text(if (showAdvanced) "Menos opciones" else "Más opciones")
         }
         if (showAdvanced) {
-            OutlinedTextField(value = lowStockThreshold, onValueChange = { lowStockThreshold = it; thresholdError = false },
-                label = { Text("Umbral de stock bajo") }, isError = thresholdError, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = note, onValueChange = { note = it },
+            OutlinedTextField(colors = paperFields(), value = lowStockThreshold, onValueChange = { lowStockThreshold = it; thresholdError = false },
+                label = { Text("Avisar cuando queden") }, isError = thresholdError, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(colors = paperFields(), value = note, onValueChange = { note = it },
                 label = { Text("Notas") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         }
-        for ((wrong, problem) in listOf(quantityError to INVALID_STOCK_QUANTITY, thresholdError to INVALID_STOCK_THRESHOLD)) {
-            AnimatedVisibility(wrong) {
-                Text(
-                    problem,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
-        }
+        FormProblem(problem)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Button(onClick = {
-                if (name.isBlank()) { nameError = true; return@Button }
+                nameError = name.isBlank()
                 quantityError = quantity.isNotBlank() && parseQuantity(quantity) == null
                 thresholdError = lowStockThreshold.isNotBlank() && parseQuantity(lowStockThreshold) == null
                 if (thresholdError) showAdvanced = true
-                if (quantityError || thresholdError) return@Button
+                problem = listOfNotNull(
+                    "Ponle un nombre".takeIf { nameError },
+                    INVALID_STOCK_QUANTITY.takeIf { quantityError },
+                    INVALID_STOCK_THRESHOLD.takeIf { thresholdError }
+                ).joinToString("\n").ifEmpty { null }
+                if (problem != null) return@Button
                 onSave(name.trim(), parseQuantity(quantity), unit.trim().ifBlank { null },
-                    parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null })
+                    parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null }) { problem = it }
             }) { Text(if (initial == null) "Guardar" else "Guardar cambios") }
             OutlinedButton(onClick = onCancel) { Text("Cancelar") }
         }
@@ -452,6 +386,7 @@ private fun SkeletonStockCard() {
             animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha")
     Card(modifier = Modifier.fillMaxWidth()) {
         ListItem(
+            colors = clearRow(),
             headlineContent = {
                 Box(modifier = Modifier.fillMaxWidth(0.55f).height(16.dp)
                     .clip(MaterialTheme.shapes.extraSmall)

@@ -15,6 +15,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.gipsybuho.recetasfamiliares.core.AppContainer
@@ -115,22 +116,23 @@ class FamilyChangeScreenTest {
         if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
-        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
         compose.onNodeWithContentDescription("Cerrar chat").assertExists()
 
         activeFamily.value = "fam-b"
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+        compose.onNodeWithText("Chat familiar").assertExists()
 
-        compose.onNodeWithContentDescription("Chat privado").performClick()
+        compose.onNodeWithText("Chat privado").performClick()
         compose.onNodeWithText("Ana").performClick()
-        compose.onNodeWithContentDescription("Cerrar conversacion").assertExists()
+        compose.onNodeWithContentDescription("Cerrar conversación").assertExists()
         activeFamily.value = "fam-a"
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Cerrar conversacion").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+        compose.onNodeWithText("Chat familiar").assertExists()
     }
 
     @Test
@@ -138,7 +140,8 @@ class FamilyChangeScreenTest {
         if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
-        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
         compose.onNodeWithContentDescription("Cerrar chat").assertExists()
         coEvery { api.families() } returns listOf(FamilyDto("fam-b", "Los de B", role = "MEMBER"))
 
@@ -147,6 +150,56 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
         compose.onNodeWithText("Ya no estás en la familia que veías. Ahora ves Los de B").assertExists()
+    }
+
+    /** Antes volvía a salir cada vez que se cerraba un chat, hasta verlo diez segundos seguidos. */
+    @Test
+    fun elCambioDeFamiliaYaLeidoNoSeRepiteAlSalirDeUnChat() {
+        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+        coEvery { container.syncRepository.syncUntilComplete() } returns true
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        coEvery { api.families() } returns listOf(FamilyDto("fam-b", "Los de B", role = "MEMBER"))
+        val notice = "Ya no estás en la familia que veías. Ahora ves Los de B"
+        fun pass(millis: Int) = repeat(millis / 250) { compose.mainClock.advanceTimeBy(250); compose.waitForIdle() }
+        fun visitChat() {
+            compose.onNodeWithText("Chat familiar").performClick()
+            pass(500)
+            compose.onNodeWithContentDescription("Cerrar chat").performClick()
+            pass(1_000)
+        }
+
+        compose.mainClock.autoAdvance = false
+        viewModel.loadFamilyInfo()
+        pass(500)
+        compose.onNodeWithText(notice).assertExists()
+        visitChat()
+        compose.onNodeWithText(notice).assertExists() // no ha dado tiempo a leerlo
+
+        pass(4_000)
+        visitChat()
+        compose.onNodeWithText(notice).assertDoesNotExist()
+    }
+
+    @Test
+    fun laListaDeChatsDiceSiNoSeHaPodidoCargar() {
+        coEvery { container.privateChatRepository.listConversations("fam-a") } throws java.io.IOException()
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { ConversationsScreen(viewModel) { } }
+        compose.onNodeWithText("¿Con quién hablamos?").assertDoesNotExist()
+        val answer = CompletableDeferred<List<PrivateConversationDto>>()
+        coEvery { container.privateChatRepository.listConversations("fam-a") } coAnswers { answer.await() }
+
+        compose.mainClock.autoAdvance = false // la rueda de carga no para de girar
+        compose.onNodeWithText("Reintentar").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("¿Con quién hablamos?").assertDoesNotExist() // aún no se sabe
+        answer.complete(emptyList())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText("¿Con quién hablamos?").assertExists()
     }
 
     /** El de versión nueva no se quita solo: si no cede el sitio, no se sabe por qué ha cambiado la familia. */

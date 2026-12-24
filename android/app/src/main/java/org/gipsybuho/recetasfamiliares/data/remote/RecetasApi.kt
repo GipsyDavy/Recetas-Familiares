@@ -26,6 +26,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.ConfirmPasswordResetReque
 import org.gipsybuho.recetasfamiliares.data.remote.dto.DeleteAccountRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EmailVerificationRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.LoginRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.RefreshRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PasswordResetRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PageDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PresenceResponseDto
@@ -44,6 +45,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.UserRecipeRankingDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.GenerateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ShoppingListDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.EditPrivateMessageRequestDto
@@ -88,6 +90,10 @@ interface RecetasApi {
 
     @POST("api/v1/auth/login")
     suspend fun login(@Body request: LoginRequestDto): AuthResponseDto
+
+    /** Público: basta el token de renovación, que deja de valer. */
+    @POST("api/v1/auth/logout")
+    suspend fun logout(@Body request: RefreshRequestDto)
 
     // ── Ciclo de vida de cuenta (CRIT-2) ────────────────────────────────────
 
@@ -171,6 +177,12 @@ interface RecetasApi {
     suspend fun createShoppingList(
         @Path("familyId") familyId: String,
         @Body request: CreateShoppingListRequestDto
+    ): ShoppingListDto
+
+    @POST("api/v1/families/{familyId}/shopping-lists/generate-from-menu")
+    suspend fun generateShoppingList(
+        @Path("familyId") familyId: String,
+        @Body request: GenerateShoppingListRequestDto
     ): ShoppingListDto
 
     @PUT("api/v1/families/{familyId}/shopping-lists/{listId}")
