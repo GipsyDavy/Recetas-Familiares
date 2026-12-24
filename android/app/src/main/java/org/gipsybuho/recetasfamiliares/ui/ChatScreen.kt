@@ -14,6 +14,7 @@ fun ChatScreen(viewModel: RecetasViewModel, onClose: () -> Unit) {
     val messages by viewModel.chatMessages.collectAsState()
     val connected by viewModel.chatConnected.collectAsState()
     val loading by viewModel.chatLoading.collectAsState()
+    val failed by viewModel.chatFailed.collectAsState()
     val hasMoreOlder by viewModel.chatHasMoreOlder.collectAsState()
     val context = LocalContext.current
 
@@ -38,6 +39,7 @@ fun ChatScreen(viewModel: RecetasViewModel, onClose: () -> Unit) {
         myUserId = viewModel.myUserId,
         connected = connected,
         loading = loading,
+        failed = failed,
         hasMoreOlder = hasMoreOlder,
         maxLength = CHAT_MAX_BODY_LENGTH,
         notices = viewModel.userMessage,
@@ -47,6 +49,7 @@ fun ChatScreen(viewModel: RecetasViewModel, onClose: () -> Unit) {
             edit = { id, text, onDone -> message(id)?.let { viewModel.editChatMessage(it, text, onDone) } },
             delete = { id -> message(id)?.let(viewModel::deleteChatMessage) },
             loadOlder = viewModel::loadOlderChat,
+            retry = viewModel::retryChat,
             clear = viewModel::clearChat,
             export = viewModel::exportChat,
             savePicture = { viewModel.saveChatImageToGallery(context, it) }

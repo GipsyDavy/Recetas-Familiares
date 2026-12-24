@@ -51,6 +51,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -98,6 +101,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -395,6 +399,9 @@ private fun ForgotPasswordDialog(
     )
 }
 
+/** Lo que se tarda en leer el aviso de que la familia ha cambiado. */
+private const val NOTICE_READ_MS = 3_000L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
@@ -448,8 +455,21 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     LaunchedEffect(familyNotice, chatOpen || conversationsOpen) {
         val notice = familyNotice ?: return@LaunchedEffect
         if (chatOpen || conversationsOpen) return@LaunchedEffect
-        snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
-        viewModel.familyNoticeShown(notice)
+        var read = false
+        try {
+            coroutineScope {
+                val reading = launch {
+                    snapshotFlow { snackbarHostState.currentSnackbarData?.visuals?.message }.first { it == notice } // puede esperar a otro
+                    delay(NOTICE_READ_MS)
+                    read = true
+                }
+                snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
+                reading.cancel()
+            }
+            read = true
+        } finally {
+            if (read) viewModel.familyNoticeShown(notice) // aunque se haya abierto un chat: ya ha dado tiempo a leerlo
+        }
     }
 
     // Aviso de version nueva. Una sola consulta por arranque; si el servidor no

@@ -156,6 +156,7 @@ internal class ChatCalls(
     val edit: (String, String, onDone: () -> Unit) -> Unit,
     val delete: (String) -> Unit,
     val loadOlder: () -> Unit,
+    val retry: () -> Unit,
     val clear: () -> Unit,
     val export: ((String) -> Unit) -> Unit,
     val savePicture: (String) -> Unit,
@@ -169,6 +170,7 @@ internal fun ChatSheet(
     myUserId: String?,
     connected: Boolean,
     loading: Boolean,
+    failed: Boolean,
     hasMoreOlder: Boolean,
     maxLength: Int,
     notices: Flow<String>,
@@ -265,6 +267,7 @@ internal fun ChatSheet(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
+                failed && rows.isEmpty() -> RetryNote("No se han podido cargar los mensajes", calls.retry, Modifier.align(Alignment.Center))
                 loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 rows.isEmpty() -> BoardNote("Aún no hay mensajes", words.empty, Modifier.align(Alignment.Center))
                 else -> LazyColumn(

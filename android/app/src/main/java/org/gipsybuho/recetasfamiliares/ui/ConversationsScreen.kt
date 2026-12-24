@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Badge
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +55,8 @@ fun ConversationsScreen(
 ) {
     var selectedConversation by remember(initialConversation) { mutableStateOf(initialConversation) }
     val conversations by viewModel.conversations.collectAsState()
+    val loaded by viewModel.conversationsLoaded.collectAsState()
+    val failed by viewModel.conversationsFailed.collectAsState()
     val unreadByConversation by viewModel.privateChatUnread.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -80,6 +83,11 @@ fun ConversationsScreen(
         viewModel.userMessage.collect { message -> snackbarHostState.showSnackbar(message) }
     }
 
+    // Con la lista a la vista, que no se ha podido poner al día
+    LaunchedEffect(failed) {
+        if (failed && conversations.isNotEmpty()) snackbarHostState.showSnackbar("No se han podido actualizar los chats")
+    }
+
     MaterialTheme.colorScheme.background.let { BoardSystemBar(it, darkIcons = it.luminance() > 0.5f) }
     Scaffold(
         modifier = Modifier.kraftPaper(),
@@ -99,8 +107,10 @@ fun ConversationsScreen(
         }
     ) { padding ->
         if (conversations.isEmpty()) {
-            Box(Modifier.padding(padding)) {
-                BoardNote("¿Con quién hablamos?", "Aún no hay conversaciones privadas. Para empezar una, ve a Perfil, busca a la persona en Miembros y toca el icono del mensaje.")
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                if (failed) RetryNote("No se han podido cargar los chats", viewModel::loadConversations)
+                else if (!loaded) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else BoardNote("¿Con quién hablamos?", "Aún no hay conversaciones privadas. Para empezar una, ve a Perfil, busca a la persona en Miembros y toca el icono del mensaje.")
             }
         } else {
             LazyColumn(

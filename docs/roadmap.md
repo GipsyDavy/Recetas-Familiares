@@ -26,7 +26,9 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 4.2 | Lo mismo, errores y ortografía, en los chats, los miembros de la familia y la dirección del servidor. La **1.6.0** queda en espera | Escritorio | H |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
-| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
+| 6.2a | Cortar el chat al borrar una cuenta; que la lista de chats privados no falle si la otra persona borró la suya; revocar la sesión al salir en escritorio | Servidor, escritorio | H |
+| 6.2b | En Android, que una petición preparada para una persona no salga con la sesión de otra (R10); que una descarga que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26) | Android | H |
+| 6.2c | En Android, avisos repetidos o en otra pantalla (H209, R222), chat que no carga sin decirlo ni dejar reintentar (H211), paginación tras recuperarse (R225) y mensajes que volvían tras vaciar el chat. La **1.7.0** queda en espera | Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
 | 8.0a | Pizarra: el menú lateral pasa de catorce entradas a los cinco apartados de la maqueta (nota abajo) | Escritorio | M |
 | 8.0b | Pizarra: los mismos cinco apartados en la barra de pestañas. Va después del 3.1, que toca la misma navegación | Android | M |
@@ -88,12 +90,9 @@ Notas:
   de más si otra persona borra la receta (R192); un cambio de la 1.4 o anterior que nunca se subió puede perderse sin aviso (R185); el aviso de un producto
   no dice de qué lista era (H173); y una página de descarga con más de 999 listas o recetas distintas a la misma hora superaría el tope de SQLite hasta
   Android 11 (R200). Antes de publicar Android hay que probar la actualización desde la 1.5.0 instalada (Room 4 a 6).
-- **Del 2.3c quedan para el 6.2** (Android, todos de severidad baja salvo los dos anteriores a él, sin valorar): si la persona se queda sin familia con un chat
-  abierto, el chat no se cierra (H205.1); el aviso de error de la bandeja sale aunque ya se haya cerrado (R222); el de cambio de familia se repite si se
-  abre un chat antes de que se quite (H209); si la primera carga del chat falla y lo recupera la consulta de respaldo, no se pueden pedir los mensajes
-  anteriores hasta reabrirlo (R225), y sin conexión pone «Aún no hay mensajes» en vez de decir que no se pudo cargar y dejar repetirlo (H211); y una prueba del vaciado no asegura que la petición haya salido antes de cerrar (R226). Anteriores: el nombre o la foto del perfil guardados justo
-  antes de cerrar sesión pueden quedar puestos a la cuenta siguiente (`UserRepository` y `RecetasViewModel`), y un mensaje de camino al vaciar un chat, o editado después por otra persona,
-  vuelve a verse. Detalle en los informes de [Codex](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/codex.md) y [Antigravity](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/antigravity.md),
+- **Lo que quedaba del 2.3c** se reparte: que el chat siga abierto al quedarse sin familia (H205.1), en el 6.1; el nombre o la foto que pasaban a la cuenta
+  siguiente, en el 6.2b; y R222, H209, R225, H211, R226 y lo que volvía tras vaciar un chat, en el 6.2c. Detalle en los informes de
+  [Codex](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/codex.md) y [Antigravity](operations/validation/fix-2026-12-23-vaciar-y-cerrar-chat/antigravity.md),
   y en los de [la tarea que sustituye](operations/validation/fix-2026-12-23-familia-miembros-chat/codex.md).
 - **El 3.1 es H** porque cambia el manifiesto de Android, y **el 4 se parte en dos** porque los chats, los miembros y la conexión son rutas H.
 - **Guardar una receta en el escritorio** se hace en tres pasos (datos, ingredientes y pasos). Si falla a medias, reintentar un alta puede duplicar la receta;

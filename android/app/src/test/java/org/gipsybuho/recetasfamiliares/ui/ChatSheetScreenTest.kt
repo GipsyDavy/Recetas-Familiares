@@ -36,6 +36,7 @@ class ChatSheetScreenTest {
     private var lines by mutableStateOf(emptyList<ChatLine>())
     private var connected by mutableStateOf(true)
     private var loading by mutableStateOf(false)
+    private var failed by mutableStateOf(false)
     private var more by mutableStateOf(false)
     private var answer: (() -> Unit)? = null
     private val done = mutableListOf<String>()
@@ -43,13 +44,14 @@ class ChatSheetScreenTest {
     private fun show() = compose.setContent {
         ChatSheet(
             ChatWords("Chat", "Cerrar", null, "Escribe algo.", "Exportar", "Se vacía.", "Se borra."),
-            lines, "ana", connected, loading, more, maxLength = 200, notices = emptyFlow(),
+            lines, "ana", connected, loading, failed, more, maxLength = 200, notices = emptyFlow(),
             ChatCalls(
                 send = { text, onDone -> done += "send $text"; answer = onDone },
                 sendPicture = { _, _, _ -> },
                 edit = { id, text, onDone -> done += "edit $id $text"; answer = onDone },
                 delete = { done += "delete $it" },
                 loadOlder = { done += "older" },
+                retry = { done += "retry" },
                 clear = { done += "clear" },
                 export = { },
                 savePicture = { }
@@ -163,6 +165,21 @@ class ChatSheetScreenTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.waitForIdle()
         assertEquals(before + 1, done.size)
+    }
+
+    @Test
+    fun siNoSeHaPodidoCargarSeOfreceReintentar() {
+        failed = true
+        show()
+        compose.onNodeWithText("Aún no hay mensajes").assertDoesNotExist()
+        loading = true // el reintento que sale solo no la hace parpadear
+        compose.onNodeWithText("No se han podido cargar los mensajes").assertExists()
+        loading = false
+        compose.onNodeWithText("Reintentar").performClick()
+        assertEquals(listOf("retry"), done)
+        lines = listOf(line("1", "luis", "Hola"))
+        compose.onNodeWithText("Reintentar").assertDoesNotExist()
+        compose.onNodeWithText("Hola").assertExists()
     }
 
     @Test

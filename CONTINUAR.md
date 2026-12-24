@@ -7617,3 +7617,13 @@ DESPUES del `204`, en un comando aparte.
 - Cerrar sesión revoca el token en segundo plano. Un acceso a la vez: pulsar «Entrar» de nuevo descarta el anterior. Cambiar de servidor cierra antes la sesión; en ese caso el token no se revoca, para no enviarlo al servidor nuevo.
 - Validado: pruebas de sesión, sincronización y pantallas en verde; la suite completa se repite con el 6.2c, que va encima. Errores a propósito: 42 de 42 detectados. Semgrep y TruffleHog sin hallazgos.
 - Sin probar en un teléfono real ni contra el servidor real.
+
+
+## 2026-12-24 - Avisos y chats en Android (6.2c)
+
+- Nivel H, encima del 6.2b. Un chat, privado o familiar, que no carga lo dice y ofrece «Reintentar»; antes parecía vacío. Se carga solo al volver la conexión o al llegar un mensaje, y con la opción de ver los anteriores. La lista de chats privados distingue cargando, vacía y fallo.
+- Lo que llega durante un corte se ve al reconectar, sin cerrar el chat. Lo enviado antes de vaciarlo ya no reaparece, ni tampoco un mensaje que no se tenía porque alguien lo edite o lo borre.
+- El aviso de cambio de familia no se repite si ha estado tres segundos a la vista, aunque se abra un chat antes de que se quite solo.
+- Queda: si durante un corte llega más de una página de mensajes, puede faltar un tramo hasta volver a abrir el chat; y vaciar un chat en otro dispositivo no lo vacía aquí hasta reabrirlo.
+- Validado: 643 pruebas, 0 fallos, y después dos más con las clases afectadas en verde; 43 de 43 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. En un emulador con Android 16: sin red se ve el fallo y, al volver, el chat se carga solo.
+- También en ese emulador: actualizar desde la 1.5.0 con una nota, un producto y una casilla marcada sin subir conserva los datos, y todo llega al servidor sin duplicarse.

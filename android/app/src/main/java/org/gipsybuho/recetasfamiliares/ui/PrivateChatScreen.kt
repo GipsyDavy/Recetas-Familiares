@@ -15,6 +15,7 @@ fun PrivateChatScreen(viewModel: RecetasViewModel, conversation: PrivateConversa
     val messages by viewModel.privateMessages.collectAsState()
     val connected by viewModel.privateChatConnected.collectAsState()
     val loading by viewModel.privateChatLoading.collectAsState()
+    val failed by viewModel.privateChatFailed.collectAsState()
     val hasMoreOlder by viewModel.privateChatHasMoreOlder.collectAsState()
     val context = LocalContext.current
 
@@ -40,6 +41,7 @@ fun PrivateChatScreen(viewModel: RecetasViewModel, conversation: PrivateConversa
         myUserId = viewModel.myUserId,
         connected = connected,
         loading = loading,
+        failed = failed,
         hasMoreOlder = hasMoreOlder,
         maxLength = PRIVATE_CHAT_MAX_BODY_LENGTH,
         notices = viewModel.userMessage,
@@ -49,6 +51,7 @@ fun PrivateChatScreen(viewModel: RecetasViewModel, conversation: PrivateConversa
             edit = { id, text, onDone -> message(id)?.let { viewModel.editPrivateMessage(it, text, onDone) } },
             delete = { id -> message(id)?.let(viewModel::deletePrivateMessage) },
             loadOlder = viewModel::loadOlderPrivateChat,
+            retry = viewModel::retryPrivateChat,
             clear = viewModel::clearPrivateChat,
             export = viewModel::exportPrivateChat,
             savePicture = { viewModel.saveChatImageToGallery(context, it) }

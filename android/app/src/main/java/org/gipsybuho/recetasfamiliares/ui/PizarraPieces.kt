@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemColors
@@ -376,15 +379,26 @@ internal fun clearRow(): ListItemColors = ListItemDefaults.colors(containerColor
 
 /** Un aviso escrito en una pizarra colgada, donde todavía no hay nada que enseñar. */
 @Composable
-internal fun BoardNote(title: String, text: String, modifier: Modifier = Modifier) {
+internal fun BoardNote(title: String, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     val type = MaterialTheme.typography
     FramedBoard(modifier.padding(Spacing.xl).fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), Arrangement.spacedBy(Spacing.md)) {
             Text(title, Modifier.semantics { heading() }, style = type.headlineSmall.copy(fontStyle = FontStyle.Italic))
             Text(text, style = type.bodyLarge)
+            action?.invoke()
         }
     }
 }
+
+/** Lo que se ve donde algo no ha podido cargar: ni parece vacío ni hay que salir para volver a intentarlo. */
+@Composable
+internal fun RetryNote(title: String, onRetry: () -> Unit, modifier: Modifier = Modifier) =
+    BoardNote(title, "Comprueba la conexión y vuelve a intentarlo.", modifier) {
+        val chalk = LocalBoardColors.current.chalk
+        OutlinedButton(onRetry, colors = ButtonDefaults.outlinedButtonColors(contentColor = chalk), border = BorderStroke(1.dp, chalk)) {
+            Text("Reintentar")
+        }
+    }
 
 /** Una persona: su foto o sus iniciales en un redondel de pizarra. */
 @Composable
