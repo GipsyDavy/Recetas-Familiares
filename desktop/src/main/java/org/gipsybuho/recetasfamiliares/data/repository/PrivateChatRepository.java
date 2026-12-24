@@ -44,7 +44,7 @@ public class PrivateChatRepository {
         return api.as(scope).get(path.toString(), PrivateChatDtos.PrivateMessageHistory.class);
     }
 
-    public PrivateChatDtos.PrivateMessage send(AppSession.Scope scope, String conversationId, String body) throws ApiException {
+    public PrivateChatDtos.PrivateMessage send(AppSession.Scope scope, String conversationId, String body, String id) throws ApiException {
         String text = body == null ? "" : body.trim();
         if (text.isEmpty()) {
             throw new IllegalArgumentException("El mensaje no puede estar vacío");
@@ -52,13 +52,12 @@ public class PrivateChatRepository {
         if (text.length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("El mensaje es demasiado largo");
         }
-        var request = new PrivateChatDtos.SendPrivateMessageRequest(
-                java.util.UUID.randomUUID().toString(), text);
+        var request = new PrivateChatDtos.SendPrivateMessageRequest(id, text);
         return api.as(scope).post("api/v1/families/" + scope.requireFamily() + "/conversations/" + conversationId + "/messages",
                 request, PrivateChatDtos.PrivateMessage.class);
     }
 
-    public PrivateChatDtos.PrivateMessage sendImage(AppSession.Scope scope, String conversationId, String body, java.io.File image)
+    public PrivateChatDtos.PrivateMessage sendImage(AppSession.Scope scope, String conversationId, String body, java.io.File image, String id)
             throws ApiException {
         String text = body == null ? "" : body.trim();
         if (text.length() > MAX_BODY_LENGTH) {
@@ -68,7 +67,7 @@ public class PrivateChatRepository {
             throw new IllegalArgumentException("Selecciona una imagen válida");
         }
         java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
-        fields.put("id", java.util.UUID.randomUUID().toString());
+        fields.put("id", id);
         if (!text.isEmpty()) {
             fields.put("body", text);
         }

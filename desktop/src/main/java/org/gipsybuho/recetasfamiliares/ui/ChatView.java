@@ -38,6 +38,7 @@ import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository;
 import org.gipsybuho.recetasfamiliares.ui.state.ChatLog;
+import org.gipsybuho.recetasfamiliares.ui.state.Unsent;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.ByteArrayInputStream;
@@ -71,6 +72,8 @@ public class ChatView extends VBox {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
     private static final double NEAR_BOTTOM_THRESHOLD = 0.95;
+    /** La vista es de una sola familia: al cambiar se hace otra. */
+    private static final String THIS_CHAT = "family";
     private static final ButtonType SAVE_BUTTON_TYPE =
             new ButtonType("Guardar", ButtonBar.ButtonData.OTHER);
 
@@ -90,6 +93,7 @@ public class ChatView extends VBox {
 
     // Estado en orden ascendente (el mas antiguo primero) para renderizar arriba->abajo.
     private final ChatLog<ChatDtos.ChatMessage> log = ChatLog.family();
+    private final Unsent unsent = new Unsent();
 
     private ChatSocket socket;
     private boolean starting = false;
@@ -266,6 +270,11 @@ public class ChatView extends VBox {
         renderMessages();
         input.clear();
         input.setDisable(true);
+    }
+
+    /** Lo que se está escribiendo y aún no se ha enviado. */
+    public String unsentText() {
+        return input.getText() == null ? "" : input.getText().strip();
     }
 
     /** Listener del contador de mensajes no leidos (badge de la sidebar). */
@@ -526,12 +535,14 @@ public class ChatView extends VBox {
         Object history = log.history();
         Object sent = draft;
         AppSession.Scope scope = context.getSession().scope();
+        String id = unsent.idFor(THIS_CHAT, text, null);
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatMessage saved = context.getChatRepository().send(scope, text);
+                ChatDtos.ChatMessage saved = context.getChatRepository().send(scope, text, id);
                 Platform.runLater(() -> {
                     setSending(false);
+                    unsent.movedOn(THIS_CHAT);
                     clearDraft(sent);
                     if (closed) {
                         return;
@@ -573,12 +584,14 @@ public class ChatView extends VBox {
             return;
         }
         Object history = log.history();
+        String id = unsent.idFor(THIS_CHAT, caption, file);
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatMessage saved = context.getChatRepository().sendImage(scope, caption, file);
+                ChatDtos.ChatMessage saved = context.getChatRepository().sendImage(scope, caption, file, id);
                 Platform.runLater(() -> {
                     setSending(false);
+                    unsent.movedOn(THIS_CHAT);
                     clearDraft(sent);
                     if (closed) {
                         return;
@@ -687,6 +700,7 @@ public class ChatView extends VBox {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().delete(scope, message.id());
                 Platform.runLater(() -> {
+                    unsent.movedOn(THIS_CHAT);
                     if (log.receive(updated)) {
                         renderMessages();
                         updateStatusLabel();
@@ -768,6 +782,7 @@ public class ChatView extends VBox {
             try {
                 context.getChatRepository().clear(scope);
                 Platform.runLater(() -> {
+                    unsent.movedOn(THIS_CHAT);
                     log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;

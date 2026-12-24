@@ -37,6 +37,7 @@ import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository;
 import org.gipsybuho.recetasfamiliares.ui.state.ChatLog;
+import org.gipsybuho.recetasfamiliares.ui.state.Unsent;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.ByteArrayInputStream;
@@ -88,6 +89,7 @@ public class PrivateChatView extends VBox {
     private final Label charCounter = new Label();
 
     private final ChatLog<PrivateChatDtos.PrivateMessage> log = ChatLog.privateChat();
+    private final Unsent unsent = new Unsent();
 
     private String conversationId;
     private boolean sending = false;
@@ -260,6 +262,20 @@ public class PrivateChatView extends VBox {
         closed = true;
         showEmpty(CHOOSE);
         drafts.clear();
+    }
+
+    /** Lo que se está escribiendo a cada persona y aún no se ha enviado. */
+    public List<String> unsentTexts() {
+        List<String> texts = new ArrayList<>();
+        if (conversationId != null) {
+            texts.add(input.getText());
+        }
+        drafts.forEach((conversation, saved) -> {
+            if (!conversation.equals(conversationId)) {
+                texts.add(saved.text());
+            }
+        });
+        return texts.stream().filter(text -> text != null && !text.isBlank()).map(String::strip).toList();
     }
 
     private void changeConversation(String next) {
@@ -435,12 +451,14 @@ public class PrivateChatView extends VBox {
         AppSession.Scope scope = context.getSession().scope();
         Object sent = draft;
         Object history = log.history();
+        String id = unsent.idFor(targetConversation, text, null);
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage saved = privateChatRepository().send(scope, targetConversation, text);
+                PrivateChatDtos.PrivateMessage saved = privateChatRepository().send(scope, targetConversation, text, id);
                 Platform.runLater(() -> {
                     setSending(false);
+                    unsent.movedOn(targetConversation);
                     clearDraft(targetConversation, sent);
                     if (!targetConversation.equals(conversationId)) {
                         return;
@@ -481,12 +499,15 @@ public class PrivateChatView extends VBox {
             return;
         }
         Object history = log.history();
+        String id = unsent.idFor(targetConversation, caption, file);
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage saved = privateChatRepository().sendImage(scope, targetConversation, caption, file);
+                PrivateChatDtos.PrivateMessage saved =
+                        privateChatRepository().sendImage(scope, targetConversation, caption, file, id);
                 Platform.runLater(() -> {
                     setSending(false);
+                    unsent.movedOn(targetConversation);
                     clearDraft(targetConversation, sent);
                     if (!targetConversation.equals(conversationId)) {
                         return;
@@ -598,6 +619,7 @@ public class PrivateChatView extends VBox {
             try {
                 PrivateChatDtos.PrivateMessage updated = privateChatRepository().delete(scope, targetConversation, message.id());
                 Platform.runLater(() -> {
+                    unsent.movedOn(targetConversation);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
@@ -692,6 +714,7 @@ public class PrivateChatView extends VBox {
             try {
                 privateChatRepository().clear(scope, targetConversation);
                 Platform.runLater(() -> {
+                    unsent.movedOn(targetConversation);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }

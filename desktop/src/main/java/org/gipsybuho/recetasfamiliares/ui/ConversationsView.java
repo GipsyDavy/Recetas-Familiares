@@ -16,6 +16,7 @@ import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -173,6 +174,10 @@ public class ConversationsView extends HBox {
                 });
             }
         });
+    }
+
+    public List<String> unsentTexts() {
+        return detailView.unsentTexts();
     }
 
     private void openConversation(PrivateChatDtos.PrivateConversation conversation) {

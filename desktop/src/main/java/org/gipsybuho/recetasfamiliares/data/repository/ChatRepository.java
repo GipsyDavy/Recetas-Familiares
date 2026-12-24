@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -201,7 +200,7 @@ public class ChatRepository {
         return api.as(scope).get(path.toString(), ChatDtos.ChatHistory.class);
     }
 
-    public ChatDtos.ChatMessage send(AppSession.Scope scope, String body) throws ApiException {
+    public ChatDtos.ChatMessage send(AppSession.Scope scope, String body, String id) throws ApiException {
         String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (text.isEmpty()) {
@@ -210,11 +209,11 @@ public class ChatRepository {
         if (text.length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("El mensaje es demasiado largo");
         }
-        var request = new ChatDtos.SendChatMessageRequest(UUID.randomUUID().toString(), text);
+        var request = new ChatDtos.SendChatMessageRequest(id, text);
         return api.as(scope).post("api/v1/families/" + family + "/chat/messages", request, ChatDtos.ChatMessage.class);
     }
 
-    public ChatDtos.ChatMessage sendImage(AppSession.Scope scope, String body, File image) throws ApiException {
+    public ChatDtos.ChatMessage sendImage(AppSession.Scope scope, String body, File image, String id) throws ApiException {
         String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (text.length() > MAX_BODY_LENGTH) {
@@ -224,7 +223,7 @@ public class ChatRepository {
             throw new IllegalArgumentException("Selecciona una imagen válida");
         }
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("id", UUID.randomUUID().toString());
+        fields.put("id", id);
         if (!text.isEmpty()) {
             fields.put("body", text);
         }
