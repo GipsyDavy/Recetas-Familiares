@@ -22,6 +22,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
@@ -587,6 +588,48 @@ class RecetasViewModelTest {
         coVerify(exactly = 1) { shopping.restoreItem(item) }
         coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
     }
+    /** Desde una receta: va a la última lista sin terminar. */
+    @Test
+    fun `lo que falta de una receta va a la lista abierta`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("vieja", completed = true), shoppingList("l1"), shoppingList("l2")))
+        every { shopping.itemsFor("l1") } returns flowOf(listOf(shoppingItem("i1", "l1", "Pan")))
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addMissingToShopping("Mantequilla", 66.66666, "g")
+        viewModel.addMissingToShopping("pan", 1.0, "ud")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.addItem(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { shopping.addItem("l1", "Mantequilla", 66.667, "g", null) }
+        coVerify(exactly = 0) { shopping.createList(any()) }
+        assertEquals(listOf("Mantequilla, en la lista «Lista l1»", "pan ya está en la lista «Lista l1»"), messages)
+    }
+
+    @Test
+    fun `sin lista abierta se crea una sola aunque se toque dos veces`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val lists = MutableStateFlow(emptyList<ShoppingListEntity>())
+        every { shopping.shoppingLists } returns lists
+        every { shopping.itemsFor(any()) } returns flowOf(emptyList())
+        coEvery { shopping.createList(any()) } coAnswers { kotlinx.coroutines.delay(50); lists.value = listOf(shoppingList("nueva")); "nueva" }
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val viewModel = buildViewModel()
+
+        viewModel.addMissingToShopping("Harina", null, null)
+        viewModel.addMissingToShopping("Leche", 1.0, "l")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.createList(any()) }
+        coVerify(exactly = 1) { shopping.addItem("nueva", "Harina", null, null, null) }
+        coVerify(exactly = 1) { shopping.addItem("nueva", "Leche", 1.0, "l", null) }
+    }
+
     @Test
     fun `una cantidad que no es un numero no se guarda y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
         val shopping = mockk<ShoppingListRepository>(relaxed = true)
@@ -842,6 +885,9 @@ class RecetasViewModelTest {
             assertEquals(listOf("Aceitunas", "Arroz", "Ajo"), found.map { it.name })
             assertTrue("lo que ya está en la lista no se sugiere", withLeche.isEmpty())
         }
+
+    private fun shoppingList(id: String, completed: Boolean = false) =
+        ShoppingListEntity(id, "f1", "Lista $id", null, null, null, completed, "", "", 1L, false)
 
     private fun shoppingItem(id: String, listId: String, name: String) = ShoppingListItemEntity(
         id, listId, 1, name, null, null, false, null, CREATED_AT, CREATED_AT, 1L, false

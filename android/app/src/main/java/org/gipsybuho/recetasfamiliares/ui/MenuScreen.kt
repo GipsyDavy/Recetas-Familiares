@@ -1,41 +1,43 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import org.gipsybuho.recetasfamiliares.R
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -47,332 +49,219 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
-import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
+import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestions
+import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val longDay = DateTimeFormatter.ofPattern("EEEE d", Locale.forLanguageTag("es"))
+private const val DAY_LETTERS = "LMXJVSD"
+
+/** Un hueco del menú: el día y la comida. */
+private data class Slot(val date: LocalDate, val type: String) {
+    val name get() = "${mealTypeLabel(type)} del ${date.format(longDay)}"
+}
+
+/** La semana entera en una pizarra: comida y cena a la vista; desayuno y merienda se despliegan por día. */
 @Composable
-fun MenuScreen(
+internal fun MenuScreen(
     menuItems: List<MenuItemEntity>,
     recipes: List<RecipeEntity>,
-    recipeCovers: Map<String, String> = emptyMap(),
-    modifier: Modifier = Modifier,
-    isRefreshing: Boolean = false,
-    onRefresh: () -> Unit = {},
-    onAssignToMenu: (date: String, recipeId: String, mealType: String) -> Unit = { _, _, _ -> },
-    onRemoveFromMenu: (MenuItemEntity) -> Unit = {},
-    onNavigateToRecipe: (String) -> Unit = {}
+    recipeCovers: Map<String, String>,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onAssignToMenu: (date: String, recipeId: String, mealType: String) -> Unit,
+    onRemoveFromMenu: (MenuItemEntity) -> Unit,
+    onNavigateToRecipe: (String) -> Unit
 ) {
     var weekOffset by remember { mutableIntStateOf(0) }
     val today = LocalDate.now()
-    val weekStart = today.with(DayOfWeek.MONDAY).plusWeeks(weekOffset.toLong())
-    val weekEnd = weekStart.plusDays(6)
-    val dateFmt = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es"))
+    val monday = today.with(DayOfWeek.MONDAY).plusWeeks(weekOffset.toLong())
+    val week = remember(menuItems, monday) { weekMenu(menuItems, monday) }
+    var assigning by remember { mutableStateOf<Slot?>(null) }
+    var options by remember { mutableStateOf<MenuItemEntity?>(null) }
 
-    val weekItems = menuItems.filter { item ->
-        runCatching {
-            val d = LocalDate.parse(item.plannedDate.substring(0, 10))
-            !d.isBefore(weekStart) && !d.isAfter(weekEnd)
-        }.getOrDefault(false)
-    }.sortedBy { it.plannedDate }
-
-    val byDay = weekItems.groupBy { it.plannedDate.substring(0, 10) }
-
-    val weekRangeLabel = "${weekStart.format(dateFmt)} – ${weekEnd.format(dateFmt)} ${weekEnd.year}"
-    val weekTitle = when {
-        weekOffset == 0  -> "Esta semana"
-        weekOffset == -1 -> "Semana pasada"
-        weekOffset < -1  -> "Hace ${-weekOffset} semanas"
-        weekOffset == 1  -> "Próxima semana"
-        else             -> "En $weekOffset semanas"
-    }
-
-    var assignToDate by remember { mutableStateOf<String?>(null) }
-    var assignToDateLabel by remember { mutableStateOf("") }
-    var optionsForItem by remember { mutableStateOf<MenuItemEntity?>(null) }
-
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            contentPadding = PaddingValues(Spacing.xl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            item {
-                Text("Menú semanal", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(Spacing.md))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(onClick = { weekOffset-- }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Semana anterior")
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(weekTitle, style = MaterialTheme.typography.titleMedium)
-                        Text(weekRangeLabel, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.outline)
-                    }
-                    IconButton(onClick = { weekOffset++ }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Semana siguiente")
-                    }
-                }
-                Spacer(Modifier.height(Spacing.md))
-            }
-
-            items(7) { dayIndex ->
-                val date = weekStart.plusDays(dayIndex.toLong())
-                val dateKey = date.toString()
-                val dayName = date.dayOfWeek
-                    .getDisplayName(TextStyle.FULL, Locale.forLanguageTag("es"))
-                    .replaceFirstChar { it.uppercase() }
-                DayMenuCard(
-                    date = "$dayName, ${date.format(dateFmt)}",
-                    dayItems = byDay[dateKey] ?: emptyList(),
-                    recipeCovers = recipeCovers,
-                    isToday = date == today,
-                    onAssign = {
-                        assignToDate = dateKey
-                        assignToDateLabel = "$dayName, ${date.format(dateFmt)}"
-                    },
-                    onMealTap = { optionsForItem = it }
-                )
-            }
-
-            if (weekItems.isEmpty()) {
-                item {
-                    LottieEmptyStateView(
-                        lottieRes = R.raw.lottie_empty_list,
-                        title     = "Sin comidas esta semana",
-                        subtitle  = "Toca «+» en cualquier día para planificar el menú"
-                    )
-                }
-            }
-        }
-    }
-
-    assignToDate?.let { date ->
-        AssignMenuDialog(
-            dateLabel = assignToDateLabel,
-            recipes = recipes,
-            onConfirm = { recipeId, mealType ->
-                onAssignToMenu(date, recipeId, mealType)
-                assignToDate = null
-            },
-            onDismiss = { assignToDate = null }
-        )
-    }
-
-    optionsForItem?.let { item ->
-        AlertDialog(
-            onDismissRequest = { optionsForItem = null },
-            title = { Text(item.recipeTitle ?: mealTypeLabel(item.mealType)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    if (item.recipeId != null) {
-                        TextButton(
-                            onClick = { onNavigateToRecipe(item.recipeId); optionsForItem = null },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Ver receta") }
-                    }
-                    TextButton(
-                        onClick = { onRemoveFromMenu(item); optionsForItem = null },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Eliminar del menú") }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { optionsForItem = null }) { Text("Cerrar") } }
-        )
-    }
-}
-
-@Composable
-private fun DayMenuCard(
-    date: String,
-    dayItems: List<MenuItemEntity>,
-    recipeCovers: Map<String, String>,
-    isToday: Boolean,
-    onAssign: () -> Unit,
-    onMealTap: (MenuItemEntity) -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = if (isToday) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                 else CardDefaults.cardColors()
-    ) {
-        Column(modifier = Modifier.padding(Spacing.md)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = date,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    if (isToday) MetaChip("Hoy")
-                }
-                IconButton(onClick = onAssign, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Add, contentDescription = "Añadir comida",
-                        modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            if (dayItems.isEmpty()) {
+    PullToRefreshBox(isRefreshing, onRefresh, Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                IconButton({ weekOffset-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Semana anterior") }
                 Text(
-                    text = "Sin comidas planificadas",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(top = Spacing.xxs)
+                    weekLabel(monday, today), Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp)
                 )
-            } else {
-                Spacer(Modifier.height(Spacing.xs))
-                dayItems.forEach { item ->
-                    MealRow(item, recipeCovers[item.recipeId], onClick = { onMealTap(item) })
+                IconButton({ weekOffset++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Semana siguiente") }
+            }
+            FramedBoard(Modifier.fillMaxWidth()) {
+                val board = LocalBoardColors.current
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp)) {
+                    Row(Modifier.padding(start = 42.dp, end = 34.dp, bottom = 2.dp, top = 2.dp), Arrangement.spacedBy(6.dp)) {
+                        listOf("Comida", "Cena").forEach {
+                            Text(it, Modifier.weight(1f), color = board.chalkMuted, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp))
+                        }
+                    }
+                    week.forEach { day ->
+                        HorizontalDivider(color = board.chalk.copy(alpha = 0.1f))
+                        DayRow(day, day.date == today, recipes, onEmpty = { assigning = Slot(day.date, it) }, onDish = { options = it })
+                    }
                 }
+            }
+            AnimatedVisibility(weekOffset != 0, Modifier.align(Alignment.CenterHorizontally)) {
+                TextButton({ weekOffset = 0 }) { Text("Volver a esta semana") }
+            }
+        }
+    }
+
+    assigning?.let { slot ->
+        PickRecipeSheet(slot.name, recipes, recipeCovers, onDismiss = { assigning = null }) { recipe ->
+            onAssignToMenu(slot.date.toString(), recipe.id, slot.type)
+            assigning = null
+        }
+    }
+    options?.let { item ->
+        val recipe = recipes.firstOrNull { it.id == item.recipeId }
+        val slot = runCatching { Slot(LocalDate.parse(item.plannedDate.take(10)), item.mealType) }.getOrNull()
+        @Composable
+        fun entry(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, action: () -> Unit) = ListItem(
+            headlineContent = { Text(text) }, leadingContent = { Icon(icon, contentDescription = null, tint = tint) },
+            colors = clearRow(), modifier = Modifier.clickable { options = null; action() }
+        )
+        ModalBottomSheet({ options = null }) {
+            Column(Modifier.padding(bottom = Spacing.xxl)) {
+                Text(dishTitle(item, recipes), Modifier.padding(horizontal = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                slot?.let { Text(it.name, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+                recipe?.let { entry("Ver receta", Icons.AutoMirrored.Filled.MenuBook) { onNavigateToRecipe(it.id) } }
+                slot?.let { entry("Añadir otro plato", Icons.Filled.Add) { assigning = it } }
+                entry("Quitar del menú", Icons.Filled.DeleteOutline, MaterialTheme.colorScheme.error) { onRemoveFromMenu(item) }
             }
         }
     }
 }
 
 @Composable
-private fun MealRow(item: MenuItemEntity, coverUrl: String?, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = Spacing.xxs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+private fun DayRow(day: DayMenu, isToday: Boolean, recipes: List<RecipeEntity>, onEmpty: (String) -> Unit, onDish: (MenuItemEntity) -> Unit) {
+    val board = LocalBoardColors.current
+    val type = MaterialTheme.typography
+    val longName = day.date.format(longDay)
+    var open by remember(day.date) { mutableStateOf(isToday) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(240), label = "expand")
+    val dayInk = if (isToday) board.active else board.chalk
+    val extras = day.of("BREAKFAST") + day.of("SNACK") + day.others
+
+    @Composable
+    fun dishes(mealType: String, list: List<MenuItemEntity>, modifier: Modifier, small: Boolean = false) = Column(modifier) {
+        val style = if (small) type.bodyMedium else type.bodyLarge.copy(fontSize = 15.sp, lineHeight = 18.sp)
+        if (list.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onEmpty(mealType) }.heightIn(min = 48.dp)
+                    .semantics { contentDescription = "${mealTypeLabel(mealType)} del $longName, sin planificar. Planificar" },
+                Alignment.CenterStart
+            ) { Spacer(Modifier.size(44.dp, 2.dp).drawBehind { dashes(board.chalk.copy(alpha = 0.4f)) }) }
+        }
+        list.forEach { item ->
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onDish(item) }.heightIn(min = if (list.size > 1) 40.dp else 48.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "${mealTypeLabel(item.mealType)} del $longName: ${dishTitle(item, recipes)}" },
+                Alignment.CenterStart
+            ) { Text(dishTitle(item, recipes), style = style) }
+        }
+    }
+
+    Column(
+        // El recuadro se sale de la fila: antes de animateContentSize, que recorta
+        Modifier.fillMaxWidth()
+            .then(if (isToday) Modifier.drawBehind { todayFrame(board.active) } else Modifier)
+            .animateContentSize(tween(240))
+            .padding(vertical = if (isToday) 6.dp else 2.dp)
     ) {
-        RecipeThumb(coverUrl = coverUrl, size = 48.dp)
-        Text(
-            text = mealTypeLabel(item.mealType),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.width(72.dp)
-        )
-        Text(
-            text = item.recipeTitle ?: "(sin título)",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f)
-        )
-        if (item.recipeId != null) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
-                modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
-        }
-    }
-}
-
-@Composable
-private fun AssignMenuDialog(
-    dateLabel: String,
-    recipes: List<RecipeEntity>,
-    onConfirm: (recipeId: String, mealType: String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var selectedRecipe by remember { mutableStateOf<RecipeEntity?>(null) }
-    var mealType by remember { mutableStateOf("LUNCH") }
-    var query by remember { mutableStateOf("") }
-
-    val filtered = remember(query, recipes) {
-        if (query.isBlank()) recipes.take(20)
-        else recipes.filter { it.title.contains(query, ignoreCase = true) }.take(15)
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            tonalElevation = 6.dp
-        ) {
-            Column(modifier = Modifier.padding(Spacing.xl)) {
-                Text("Añadir al menú", style = MaterialTheme.typography.titleLarge)
-                Text(dateLabel, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.outline)
-                Spacer(Modifier.height(Spacing.md))
-
-                Text("Tipo de comida", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline)
-                Spacer(Modifier.height(Spacing.xs))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    listOf("BREAKFAST" to "Desayuno", "LUNCH" to "Comida",
-                           "DINNER" to "Cena", "SNACK" to "Merienda").forEach { (value, label) ->
-                        FilterChip(
-                            selected = mealType == value,
-                            onClick = { mealType = value },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(Spacing.md))
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    placeholder = { Text("Buscar receta...") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.widthIn(min = 36.dp).padding(start = 8.dp).semantics(mergeDescendants = true) { contentDescription = if (isToday) "Hoy, $longName" else longName }) {
+                Text("${DAY_LETTERS[day.date.dayOfWeek.value - 1]}", color = dayInk, style = type.titleMedium.copy(fontSize = 17.sp, lineHeight = 18.sp))
+                Text("${day.date.dayOfMonth}", color = if (isToday) board.active else board.chalkMuted, style = type.bodySmall)
+            }
+            dishes("LUNCH", day.of("LUNCH"), Modifier.weight(1f))
+            dishes("DINNER", day.of("DINNER"), Modifier.weight(1f))
+            IconButton({ open = !open }, Modifier.size(width = 28.dp, height = 48.dp)) {
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    contentDescription = (if (open) "Ocultar" else "Ver") + " desayuno y merienda del $longName" + if (extras.isEmpty()) "" else ", hay algo planificado",
+                    Modifier.graphicsLayer { rotationZ = turn },
+                    // En tiza viva si dentro hay algo: cerrado no se sabría
+                    tint = if (extras.isEmpty()) board.chalkMuted.copy(alpha = 0.7f) else board.chalk
                 )
-                Spacer(Modifier.height(Spacing.xs))
-
-                LazyColumn(modifier = Modifier.heightIn(max = 180.dp)) {
-                    if (filtered.isEmpty()) {
-                        item {
-                            Text("Sin recetas", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.padding(Spacing.sm))
-                        }
-                    } else {
-                        items(filtered, key = { it.id }) { recipe ->
-                            ListItem(
-                                headlineContent = { Text(recipe.title, style = MaterialTheme.typography.bodyMedium) },
-                                trailingContent = if (selectedRecipe?.id == recipe.id) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                modifier = Modifier.clickable { selectedRecipe = recipe }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(Spacing.md))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
-                    Spacer(Modifier.width(Spacing.sm))
-                    Button(
-                        onClick = { selectedRecipe?.let { onConfirm(it.id, mealType) } },
-                        enabled = selectedRecipe != null
-                    ) { Text("Añadir") }
+            }
+        }
+        if (open) {
+            (listOf("BREAKFAST" to day.of("BREAKFAST"), "SNACK" to day.of("SNACK")) + day.others.groupBy { it.mealType }.toList()).forEach { (mealType, list) ->
+                Row(Modifier.padding(start = 42.dp, end = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(mealTypeLabel(mealType), Modifier.widthIn(min = 76.dp).padding(end = 10.dp), softWrap = false, color = board.chalkMuted, style = type.labelLarge.copy(fontSize = 13.sp))
+                    dishes(mealType, list, Modifier.weight(1f), small = true)
                 }
             }
         }
     }
 }
 
-private fun mealTypeLabel(type: String): String = when (type.uppercase()) {
-    "BREAKFAST" -> "Desayuno"
-    "LUNCH"     -> "Comida"
-    "DINNER"    -> "Cena"
-    "SNACK"     -> "Merienda"
-    else        -> type.lowercase().replaceFirstChar { it.uppercase() }
+/** Hoy, recuadrado a pulso con tiza de color. */
+private fun DrawScope.todayFrame(color: Color) = chalk {
+    val out = 5.dp.toPx()
+    val wobble = 2.dp.toPx()
+    val (w, h) = size.width + out to size.height
+    val path = Path().apply {
+        moveTo(-out, wobble)
+        quadraticTo(w * 0.5f, -wobble, w - wobble, wobble / 2)
+        quadraticTo(w + wobble, h * 0.5f, w - wobble / 2, h - wobble)
+        quadraticTo(w * 0.4f, h + wobble, -out + wobble, h - wobble / 2)
+        quadraticTo(-out - wobble, h * 0.45f, -out, 0f)
+    }
+    drawPath(path, color, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** El hueco ya dice día y comida: solo queda elegir la receta. */
+@Composable
+private fun PickRecipeSheet(title: String, recipes: List<RecipeEntity>, covers: Map<String, String>, onDismiss: () -> Unit, onPick: (RecipeEntity) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val wanted = ShoppingSuggestions.normalize(query)
+    val found = remember(wanted, recipes) { recipes.filter { wanted in ShoppingSuggestions.normalize(it.title) } }
+    ModalBottomSheet(onDismiss) {
+        Text(title, Modifier.padding(horizontal = 20.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        SearchField(query, { query = it }, "Buscar receta", Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+        LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (found.isEmpty()) {
+                item {
+                    Text(
+                        if (recipes.isEmpty()) "Primero guarda alguna receta en el recetario" else "Sin resultados para «${query.trim()}»",
+                        Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(found, key = { it.id }) { recipe ->
+                ListItem(
+                    headlineContent = { Text(recipe.title) },
+                    supportingContent = totalTime(recipe)?.let { { Text(it) } },
+                    leadingContent = { RecipeThumb(covers[recipe.id], size = 48.dp, title = recipe.title) },
+                    colors = clearRow(),
+                    modifier = Modifier.padding(horizontal = 4.dp).clickable { onPick(recipe) }
+                )
+            }
+        }
+    }
 }

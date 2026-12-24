@@ -115,22 +115,23 @@ class FamilyChangeScreenTest {
         if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
-        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
         compose.onNodeWithContentDescription("Cerrar chat").assertExists()
 
         activeFamily.value = "fam-b"
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+        compose.onNodeWithText("Chat familiar").assertExists()
 
-        compose.onNodeWithContentDescription("Chat privado").performClick()
+        compose.onNodeWithText("Chat privado").performClick()
         compose.onNodeWithText("Ana").performClick()
         compose.onNodeWithContentDescription("Cerrar conversacion").assertExists()
         activeFamily.value = "fam-a"
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Cerrar conversacion").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+        compose.onNodeWithText("Chat familiar").assertExists()
     }
 
     @Test
@@ -138,7 +139,8 @@ class FamilyChangeScreenTest {
         if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
-        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
         compose.onNodeWithContentDescription("Cerrar chat").assertExists()
         coEvery { api.families() } returns listOf(FamilyDto("fam-b", "Los de B", role = "MEMBER"))
 

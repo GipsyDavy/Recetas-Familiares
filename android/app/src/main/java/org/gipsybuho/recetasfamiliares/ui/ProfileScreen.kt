@@ -1,5 +1,9 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.outlined.Dns
+import java.time.LocalDate
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,8 +36,6 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
@@ -238,9 +240,7 @@ internal fun ProfileScreen(
             .padding(Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        Text("Perfil", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(Spacing.lg))
-
+        var showServer by rememberSaveable { mutableStateOf(false) }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Surface(
@@ -323,6 +323,7 @@ internal fun ProfileScreen(
         if (editing) {
             Spacer(Modifier.height(Spacing.md))
             OutlinedTextField(
+                colors = paperFields(),
                 value         = editName,
                 onValueChange = { editName = it },
                 label         = { Text("Nombre") },
@@ -466,50 +467,6 @@ internal fun ProfileScreen(
             )
         }
 
-        Spacer(Modifier.height(Spacing.lg))
-        Text(
-            "Servidor",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        OutlinedTextField(
-            value = serverUrlInput,
-            onValueChange = {
-                serverUrlInput = it
-                serverUrlError = null
-            },
-            label = { Text("URL") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        serverUrlError?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = {
-                    serverUrlError = null
-                    viewModel.resetServerBaseUrl()
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Por defecto")
-            }
-            Button(
-                onClick = {
-                    viewModel.saveServerBaseUrl(serverUrlInput) { serverUrlError = it }
-                },
-                modifier = Modifier.weight(1f),
-                enabled = serverUrlInput.isNotBlank()
-            ) {
-                Text("Guardar")
-            }
-        }
-
         if (isAdmin) {
             Spacer(Modifier.height(Spacing.lg))
             OutlinedButton(
@@ -524,87 +481,127 @@ internal fun ProfileScreen(
         }
 
         Spacer(Modifier.height(Spacing.lg))
-        Text(
-            "Cuenta",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        when (emailVerified) {
-            true -> Text(
-                "✓ Correo verificado",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            false -> {
-                Text(
-                    "Tu correo aún no está verificado. Verifícalo para poder recuperar tu cuenta si olvidas la contraseña.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        PaperSection {
+            Column {
+                SectionTitle("Ajustes")
+                Spacer(Modifier.height(Spacing.xs))
+                ProfileOptionRow(
+                    icon = Icons.Filled.Palette,
+                    label = "Tema, sonido y hápticos",
+                    onClick = onOpenAppearance
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { viewModel.requestEmailVerification() },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Enviar correo") }
-                    OutlinedButton(
-                        onClick = { showVerifyCode = true },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Ya tengo el código") }
+                ProfileOptionRow(
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                    label = "Centro de ayuda",
+                    onClick = { showHelpCenter = true }
+                )
+                ProfileOptionRow(
+                    icon = Icons.Filled.Refresh,
+                    label = "Buscar actualizaciones",
+                    trailing = "Versión ${org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME}",
+                    onClick = {
+                        viewModel.checkForUpdateManually(
+                            org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME
+                        )
+                    }
+                )
+                ProfileOptionRow(
+                    icon = Icons.Outlined.Dns,
+                    label = "Servidor",
+                    trailing = if (showServer) "Ocultar" else null,
+                    onClick = { showServer = !showServer }
+                )
+                AnimatedVisibility(showServer) {
+                    Column(Modifier.padding(top = Spacing.md), Arrangement.spacedBy(Spacing.md)) {
+                        OutlinedTextField(
+                            colors = paperFields(),
+                            value = serverUrlInput,
+                            onValueChange = {
+                                serverUrlInput = it
+                                serverUrlError = null
+                            },
+                            label = { Text("URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        serverUrlError?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    serverUrlError = null
+                                    viewModel.resetServerBaseUrl()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Por defecto")
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.saveServerBaseUrl(serverUrlInput) { serverUrlError = it }
+                                },
+                                modifier = Modifier.weight(1f),
+                                enabled = serverUrlInput.isNotBlank()
+                            ) {
+                                Text("Guardar")
+                            }
+                        }
+                    }
                 }
             }
-            null -> Text(
-                "Estado del correo no disponible sin conexión.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        OutlinedButton(
-            onClick = { showDeleteAccount = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.error
-            )
-        ) {
-            Text("Eliminar cuenta")
         }
 
-        Spacer(Modifier.height(Spacing.xl))
-
-        // ── Ajustes de la aplicacion ─────────────────────────────────────────
-        // Una fila por opcion, con icono y texto: la version anterior gastaba
-        // tres pantallazos en titulo, descripcion y boton ancho para cada una.
-        // La paleta y la ayuda vivian en la barra de arriba como iconos sin
-        // nombre; aqui se entiende que hacen.
-        Text(
-            "Ajustes",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() }
-        )
-        Spacer(Modifier.height(Spacing.xs))
-
-        ProfileOptionRow(
-            icon = Icons.Filled.Palette,
-            label = "Tema, sonido y hápticos",
-            onClick = onOpenAppearance
-        )
-        ProfileOptionRow(
-            icon = Icons.AutoMirrored.Filled.HelpOutline,
-            label = "Centro de ayuda",
-            onClick = { showHelpCenter = true }
-        )
-        ProfileOptionRow(
-            icon = Icons.Filled.Refresh,
-            label = "Buscar actualizaciones",
-            trailing = "Versión ${org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME}",
-            onClick = {
-                viewModel.checkForUpdateManually(
-                    org.gipsybuho.recetasfamiliares.BuildConfig.VERSION_NAME
-                )
+        Spacer(Modifier.height(Spacing.lg))
+        PaperSection {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SectionTitle("Cuenta")
+                when (emailVerified) {
+                    true -> Text(
+                        "Correo verificado",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    false -> {
+                        Text(
+                            "Tu correo aún no está verificado. Verifícalo para poder recuperar tu cuenta si olvidas la contraseña.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { viewModel.requestEmailVerification() },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Enviar correo") }
+                            OutlinedButton(
+                                onClick = { showVerifyCode = true },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Ya tengo el código") }
+                        }
+                    }
+                    null -> Text(
+                        "Estado del correo no disponible sin conexión.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showDeleteAccount = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Eliminar cuenta")
+                }
             }
-        )
+        }
 
-        Spacer(Modifier.height(Spacing.xl))
-
+        Spacer(Modifier.height(Spacing.lg))
         Button(
             onClick = { showLogoutConfirm = true },
             modifier = Modifier.fillMaxWidth(),
@@ -614,12 +611,6 @@ internal fun ProfileScreen(
             )
         ) {
             Text("Cerrar sesión")
-        }
-        OutlinedButton(
-            onClick = { (context as? android.app.Activity)?.finish() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Salir de la aplicación")
         }
     }
 }
@@ -685,6 +676,7 @@ private fun CreateFamilyDialog(
         title = { Text("Crear familia") },
         text = {
             OutlinedTextField(
+                colors = paperFields(),
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Nombre de la nueva familia") },
@@ -709,26 +701,22 @@ private fun CreateFamilyDialog(
 }
 
 @Composable
+private fun PaperSection(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().paperCard().padding(Spacing.lg)) { content() }
+
+@Composable
+private fun SectionTitle(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+
+@Composable
 private fun FamilyStatsSection(
     recipes: List<RecipeEntity>,
     stats: FamilyStatsDto?
 ) {
     // Con red usa /stats del servidor; offline cae al cache local de recetas
     val totalRecipes = stats?.totalRecipes ?: recipes.size.toLong()
-    val lastActivity = stats?.lastActivityAt?.take(10)
-        ?: recipes.maxByOrNull { it.updatedAt }?.updatedAt?.take(10)
-        ?: "—"
-    Card(
-        modifier  = Modifier.fillMaxWidth(),
-        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape     = MaterialTheme.shapes.large
-    ) {
-        Column(modifier = Modifier.padding(Spacing.lg)) {
-            Text(
-                "Familia",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val lastActivity = (stats?.lastActivityAt ?: recipes.maxOfOrNull { it.updatedAt })?.let { dayLabel(it, LocalDate.now()) }
+    PaperSection {
+        Column {
+            SectionTitle("En casa")
             Spacer(Modifier.height(Spacing.md))
             Row(
                 modifier              = Modifier.fillMaxWidth(),
@@ -748,33 +736,25 @@ private fun FamilyStatsSection(
                     StatItem(
                         modifier = Modifier.weight(1f),
                         value    = "${stats.totalStockItems}",
-                        label    = "en despensa"
+                        label    = "despensa"
                     )
                 }
             }
-            Spacer(Modifier.height(Spacing.md))
-            StatItem(
-                modifier = Modifier.fillMaxWidth(),
-                value    = lastActivity,
-                label    = "última actividad"
-            )
+            lastActivity?.let {
+                Text(
+                    "Última actividad: $it", Modifier.fillMaxWidth().padding(top = Spacing.md), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun UserRecipeRankingSection(rankings: List<UserRecipeRankingDto>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = MaterialTheme.shapes.large
-    ) {
-        Column(modifier = Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Text(
-                "Ranking de recetas",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    PaperSection {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            SectionTitle("Ranking de recetas")
             rankings.take(10).forEach { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -824,17 +804,9 @@ private fun FamilyMembersSection(
     onRemoveMember: (FamilyMemberDto) -> Unit,
     onMessageMember: (FamilyMemberDto) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape    = MaterialTheme.shapes.large
-    ) {
-        Column(modifier = Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Text(
-                "Miembros (${members.size})",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    PaperSection {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            SectionTitle("Miembros (${members.size})")
             members.forEach { member ->
                 val role = member.role?.uppercase() ?: "MEMBER"
                 val canManage = isAdmin && member.userId != myUserId && role != "OWNER"
@@ -874,7 +846,7 @@ private fun FamilyMembersSection(
                                     color = if (online) Color(0xFF22C55E) else MaterialTheme.colorScheme.outline,
                                     shape = CircleShape
                                 )
-                                .border(1.5.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                                .border(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
                                 .semantics {
                                     contentDescription = if (online) "En línea" else "Desconectado"
                                 }
@@ -986,6 +958,7 @@ private fun EditMemberDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = { Text("Nombre") },
@@ -993,6 +966,7 @@ private fun EditMemberDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
@@ -1005,6 +979,7 @@ private fun EditMemberDialog(
                     onExpandedChange = { passwordExpanded = it }
                 ) {
                     OutlinedTextField(
+                        colors = paperFields(),
                         value = passwordAction.label,
                         onValueChange = {},
                         readOnly = true,
@@ -1032,6 +1007,7 @@ private fun EditMemberDialog(
                 }
                 if (passwordAction == MemberPasswordAction.SET_TEMPORARY) {
                     OutlinedTextField(
+                        colors = paperFields(),
                         value = temporaryPassword,
                         onValueChange = { temporaryPassword = it },
                         label = { Text("Contraseña temporal") },
@@ -1163,13 +1139,6 @@ private fun RemoveMemberDialog(
     )
 }
 
-private fun familyRoleLabel(role: String?): String =
-    when (role?.uppercase()) {
-        "OWNER" -> "Propietario"
-        "ADMIN" -> "Admin"
-        else -> "Miembro"
-    }
-
 private fun averageLabel(averageStars: Double?): String =
     if (averageStars == null) "sin media"
     else "media ${String.format(Locale.getDefault(), "%.1f", averageStars)}"
@@ -1179,7 +1148,7 @@ private fun StatItem(modifier: Modifier = Modifier, value: String, label: String
     Surface(
         modifier = modifier,
         shape    = MaterialTheme.shapes.medium,
-        color    = MaterialTheme.colorScheme.surface
+        color    = Color.Transparent
     ) {
         Column(
             modifier            = Modifier.padding(Spacing.md),
@@ -1210,6 +1179,7 @@ private fun VerifyEmailCodeDialog(onDismiss: () -> Unit, onConfirm: (String) -> 
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text("Pega el código que has recibido por correo.")
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = code, onValueChange = { code = it },
                     label = { Text("Código del correo") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1240,6 +1210,7 @@ private fun DeleteAccountDialog(viewModel: RecetasViewModel, onDismiss: () -> Un
                         "tus datos personales se anonimizarán. Esta acción no se puede deshacer."
                 )
                 OutlinedTextField(
+                    colors = paperFields(),
                     value = password, onValueChange = { password = it },
                     label = { Text("Contraseña actual") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -1288,6 +1259,7 @@ private fun InviteMemberDialog(onDismiss: () -> Unit, onConfirm: (String, String
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 OutlinedTextField(
+                    colors = paperFields(),
                     value         = inviteEmail,
                     onValueChange = { inviteEmail = it },
                     label         = { Text("Email del miembro") },
@@ -1300,6 +1272,7 @@ private fun InviteMemberDialog(onDismiss: () -> Unit, onConfirm: (String, String
                     onExpandedChange = { roleExpanded = it }
                 ) {
                     OutlinedTextField(
+                        colors = paperFields(),
                         value         = selectedRole.second,
                         onValueChange = {},
                         readOnly      = true,
@@ -1371,5 +1344,5 @@ private fun ProfileOptionRow(
             )
         }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }

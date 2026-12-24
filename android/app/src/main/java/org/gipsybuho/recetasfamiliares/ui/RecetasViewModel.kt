@@ -2,6 +2,11 @@
 
 package org.gipsybuho.recetasfamiliares.ui
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.flow.first
+import java.math.RoundingMode
+import java.math.BigDecimal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -98,7 +103,7 @@ internal const val INVALID_SHOPPING_ITEM =
     "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
 internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
 internal const val INVALID_STOCK_QUANTITY = "La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5"
-internal const val INVALID_STOCK_THRESHOLD = "El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5"
+internal const val INVALID_STOCK_THRESHOLD = "La cantidad para avisar debe ser un número igual o mayor que cero, por ejemplo 1,5"
 internal const val INVALID_RECIPE_NUMBER = "Las porciones y los minutos deben ser números enteros, por ejemplo 4"
 internal const val NOT_SAVED_SHOPPING = NOT_SAVED
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
@@ -809,6 +814,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun itemsFor(listId: String): Flow<List<ShoppingListItemEntity>> =
         container.shoppingListRepository.itemsFor(listId)
 
+    val favoriteIds: StateFlow<Set<String>> =
+        container.sessionStore.familyIdFlow.flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(emptySet())
+            else container.database.favoriteRecipeDao().observeFavorites(familyId).map { list -> list.map { it.recipeId }.toSet() }
+        }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     fun isFavorite(recipeId: String): Flow<Boolean> =
         container.favoriteRepository.isFavorite(recipeId)
 
@@ -829,6 +841,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             if (familyId.isNullOrBlank()) flowOf(emptyList())
             else container.database.recipeIngredientDao().observeAllIngredients(familyId)
         }
+
+    /** Nombres de los ingredientes de cada receta, para buscarla por lo que lleva. */
+    val ingredientNames: StateFlow<Map<String, List<String>>> = familyIngredients
+        .map { list -> list.groupBy({ it.recipeId }, { it.name }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private fun shoppingCatalog(listId: String): Flow<List<ShoppingSuggestion>> = combine(
         container.shoppingListRepository.history,
@@ -893,6 +910,46 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             }
             syncSoon(FORBIDDEN_SHOPPING)
             onCreated(id)
+        }
+    }
+
+    private val missingMutex = Mutex()
+
+    /** Lo que ya está apuntado, sin comprar, en la lista abierta: normalizado, para compararlo con una receta. */
+    val openListNames: StateFlow<Set<String>> = shoppingLists
+        .flatMapLatest { lists -> openList(lists)?.let { itemsFor(it.id) } ?: flowOf(emptyList()) }
+        .map { items -> items.filterNot { it.checked }.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private fun openList(lists: List<ShoppingListEntity>) = lists.firstOrNull { !it.completed }
+
+    /**
+     * Lo que falta de una receta va a la última lista sin terminar; si no hay ninguna, se crea.
+     * De uno en uno: dos toques seguidos crearían dos listas o apuntarían lo mismo dos veces.
+     */
+    fun addMissingToShopping(name: String, quantity: Double?, unit: String?) {
+        viewModelScope.launch {
+            missingMutex.withLock {
+                val repository = container.shoppingListRepository
+                val open = openList(repository.shoppingLists.first())
+                if (open != null && repository.itemsFor(open.id).first().any {
+                        !it.checked && ShoppingSuggestions.normalize(it.name) == ShoppingSuggestions.normalize(name)
+                    }) {
+                    _userMessage.emit("$name ya está en la lista «${open.name}»")
+                    return@withLock
+                }
+                val listName = open?.name ?: defaultShoppingListName(LocalDate.now())
+                val listId = open?.id ?: repository.createList(listName)
+                if (listId == null) {
+                    _userMessage.emit(NOT_SAVED_SHOPPING)
+                    return@withLock
+                }
+                // El servidor guarda tres decimales, y al cambiar las raciones salen más
+                val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble() }
+                if (shoppingWrite(INVALID_SHOPPING_ITEM) { repository.addItem(listId, name, rounded, unit, null) }) {
+                    _userMessage.emit("$name, en la lista «$listName»")
+                }
+            }
         }
     }
 

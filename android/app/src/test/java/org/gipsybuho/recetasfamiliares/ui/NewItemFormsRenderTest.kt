@@ -58,7 +58,7 @@ class NewItemFormsRenderTest {
     @Test
     fun `un articulo se guarda para la familia que estaba activa al abrir el formulario`() {
         compose.setContent { StockList(emptyList(), Modifier, viewModel) }
-        compose.onNodeWithContentDescription("Nuevo item de stock").performClick()
+        compose.onNodeWithContentDescription("Nuevo producto").performClick()
         compose.waitForIdle()
         active = FormOwner("fam-2", "user-1", 0)
         compose.onNodeWithText("Nombre *").performTextInput("Harina")
@@ -78,7 +78,7 @@ class NewItemFormsRenderTest {
         // Escritos aquí: comparados con las constantes, dos avisos iguales o sin el motivo pasarían
         val fields = mapOf(
             "Cantidad" to "La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5",
-            "Umbral de stock bajo" to "El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5"
+            "Avisar cuando queden" to "La cantidad para avisar debe ser un número igual o mayor que cero, por ejemplo 1,5"
         )
         for ((field, problem) in fields) {
             for (wrong in listOf("1,5,2", "-1")) {
@@ -103,13 +103,13 @@ class NewItemFormsRenderTest {
         var saved = 0
         compose.setContent { StockForm(null, onSave = { _, _, _, _, _, _ -> saved++ }, onCancel = {}) }
         compose.onNodeWithText("Nombre *").performTextInput("Harina")
-        compose.onNodeWithText("Mostrar avanzado ▼").performClick()
-        compose.onNodeWithText("Umbral de stock bajo").performTextInput("poco")
-        compose.onNodeWithText("Ocultar avanzado ▲").performClick()
+        compose.onNodeWithText("Más opciones").performClick()
+        compose.onNodeWithText("Avisar cuando queden").performTextInput("poco")
+        compose.onNodeWithText("Menos opciones").performClick()
 
         compose.onNodeWithText("Guardar").performClick()
 
-        compose.onNodeWithText("Umbral de stock bajo").assertExists()
+        compose.onNodeWithText("Avisar cuando queden").assertExists()
         compose.onNodeWithText(INVALID_STOCK_THRESHOLD).assertExists()
         assertEquals(0, saved)
     }

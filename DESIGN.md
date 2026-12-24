@@ -215,16 +215,15 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - El desgaste de tiza va solo en lo escrito y en el aro, no en los botones.
 
 ### Piezas propias
-En el escritorio están todas en `Pizarra.java` y `style.css`. En Android se hacen en la primera pantalla que las usa:
+En el escritorio están en `Pizarra.java` y `style.css`. En Android, en `PizarraPieces.kt` y `RecipeBookPieces.kt`.
 
-| Pieza | Sprint |
-|---|---|
-| Ficha de receta en papel con el canto de dos hojas | 8.1 |
-| Etiqueta kraft con ojal para las categorías | 8.1 |
-| «Pizarra de hoy», con marco de roble, encima del recetario | 8.1 |
-| Trazo de tiza al tachar un ingrediente o un paso (240 ms, sin rebote) | 8.2 y 8.3 |
-| Trazo de tiza en la compra | 9.1 |
-| Menú de la semana en pizarra, con el día de hoy enmarcado en oro | 9.2 |
+- **Pizarra enmarcada:** marco de roble y borrones. «Hoy», la semana del menú y el modo cocina. El día de hoy se recuadra a pulso en oro de tiza.
+- **Lo escrito en una pizarra parece tiza** (pedido por el usuario el 2026-12-23): vetas inclinadas y grano sobre la letra de siempre, que conserva al menos un 47 % en lo más
+  gastado. En Android es `Modifier.chalkWriting()`. Los botones, las etiquetas y los rótulos de la barra de pestañas no lo llevan.
+- **Ficha:** papel con el canto de otras dos hojas debajo (`paperCard` en Android). También en despensa, notas, compra y perfil.
+- **Etiqueta de cartón con ojal:** las que filtran pasan a pizarra al elegirlas (de noche, a menta); las de datos no se tocan.
+- **Tachado:** raya de tiza de izquierda a derecha en 240 ms, sin rebote, en ingredientes, pasos y compra.
+- **Textos:** cantidades como se dicen («1½ kg», «½») y fechas en palabras («Caduca mañana», «hoy»).
 
 **Una pantalla del escritorio.** A la izquierda, una columna con el título, la búsqueda y las fichas. A la derecha, papel con lo elegido, o una pizarra enmarcada cuando no hay nada
 abierto. Perfil y ajustes siguen el mismo reparto; las secciones van una debajo de otra sobre el mismo papel, con su rótulo en Vollkorn y sin tarjetas dentro. La pizarra se guarda para
@@ -239,7 +238,7 @@ lo que se diría en voz alta: el ranking, la versión, la bienvenida.
 
 ### No
 - **No** escribir colores en las pantallas.
-- **No** poner texturas de tiza o de papel detrás de un texto.
-- **No** usar una letra que imite la escritura con tiza.
+- **No** poner dibujos ni texturas marcadas detrás de un texto: la estraza lleva un grano casi invisible y la pizarra, borrones suaves.
+- **No** cambiar de letra para imitar la escritura a mano. Lo que parece tiza es el trazo (vetas y grano), no la forma.
 - **No** poner una franja de color en un lado de una ficha: se usa un tono o un icono.
 - **No** añadir un rótulo pequeño encima de un título.

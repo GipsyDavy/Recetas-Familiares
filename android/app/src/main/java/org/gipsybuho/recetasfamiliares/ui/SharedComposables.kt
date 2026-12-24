@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,17 +95,5 @@ internal fun LottieEmptyStateView(
                 Button(onClick = onAction) { Text(actionLabel) }
             }
         }
-    }
-}
-
-@Composable
-internal fun MetaChip(label: String) {
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier.padding(horizontal = Spacing.md + Spacing.xs, vertical = Spacing.xs)
-        )
     }
 }
