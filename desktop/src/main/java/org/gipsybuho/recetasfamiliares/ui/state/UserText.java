@@ -2,6 +2,13 @@ package org.gipsybuho.recetasfamiliares.ui.state;
 
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
+
 /** Lo que lee la persona en lugar de códigos y mensajes técnicos. */
 public final class UserText {
 
@@ -32,6 +39,21 @@ public final class UserText {
 
     public static String count(int n, String one, String many) {
         return n + " " + (n == 1 ? one : many);
+    }
+
+    /** Un instante del servidor como «hoy», «ayer» o la fecha. null si no se entiende. */
+    public static String day(String instant, ZonedDateTime now) {
+        if (instant == null) return null;
+        try {
+            LocalDate day = Instant.parse(instant).atZone(now.getZone()).toLocalDate();
+            LocalDate today = now.toLocalDate();
+            if (day.equals(today)) return "hoy";
+            if (day.equals(today.minusDays(1))) return "ayer";
+            String pattern = day.getYear() == today.getYear() ? "d 'de' MMMM" : "d 'de' MMMM 'de' yyyy";
+            return day.format(DateTimeFormatter.ofPattern(pattern, Locale.of("es")));
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
     }
 
     /** Qué ha pasado y qué hacer. Va detrás de «No se ha podido…», que pone cada pantalla. */

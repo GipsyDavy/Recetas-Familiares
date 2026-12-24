@@ -4,14 +4,18 @@ import javafx.animation.FadeTransition;
 import javafx.animation.ScaleTransition;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.transform.Shear;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
@@ -24,22 +28,22 @@ import java.util.prefs.Preferences;
  */
 final class OnboardingDialog {
 
-    private record Step(String emoji, String title, String body) {}
+    private record Step(String title, String body) {}
 
     private static final List<Step> STEPS = List.of(
-        new Step("🍲", "Bienvenido a Recetas Familiares",
-            "Tu recetario familiar: recetas, despensa, menús y lista de compra, " +
-            "sincronizados con toda tu familia."),
-        new Step("📖", "Recetas y modo cocina",
+        new Step("Bienvenido a Recetas Familiares",
+            "El recetario de casa: las recetas, la despensa, el menú y la lista de la compra, " +
+            "iguales en el ordenador y en el móvil de toda la familia."),
+        new Step("Recetas y modo cocina",
             "Crea recetas con ingredientes, pasos y fotos. Al cocinar, pulsa " +
-            "\"Cocinar\" para el modo pantalla completa: navega con ← y →, " +
+            "«Cocinar» para el modo pantalla completa: navega con ← y →, " +
             "controla el temporizador con Espacio y sal con Esc."),
-        new Step("🥕", "Stock y caducidades",
-            "Lleva el control de tu despensa: cantidades, caducidades con aviso " +
-            "y umbral mínimo para no quedarte sin lo esencial."),
-        new Step("🗓", "Menú semanal y compra",
-            "Planifica la semana asignando recetas a cada comida y genera la " +
-            "lista de compra. Busca en todo con Ctrl+F.")
+        new Step("Despensa y caducidades",
+            "Apunta lo que hay en casa, cuánto queda y cuándo caduca. " +
+            "Te avisamos de lo que está a punto de pasarse y de lo que se acaba."),
+        new Step("Menú semanal y compra",
+            "Elige qué se come cada día y apunta lo que falta en una lista que ve toda la familia. " +
+            "Para encontrar cualquier cosa, Ctrl+F.")
     );
 
     private static final Preferences PREFS = Preferences.userRoot().node("recetas/ui");
@@ -57,6 +61,56 @@ final class OnboardingDialog {
         show(owner);
     }
 
+    /** Ofrece el tema Pizarra enseñándolo: el aviso sale ya con sus colores. Cierto si lo acepta. */
+    static boolean offerPizarra(Window owner) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(owner);
+        dialog.setTitle("Colores nuevos");
+        ButtonType keep = new ButtonType("Seguir como está", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType change = new ButtonType("Poner la pizarra", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(keep, change);
+
+        Label title = boardTitle();
+        title.setText("Estrenamos pizarra");
+        Label body = boardText();
+        body.setText("La aplicación tiene colores nuevos: pizarra, madera y papel de cocina. "
+                + "Puedes ponerlos ahora, o cuando quieras en Ajustes > Apariencia.");
+        VBox writing = new VBox(12, title, body);
+        writing.setPrefWidth(560);
+        dialog.getDialogPane().setContent(board(writing));
+        DialogStyler.apply(dialog);
+
+        ThemeManager themes = ThemeManager.getInstance();
+        String sheet = themes.stylesheetFor(ThemeManager.AppTheme.PIZARRA, themes.loadMode());
+        dialog.getDialogPane().getStylesheets().removeIf(s -> s.contains("/themes/"));
+        if (sheet != null) dialog.getDialogPane().getStylesheets().add(sheet);
+        return dialog.showAndWait().filter(change::equals).isPresent();
+    }
+
+    private static Label boardTitle() {
+        Label title = new Label();
+        title.getStyleClass().add("board-title");
+        title.setWrapText(true);
+        title.setMinHeight(Region.USE_PREF_SIZE);
+        title.getTransforms().add(new Shear(-0.18, 0, 0, 40)); // Vollkorn va sin su cursiva: se inclina, como en «Hoy»
+        return title;
+    }
+
+    private static Label boardText() {
+        Label text = new Label();
+        text.getStyleClass().add("board-text");
+        text.setWrapText(true);
+        text.setMinHeight(Region.USE_PREF_SIZE);
+        return text;
+    }
+
+    private static StackPane board(VBox writing) {
+        writing.setPadding(new Insets(26, 32, 26, 34));
+        StackPane content = new StackPane(Pizarra.framedBoard(writing));
+        content.setPadding(new Insets(16, 16, 6, 16));
+        return content;
+    }
+
     private static void show(Window owner) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(owner);
@@ -67,49 +121,43 @@ final class OnboardingDialog {
         ButtonType nextType = new ButtonType("Siguiente", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(skipType, backType, nextType);
 
-        Label emojiLabel = new Label();
-        emojiLabel.setStyle("-fx-font-size: 52px;");
+        Label titleLabel = boardTitle();
+        Label bodyLabel = boardText();
 
-        Label titleLabel = new Label();
-        titleLabel.setStyle("-fx-font-size: 20px; -fx-font-weight: bold;");
-        titleLabel.setWrapText(true);
-
-        Label bodyLabel = new Label();
-        bodyLabel.setStyle("-fx-font-size: 14px;");
-        bodyLabel.setWrapText(true);
-        bodyLabel.setMaxWidth(420);
-
-        HBox dots = new HBox(8);
-        dots.setAlignment(Pos.CENTER);
+        // Rayas de cuenta, como en una pizarra de bar: una por paso, en amarillo las andadas.
+        HBox tally = new HBox(9);
         for (int i = 0; i < STEPS.size(); i++) {
-            Label dot = new Label("●");
-            dot.getStyleClass().add("onboarding-dot");
-            dots.getChildren().add(dot);
+            Region stroke = new Region();
+            stroke.getStyleClass().add("onboarding-stroke");
+            stroke.setRotate(i % 2 == 0 ? 5 : 3);
+            tally.getChildren().add(stroke);
         }
+        tally.setAccessibleRole(AccessibleRole.TEXT);
 
-        VBox content = new VBox(14, emojiLabel, titleLabel, bodyLabel, dots);
-        content.setAlignment(Pos.CENTER);
-        content.setPadding(new Insets(24, 32, 12, 32));
-        content.setPrefWidth(480);
-        dialog.getDialogPane().setContent(content);
+        Region space = new Region();
+        VBox.setVgrow(space, Priority.ALWAYS);
+        VBox writing = new VBox(12, titleLabel, bodyLabel, space, tally);
+        writing.setPrefSize(560, 260);
+        dialog.getDialogPane().setContent(board(writing));
         DialogStyler.apply(dialog);
 
         Button backBtn = (Button) dialog.getDialogPane().lookupButton(backType);
         Button nextBtn = (Button) dialog.getDialogPane().lookupButton(nextType);
+        nextBtn.setMinWidth(Region.USE_PREF_SIZE);
 
         int[] index = {0};
         Runnable render = () -> {
             Step step = STEPS.get(index[0]);
-            emojiLabel.setText(step.emoji());
             titleLabel.setText(step.title());
             bodyLabel.setText(step.body());
-            for (int i = 0; i < dots.getChildren().size(); i++) {
-                List<String> dot = dots.getChildren().get(i).getStyleClass();
-                dot.remove("onboarding-dot-active");
-                if (i == index[0]) dot.add("onboarding-dot-active");
+            for (int i = 0; i < tally.getChildren().size(); i++) {
+                List<String> stroke = tally.getChildren().get(i).getStyleClass();
+                stroke.remove("onboarding-stroke-done");
+                if (i <= index[0]) stroke.add("onboarding-stroke-done");
             }
+            tally.setAccessibleText("Paso " + (index[0] + 1) + " de " + STEPS.size());
             backBtn.setDisable(index[0] == 0);
-            nextBtn.setText(index[0] == STEPS.size() - 1 ? "¡Empezar!" : "Siguiente");
+            nextBtn.setText(index[0] == STEPS.size() - 1 ? "Empezar" : "Siguiente");
         };
         render.run();
 
@@ -118,7 +166,7 @@ final class OnboardingDialog {
             if (index[0] < STEPS.size() - 1) {
                 index[0]++;
                 render.run();
-                fade(content);
+                fade(writing);
                 e.consume();
             }
         });
@@ -126,7 +174,7 @@ final class OnboardingDialog {
             if (index[0] > 0) {
                 index[0]--;
                 render.run();
-                fade(content);
+                fade(writing);
             }
             e.consume();
         });

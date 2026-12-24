@@ -78,6 +78,7 @@ public final class ThemeManager {
     private static final Preferences PREFS = Preferences.userRoot().node("recetas/theme");
     private static final String KEY_THEME = "selected_theme";
     private static final String KEY_MODE  = "theme_mode";
+    private static final String KEY_PIZARRA_OFFERED = "pizarra_offered";
     private static final long SYSTEM_DARK_CACHE_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     private static final ThemeManager INSTANCE = new ThemeManager();
@@ -96,6 +97,20 @@ public final class ThemeManager {
     public AppTheme loadTheme() {
         String name = PREFS.get(KEY_THEME, AppTheme.PIZARRA.name());
         try { return AppTheme.valueOf(name); } catch (Exception e) { return AppTheme.PIZARRA; }
+    }
+
+    /**
+     * Las versiones anteriores a la Pizarra guardaban Bosque al arrancar, aunque nadie lo eligiera.
+     * Cierto una sola vez, y solo para quien ya lo tenía guardado al llegar a esta versión.
+     */
+    static boolean takePizarraOffer(Preferences prefs) {
+        if (prefs.getBoolean(KEY_PIZARRA_OFFERED, false)) return false;
+        prefs.putBoolean(KEY_PIZARRA_OFFERED, true);
+        return AppTheme.BOSQUE.name().equals(prefs.get(KEY_THEME, null));
+    }
+
+    boolean takePizarraOffer() {
+        return takePizarraOffer(PREFS);
     }
 
     public ThemeMode loadMode() {

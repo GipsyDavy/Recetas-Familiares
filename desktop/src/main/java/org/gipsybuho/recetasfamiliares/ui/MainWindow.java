@@ -7,6 +7,7 @@ import javafx.animation.SequentialTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
@@ -24,6 +25,7 @@ import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.scene.transform.Shear;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -47,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.prefs.Preferences;
 
 public class MainWindow {
@@ -69,8 +72,7 @@ public class MainWindow {
     private FamilyMembersView familyMembersView;
     private ConversationsView conversationsView;
     private ProfileView profileView;
-    private Tab profileSettingsTab;
-    private TabPane settingsTabPane;
+    private ListView<SettingsPage> settingsList;
     private String activeView = "dashboard";
     private String activeSettingsTab = SETTINGS_TAB_APPEARANCE;
     private boolean navigating = false;
@@ -179,8 +181,7 @@ public class MainWindow {
                 sections -> Platform.runLater(() -> updateActivityBadges(sections)));
         profileView = new ProfileView(context, stage, this::refreshUserCard, this::setStatus,
                 this::showLogin);
-        profileSettingsTab = null;
-        settingsTabPane = null;
+        settingsList = null;
         activeSettingsTab = SETTINGS_TAB_APPEARANCE;
         familyMembersView = new FamilyMembersView(context, this::reloadFamilyChoices, this::openConversationWith);
 
@@ -188,6 +189,9 @@ public class MainWindow {
         root.setLeft(sidebar);
         navigateTo("dashboard");
         OnboardingDialog.showIfFirstRun(stage);
+        if (ThemeManager.getInstance().takePizarraOffer() && OnboardingDialog.offerPizarra(stage)) {
+            ThemeManager.getInstance().applyTheme(ThemeManager.AppTheme.PIZARRA, ThemeManager.getInstance().loadMode());
+        }
         loadInitialActivity();
     }
 
@@ -781,75 +785,95 @@ public class MainWindow {
         alert.showAndWait();
     }
 
-    private VBox buildSettingsView() {
-        String requestedTabKey = activeSettingsTab;
-        if (profileSettingsTab == null) {
-            profileSettingsTab = settingsTab("Perfil y cuenta", SETTINGS_TAB_PROFILE, profileView);
-        } else if (profileSettingsTab.getTabPane() != null) {
-            profileSettingsTab.getTabPane().getTabs().remove(profileSettingsTab);
-        }
-        List<Tab> settingsTabs = new ArrayList<>();
-        Tab appearanceTab = settingsTab(
-                "Apariencia", SETTINGS_TAB_APPEARANCE, buildAppearanceTab());
-        settingsTabs.add(appearanceTab);
-        settingsTabs.add(profileSettingsTab);
+    private record SettingsPage(String key, Pizarra.Icon icon, String title, String summary, Supplier<Node> content) {}
+
+    /** Los apartados en fichas y, a la derecha, el elegido sobre papel. Cada uno se monta al abrirlo. */
+    private HBox buildSettingsView() {
+        List<SettingsPage> pages = new ArrayList<>();
+        pages.add(new SettingsPage(SETTINGS_TAB_APPEARANCE, Pizarra.Icon.PALETTE, "Apariencia",
+                "Colores, letra, movimiento y sonido", this::buildAppearancePage));
+        pages.add(new SettingsPage(SETTINGS_TAB_PROFILE, Pizarra.Icon.PERSON, "Perfil y cuenta",
+                "Tu foto, tu familia y tu correo", () -> profileView));
         if (context.getSession().isAdmin()) {
-            settingsTabs.add(settingsTab("Servidor", "server", buildServerTab()));
+            pages.add(new SettingsPage("server", Pizarra.Icon.SERVER, "Servidor",
+                    "La dirección a la que se conecta", this::buildServerPage));
         }
-        settingsTabs.add(settingsTab("Acerca de", "about", buildAboutTab()));
+        pages.add(new SettingsPage("about", Pizarra.Icon.INFO, "Acerca de",
+                "Versión, actualizaciones y ayuda", this::buildAboutPage));
         if (context.getSession().isAdmin()) {
-            settingsTabs.add(settingsTab("Diagnóstico", "diagnostics", buildDiagnosticsTab()));
+            pages.add(new SettingsPage("diagnostics", Pizarra.Icon.COMPUTER, "Diagnóstico",
+                    "Datos del equipo y del servidor", this::buildDiagnosticsPage));
         }
 
-        TabPane tabs = new TabPane(settingsTabs.toArray(Tab[]::new));
-        settingsTabPane = tabs;
-        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        tabs.getStyleClass().add("settings-tabs");
-        Tab requestedTab = settingsTabs.stream()
-                .filter(tab -> Objects.equals(requestedTabKey, tab.getUserData()))
-                .findFirst()
-                .orElse(appearanceTab);
-        tabs.getSelectionModel().select(requestedTab);
-        activeSettingsTab = (String) requestedTab.getUserData();
-        if (requestedTab == profileSettingsTab) {
-            profileView.refresh();
-        }
-        tabs.getSelectionModel().selectedItemProperty().addListener((obs, previous, selected) -> {
-            if (selected == null) return;
-            activeSettingsTab = (String) selected.getUserData();
-            if (selected == profileSettingsTab) {
-                profileView.refresh();
-            }
+        Label title = new Label("Ajustes");
+        title.getStyleClass().add("book-title");
+        ListView<SettingsPage> list = new ListView<>();
+        settingsList = list;
+        list.getItems().setAll(pages);
+        list.getStyleClass().add("recipe-list");
+        list.setCellFactory(l -> new SettingsCell());
+        list.setAccessibleText("Apartados de los ajustes");
+        VBox.setVgrow(list, Priority.ALWAYS);
+        VBox.setMargin(list, new Insets(0, -8, 0, -8)); // las fichas llevan dentro el hueco de su sombra
+        VBox column = new VBox(14, title, list);
+        column.getStyleClass().add("book-column");
+        column.setPadding(new Insets(24, 22, 16, 22));
+
+        StackPane side = new StackPane();
+        side.setMinWidth(0);
+        HBox.setHgrow(side, Priority.ALWAYS);
+        list.getSelectionModel().selectedItemProperty().addListener((obs, previous, page) -> {
+            if (page == null) return;
+            activeSettingsTab = page.key();
+            side.getChildren().setAll(page.content().get());
+            if (SETTINGS_TAB_PROFILE.equals(page.key())) profileView.refresh();
         });
+        list.getSelectionModel().select(pages.stream()
+                .filter(page -> page.key().equals(activeSettingsTab)).findFirst().orElse(pages.getFirst()));
 
-        VBox shell = new VBox(12, settingsHeader(
-                "Configuración",
-                "Gestiona tu cuenta, personaliza la aplicación y consulta su información en este equipo."), tabs);
-        shell.getStyleClass().add("settings-shell");
-        shell.setPadding(new Insets(24));
-        VBox.setVgrow(tabs, Priority.ALWAYS);
-        return shell;
+        HBox view = new HBox(column, side);
+        column.minWidthProperty().bind(view.widthProperty().multiply(0.4).map(w -> Math.clamp(w.doubleValue(), 300, 380)));
+        column.maxWidthProperty().bind(column.minWidthProperty());
+        return view;
     }
 
-    private Tab settingsTab(String title, String key, Node content) {
-        Tab tab = new Tab(title, content);
-        tab.setUserData(key);
-        return tab;
+    private static final class SettingsCell extends ListCell<SettingsPage> {
+        @Override
+        protected void updateItem(SettingsPage page, boolean empty) {
+            super.updateItem(page, empty);
+            setText(null);
+            if (empty || page == null) {
+                setGraphic(null);
+                return;
+            }
+            Label title = new Label(page.title());
+            title.getStyleClass().add("recipe-cell-title");
+            Label summary = new Label(page.summary());
+            summary.getStyleClass().add("recipe-cell-meta");
+            summary.setWrapText(true);
+            VBox text = new VBox(2, title, summary);
+            text.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(text, Priority.ALWAYS);
+            HBox row = new HBox(14, Pizarra.icon(page.icon(), 26, "icon-muted"), text);
+            row.getStyleClass().add("recipe-cell");
+            row.getStyleClass().add("settings-cell");
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setPrefWidth(0); // el ancho lo pone la lista: el resumen se parte en vez de cortarse
+            setGraphic(row);
+        }
     }
 
     private void openSettingsTab(String tabKey) {
         activeSettingsTab = tabKey;
-        if (settingsTabPane != null && settingsTabPane.getScene() != null) {
-            Tab targetTab = settingsTabPane.getTabs().stream()
-                    .filter(tab -> Objects.equals(tabKey, tab.getUserData()))
-                    .findFirst()
-                    .orElse(null);
-            if (targetTab != null) {
-                if (settingsTabPane.getSelectionModel().getSelectedItem() == targetTab
-                        && targetTab == profileSettingsTab) {
+        if (settingsList != null && settingsList.getScene() != null) {
+            SettingsPage shown = settingsList.getSelectionModel().getSelectedItem();
+            SettingsPage target = settingsList.getItems().stream()
+                    .filter(page -> page.key().equals(tabKey)).findFirst().orElse(null);
+            if (target != null) {
+                if (target == shown && SETTINGS_TAB_PROFILE.equals(tabKey)) {
                     profileView.refresh();
                 } else {
-                    settingsTabPane.getSelectionModel().select(targetTab);
+                    settingsList.getSelectionModel().select(target);
                 }
                 return;
             }
@@ -877,22 +901,7 @@ public class MainWindow {
         return option;
     }
 
-    private HBox settingsHeader(String heading, String description) {
-        Label title = new Label(heading);
-        title.getStyleClass().add("settings-title");
-        Label subtitle = new Label(description);
-        subtitle.getStyleClass().add("settings-muted");
-        subtitle.setWrapText(true);
-        VBox text = new VBox(3, title, subtitle);
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox header = new HBox(12, text, spacer);
-        header.getStyleClass().add("settings-header");
-        header.setAlignment(Pos.CENTER_LEFT);
-        return header;
-    }
-
-    private ScrollPane buildAppearanceTab() {
+    private ScrollPane buildAppearancePage() {
         // Tres niveles y no un interruptor: "todo o nada" hacia que quien
         // desactivaba el ruido de navegacion perdiera tambien los avisos utiles.
         ToggleGroup soundGroup = new ToggleGroup();
@@ -918,52 +927,43 @@ public class MainWindow {
         HBox motionRow = new HBox(reduceMotion);
         motionRow.setAlignment(Pos.CENTER_LEFT);
 
-        VBox content = new VBox(16);
-        content.getStyleClass().add("settings-tab-content");
-        content.getChildren().add(configPanel(
-                "Tema de color",
-                "Cambia al instante el aspecto visual completo de la aplicación.",
-                createThemeCards()));
-        content.getChildren().add(configPanel(
-                "Modo de color",
-                "Sigue el sistema o fija una apariencia clara u oscura.",
-                createModeSelector()));
-        content.getChildren().add(configPanel(
-                "Movimiento",
-                "Reduce transiciones, escalado y profundidad animada para una experiencia más calmada.",
-                motionRow));
-        content.getChildren().add(configPanel("Sonido", null, soundRow));
-        content.getChildren().add(configPanel(
-                "Tipografía",
-                "La fuente y el tamaño se aplican al guardar. El título y algunos elementos fijos mantienen su tamaño relativo.",
-                createTypographySelector()));
-        content.getChildren().add(configPanel("Vista previa", null, buildThemePreview()));
-        return settingsScroll(content);
+        return settingsPaper(
+                settingsSection("Colores", "Cambian al momento en toda la aplicación.", createThemeCards()),
+                settingsSection("Claro u oscuro", "Como el sistema, o siempre igual.", createModeSelector()),
+                settingsSection("Letra", "Los títulos conservan la suya.", createTypographySelector()),
+                settingsSection("Movimiento", "Quita los cambios de tamaño y las transiciones.", motionRow),
+                settingsSection("Sonido", null, soundRow),
+                settingsSection("Así se ve", null, buildThemePreview()));
     }
 
-    private ScrollPane buildServerTab() {
-        VBox content = new VBox(16);
-        content.getStyleClass().add("settings-tab-content");
-        content.getChildren().add(configPanel(
-                "Servidor",
-                "-Dapi.base.url mantiene precedencia sobre este ajuste.",
-                createServerConfigEditor()));
-        return settingsScroll(content);
+    private ScrollPane buildServerPage() {
+        return settingsPaper(settingsSection("Servidor",
+                "Si cambias la dirección, tendrás que iniciar sesión de nuevo.", createServerConfigEditor()));
     }
 
-    private VBox configPanel(String title, String description, Node content) {
-        VBox panel = new VBox(10);
-        panel.getStyleClass().add("settings-section");
-        Label titleLabel = sectionTitle(title);
-        if (description == null || description.isBlank()) {
-            panel.getChildren().addAll(titleLabel, content);
-        } else {
-            Label desc = new Label(description);
-            desc.getStyleClass().add("settings-muted");
-            desc.setWrapText(true);
-            panel.getChildren().addAll(titleLabel, desc, content);
+    private VBox settingsSection(String title, String description, Node content) {
+        VBox section = new VBox(8, RecipeDetailView.sectionHead(title, null));
+        if (description != null) {
+            Label text = new Label(description);
+            text.getStyleClass().add("settings-muted");
+            text.setWrapText(true);
+            section.getChildren().add(text);
         }
-        return panel;
+        section.getChildren().add(content);
+        return section;
+    }
+
+    private ScrollPane settingsPaper(Node... sections) {
+        VBox page = new VBox(32, sections);
+        page.setPadding(new Insets(28, 34, 34, 34));
+        page.getStyleClass().add("recipe-paper");
+        page.setMinHeight(Region.USE_PREF_SIZE); // que ruede, y no que encoja los textos
+        ScrollPane scroll = new ScrollPane(page);
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("paper-scroll");
+        return scroll;
     }
 
     private Node createThemeCards() {
@@ -1066,7 +1066,6 @@ public class MainWindow {
     private Node createModeSelector() {
         ToggleGroup group = new ToggleGroup();
         HBox row = new HBox(0);
-        row.getStyleClass().add("settings-mode-selector");
         row.setAlignment(Pos.CENTER_LEFT);
 
         ThemeManager.ThemeMode selectedMode = ThemeManager.getInstance().loadMode();
@@ -1075,7 +1074,11 @@ public class MainWindow {
                 ThemeManager.ThemeMode.LIGHT,
                 ThemeManager.ThemeMode.DARK)) {
             ToggleButton button = new ToggleButton(modeLabel(mode));
-            button.getStyleClass().add("settings-mode-toggle");
+            button.getStyleClass().setAll("segment", switch (mode) {
+                case SYSTEM -> "segment-first";
+                case LIGHT -> "segment-middle";
+                case DARK -> "segment-last";
+            });
             button.setToggleGroup(group);
             button.setUserData(mode);
             button.setId(modeControlId(mode));
@@ -1186,7 +1189,7 @@ public class MainWindow {
     }
 
     private void refreshSettingsView(String focusControlId) {
-        VBox settingsView = buildSettingsView();
+        HBox settingsView = buildSettingsView();
         root.setCenter(settingsView);
         Platform.runLater(() -> {
             Node control = settingsView.lookup("#" + focusControlId);
@@ -1290,8 +1293,7 @@ public class MainWindow {
             }
         });
 
-        HBox actions = new HBox(10, save, reset);
-        actions.setAlignment(Pos.CENTER_LEFT);
+        FlowPane actions = new FlowPane(10, 10, save, reset);
         VBox box = new VBox(10, serverUrl, actions, status);
         box.setFillWidth(true);
         return box;
@@ -1343,50 +1345,38 @@ public class MainWindow {
         if (themeSheet != null) preview.getStylesheets().add(themeSheet);
     }
 
-    private ScrollPane buildAboutTab() {
+    private ScrollPane buildAboutPage() {
+        Label name = new Label("Recetas Familiares");
+        name.getStyleClass().add("board-title");
+        name.setWrapText(true);
+        name.setMinHeight(Region.USE_PREF_SIZE);
+        name.getTransforms().add(new Shear(-0.18, 0, 0, 40)); // Vollkorn va sin su cursiva: se inclina, como en «Hoy»
+        Label what = new Label("El recetario de casa: lo que cocináis, lo que hay en la despensa y lo que toca esta semana.");
+        what.getStyleClass().add("board-text");
+        what.setWrapText(true);
         // Una sola fuente de verdad con el aviso de version nueva: si aqui se
         // leyera de otra forma, "Acerca de" y el aviso podrian discrepar.
-        String version = AppVersion.current();
+        Label version = new Label("Versión " + AppVersion.current());
+        version.getStyleClass().addAll("board-day", "board-now");
+        VBox writing = new VBox(10, name, what, version);
+        writing.setPadding(new Insets(22, 28, 26, 32));
 
-        Label app = new Label("Recetas Familiares");
-        app.getStyleClass().add("settings-about-title");
-        Label subtitle = new Label("Sistema familiar de gestión culinaria");
-        subtitle.getStyleClass().add("settings-muted");
-        Label desc = new Label("Aplicación de escritorio para guardar recetas, gestionar ingredientes, planificar menús, generar listas de compra y conservar notas familiares desde una interfaz unificada conectada al backend de Recetas Familiares.");
-        desc.setWrapText(true);
-        desc.getStyleClass().add("settings-about-description");
-        Label versionBadge = new Label("Versión " + version);
-        versionBadge.getStyleClass().add("settings-version-badge");
-
-        VBox titlePanel = new VBox(8, app, subtitle, desc, versionBadge);
-        HBox logo = new HBox(new Label("RF"));
-        logo.getStyleClass().add("settings-about-logo");
-        logo.setAlignment(Pos.CENTER);
-        HBox headerCard = new HBox(22, logo, titlePanel);
-        headerCard.getStyleClass().add("settings-about-header");
-        headerCard.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(titlePanel, Priority.ALWAYS);
-
-        String[][] appRows = {
+        String[][] rows = {
                 {"Creador", "Gipsybuho"},
                 {"Año", "2026"},
-                {"Tecnología", "JavaFX + Maven"},
-                {"Base de datos", "PostgreSQL mediante backend API"}
+                {"Tecnología", "JavaFX y Maven"},
+                {"Tus datos", "En el servidor de la familia (PostgreSQL), compartidos con la aplicación de Android"}
         };
-
-        String[][] scopeRows = {
-                {"Recetas", "Ingredientes, pasos, fotos y PDF"},
-                {"Stock", "Caducidades y bajo stock familiar"},
-                {"Menús", "Planificación semanal y mensual"},
-                {"Sincronización", "Backend compartido con Android e iOS"}
-        };
-
-        HBox cards = new HBox(16,
-                configPanel("Información de la aplicación", null, aboutInfoGrid(appRows)),
-                configPanel("Cobertura funcional", null, aboutInfoGrid(scopeRows))
-        );
-        HBox.setHgrow(cards.getChildren().get(0), Priority.ALWAYS);
-        HBox.setHgrow(cards.getChildren().get(1), Priority.ALWAYS);
+        HBox credits = new HBox(24, aboutInfoGrid(rows));
+        HBox.setHgrow(credits.getChildren().getFirst(), Priority.ALWAYS);
+        var logoUrl = getClass().getResource("/brand/gipsy-buho-logo.png");
+        if (logoUrl != null) {
+            ImageView logo = new ImageView(new Image(logoUrl.toExternalForm(), true));
+            logo.setFitWidth(120);
+            logo.setFitHeight(120);
+            logo.setPreserveRatio(true);
+            credits.getChildren().add(logo);
+        }
 
         Label updateStatus = new Label("");
         updateStatus.getStyleClass().add("settings-muted");
@@ -1403,8 +1393,7 @@ public class MainWindow {
                 }
             });
         });
-        HBox updateRow = new HBox(12, updateBtn, updateStatus);
-        updateRow.setAlignment(Pos.CENTER_LEFT);
+        VBox updateRow = new VBox(8, updateBtn, updateStatus);
 
         Button helpCenterBtn = new Button("Abrir el centro de ayuda");
         helpCenterBtn.getStyleClass().add("action-button-secondary");
@@ -1413,20 +1402,17 @@ public class MainWindow {
         Button onboardingBtn = new Button("Ver guía de bienvenida");
         onboardingBtn.getStyleClass().add("action-button-secondary");
         onboardingBtn.setOnAction(e -> OnboardingDialog.showAgain(stage));
-        HBox helpRow = new HBox(12, helpCenterBtn, onboardingBtn);
-        helpRow.setAlignment(Pos.CENTER_LEFT);
+        FlowPane helpRow = new FlowPane(10, 10, helpCenterBtn, onboardingBtn);
 
-        VBox content = new VBox(18, headerCard, cards,
-                configPanel("Actualizaciones",
-                        "Comprueba si hay una versión más nueva publicada. La descarga se abre en el "
-                                + "navegador; la aplicación no instala nada por su cuenta.",
+        return settingsPaper(Pizarra.framedBoard(writing),
+                settingsSection("Actualizaciones",
+                        "Comprueba si hay una versión más nueva. La descarga se abre en el navegador: la aplicación no "
+                                + "instala nada por su cuenta.",
                         updateRow),
-                configPanel("Ayuda",
-                        "El centro de ayuda reune todos los temas. Para la ayuda de la pantalla en "
-                                + "la que estés, usa el botón Ayuda del menú lateral o pulsa F1.",
-                        helpRow));
-        content.getStyleClass().add("settings-tab-content");
-        return settingsScroll(content);
+                settingsSection("Ayuda",
+                        "El centro de ayuda reúne todos los temas. Para la ayuda de la pantalla en la que estés, pulsa F1.",
+                        helpRow),
+                settingsSection("Quién la hace", null, credits));
     }
 
     private GridPane aboutInfoGrid(String[][] rows) {
@@ -1439,21 +1425,31 @@ public class MainWindow {
             Label value = new Label(rows[i][1]);
             value.getStyleClass().add("settings-about-value");
             value.setWrapText(true);
+            value.setMinHeight(Region.USE_PREF_SIZE);
+            key.setMinWidth(Region.USE_PREF_SIZE);
+            GridPane.setValignment(key, VPos.TOP);
             grid.add(key, 0, i);
             grid.add(value, 1, i);
         }
         return grid;
     }
 
-    private Node buildDiagnosticsTab() {
+    private ScrollPane buildDiagnosticsPage() {
         Label backendStatus = new Label("");
-        backendStatus.getStyleClass().add("status-label");
+        backendStatus.getStyleClass().add("settings-muted");
+        backendStatus.setWrapText(true);
+        VBox report = new VBox(26);
+        loadDiagnostics(report);
 
-        VBox diagnosticContent = buildDiagnosticContent();
-        ScrollPane diagnosticScroll = settingsScroll(diagnosticContent);
-        diagnosticScroll.setMaxHeight(Double.MAX_VALUE);
+        Button testBtn = new Button("Probar el servidor");
+        testBtn.getStyleClass().add("action-button-primary");
+        testBtn.setOnAction(e -> testBackend(backendStatus));
 
-        Button copyBtn = new Button("Copiar diagnóstico");
+        Button refreshBtn = new Button("Volver a mirar");
+        refreshBtn.getStyleClass().add("action-button-secondary");
+        refreshBtn.setOnAction(e -> loadDiagnostics(report));
+
+        Button copyBtn = new Button("Copiar el diagnóstico");
         copyBtn.getStyleClass().add("action-button-secondary");
         copyBtn.setOnAction(e -> {
             ClipboardContent content = new ClipboardContent();
@@ -1462,62 +1458,59 @@ public class MainWindow {
             backendStatus.setText("Diagnóstico copiado.");
         });
 
-        Button testBtn = new Button("Probar backend");
-        testBtn.getStyleClass().add("action-button-primary");
-        testBtn.setOnAction(e -> testBackend(backendStatus));
-
-        Button refreshBtn = new Button("Actualizar diagnóstico");
-        refreshBtn.getStyleClass().add("action-button-secondary");
-        refreshBtn.setOnAction(e -> diagnosticScroll.setContent(buildDiagnosticContent()));
-
-        HBox actions = new HBox(10, refreshBtn, testBtn, copyBtn);
-        actions.setAlignment(Pos.CENTER_LEFT);
-
-        VBox left = new VBox(12, actions, diagnosticScroll, backendStatus);
-        HBox.setHgrow(left, Priority.ALWAYS);
-        left.setMaxHeight(Double.MAX_VALUE);
-        VBox.setVgrow(diagnosticScroll, Priority.ALWAYS);
-        StackPane computer = diagnosticComputerIcon();
-        computer.setMaxHeight(Double.MAX_VALUE);
-        HBox content = new HBox(16, left, computer);
-        content.getStyleClass().add("settings-tab-content");
-        content.setFillHeight(true);
-        content.setMaxHeight(Double.MAX_VALUE);
-        return content;
+        FlowPane actions = new FlowPane(10, 10, testBtn, refreshBtn, copyBtn);
+        VBox head = settingsSection("Diagnóstico",
+                "Para cuando algo falla: qué equipo es este y si el servidor responde.", actions);
+        head.getChildren().add(backendStatus);
+        return settingsPaper(head, report);
     }
 
-    private VBox buildDiagnosticContent() {
-        VBox content = new VBox(10);
-        content.getStyleClass().add("settings-diagnostic-list");
+    /** Preguntar por el equipo lanza programas de Windows y puede tardar: fuera del hilo de la ventana. */
+    private void loadDiagnostics(VBox report) {
+        Label waiting = new Label("Mirando el equipo…");
+        waiting.getStyleClass().add("settings-muted");
+        report.getChildren().setAll(waiting);
+        Thread.ofVirtual().start(() -> {
+            Map<String, String> os = wmicQuery("os", "get", "Caption,BuildNumber,OSArchitecture", "/format:value");
+            Map<String, String> cpu = wmicQuery("cpu", "get", "Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed", "/format:value");
+            Map<String, String> gpu = wmicQuery("path", "win32_videocontroller", "get", "Caption,AdapterRAM", "/format:value");
+            List<String[]> disks = diskRows();
+            Platform.runLater(() -> report.getChildren().setAll(diagnosticSections(os, cpu, gpu, disks)));
+        });
+    }
 
+    private List<Node> diagnosticSections(Map<String, String> osWmi, Map<String, String> cpuWmi,
+                                          Map<String, String> gpuWmi, List<String[]> disks) {
+        List<Node> sections = new ArrayList<>();
         List<String[]> equipo = new ArrayList<>();
         String computerName = System.getenv("COMPUTERNAME");
         if (computerName != null && !computerName.isBlank()) equipo.add(diagRow("Nombre del equipo", computerName));
-        Map<String, String> osWmi = wmicQuery("os", "get", "Caption,BuildNumber,OSArchitecture", "/format:value");
         String osDisplay = osWmi.getOrDefault("Caption",
                 System.getProperty("os.name", "Desconocido") + " " + System.getProperty("os.version", "")).trim();
         String osBuild = osWmi.get("BuildNumber");
-        if (osBuild != null && !osBuild.isBlank()) osDisplay += " (Build " + osBuild + ")";
+        if (osBuild != null && !osBuild.isBlank()) osDisplay += " (compilación " + osBuild + ")";
         equipo.add(diagRow("Sistema operativo", osDisplay));
         equipo.add(diagRow("Arquitectura", osWmi.getOrDefault("OSArchitecture", System.getProperty("os.arch", ""))));
-        content.getChildren().add(diagSection("Equipo", equipo));
+        var bounds = javafx.stage.Screen.getPrimary().getBounds();
+        equipo.add(diagRow("Resolución de pantalla", (int) bounds.getWidth() + " × " + (int) bounds.getHeight() + " px"));
+        sections.add(diagSection("Equipo", equipo));
 
         List<String[]> cpu = new ArrayList<>();
-        Map<String, String> cpuWmi = wmicQuery("cpu", "get", "Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed", "/format:value");
         String procId = System.getenv("PROCESSOR_IDENTIFIER");
         cpu.add(diagRow("Procesador", cpuWmi.getOrDefault("Name",
                 procId != null ? procId : System.getProperty("os.arch", "")).trim()));
-        cpu.add(diagRow("Núcleos", cpuWmi.getOrDefault("NumberOfCores", "?") + " físicos / "
-                + cpuWmi.getOrDefault("NumberOfLogicalProcessors", String.valueOf(Runtime.getRuntime().availableProcessors())) + " lógicos"));
+        String logical = cpuWmi.getOrDefault("NumberOfLogicalProcessors", String.valueOf(Runtime.getRuntime().availableProcessors()));
+        String cores = cpuWmi.get("NumberOfCores");
+        cpu.add(diagRow("Núcleos", cores == null ? logical + " lógicos" : cores + " físicos y " + logical + " lógicos"));
         String mhz = cpuWmi.get("MaxClockSpeed");
         if (mhz != null && !mhz.isBlank()) {
             try {
-                cpu.add(diagRow("Frecuencia max.", String.format("%.2f GHz", Integer.parseInt(mhz.trim()) / 1000.0)));
+                cpu.add(diagRow("Frecuencia máxima", String.format("%.2f GHz", Integer.parseInt(mhz.trim()) / 1000.0)));
             } catch (NumberFormatException ignored) {
-                cpu.add(diagRow("Frecuencia max.", mhz.trim() + " MHz"));
+                cpu.add(diagRow("Frecuencia máxima", mhz.trim() + " MHz"));
             }
         }
-        content.getChildren().add(diagSection("Procesador", cpu));
+        sections.add(diagSection("Procesador", cpu));
 
         List<String[]> ram = new ArrayList<>();
         try {
@@ -1526,32 +1519,15 @@ public class MainWindow {
             long total = osMx.getTotalMemorySize();
             long free = osMx.getFreeMemorySize();
             long used = total - free;
-            ram.add(diagRow("RAM total", formatBytes(total)));
-            ram.add(diagRow("Usada / libre", formatBytes(used) + " / " + formatBytes(free)
-                    + "  (" + String.format("%.1f%%", (double) used / total * 100) + " en uso)"));
+            ram.add(diagRow("Total", formatBytes(total)));
+            ram.add(diagRow("En uso", formatBytes(used) + " (" + String.format("%.0f %%", (double) used / total * 100)
+                    + "), quedan " + formatBytes(free)));
         } catch (Exception ex) {
-            ram.add(diagRow("RAM", "No disponible"));
+            ram.add(diagRow("Memoria", "No disponible"));
         }
-        content.getChildren().add(diagSection("Memoria RAM", ram));
+        sections.add(diagSection("Memoria", ram));
+        if (!disks.isEmpty()) sections.add(diagSection("Almacenamiento", disks));
 
-        List<String[]> disks = new ArrayList<>();
-        try {
-            for (FileStore store : FileSystems.getDefault().getFileStores()) {
-                long total = store.getTotalSpace();
-                if (total <= 0) continue;
-                long free = store.getUsableSpace();
-                long used = total - free;
-                String type = store.type() == null || store.type().isBlank() ? "" : "  [" + store.type() + "]";
-                disks.add(diagRow("Disco " + store.name() + type,
-                        formatBytes(total) + " total  ·  " + formatBytes(free) + " libres"
-                                + "  (" + String.format("%.1f%%", (double) used / total * 100) + " usado)"));
-            }
-        } catch (Exception ex) {
-            disks.add(diagRow("Discos", "No disponible"));
-        }
-        if (!disks.isEmpty()) content.getChildren().add(diagSection("Almacenamiento", disks));
-
-        Map<String, String> gpuWmi = wmicQuery("path", "win32_videocontroller", "get", "Caption,AdapterRAM", "/format:value");
         String caption = gpuWmi.get("Caption");
         if (caption != null && !caption.isBlank()) {
             List<String[]> gpu = new ArrayList<>();
@@ -1559,88 +1535,50 @@ public class MainWindow {
             String vram = gpuWmi.get("AdapterRAM");
             if (vram != null && !vram.isBlank()) {
                 try {
-                    gpu.add(diagRow("Memoria GPU", formatBytes(Long.parseLong(vram.trim()))));
+                    gpu.add(diagRow("Memoria gráfica", formatBytes(Long.parseLong(vram.trim()))));
                 } catch (NumberFormatException ignored) {
-                    gpu.add(diagRow("Memoria GPU", vram.trim()));
+                    gpu.add(diagRow("Memoria gráfica", vram.trim()));
                 }
             }
-            content.getChildren().add(diagSection("Gráficos", gpu));
+            sections.add(diagSection("Gráficos", gpu));
         }
 
-        List<String[]> sistema = new ArrayList<>();
-        var bounds = javafx.stage.Screen.getPrimary().getBounds();
-        sistema.add(diagRow("Resolución pantalla", (int) bounds.getWidth() + " x " + (int) bounds.getHeight() + " px"));
-        sistema.add(diagRow("Java (JVM)", System.getProperty("java.version", "?") + "  ·  " + System.getProperty("java.vendor", "")));
-        sistema.add(diagRow("JavaFX", System.getProperty("javafx.version", "N/D")));
-        sistema.add(diagRow("Backend configurado", backendUrl()));
-        sistema.add(diagRow("Sesión", context.getSession().isLoggedIn()
-                ? "Activa (" + nullSafe(context.getSession().getEmail()) + ")" : "No iniciada"));
-        sistema.add(diagRow("Tema", ThemeManager.getInstance().loadTheme().displayName() + " / " + ThemeManager.getInstance().loadMode()));
-        content.getChildren().add(diagSection("Sistema", sistema));
-        return content;
+        List<String[]> app = new ArrayList<>();
+        app.add(diagRow("Versión", AppVersion.current()));
+        app.add(diagRow("Servidor", backendUrl()));
+        app.add(diagRow("Sesión", context.getSession().isLoggedIn()
+                ? "Abierta (" + nullSafe(context.getSession().getEmail()) + ")" : "Sin iniciar"));
+        app.add(diagRow("Colores", ThemeManager.getInstance().loadTheme().displayName() + ", "
+                + modeLabel(ThemeManager.getInstance().loadMode()).toLowerCase(java.util.Locale.ROOT)));
+        app.add(diagRow("Java", System.getProperty("java.version", "?") + ", " + System.getProperty("java.vendor", "")));
+        app.add(diagRow("JavaFX", System.getProperty("javafx.version", "No disponible")));
+        sections.add(diagSection("Aplicación", app));
+        return sections;
     }
 
-    private Label sectionTitle(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("settings-section-title");
-        return label;
+    private List<String[]> diskRows() {
+        List<String[]> disks = new ArrayList<>();
+        try {
+            for (FileStore store : FileSystems.getDefault().getFileStores()) {
+                long total = store.getTotalSpace();
+                if (total <= 0) continue;
+                long free = store.getUsableSpace();
+                disks.add(diagRow(store.name().isBlank() ? "Disco" : "Disco " + store.name(),
+                        formatBytes(total) + ", quedan " + formatBytes(free)
+                                + " (" + String.format("%.0f %%", (double) (total - free) / total * 100) + " en uso)"));
+            }
+        } catch (Exception ex) {
+            disks.add(diagRow("Discos", "No disponible"));
+        }
+        return disks;
     }
 
     private VBox diagSection(String title, List<String[]> rows) {
-        VBox section = new VBox(8);
-        section.getStyleClass().add("settings-diagnostic-section");
-        Label titleLabel = new Label(title.toUpperCase());
-        titleLabel.getStyleClass().add("settings-diagnostic-section-title");
-        Separator separator = new Separator();
-        VBox rowsBox = new VBox(6);
-        for (String[] row : rows) {
-            rowsBox.getChildren().add(diagnosticRow(row[0], row[1]));
-        }
-        section.getChildren().addAll(titleLabel, separator, rowsBox);
-        return section;
+        return settingsSection(title, null, aboutInfoGrid(rows.toArray(String[][]::new)));
     }
 
     private static String[] diagRow(String label, String value) {
         return new String[]{label, value};
-    }
-
-    private StackPane diagnosticComputerIcon() {
-        StackPane panel = new StackPane();
-        panel.getStyleClass().add("settings-diagnostic-computer");
-        var logoUrl = getClass().getResource("/brand/gipsy-buho-logo.png");
-        if (logoUrl != null) {
-            ImageView logo = new ImageView(new Image(logoUrl.toExternalForm(), true));
-            logo.setFitWidth(170);
-            logo.setFitHeight(170);
-            logo.setPreserveRatio(true);
-            panel.getChildren().add(logo);
-        } else {
-            Label fallback = new Label("RF");
-            fallback.getStyleClass().add("settings-diagnostic-logo-fallback");
-            panel.getChildren().add(fallback);
-        }
-        return panel;
-    }
-
-    private HBox diagnosticRow(String key, String value) {
-        Label keyLabel = new Label(key);
-        keyLabel.getStyleClass().add("settings-diagnostic-key");
-        keyLabel.setMinWidth(190);
-        Label valueLabel = new Label(value != null && !value.isBlank() ? value : "No disponible");
-        valueLabel.getStyleClass().add("settings-diagnostic-value");
-        valueLabel.setWrapText(true);
-        HBox row = new HBox(12, keyLabel, valueLabel);
-        row.setAlignment(Pos.TOP_LEFT);
-        HBox.setHgrow(valueLabel, Priority.ALWAYS);
-        return row;
-    }
-
-    private ScrollPane settingsScroll(Node content) {
-        ScrollPane scroll = new ScrollPane(content);
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.getStyleClass().add("settings-scroll");
-        return scroll;
     }
 
     private String diagnosticText() {
