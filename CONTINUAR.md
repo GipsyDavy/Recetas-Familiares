@@ -7627,3 +7627,12 @@ DESPUES del `204`, en un comando aparte.
 - Queda: si durante un corte llega más de una página de mensajes, puede faltar un tramo hasta volver a abrir el chat; y vaciar un chat en otro dispositivo no lo vacía aquí hasta reabrirlo.
 - Validado: 643 pruebas, 0 fallos, y después dos más con las clases afectadas en verde; 43 de 43 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. En un emulador con Android 16: sin red se ve el fallo y, al volver, el chat se carga solo.
 - También en ese emulador: actualizar desde la 1.5.0 con una nota, un producto y una casilla marcada sin subir conserva los datos, y todo llega al servidor sin duplicarse.
+
+
+## 2026-12-24 - Android 15 y posteriores
+
+- Encima del 6.2c. Al volver de una receta, la hora tapaba el título de todas las pantallas: desde Android 15 el contenido llega siempre hasta los bordes y el código le quitaba el margen al salir. La versión publicada (1.5.0) no tiene ese código.
+- Si el tema cambia de noche a día con la receta abierta, los iconos de la barra de estado van con el nuevo. La foto ampliada de un chat ocupa toda la pantalla, sin franjas.
+- Recorrido en emulador contra el servidor local. En Android 16: recetas, modo cocina (también girado), formularios con el teclado, compra desde el menú, chats, perfil, ajustes, ayuda, buscador y entrada, de día y, en parte, de noche. En Android 13: receta, vuelta al recetario y foto del chat. Sin mirar en un teléfono real.
+- Validado: 647 pruebas, 0 fallos; 2 de 2 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos.
+- Queda: si ninguna receta del menú tiene ingredientes, la lista generada sale vacía sin explicar por qué.

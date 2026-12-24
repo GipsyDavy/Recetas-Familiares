@@ -4,6 +4,7 @@ package org.gipsybuho.recetasfamiliares.ui
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -78,6 +79,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,18 +140,21 @@ internal class Preparation(recipe: RecipeEntity) {
 internal fun BehindSystemBars(darkIcons: Boolean) {
     val view = LocalView.current
     val window = (view.context as? Activity)?.window ?: return
+    // El de ahora y no el de al entrar: el tema puede cambiar con la receta abierta
+    val background by rememberUpdatedState(MaterialTheme.colorScheme.background)
     DisposableEffect(window) {
         val controller = WindowCompat.getInsetsController(window, view)
-        val lightStatus = controller.isAppearanceLightStatusBars
-        val status = window.statusBarColor
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.Transparent.toArgb()
         onDispose {
-            WindowCompat.setDecorFitsSystemWindows(window, true)
-            // Desde aquí Android se queda los márgenes y ya no avisa: sin esto, Compose seguiría sumando los últimos
-            ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
-            controller.isAppearanceLightStatusBars = lightStatus
-            window.statusBarColor = status
+            // Desde Android 15 el contenido llega siempre hasta los bordes: no hay nada que devolver
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                WindowCompat.setDecorFitsSystemWindows(window, true)
+                // Aquí Android se queda los márgenes y ya no avisa: sin esto, Compose seguiría sumando los últimos
+                ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
+            }
+            controller.isAppearanceLightStatusBars = background.luminance() > 0.5f
+            window.statusBarColor = background.toArgb()
         }
     }
     SideEffect { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons }

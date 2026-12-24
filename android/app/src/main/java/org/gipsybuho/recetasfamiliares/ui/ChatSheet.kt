@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
@@ -549,7 +550,7 @@ private fun PictureViewer(picture: ChatPicture, onDismiss: () -> Unit, onSave: (
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) onSave() }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f))) {
             SubcomposeAsyncImage(
                 model = picture.url,
@@ -563,7 +564,7 @@ private fun PictureViewer(picture: ChatPicture, onDismiss: () -> Unit, onSave: (
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No se pudo cargar la imagen", color = Color.White) }
                 }
             )
-            Row(Modifier.fillMaxWidth().padding(Spacing.md), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Row(Modifier.safeDrawingPadding().fillMaxWidth().padding(Spacing.md), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Cerrar", tint = Color.White) }
                 TextButton(
                     onClick = {
