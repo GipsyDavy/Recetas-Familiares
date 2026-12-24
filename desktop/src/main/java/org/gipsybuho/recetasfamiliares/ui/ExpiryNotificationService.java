@@ -52,7 +52,7 @@ public final class ExpiryNotificationService {
         toast.initStyle(StageStyle.TRANSPARENT);
         toast.setAlwaysOnTop(true);
 
-        Label header = new Label("⏰  Stock próximo a caducar");
+        Label header = new Label("⏰  Caduca pronto en la despensa");
         header.getStyleClass().add("expiry-toast-title");
 
         VBox content = new VBox(4, header);

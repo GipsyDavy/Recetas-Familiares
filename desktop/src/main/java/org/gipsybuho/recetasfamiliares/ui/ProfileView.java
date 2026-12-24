@@ -36,7 +36,6 @@ public class ProfileView extends ScrollPane {
 
     private final AppContext context;
     private final Stage stage;
-    private final Runnable onUserInfoChanged;
     private final java.util.function.Consumer<String> onStatus;
     private final Runnable onAccountDeleted;
 
@@ -60,16 +59,11 @@ public class ProfileView extends ScrollPane {
     /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
     private final AppSession.Scope scope;
 
-    public ProfileView(AppContext context, Stage stage, Runnable onUserInfoChanged,
+    public ProfileView(AppContext context, Stage stage,
                        java.util.function.Consumer<String> onStatus, Runnable onAccountDeleted) {
         this.context = context;
         this.stage = stage;
         this.scope = context.getSession().scope();
-        this.onUserInfoChanged = () -> { // lo que acaba tras salir no cambia ni cuenta nada a la persona siguiente
-            if (context.getSession().isCurrent(scope)) {
-                onUserInfoChanged.run();
-            }
-        };
         this.onStatus = text -> { // que la sesión ha caducado sí se cuenta, mientras se siga viendo esta ventana
             if (!closed && (context.getSession().isCurrent(scope) || !context.getSession().isLoggedIn())) {
                 onStatus.accept(text);
@@ -124,6 +118,7 @@ public class ProfileView extends ScrollPane {
         familyLabel.getStyleClass().add("recipe-cell-title");
         familyLabel.setWrapText(true);
         roleBadge.getStyleClass().add("recipe-meta");
+        roleBadge.setMinWidth(Region.USE_PREF_SIZE);
         VBox familyDetails = new VBox(familyLabel, roleBadge);
         familyDetails.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(familyDetails, Priority.ALWAYS);
@@ -236,11 +231,11 @@ public class ProfileView extends ScrollPane {
         String avatarUrl = context.getSession().getAvatarUrl();
         int generation = ++avatarLoadGeneration;
         if (avatarUrl == null || avatarUrl.isBlank()) {
-            avatarSlot.getChildren().setAll(initialsNode(displayName));
+            avatarSlot.getChildren().setAll(Pizarra.face(displayName, AVATAR_SIZE));
             return;
         }
         // Carga autenticada en segundo plano: /uploads/** requiere JWT (SEC-3)
-        avatarSlot.getChildren().setAll(initialsNode(displayName));
+        avatarSlot.getChildren().setAll(Pizarra.face(displayName, AVATAR_SIZE));
         Thread.ofVirtual().start(() -> {
             try {
                 byte[] bytes = context.getApiClient().fetchImage(avatarUrl);
@@ -263,12 +258,6 @@ public class ProfileView extends ScrollPane {
         });
     }
 
-    private Node initialsNode(String displayName) {
-        return displayName != null && !displayName.isBlank()
-                ? chalkCircle(new Label(initials(displayName)), AVATAR_SIZE, "profile-initials")
-                : chalkCircle(Pizarra.icon(Pizarra.Icon.PERSON, 54), AVATAR_SIZE, null);
-    }
-
     /** Sin foto: un redondel de pizarra, con las iniciales en tiza. */
     private static StackPane chalkCircle(Node inside, double size, String textClass) {
         if (textClass != null) inside.getStyleClass().add(textClass);
@@ -276,17 +265,6 @@ public class ProfileView extends ScrollPane {
         circle.getStyleClass().add("profile-slate");
         fix(circle, size);
         return circle;
-    }
-
-    private String initials(String displayName) {
-        StringBuilder sb = new StringBuilder(2);
-        for (String part : displayName.split("\\s+")) {
-            if (!part.isBlank()) {
-                sb.append(Character.toUpperCase(part.charAt(0)));
-                if (sb.length() == 2) break;
-            }
-        }
-        return sb.toString();
     }
 
     /** Badge de rol: usa el rol de la API si llega; si no, el de la sesión. */
@@ -563,7 +541,6 @@ public class ProfileView extends ScrollPane {
                 Platform.runLater(() -> {
                     if (!context.getSession().isCurrent(scope)) return;
                     refresh();
-                    onUserInfoChanged.run();
                     onStatus.accept("Foto de perfil actualizada");
                 });
             } catch (Exception ex) {
@@ -677,8 +654,7 @@ public class ProfileView extends ScrollPane {
                     Platform.runLater(() -> {
                         if (!context.getSession().isCurrent(scope)) return;
                         refresh();
-                        onUserInfoChanged.run();
-                        onStatus.accept("Nombre actualizado");
+                            onStatus.accept("Nombre actualizado");
                     });
                 } catch (Exception ex) {
                     Platform.runLater(() -> onStatus.accept("No se ha podido cambiar el nombre. " + UserText.error(ex)));

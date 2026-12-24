@@ -7,9 +7,9 @@ import javafx.animation.ScaleTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.text.Text;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
@@ -33,6 +33,10 @@ public class LoginView extends ScrollPane {
     private final Button modeSwitchButton = new Button("Crear cuenta");
     private final Hyperlink forgotPasswordLink = new Hyperlink("¿Has olvidado tu contraseña?");
     private final Label errorLabel   = new Label();
+    private final Label formTitle = new Label("Entrar");
+    private final VBox displayNameRow = row("Tu nombre", displayNameField);
+    private final VBox familyNameRow = row("Nombre de la familia", familyNameField);
+    private final VBox serverRow = row("Dirección del servidor", serverUrlField);
     private boolean showingPassword  = false;
     private boolean registerMode = false;
 
@@ -47,25 +51,28 @@ public class LoginView extends ScrollPane {
         content.getStyleClass().add("login-view");
         content.setAlignment(Pos.CENTER);
         content.setFillWidth(true);
+        content.setPadding(new Insets(28));
         setContent(content);
 
-        // ── Logo circle ───────────────────────────────────────────────────────
-        Label logo = new Label("RF");
-        logo.getStyleClass().add("login-logo");
-
-        // ── Title + subtitle ─────────────────────────────────────────────────
-        Text title = new Text("Recetas Familiares");
-        title.getStyleClass().add("login-title");
-
-        Text subtitle = new Text("Tu cocina familiar, siempre contigo");
-        subtitle.getStyleClass().add("login-subtitle");
+        // ── Pizarra con el nombre ─────────────────────────────────────────────
+        Label title = new Label("Recetas\nFamiliares");
+        title.getStyleClass().add("login-chalk");
+        title.setMinHeight(Region.USE_PREF_SIZE);
+        Label subtitle = new Label("Tu cocina familiar, siempre contigo");
+        subtitle.getStyleClass().add("board-text");
+        subtitle.setWrapText(true);
+        VBox written = new VBox(18, title, subtitle);
+        written.setAlignment(Pos.CENTER_LEFT);
+        written.setPadding(new Insets(40));
+        StackPane board = Pizarra.framedBoard(written);
+        board.setMinWidth(340);
+        board.setPrefWidth(460);
+        HBox.setHgrow(board, Priority.ALWAYS);
 
         // ── Email field ───────────────────────────────────────────────────────
-        displayNameField.setPromptText("Tu nombre");
         displayNameField.getStyleClass().add("login-field");
         displayNameField.setMaxWidth(Double.MAX_VALUE);
-        displayNameField.setVisible(false);
-        displayNameField.setManaged(false);
+        show(displayNameRow, false);
         displayNameField.setOnAction(e -> doSubmit());
 
         emailField.setPromptText("tucorreo@ejemplo.com");
@@ -73,11 +80,9 @@ public class LoginView extends ScrollPane {
         emailField.setMaxWidth(Double.MAX_VALUE);
         emailField.setOnAction(e -> doSubmit());
 
-        familyNameField.setPromptText("Nombre de la familia");
         familyNameField.getStyleClass().add("login-field");
         familyNameField.setMaxWidth(Double.MAX_VALUE);
-        familyNameField.setVisible(false);
-        familyNameField.setManaged(false);
+        show(familyNameRow, false);
         familyNameField.setOnAction(e -> doSubmit());
 
         serverUrlField.setText(ServerConfig.getBaseUrl());
@@ -88,15 +93,21 @@ public class LoginView extends ScrollPane {
         serverUrlField.setOnAction(e -> doSubmit());
         Tooltip.install(serverUrlField, new Tooltip(ServerConfig.hasSystemOverride()
                 ? "Servidor fijado por parámetro de arranque"
-                : "URL del servidor"));
+                : "Solo si tu familia usa un servidor propio"));
+        show(serverRow, false);
+        Hyperlink serverLink = new Hyperlink("Cambiar de servidor");
+        serverLink.setOnAction(e -> {
+            serverLink.setVisited(false);
+            show(serverRow, !serverRow.isVisible());
+        });
 
         // ── Password field with show/hide toggle ──────────────────────────────
-        passwordField.setPromptText("Contraseña");
+        passwordField.setAccessibleText("Contraseña");
         passwordField.getStyleClass().add("login-field");
         passwordField.setMaxWidth(Double.MAX_VALUE);
         passwordField.setOnAction(e -> doSubmit());
 
-        passwordVisible.setPromptText("Contraseña");
+        passwordVisible.setAccessibleText("Contraseña");
         passwordVisible.getStyleClass().add("login-field");
         passwordVisible.setMaxWidth(Double.MAX_VALUE);
         passwordVisible.setVisible(false);
@@ -111,10 +122,10 @@ public class LoginView extends ScrollPane {
             if (showingPassword) passwordField.setText(val);
         });
 
-        Button toggleBtn = new Button("👁");
+        Button toggleBtn = new Button("", Pizarra.icon(Pizarra.Icon.EYE, 20, "icon-muted"));
         toggleBtn.getStyleClass().add("login-toggle-btn");
-        toggleBtn.setFocusTraversable(false);
-        Tooltip.install(toggleBtn, new Tooltip("Mostrar / ocultar contraseña"));
+        toggleBtn.setAccessibleText("Mostrar u ocultar la contraseña");
+        Tooltip.install(toggleBtn, new Tooltip("Mostrar u ocultar la contraseña"));
         toggleBtn.setOnAction(e -> togglePassword(toggleBtn));
 
         // Stack password fields + toggle button in a single row
@@ -134,7 +145,6 @@ public class LoginView extends ScrollPane {
         modeSwitchButton.setMaxWidth(Double.MAX_VALUE);
         modeSwitchButton.setOnAction(e -> setRegisterMode(!registerMode));
 
-        forgotPasswordLink.setFocusTraversable(false);
         forgotPasswordLink.setOnAction(e -> {
             forgotPasswordLink.setVisited(false);
             PasswordResetDialog.show(getScene() != null ? getScene().getWindow() : null,
@@ -148,16 +158,21 @@ public class LoginView extends ScrollPane {
         errorLabel.setWrapText(true);
         errorLabel.setMaxWidth(Double.MAX_VALUE);
 
-        // ── Card ──────────────────────────────────────────────────────────────
-        VBox card = new VBox(14, logo, title, subtitle,
-                displayNameField, emailField, familyNameField, serverUrlField, pwStack,
-                loginButton, modeSwitchButton, forgotPasswordLink, errorLabel);
+        // ── Formulario, sobre papel ───────────────────────────────────────────
+        formTitle.getStyleClass().add("login-title");
+        VBox card = new VBox(14, formTitle, displayNameRow, row("Correo electrónico", emailField), familyNameRow,
+                row("Contraseña", pwStack), serverRow, errorLabel, loginButton, modeSwitchButton,
+                new VBox(4, forgotPasswordLink, serverLink));
         card.getStyleClass().add("login-card");
-        card.setAlignment(Pos.TOP_CENTER);
-        card.setMaxWidth(420);
+        card.setAlignment(Pos.CENTER_LEFT);
         card.setFillWidth(true);
+        card.setMinWidth(400);
+        card.setPrefWidth(420);
 
-        content.getChildren().add(card);
+        HBox sheet = new HBox(28, board, card);
+        sheet.setMaxWidth(980);
+        sheet.setMinHeight(Region.USE_PREF_SIZE);
+        content.getChildren().add(sheet);
 
         // ── Entry animation (FadeIn + slight scale-up) ────────────────────────
         if (MotionPreferences.isReducedMotion()) {
@@ -184,12 +199,23 @@ public class LoginView extends ScrollPane {
         }
     }
 
+    private static VBox row(String name, Node field) {
+        Label label = new Label(name);
+        label.getStyleClass().add("login-label");
+        label.setLabelFor(field);
+        return new VBox(5, label, field);
+    }
+
+    private static void show(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+    }
+
     private void setRegisterMode(boolean enabled) {
         registerMode = enabled;
-        displayNameField.setVisible(enabled);
-        displayNameField.setManaged(enabled);
-        familyNameField.setVisible(enabled);
-        familyNameField.setManaged(enabled);
+        formTitle.setText(enabled ? "Crear cuenta" : "Entrar");
+        show(displayNameRow, enabled);
+        show(familyNameRow, enabled);
         loginButton.setText(enabled ? "Crear cuenta" : "Iniciar sesión");
         modeSwitchButton.setText(enabled ? "Ya tengo cuenta" : "Crear cuenta");
         forgotPasswordLink.setVisible(!enabled);
@@ -210,7 +236,7 @@ public class LoginView extends ScrollPane {
             passwordField.setManaged(false);
             passwordVisible.setVisible(true);
             passwordVisible.setManaged(true);
-            btn.setText("🔒");
+            btn.setGraphic(Pizarra.icon(Pizarra.Icon.EYE_OFF, 20, "icon-muted"));
             passwordVisible.requestFocus();
             passwordVisible.positionCaret(passwordVisible.getText().length());
         } else {
@@ -219,7 +245,7 @@ public class LoginView extends ScrollPane {
             passwordVisible.setManaged(false);
             passwordField.setVisible(true);
             passwordField.setManaged(true);
-            btn.setText("👁");
+            btn.setGraphic(Pizarra.icon(Pizarra.Icon.EYE, 20, "icon-muted"));
             passwordField.requestFocus();
             passwordField.positionCaret(passwordField.getText().length());
         }
@@ -252,6 +278,7 @@ public class LoginView extends ScrollPane {
                 ServerConfig.saveUserBaseUrl(serverUrlField.getText());
                 serverUrlField.setText(ServerConfig.getBaseUrl());
             } catch (IllegalArgumentException ex) {
+                show(serverRow, true); // si no, no se ve qué hay que corregir
                 showError(UserText.error(ex));
                 return;
             }
@@ -313,7 +340,7 @@ public class LoginView extends ScrollPane {
     }
 
     private void showError(String message) {
-        errorLabel.setText("⚠  " + message);
+        errorLabel.setText(message);
         errorLabel.setVisible(true);
         errorLabel.setManaged(true);
     }

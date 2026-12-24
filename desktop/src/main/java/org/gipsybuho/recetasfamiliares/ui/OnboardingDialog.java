@@ -74,7 +74,7 @@ final class OnboardingDialog {
         title.setText("Estrenamos pizarra");
         Label body = boardText();
         body.setText("La aplicación tiene colores nuevos: pizarra, madera y papel de cocina. "
-                + "Puedes ponerlos ahora, o cuando quieras en Ajustes > Apariencia.");
+                + "Puedes ponerlos ahora, o cuando quieras en Perfil > Apariencia.");
         VBox writing = new VBox(12, title, body);
         writing.setPrefWidth(560);
         dialog.getDialogPane().setContent(board(writing));

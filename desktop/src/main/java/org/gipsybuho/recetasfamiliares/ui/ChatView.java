@@ -7,14 +7,13 @@ import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
@@ -71,8 +70,6 @@ import java.util.function.Consumer;
 public class ChatView extends VBox {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
-    private static final DateTimeFormatter DAY_FORMAT = DateTimeFormatter.ofPattern("dd/MM");
-    private static final DateTimeFormatter DAY_YEAR_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final double NEAR_BOTTOM_THRESHOLD = 0.95;
     private static final ButtonType SAVE_BUTTON_TYPE =
             new ButtonType("Guardar", ButtonBar.ButtonData.OTHER);
@@ -86,7 +83,8 @@ public class ChatView extends VBox {
     private final Button loadOlderBtn = new Button("Cargar mensajes anteriores");
     private final Label emptyState = buildEmptyState();
     private final TextArea input = new TextArea();
-    private final Button attachBtn = new Button("Imagen");
+    private final Button attachBtn =
+            Pizarra.iconButton(Pizarra.Icon.IMAGE, "Enviar una imagen", this::chooseAndSendImage);
     private final Button sendBtn = new Button("Enviar");
     private final Label charCounter = new Label();
 
@@ -133,31 +131,17 @@ public class ChatView extends VBox {
         retry.setOnFinished(e -> loadInitialHistory());
         whoRetry.setOnFinished(e -> askWho());
         getStyleClass().add("chat-view");
-        setPadding(new Insets(24));
+        setPadding(new Insets(24, 28, 20, 28));
         setSpacing(0);
 
-        Label header = new Label("Chat familiar");
-        header.getStyleClass().add("view-header");
-
-        statusLabel.getStyleClass().add("chat-status");
         updateStatusLabel();
-
-        Region headerSpacer = new Region();
-        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
-
-        MenuButton menu = new MenuButton("Opciones");
-        menu.getStyleClass().add("action-button-secondary");
         MenuItem exportItem = new MenuItem("Exportar chat");
         exportItem.setOnAction(e -> exportChat());
-        MenuItem clearItem = new MenuItem("Borrar chat para mí");
+        MenuItem clearItem = new MenuItem("Borrar chat para mí…");
+        clearItem.getStyleClass().add("danger-item");
         clearItem.setOnAction(e -> confirmClear());
-        menu.getItems().addAll(exportItem, clearItem);
+        HBox headerRow = ChatSheet.head(new Label("Chat familiar"), statusLabel, exportItem, clearItem);
 
-        HBox headerRow = new HBox(12, header, statusLabel, headerSpacer, menu);
-        headerRow.setAlignment(Pos.CENTER_LEFT);
-        headerRow.setPadding(new Insets(0, 0, 16, 0));
-
-        // ── Mensajes ──────────────────────────────────────────────────────────
         loadOlderBtn.getStyleClass().add("action-button-secondary");
         loadOlderBtn.setMaxWidth(Double.MAX_VALUE);
         loadOlderBtn.setVisible(false);
@@ -165,7 +149,7 @@ public class ChatView extends VBox {
         loadOlderBtn.setOnAction(e -> loadOlder());
 
         messagesBox.getStyleClass().add("chat-messages");
-        messagesBox.setPadding(new Insets(4, 8, 4, 8));
+        messagesBox.setPadding(new Insets(0, 10, 12, 2));
         messagesBox.setFillWidth(true);
 
         VBox scrollContent = new VBox(8, loadOlderBtn, messagesBox);
@@ -195,13 +179,13 @@ public class ChatView extends VBox {
             updateCharCounter(val);
         });
 
-        attachBtn.getStyleClass().add("action-button-secondary");
-        attachBtn.setOnAction(e -> chooseAndSendImage());
+        attachBtn.getStyleClass().add("square-button");
 
         sendBtn.getStyleClass().add("action-button-primary");
         sendBtn.setDefaultButton(false);
         sendBtn.setOnAction(e -> sendMessage());
 
+        sendBtn.setMinSize(Region.USE_PREF_SIZE, 46);
         HBox inputRow = new HBox(10, attachBtn, input, sendBtn);
         inputRow.setAlignment(Pos.BOTTOM_LEFT);
         inputRow.setPadding(new Insets(12, 0, 0, 0));
@@ -818,71 +802,28 @@ public class ChatView extends VBox {
             }
             return;
         }
+        LocalDate day = null;
+        String author = null;
         for (ChatDtos.ChatMessage message : log.messages()) {
-            messagesBox.getChildren().add(buildBubbleRow(message));
+            ZonedDateTime sent = parseLocal(message.createdAt());
+            if (sent != null && !sent.toLocalDate().equals(day)) {
+                day = sent.toLocalDate();
+                author = null;
+                messagesBox.getChildren().add(ChatSheet.day(day));
+            }
+            messagesBox.getChildren().add(buildBubbleRow(message, !Objects.equals(author, message.authorUserId())));
+            author = message.authorUserId();
         }
     }
 
-    private HBox buildBubbleRow(ChatDtos.ChatMessage message) {
-        boolean mine = isMine(message);
-
-        VBox bubble = new VBox(6);
-        bubble.getStyleClass().add(mine ? "chat-bubble-mine" : "chat-bubble-other");
-        bubble.setMaxWidth(440);
-        if (isOwnMutableMessage(message)) {
-            ContextMenu menu = buildMessageMenu(message);
-            bubble.setOnContextMenuRequested(e -> {
-                e.consume();
-                menu.show(bubble, e.getScreenX(), e.getScreenY());
-            });
-            HBox actions = new HBox(buildMessageMenuButton(message));
-            actions.setAlignment(Pos.CENTER_RIGHT);
-            bubble.getChildren().add(actions);
-        }
-
-        if (!mine) {
-            Label author = new Label(safe(message.authorDisplayName()));
-            author.getStyleClass().add("chat-author");
-            bubble.getChildren().add(author);
-        }
-
-        List<ChatDtos.ChatAttachment> attachments = message.attachmentsOrEmpty();
-        for (ChatDtos.ChatAttachment attachment : attachments) {
-            bubble.getChildren().add(buildAttachmentNode(attachment));
-        }
-
-        String bodyText = message.body() != null && !message.body().isBlank() ? message.body() : null;
-        String visibleText = message.deleted() ? "(mensaje eliminado)" : bodyText;
-        if (visibleText != null) {
-            Label body = new Label(visibleText);
-            body.setWrapText(true);
-            body.getStyleClass().add(mine ? "chat-body-mine" : "chat-body");
-            bubble.getChildren().add(body);
-        }
-
-        Label time = new Label(formatBubbleTime(message.createdAt()));
-        time.getStyleClass().add(mine ? "chat-time-mine" : "chat-time");
-
-        bubble.getChildren().add(time);
-
-        HBox row = new HBox(bubble);
-        row.setFillHeight(false);
-        row.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-        return row;
-    }
-
-    private MenuButton buildMessageMenuButton(ChatDtos.ChatMessage message) {
-        MenuButton button = new MenuButton("...");
-        button.getStyleClass().add("action-button-secondary");
-        button.getItems().addAll(buildMessageMenuItems(message));
-        return button;
-    }
-
-    private ContextMenu buildMessageMenu(ChatDtos.ChatMessage message) {
-        ContextMenu menu = new ContextMenu();
-        menu.getItems().addAll(buildMessageMenuItems(message));
-        DialogStyler.apply(menu);
-        return menu;
+    private HBox buildBubbleRow(ChatDtos.ChatMessage message, boolean first) {
+        List<Node> pictures = new ArrayList<>();
+        message.attachmentsOrEmpty().forEach(attachment -> pictures.add(buildAttachmentNode(attachment)));
+        String text = message.deleted() ? "Mensaje eliminado"
+                : message.body() != null && !message.body().isBlank() ? message.body() : null;
+        return ChatSheet.row(new ChatSheet.Message(isMine(message), first, safe(message.authorDisplayName()), pictures,
+                text, message.deleted(), formatTime(message.createdAt()),
+                isOwnMutableMessage(message) ? buildMessageMenuItems(message) : List.of()));
     }
 
     private List<MenuItem> buildMessageMenuItems(ChatDtos.ChatMessage message) {
@@ -892,7 +833,8 @@ public class ChatView extends VBox {
             editItem.setOnAction(e -> showEditDialog(message));
             items.add(editItem);
         }
-        MenuItem deleteItem = new MenuItem("Eliminar");
+        MenuItem deleteItem = new MenuItem("Eliminar…");
+        deleteItem.getStyleClass().add("danger-item");
         deleteItem.setOnAction(e -> confirmDeleteMessage(message));
         items.add(deleteItem);
         return items;
@@ -901,9 +843,7 @@ public class ChatView extends VBox {
     private StackPane buildAttachmentNode(ChatDtos.ChatAttachment attachment) {
         StackPane frame = new StackPane();
         frame.getStyleClass().add("chat-attachment-frame");
-        frame.setMinSize(240, 170);
-        frame.setPrefSize(240, 170);
-        frame.setMaxSize(240, 170);
+        ChatSheet.fitPicture(frame, attachment.width(), attachment.height());
 
         Label loading = new Label("Cargando imagen...");
         loading.getStyleClass().add("chat-attachment-placeholder");
@@ -923,8 +863,8 @@ public class ChatView extends VBox {
                 Image image = new Image(new ByteArrayInputStream(bytes), 240, 170, true, true);
                 Platform.runLater(() -> {
                     ImageView imageView = new ImageView(image);
-                    imageView.setFitWidth(240);
-                    imageView.setFitHeight(170);
+                    imageView.setFitWidth(frame.getMaxWidth());
+                    imageView.setFitHeight(frame.getMaxHeight());
                     imageView.setPreserveRatio(true);
                     imageView.setSmooth(true);
                     frame.getChildren().setAll(imageView);
@@ -1110,30 +1050,6 @@ public class ChatView extends VBox {
     private static String formatTime(String iso) {
         ZonedDateTime local = parseLocal(iso);
         return local != null ? local.format(TIME_FORMAT) : safe(iso);
-    }
-
-    /**
-     * Hora para las burbujas, con fecha cuando el mensaje no es de hoy, para
-     * evitar ambiguedad en historiales de varios dias.
-     */
-    private static String formatBubbleTime(String iso) {
-        ZonedDateTime local = parseLocal(iso);
-        if (local == null) {
-            return safe(iso);
-        }
-        String time = local.format(TIME_FORMAT);
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
-        LocalDate day = local.toLocalDate();
-        if (day.isEqual(today)) {
-            return time;
-        }
-        if (day.isEqual(today.minusDays(1))) {
-            return "Ayer · " + time;
-        }
-        String datePart = day.getYear() == today.getYear()
-                ? day.format(DAY_FORMAT)
-                : day.format(DAY_YEAR_FORMAT);
-        return datePart + " · " + time;
     }
 
     private static ZonedDateTime parseLocal(String iso) {
