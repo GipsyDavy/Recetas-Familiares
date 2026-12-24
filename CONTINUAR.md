@@ -7602,3 +7602,9 @@ DESPUES del `204`, en un comando aparte.
 - Planificar recuerda si se estaba en «Menú» o en «Compra» al volver de otro apartado.
 - Validado: 589 pruebas, 0 fallos; 25 de 25 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13) contra el servidor local.
 - Pendiente: lo mismo en el escritorio, sobre las pantallas nuevas.
+
+## 2026-12-24 - El chat deja de reconectar en bucle, en Android (6.1)
+
+- Nivel H. Al expulsar a alguien, el servidor corta su chat (cierre 1008) y rechaza sus suscripciones si vuelve. Antes se reconectaba cada 2 segundos sin fin. Ahora cada intento espera más, hasta 30 segundos, y la cuenta solo vuelve a empezar si la conexión aguantó 30 segundos.
+- Al recibir el corte o el rechazo se vuelve a leer la lista de familias: si queda otra, se pasa a ella; si no, se cierran los chats y se dice «Ya no estás en ninguna familia».
+- Validado: 600 pruebas, 0 fallos; 13 de 13 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos. Sin probar con una expulsión en el servidor real.

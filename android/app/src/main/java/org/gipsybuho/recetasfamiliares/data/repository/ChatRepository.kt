@@ -106,7 +106,8 @@ class ChatRepository(
         conversationId: String? = null,
         onInboxPing: (PrivateInboxPingDto) -> Unit = {},
         onPrivateMessage: (PrivateMessageDto) -> Unit = {},
-        onActivityPing: (FamilyActivityPingDto) -> Unit = {}
+        onActivityPing: (FamilyActivityPingDto) -> Unit = {},
+        onRejected: () -> Unit = {}
     ): ChatSocket? {
         val user = myUserId ?: return null
         val socket = ChatSocket(
@@ -122,7 +123,8 @@ class ChatRepository(
             conversationId = conversationId,
             onInboxPing = onInboxPing,
             onPrivateMessage = { msg -> onPrivateMessage(normalizePrivateMessage(msg)) },
-            onActivityPing = onActivityPing
+            onActivityPing = onActivityPing,
+            onRejected = onRejected
         )
         socket.connect()
         return socket

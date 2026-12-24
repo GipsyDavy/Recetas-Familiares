@@ -486,9 +486,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     }
                     _familyInfo.value = active
                 } else {
-                    stopChatBadge()
-                    clearFamilyScopedState()
-                    _familyInfo.value = null
+                    val hadFamily = _familyInfo.value != null
+                    leaveFamily()
+                    if (hadFamily) _familyNotice.value = "Ya no estás en ninguna familia"
                 }
             }
         return _families.value
@@ -1498,7 +1498,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             onConnectionChange = {},
             onPresenceUpdate = { online -> whileOpen { _onlineUserIds.value = online } },
             onInboxPing = { ping -> whileOpen { handlePrivateInboxPing(ping) } },
-            onActivityPing = { ping -> whileOpen { handleActivityPing(ping) } }
+            onActivityPing = { ping -> whileOpen { handleActivityPing(ping) } },
+            // Puede que ya no esté en la familia: si es así, se pasa a la que le quede
+            onRejected = { whileOpen { loadFamilyInfo() } }
         )
     }
 

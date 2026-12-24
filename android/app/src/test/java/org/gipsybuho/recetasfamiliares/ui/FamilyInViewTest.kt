@@ -73,12 +73,13 @@ class FamilyInViewTest {
         val inbox: (PrivateInboxPingDto) -> Unit,
         val privateMessage: (PrivateMessageDto) -> Unit,
         val activity: (FamilyActivityPingDto) -> Unit,
+        val rejected: () -> Unit,
         val socket: ChatSocket
     )
     private val opened = mutableListOf<Opened>()
     private val chat = spyk(ChatRepository(api, mockk(relaxed = true), session, { "https://recetas.test/" })) {
-        every { openRealtime(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
-            mockk<ChatSocket>(relaxed = true).also { opened += Opened(arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6), arg(7), it) }
+        every { openRealtime(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            mockk<ChatSocket>(relaxed = true).also { opened += Opened(arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6), arg(7), arg(8), it) }
         }
     }
     private val container = mockk<AppContainer>(relaxed = true) {
@@ -133,6 +134,53 @@ class FamilyInViewTest {
             api.removeMember(B, any())
         }
         assertEquals("La lista de la otra familia no cambia", listOf(ANA_IN_B), viewModel.familyMembers.value)
+    }
+
+    @Test
+    fun `si el servidor corta el chat por una expulsion se pasa a la familia que queda`() = test {
+        coEvery { api.families() } returns listOf(FamilyDto(id = B, name = "Los López", role = "MEMBER"))
+        viewModel.startChatBadge()
+
+        opened.single().rejected()
+        runCurrent()
+
+        assertEquals(B, activeFamily.value)
+        assertEquals("Se escucha a la familia nueva", listOf(A, B), opened.map { it.family })
+        verify { opened.first().socket.disconnect() }
+        assertEquals("Ya no estás en la familia que veías. Ahora ves Los López", viewModel.familyNotice.value)
+    }
+
+    @Test
+    fun `si no queda ninguna familia se cierran los chats y se avisa una vez`() = test {
+        coEvery { api.families() } returns listOf(FamilyDto(id = A, name = "Los García", role = "MEMBER"))
+        viewModel.loadFamilyInfo()
+        viewModel.startChatBadge()
+        viewModel.openChat()
+        runCurrent()
+        coEvery { api.families() } returns emptyList()
+
+        opened.first().rejected()
+        runCurrent()
+
+        opened.forEach { verify { it.socket.disconnect() } }
+        opened.last().connected(true)
+        assertEquals("El chat ya no escucha", false, viewModel.chatConnected.value)
+        assertEquals("Ya no estás en ninguna familia", viewModel.familyNotice.value)
+        viewModel.familyNoticeShown("Ya no estás en ninguna familia")
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        assertNull(viewModel.familyNotice.value)
+    }
+
+    @Test
+    fun `un corte de una conexion ya cerrada no consulta las familias`() = test {
+        viewModel.startChatBadge()
+        viewModel.stopChatBadge()
+
+        opened.single().rejected()
+        runCurrent()
+
+        coVerify(exactly = 0) { api.families() }
     }
 
     @Test
