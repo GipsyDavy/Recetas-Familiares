@@ -170,8 +170,8 @@ public class ChatRepository {
         return session.getUserId();
     }
 
-    public ChatDtos.ChatHistory loadHistory(String before, int limit) throws ApiException {
-        String family = requireFamily();
+    public ChatDtos.ChatHistory loadHistory(AppSession.Scope scope, String before, int limit) throws ApiException {
+        String family = scope.requireFamily();
         StringBuilder path = new StringBuilder("api/v1/families/")
                 .append(family)
                 .append("/chat/messages?limit=")
@@ -179,37 +179,37 @@ public class ChatRepository {
         if (before != null && !before.isBlank()) {
             path.append("&before=").append(before.trim());
         }
-        return api.get(path.toString(), ChatDtos.ChatHistory.class);
+        return api.as(scope).get(path.toString(), ChatDtos.ChatHistory.class);
     }
 
-    public ChatDtos.ChatMessage send(String body) throws ApiException {
-        String family = requireFamily();
+    public ChatDtos.ChatMessage send(AppSession.Scope scope, String body) throws ApiException {
+        String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (text.isEmpty()) {
-            throw new IllegalArgumentException("El mensaje no puede estar vacio");
+            throw new IllegalArgumentException("El mensaje no puede estar vacío");
         }
         if (text.length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("El mensaje es demasiado largo");
         }
         var request = new ChatDtos.SendChatMessageRequest(UUID.randomUUID().toString(), text);
-        return api.post("api/v1/families/" + family + "/chat/messages", request, ChatDtos.ChatMessage.class);
+        return api.as(scope).post("api/v1/families/" + family + "/chat/messages", request, ChatDtos.ChatMessage.class);
     }
 
-    public ChatDtos.ChatMessage sendImage(String body, File image) throws ApiException {
-        String family = requireFamily();
+    public ChatDtos.ChatMessage sendImage(AppSession.Scope scope, String body, File image) throws ApiException {
+        String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (text.length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("El mensaje es demasiado largo");
         }
         if (image == null || !image.isFile()) {
-            throw new IllegalArgumentException("Selecciona una imagen valida");
+            throw new IllegalArgumentException("Selecciona una imagen válida");
         }
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("id", UUID.randomUUID().toString());
         if (!text.isEmpty()) {
             fields.put("body", text);
         }
-        return api.postMultipart(
+        return api.as(scope).postMultipart(
                 "api/v1/families/" + family + "/chat/messages/images",
                 fields,
                 List.of(image),
@@ -217,38 +217,38 @@ public class ChatRepository {
                 ChatDtos.ChatMessage.class);
     }
 
-    public ChatDtos.ChatMessage edit(String messageId, String body) throws ApiException {
-        String family = requireFamily();
+    public ChatDtos.ChatMessage edit(AppSession.Scope scope, String messageId, String body) throws ApiException {
+        String family = scope.requireFamily();
         String text = body == null ? "" : body.trim();
         if (messageId == null || messageId.isBlank()) {
-            throw new IllegalArgumentException("Mensaje no valido");
+            throw new IllegalArgumentException("Mensaje no válido");
         }
         if (text.isEmpty()) {
-            throw new IllegalArgumentException("El mensaje no puede estar vacio");
+            throw new IllegalArgumentException("El mensaje no puede estar vacío");
         }
         if (text.length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("El mensaje es demasiado largo");
         }
         var request = new ChatDtos.EditChatMessageRequest(text);
-        return api.put("api/v1/families/" + family + "/chat/messages/" + messageId.trim(),
+        return api.as(scope).put("api/v1/families/" + family + "/chat/messages/" + messageId.trim(),
                 request, ChatDtos.ChatMessage.class);
     }
 
-    public ChatDtos.ChatMessage delete(String messageId) throws ApiException {
-        String family = requireFamily();
+    public ChatDtos.ChatMessage delete(AppSession.Scope scope, String messageId) throws ApiException {
+        String family = scope.requireFamily();
         if (messageId == null || messageId.isBlank()) {
-            throw new IllegalArgumentException("Mensaje no valido");
+            throw new IllegalArgumentException("Mensaje no válido");
         }
-        return api.delete("api/v1/families/" + family + "/chat/messages/" + messageId.trim(),
+        return api.as(scope).delete("api/v1/families/" + family + "/chat/messages/" + messageId.trim(),
                 ChatDtos.ChatMessage.class);
     }
 
-    public void clear() throws ApiException {
-        api.post("api/v1/families/" + requireFamily() + "/chat/clear", "{}", Void.class);
+    public void clear(AppSession.Scope scope) throws ApiException {
+        api.as(scope).post("api/v1/families/" + scope.requireFamily() + "/chat/clear", "{}", Void.class);
     }
 
-    public ChatDtos.ChatExport export() throws ApiException {
-        return api.get("api/v1/families/" + requireFamily() + "/chat/export", ChatDtos.ChatExport.class);
+    public ChatDtos.ChatExport export(AppSession.Scope scope) throws ApiException {
+        return api.as(scope).get("api/v1/families/" + scope.requireFamily() + "/chat/export", ChatDtos.ChatExport.class);
     }
 
     /**
@@ -275,16 +275,11 @@ public class ChatRepository {
                 this::handleInboxPing,
                 this::handlePrivateMessage,
                 this::handleActivityPing);
+        if (activeConversationId != null) {
+            socket.subscribeConversation(activeConversationId); // se abrió antes de haber conexión
+        }
         socket.connect();
         this.activeSocket = socket;
         return socket;
-    }
-
-    private String requireFamily() {
-        String family = familyId();
-        if (family == null || family.isBlank()) {
-            throw new IllegalStateException("No hay familia en la sesion");
-        }
-        return family;
     }
 }

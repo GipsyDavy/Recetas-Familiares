@@ -25,6 +25,8 @@ public class ApiClient {
     // Separate client for token refresh — avoids authenticator recursion
     private final OkHttpClient refreshClient;
     private final Object refreshLock = new Object();
+    /** Null en el cliente general, que usa siempre la cuenta de ahora. */
+    private final AppSession.Scope scope;
 
     public ApiClient(AppSession session) {
         this(session, ServerConfig::getBaseUrl);
@@ -38,6 +40,7 @@ public class ApiClient {
         this.session = session;
         this.gson = new GsonBuilder().create();
         this.baseUrlSupplier = baseUrlSupplier;
+        this.scope = null;
         this.refreshClient = new OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
@@ -49,12 +52,24 @@ public class ApiClient {
                 .build();
     }
 
+    private ApiClient(ApiClient other, AppSession.Scope scope) {
+        this.session = other.session;
+        this.gson = other.gson;
+        this.baseUrlSupplier = other.baseUrlSupplier;
+        this.refreshClient = other.refreshClient;
+        this.client = other.client;
+        this.scope = scope;
+    }
+
+    /** Las mismas llamadas, solo con la cuenta que empezó: si ya ha salido, fallan con 401 sin enviar nada. */
+    public ApiClient as(AppSession.Scope scope) {
+        return new ApiClient(this, scope);
+    }
+
     // ── HTTP primitives ───────────────────────────────────────────────────────
 
     public <T> T get(String path, Class<T> responseType) throws ApiException {
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .get()
                 .build();
         return execute(request, responseType);
@@ -75,9 +90,7 @@ public class ApiClient {
 
     public <T> T post(String path, Object body, Class<T> responseType) throws ApiException {
         RequestBody rb = RequestBody.create(gson.toJson(body), JSON);
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .post(rb)
                 .build();
         return execute(request, responseType);
@@ -94,9 +107,7 @@ public class ApiClient {
 
     public <T> T put(String path, Object body, Class<T> responseType) throws ApiException {
         RequestBody rb = RequestBody.create(gson.toJson(body), JSON);
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .put(rb)
                 .build();
         return execute(request, responseType);
@@ -104,18 +115,14 @@ public class ApiClient {
 
     public void put(String path, Object body) throws ApiException {
         RequestBody rb = RequestBody.create(gson.toJson(body), JSON);
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .put(rb)
                 .build();
         executeVoid(request);
     }
 
     public void delete(String path) throws ApiException {
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .delete()
                 .build();
         executeVoid(request);
@@ -124,18 +131,14 @@ public class ApiClient {
     /** DELETE con body JSON (p. ej. borrado de cuenta que exige password actual). */
     public void deleteWithBody(String path, Object body) throws ApiException {
         RequestBody rb = RequestBody.create(gson.toJson(body), JSON);
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .delete(rb)
                 .build();
         executeVoid(request);
     }
 
     public <T> T delete(String path, Class<T> responseType) throws ApiException {
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .delete()
                 .build();
         return execute(request, responseType);
@@ -147,9 +150,7 @@ public class ApiClient {
                 .setType(MultipartBody.FORM)
                 .addFormDataPart(partName, file.getName(), fileBody)
                 .build();
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .post(multipart)
                 .build();
         return execute(request, responseType);
@@ -179,9 +180,7 @@ public class ApiClient {
                 multipart.addFormDataPart(partName, file.getName(), fileBody);
             }
         }
-        Request request = new Request.Builder()
-                .url(url(path))
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = authorized(path)
                 .post(multipart.build())
                 .build();
         return execute(request, responseType);
@@ -203,7 +202,7 @@ public class ApiClient {
         HttpUrl requested = normalizeBackendImageUrl(absoluteUrl);
         Request.Builder builder = new Request.Builder().url(requested != null ? requested.toString() : absoluteUrl).get();
         if (requested != null && isApiOrigin(requested)) {
-            builder.header("Authorization", "Bearer " + session.getAccessToken());
+            builder.tag(AppSession.Scope.class, session.scope()).header("Authorization", "Bearer " + session.getAccessToken());
         }
         try (Response response = client.newCall(builder.build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
@@ -261,15 +260,30 @@ public class ApiClient {
         }
     }
 
+    /** La petición lleva con qué cuenta se hizo: {@link #authenticate} no la repite con otra. */
+    private Request.Builder authorized(String path) throws ApiException {
+        AppSession.Scope who = scope != null ? scope : session.scope();
+        String token = session.accessTokenOf(who);
+        if (scope != null && token == null) {
+            throw new ApiException(401, "La sesión que empezó la petición ya se ha cerrado");
+        }
+        return new Request.Builder()
+                .url(url(path))
+                .tag(AppSession.Scope.class, who)
+                .header("Authorization", "Bearer " + token);
+    }
+
     /** OkHttp Authenticator — called automatically on 401. */
     private Request authenticate(Route route, Response response) throws IOException {
         // Nunca responder con credenciales a un 401 de un host ajeno al API
         if (!isApiOrigin(response.request().url())) {
             return null;
         }
+        AppSession.Scope tagged = response.request().tag(AppSession.Scope.class);
+        AppSession.Scope who = tagged != null ? tagged : session.scope();
         // Prevent infinite retry loops
         if (responseCount(response) >= 2) {
-            session.clear();
+            session.clear(who);
             return null;
         }
         // Single-flight: el backend rota el refresh token de forma atomica
@@ -280,15 +294,18 @@ public class ApiClient {
         String failedToken = failedAuth != null && failedAuth.startsWith("Bearer ")
                 ? failedAuth.substring(7) : null;
         synchronized (refreshLock) {
-            String current = session.getAccessToken();
+            if (!session.isCurrent(who)) {
+                return null; // ya ha entrado otra persona: no se repite con su cuenta
+            }
+            String current = session.accessTokenOf(who);
             if (current != null && !current.isBlank() && !current.equals(failedToken)) {
                 return response.request().newBuilder()
                         .header("Authorization", "Bearer " + current)
                         .build();
             }
-            String refreshToken = session.getRefreshToken();
+            String refreshToken = session.refreshTokenOf(who);
             if (refreshToken == null || refreshToken.isBlank()) {
-                session.clear();
+                session.clear(who);
                 return null;
             }
 
@@ -302,11 +319,13 @@ public class ApiClient {
 
             try (Response refreshResponse = refreshClient.newCall(refreshRequest).execute()) {
                 if (!refreshResponse.isSuccessful() || refreshResponse.body() == null) {
-                    session.clear();
+                    session.clear(who);
                     return null;
                 }
                 AuthDtos.AuthResponse authResp = gson.fromJson(refreshResponse.body().string(), AuthDtos.AuthResponse.class);
-                session.setTokens(authResp.accessToken(), authResp.refreshToken());
+                if (!session.renewTokens(who, authResp.accessToken(), authResp.refreshToken())) {
+                    return null;
+                }
                 return response.request().newBuilder()
                         .header("Authorization", "Bearer " + authResp.accessToken())
                         .build();

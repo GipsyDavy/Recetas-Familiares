@@ -626,7 +626,7 @@ public class RecipeDetailView extends StackPane {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Añadir foto");
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Imágenes", "*.jpg", "*.jpeg", "*.png")
+                new FileChooser.ExtensionFilter("Imágenes (JPG, PNG, WebP)", "*.jpg", "*.jpeg", "*.png", "*.webp")
         );
         File file = chooser.showOpenDialog(getScene().getWindow());
         if (file == null) return;
@@ -646,7 +646,7 @@ public class RecipeDetailView extends StackPane {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     addPhotoItem.setDisable(false);
-                    photosStatusLabel.setText("No se ha podido subir la foto. " + UserText.error(ex));
+                    photosStatusLabel.setText("No se ha podido subir la foto. " + UserText.imageError(ex));
                 });
             }
         });
@@ -1266,6 +1266,7 @@ public class RecipeDetailView extends StackPane {
     private String contentType(File file) {
         String name = file.getName().toLowerCase();
         if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".webp")) return "image/webp";
         if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
         return "application/octet-stream";
     }

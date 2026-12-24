@@ -109,8 +109,12 @@ public class FamilyRepository {
      * persists it in the session. Defaults to MEMBER on any error (fail-safe).
      */
     public void detectAndSaveRole() {
+        AppSession.Scope who = session.scope();
         try {
             FamilyDtos.FamilyResponse[] families = loadMyFamilies();
+            if (!session.isCurrent(who)) {
+                return; // el rol es de quien ya ha salido
+            }
             String activeFamilyId = session.getFamilyId();
             FamilyRole role = FamilyRole.MEMBER;
             FamilyDtos.FamilyResponse active = null;
@@ -135,7 +139,7 @@ public class FamilyRepository {
             }
             session.setFamilyRole(role);
         } catch (Exception ex) {
-            if (session.getFamilyRole() == null) {
+            if (session.isCurrent(who) && session.getFamilyRole() == null) {
                 session.setFamilyRole(FamilyRole.MEMBER);
             }
         }

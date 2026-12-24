@@ -112,9 +112,7 @@ public class ProfileView extends ScrollPane {
         changeFamilyPhotoBtn.getStyleClass().add("text-button");
         changeFamilyPhotoBtn.setMinWidth(Region.USE_PREF_SIZE);
         changeFamilyPhotoBtn.setOnAction(e -> chooseAndUploadFamilyAvatar());
-        boolean isAdmin = context.getSession().isAdmin();
-        changeFamilyPhotoBtn.setVisible(isAdmin);
-        changeFamilyPhotoBtn.setManaged(isAdmin);
+        showRole();
 
         HBox familyRow = new HBox(14, familyAvatarSlot, familyDetails, changeFamilyPhotoBtn);
         familyRow.setAlignment(Pos.CENTER_LEFT);
@@ -168,6 +166,14 @@ public class ProfileView extends ScrollPane {
     }
 
     // ── Data ──────────────────────────────────────────────────────────────────
+
+    /** Solo quien administra la familia puede cambiar su foto. */
+    public void showRole() {
+        boolean isAdmin = context.getSession().isAdmin();
+        changeFamilyPhotoBtn.setVisible(isAdmin);
+        changeFamilyPhotoBtn.setManaged(isAdmin);
+        updateRoleBadge(null);
+    }
 
     public void refresh() {
         String displayName = context.getSession().getDisplayName();
@@ -386,7 +392,7 @@ public class ProfileView extends ScrollPane {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     changeFamilyPhotoBtn.setDisable(false);
-                    onStatus.accept("No se pudo actualizar la imagen del grupo.");
+                    onStatus.accept("No se ha podido subir la imagen del grupo. " + UserText.imageError(ex));
                 });
             }
         });
@@ -539,7 +545,7 @@ public class ProfileView extends ScrollPane {
                     onStatus.accept("Foto de perfil actualizada");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se ha podido subir la foto. " + UserText.error(ex)));
+                Platform.runLater(() -> onStatus.accept("No se ha podido subir la foto. " + UserText.imageError(ex)));
             }
         });
     }

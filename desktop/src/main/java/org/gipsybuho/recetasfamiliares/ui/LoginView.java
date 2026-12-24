@@ -14,6 +14,7 @@ import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.ServerConfig;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 public class LoginView extends ScrollPane {
 
@@ -246,7 +247,7 @@ public class LoginView extends ScrollPane {
                 ServerConfig.saveUserBaseUrl(serverUrlField.getText());
                 serverUrlField.setText(ServerConfig.getBaseUrl());
             } catch (IllegalArgumentException ex) {
-                showError("La dirección del servidor no es válida.");
+                showError(UserText.error(ex));
                 return;
             }
         }
@@ -285,8 +286,8 @@ public class LoginView extends ScrollPane {
 
     private String errorMessage(Exception ex, boolean createAccount) {
         if (ex instanceof ApiException apiEx) {
-            if (apiEx.getHttpStatus() == 0) {
-                return "No se pudo conectar con el backend.";
+            if (apiEx.getHttpStatus() == 0 || apiEx.getHttpStatus() == 429) {
+                return UserText.error(ex);
             }
             if (apiEx.getHttpStatus() == 409) {
                 return "Ese correo ya está registrado.";

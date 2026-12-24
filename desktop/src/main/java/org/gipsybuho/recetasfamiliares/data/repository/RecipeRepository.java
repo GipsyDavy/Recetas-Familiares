@@ -150,10 +150,10 @@ public class RecipeRepository {
     /** Copia atomica en backend: cabecera, ingredientes, pasos y fotos (POST /copy). */
     public RecipeDtos.RecipeDto copyToFamily(RecipeDtos.RecipeDto source, String targetFamilyId) throws ApiException {
         if (source == null) {
-            throw new IllegalArgumentException("Receta no valida");
+            throw new IllegalArgumentException("Receta no válida");
         }
         if (targetFamilyId == null || targetFamilyId.isBlank()) {
-            throw new IllegalArgumentException("Familia destino no valida");
+            throw new IllegalArgumentException("Familia de destino no válida");
         }
         String sourceFamilyId = source.familyId() != null && !source.familyId().isBlank()
                 ? source.familyId()

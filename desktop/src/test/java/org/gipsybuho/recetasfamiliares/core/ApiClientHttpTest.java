@@ -106,6 +106,32 @@ class ApiClientHttpTest {
         assertEquals("/api/v1/auth/refresh", server.takeRequest().getPath());
     }
 
+    /** Renovar tarda: si entretanto se ha salido y ha entrado otra persona, ni se le cambia la sesión ni se le cierra. */
+    @Test
+    void renovarLaSesionDeAntesNoTocaLaDeAhora() {
+        for (MockResponse answer : new MockResponse[]{new MockResponse().setResponseCode(401),
+                jsonResponse("{\"accessToken\": \"nuevo-ana\", \"refreshToken\": \"nuevo-ana\"}")}) {
+            session.clear();
+            session.setTokens("token-ana", "refresh-ana");
+            server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (!"/api/v1/auth/refresh".equals(request.getPath())) {
+                        return new MockResponse().setResponseCode(401);
+                    }
+                    session.clear();
+                    session.setTokens("token-berta", "refresh-berta");
+                    return answer;
+                }
+            });
+
+            assertThrows(ApiException.class, () -> client.get("api/v1/recipes", RecipeDtos.RecipePageResponse.class));
+
+            assertEquals("token-berta", session.getAccessToken());
+            assertEquals("refresh-berta", session.getRefreshToken());
+        }
+    }
+
     @Test
     void fetchImageSoloEnviaAuthorizationAlOrigenDelApi() throws Exception {
         session.setTokens("access-token", "refresh-token");

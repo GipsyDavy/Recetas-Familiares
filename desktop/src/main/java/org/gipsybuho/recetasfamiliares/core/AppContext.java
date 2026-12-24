@@ -49,7 +49,7 @@ public final class AppContext {
         favoriteRepository = new FavoriteRepository(apiClient, session);
         noteRepository = new NoteRepository(apiClient, session);
         chatRepository = new ChatRepository(apiClient, session);
-        privateChatRepository = new PrivateChatRepository(apiClient, session);
+        privateChatRepository = new PrivateChatRepository(apiClient);
         syncRepository = new SyncRepository(apiClient, session, recipeRepository, stockRepository,
                 menuRepository, shoppingListRepository, favoriteRepository, noteRepository);
     }

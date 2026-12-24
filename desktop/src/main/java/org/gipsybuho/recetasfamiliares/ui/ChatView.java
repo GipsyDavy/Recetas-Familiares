@@ -1,5 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
@@ -30,10 +32,14 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ChatSocket;
 import org.gipsybuho.recetasfamiliares.api.dto.ChatDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository;
+import org.gipsybuho.recetasfamiliares.ui.state.ChatLog;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -46,8 +52,11 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -82,22 +91,36 @@ public class ChatView extends VBox {
     private final Label charCounter = new Label();
 
     // Estado en orden ascendente (el mas antiguo primero) para renderizar arriba->abajo.
-    private final List<ChatDtos.ChatMessage> messages = new ArrayList<>();
+    private final ChatLog<ChatDtos.ChatMessage> log = ChatLog.family();
 
     private ChatSocket socket;
+    private boolean starting = false;
+    private boolean closed = false; // esta vista ya no se usa: la sustituye otra
     private boolean connected = false;
-    private boolean loading = false;
     private boolean sending = false;
     private boolean hasMoreOlder = false;
     private String nextBefore = null;
     private boolean viewActive = false;
-    private int unreadCount = 0;
+    private final Set<String> unread = new HashSet<>();
+    /** Llegados sin saber aún quién es la persona: contarlos ya contaría los suyos. */
+    private final Set<String> undecided = new LinkedHashSet<>();
+    private boolean askingWho = false;
+    private final PauseTransition whoRetry = new PauseTransition(Duration.seconds(10));
     private java.util.function.IntConsumer unreadListener;
+    private final PauseTransition retry = new PauseTransition(Duration.seconds(10));
+    private boolean loadFailed = false;
     private String myUserId;
+    /** Cambia con cada letra: solo se vacía el campo si nadie ha escrito desde que se envió. */
+    private Object draft = new Object();
 
     public ChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
-        this.onStatus = onStatus;
+        AppSession.Scope mine = context.getSession().scope();
+        this.onStatus = text -> { // lo que acaba tras salir no se le cuenta a la persona siguiente
+            if (context.getSession().isCurrent(mine)) {
+                onStatus.accept(text);
+            }
+        };
         this.myUserId = context.getChatRepository().myUserId();
         build();
     }
@@ -105,6 +128,8 @@ public class ChatView extends VBox {
     // ── Build ────────────────────────────────────────────────────────────────
 
     private void build() {
+        retry.setOnFinished(e -> loadInitialHistory());
+        whoRetry.setOnFinished(e -> askWho());
         getStyleClass().add("chat-view");
         setPadding(new Insets(24));
         setSpacing(0);
@@ -122,7 +147,7 @@ public class ChatView extends VBox {
         menu.getStyleClass().add("action-button-secondary");
         MenuItem exportItem = new MenuItem("Exportar chat");
         exportItem.setOnAction(e -> exportChat());
-        MenuItem clearItem = new MenuItem("Borrar chat para mi");
+        MenuItem clearItem = new MenuItem("Borrar chat para mí");
         clearItem.setOnAction(e -> confirmClear());
         menu.getItems().addAll(exportItem, clearItem);
 
@@ -163,7 +188,10 @@ public class ChatView extends VBox {
         input.getStyleClass().add("chat-input");
         HBox.setHgrow(input, Priority.ALWAYS);
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::handleInputKey);
-        input.textProperty().addListener((obs, old, val) -> updateCharCounter(val));
+        input.textProperty().addListener((obs, old, val) -> {
+            draft = new Object();
+            updateCharCounter(val);
+        });
 
         attachBtn.getStyleClass().add("action-button-secondary");
         attachBtn.setOnAction(e -> chooseAndSendImage());
@@ -188,7 +216,7 @@ public class ChatView extends VBox {
 
     private Label buildEmptyState() {
         Label label = new Label(
-                "Aun no hay mensajes. Este es el chat privado de tu familia: "
+                "Aún no hay mensajes. Este es el chat privado de tu familia: "
                         + "escribe el primero para coordinar la cocina.");
         label.getStyleClass().add("chat-empty");
         label.setWrapText(true);
@@ -213,16 +241,21 @@ public class ChatView extends VBox {
      * poder contar mensajes no leidos y avisar en la sidebar.
      */
     public void startRealtime() {
-        if (socket != null) {
+        if (socket != null || starting || closed) {
             return;
         }
+        starting = true;
         setConnected(false);
         ensureUserIdThen(() -> {
+            starting = false;
+            if (closed) {
+                return;
+            }
             socket = context.getChatRepository().openRealtime(
                     message -> Platform.runLater(() -> onRealtimeMessage(message)),
                     isConnected -> Platform.runLater(() -> setConnected(isConnected)));
             if (socket == null) {
-                statusLabel.setText("Sin familia en la sesion");
+                statusLabel.setText("Sin familia en la sesión");
             }
             loadInitialHistory();
         });
@@ -233,15 +266,22 @@ public class ChatView extends VBox {
         viewActive = false;
     }
 
-    /** Cierra la conexion en tiempo real (logout o cierre de la aplicacion). */
+    /** Cierra la conexión en tiempo real al sustituir esta vista o salir. Lo que falte por llegar ya no pide nada. */
     public void shutdown() {
+        closed = true;
+        log.stopLoading();
         if (socket != null) {
             socket.disconnect();
             socket = null;
         }
+        retry.stop();
         setConnected(false);
         viewActive = false;
         resetUnread();
+        log.clear();
+        renderMessages();
+        input.clear();
+        input.setDisable(true);
     }
 
     /** Listener del contador de mensajes no leidos (badge de la sidebar). */
@@ -250,20 +290,83 @@ public class ChatView extends VBox {
     }
 
     private void resetUnread() {
-        if (unreadCount != 0) {
-            unreadCount = 0;
+        undecided.clear();
+        whoRetry.stop();
+        if (!unread.isEmpty()) {
+            unread.clear();
             notifyUnread();
+        }
+    }
+
+    /** Deja de contar lo que ya no se puede leer: lo eliminado y lo de antes de vaciar el chat, que puede llegar tarde. */
+    private void forgetHiddenUnread() {
+        undecided.removeIf(this::isGone);
+        if (unread.removeIf(this::isGone)) {
+            notifyUnread();
+        }
+    }
+
+    /** Mientras se vuelve a cargar tras vaciar, lo que no está puede ser posterior: aún no se sabe. */
+    private boolean isGone(String messageId) {
+        ChatDtos.ChatMessage message = log.latest(messageId);
+        return message == null ? log.isLoaded() : message.deleted();
+    }
+
+    /** Lo nuevo de otros miembros, si no se está mirando el chat. */
+    private void countUnread(List<ChatDtos.ChatMessage> messages) {
+        if (viewActive || closed || messages.isEmpty()) {
+            return;
+        }
+        if (!knowsMyself()) {
+            messages.forEach(message -> undecided.add(message.id())); // hasta saber si son propios
+            askWho();
+            return;
+        }
+        boolean added = false;
+        for (ChatDtos.ChatMessage message : messages) {
+            if (!message.deleted() && !isMine(message)) {
+                added |= unread.add(message.id());
+            }
+        }
+        if (added) {
+            notifyUnread();
+        }
+    }
+
+    /** Una consulta cada vez, y con espera si la anterior ha fallado. */
+    private void askWho() {
+        if (askingWho || whoRetry.getStatus() == Animation.Status.RUNNING || undecided.isEmpty() || closed) {
+            return;
+        }
+        askingWho = true;
+        ensureUserIdThen(this::countUndecided);
+    }
+
+    /** Los que se han visto, o ya no se pueden leer, han salido de la espera. Si no se ha podido saber, se repite. */
+    private void countUndecided() {
+        askingWho = false;
+        if (knowsMyself()) {
+            List<ChatDtos.ChatMessage> messages =
+                    undecided.stream().map(log::latest).filter(Objects::nonNull).toList();
+            messages.forEach(message -> undecided.remove(message.id())); // los demás esperan al historial
+            countUnread(messages);
+        } else if (!undecided.isEmpty() && !closed) {
+            whoRetry.playFromStart();
         }
     }
 
     private void notifyUnread() {
         if (unreadListener != null) {
-            unreadListener.accept(unreadCount);
+            unreadListener.accept(unread.size());
         }
     }
 
+    private boolean knowsMyself() {
+        return myUserId != null && !myUserId.isBlank();
+    }
+
     private void ensureUserIdThen(Runnable afterReady) {
-        if (myUserId != null && !myUserId.isBlank()) {
+        if (knowsMyself()) {
             afterReady.run();
             return;
         }
@@ -279,7 +382,7 @@ public class ChatView extends VBox {
                 if (finalResolved != null) {
                     myUserId = finalResolved;
                     // Si ya hubiera mensajes pintados, recolocar burbujas propias.
-                    if (!messages.isEmpty()) {
+                    if (!log.messages().isEmpty()) {
                         renderMessages();
                     }
                 }
@@ -291,72 +394,95 @@ public class ChatView extends VBox {
     // ── Carga de historial ─────────────────────────────────────────────────────
 
     private void loadInitialHistory() {
-        if (loading) {
+        Object asked = closed ? null : log.startLoading();
+        if (asked == null) {
             return;
         }
-        loading = true;
+        retry.stop();
         statusLabel.setText("Cargando...");
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatHistory page =
-                        context.getChatRepository().loadHistory(null, ChatRepository.PAGE_SIZE);
+                        context.getChatRepository().loadHistory(scope, null, ChatRepository.PAGE_SIZE);
                 Platform.runLater(() -> {
-                    loading = false;
-                    messages.clear();
-                    // items viene descendente: se invierte a ascendente para mostrar.
+                    boolean follow = !log.isLoaded() || scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
                     List<ChatDtos.ChatMessage> items = page.items() != null ? page.items() : List.of();
-                    for (int i = items.size() - 1; i >= 0; i--) {
-                        upsertAscending(items.get(i));
+                    List<ChatDtos.ChatMessage> newOnes = log.newOnes(items);
+                    if (!log.finishLoading(asked, items, page.hasMore())) {
+                        return;
                     }
+                    loadFailed = false;
+                    forgetHiddenUnread();
+                    countUnread(newOnes); // el historial puede adelantarse al aviso
+                    askWho(); // y resolver lo que esperaba a esta carga
                     hasMoreOlder = page.hasMore();
                     nextBefore = page.nextBefore();
                     updateLoadOlderBtn();
                     renderMessages();
                     updateStatusLabel();
-                    scrollToBottom();
+                    if (follow) {
+                        scrollToBottom();
+                    }
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    loading = false;
-                    statusLabel.setText("Error al cargar el chat");
-                    onStatus.accept("No se pudo cargar el chat: " + ex.getMessage());
+                    if (!log.failLoading(asked)) {
+                        return;
+                    }
+                    statusLabel.setText("No se ha podido cargar el chat");
+                    if (!loadFailed) { // se dice una vez, no en cada intento
+                        onStatus.accept("No se ha podido cargar el chat. " + UserText.error(ex));
+                    }
+                    loadFailed = true;
+                    if (socket != null) {
+                        retry.playFromStart();
+                    }
                 });
             }
         });
     }
 
+    /** Ha llegado algo que solo el servidor sabe si se ve. */
+    private void askIfNeeded() {
+        if (log.needsHistory()) {
+            loadInitialHistory();
+        }
+    }
+
     private void loadOlder() {
-        if (loading || !hasMoreOlder || nextBefore == null) {
+        Object asked = !hasMoreOlder || nextBefore == null ? null : log.startLoading();
+        if (asked == null) {
             return;
         }
-        loading = true;
         loadOlderBtn.setDisable(true);
         final String before = nextBefore;
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatHistory page =
-                        context.getChatRepository().loadHistory(before, ChatRepository.PAGE_SIZE);
+                        context.getChatRepository().loadHistory(scope, before, ChatRepository.PAGE_SIZE);
                 Platform.runLater(() -> {
-                    loading = false;
-                    loadOlderBtn.setDisable(false);
-                    List<ChatDtos.ChatMessage> items = page.items() != null ? page.items() : List.of();
-                    boolean changed = false;
-                    for (int i = items.size() - 1; i >= 0; i--) {
-                        changed |= upsertAscending(items.get(i));
+                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), page.hasMore())) {
+                        return;
                     }
+                    loadOlderBtn.setDisable(false);
+                    forgetHiddenUnread();
                     hasMoreOlder = page.hasMore();
                     nextBefore = page.nextBefore();
                     updateLoadOlderBtn();
-                    if (changed) {
-                        renderMessages();
-                    }
+                    renderMessages();
                     updateStatusLabel();
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    loading = false;
+                    if (!log.failLoading(asked)) {
+                        return;
+                    }
                     loadOlderBtn.setDisable(false);
-                    onStatus.accept("No se pudieron cargar mensajes anteriores.");
+                    onStatus.accept("No se han podido cargar los mensajes anteriores. " + UserText.error(ex));
                 });
             }
         });
@@ -365,18 +491,19 @@ public class ChatView extends VBox {
     // ── Tiempo real ─────────────────────────────────────────────────────────────
 
     private void onRealtimeMessage(ChatDtos.ChatMessage message) {
-        if (message == null || message.id() == null) {
+        if (closed || message == null || message.id() == null) {
             return;
         }
         // Solo cuentan como no leidos los mensajes NUEVOS de otros miembros
         // recibidos con la vista oculta (las ediciones/borrados reutilizan id).
-        boolean isNew = messages.stream().noneMatch(m -> message.id().equals(m.id()));
-        if (isNew && !viewActive && !message.deleted() && !isMine(message)) {
-            unreadCount++;
-            notifyUnread();
+        boolean isNew = log.isNew(message);
+        boolean changed = log.receive(message);
+        if (isNew) {
+            countUnread(List.of(message));
         }
+        forgetHiddenUnread(); // puede ser el aviso de que se ha eliminado
         boolean nearBottom = scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
-        if (upsertAscending(message)) {
+        if (changed) {
             renderMessages();
             updateStatusLabel();
             boolean mine = isMine(message);
@@ -384,29 +511,7 @@ public class ChatView extends VBox {
                 scrollToBottom();
             }
         }
-    }
-
-    /** Inserta o reemplaza por id y mantiene orden cronologico ascendente. */
-    private boolean upsertAscending(ChatDtos.ChatMessage message) {
-        if (message == null || message.id() == null) {
-            return false;
-        }
-        for (int i = 0; i < messages.size(); i++) {
-            if (message.id().equals(messages.get(i).id())) {
-                messages.set(i, message);
-                sortMessages();
-                return true;
-            }
-        }
-        messages.add(message);
-        sortMessages();
-        return true;
-    }
-
-    private void sortMessages() {
-        messages.sort(Comparator
-                .comparing(ChatDtos.ChatMessage::createdAt, Comparator.nullsLast(String::compareTo))
-                .thenComparing(ChatDtos.ChatMessage::id, Comparator.nullsLast(String::compareTo)));
+        askIfNeeded();
     }
 
     // ── Envio ────────────────────────────────────────────────────────────────────
@@ -419,7 +524,7 @@ public class ChatView extends VBox {
     }
 
     private void sendMessage() {
-        if (sending) {
+        if (sending || closed) {
             return;
         }
         String text = input.getText() == null ? "" : input.getText().trim();
@@ -427,70 +532,90 @@ public class ChatView extends VBox {
             return;
         }
         if (text.length() > ChatRepository.MAX_BODY_LENGTH) {
-            onStatus.accept("El mensaje supera el limite de " + ChatRepository.MAX_BODY_LENGTH + " caracteres.");
+            onStatus.accept("El mensaje supera el límite de " + ChatRepository.MAX_BODY_LENGTH + " caracteres.");
             return;
         }
+        Object history = log.history();
+        Object sent = draft;
+        AppSession.Scope scope = context.getSession().scope();
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatMessage saved = context.getChatRepository().send(text);
+                ChatDtos.ChatMessage saved = context.getChatRepository().send(scope, text);
                 Platform.runLater(() -> {
                     setSending(false);
-                    input.clear();
+                    clearDraft(sent);
+                    if (closed) {
+                        return;
+                    }
                     // El eco por WS llegara despues; el dedupe por id evita duplicar.
-                    if (upsertAscending(saved)) {
+                    if (log.sent(history, saved)) {
                         renderMessages();
                         updateStatusLabel();
                         scrollToBottom();
                     }
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     setSending(false);
-                    onStatus.accept("No se pudo enviar el mensaje: " + ex.getMessage());
+                    onStatus.accept("No se ha podido enviar el mensaje. " + UserText.sendError(ex));
                 });
             }
         });
     }
 
     private void chooseAndSendImage() {
-        if (sending) {
+        if (sending || closed) {
             return;
         }
+        AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
+        Object sent = draft;
         String caption = input.getText() == null ? "" : input.getText().trim();
         if (caption.length() > ChatRepository.MAX_BODY_LENGTH) {
-            onStatus.accept("El mensaje supera el limite de " + ChatRepository.MAX_BODY_LENGTH + " caracteres.");
+            onStatus.accept("El mensaje supera el límite de " + ChatRepository.MAX_BODY_LENGTH + " caracteres.");
             return;
         }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Enviar imagen al chat");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
-                "Imagenes (JPG, PNG, WebP)", "*.jpg", "*.jpeg", "*.png", "*.webp"));
+                "Imágenes (JPG, PNG, WebP)", "*.jpg", "*.jpeg", "*.png", "*.webp"));
         File file = chooser.showOpenDialog(getScene().getWindow());
-        if (file == null) {
+        if (file == null || closed) {
             return;
         }
+        Object history = log.history();
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatMessage saved = context.getChatRepository().sendImage(caption, file);
+                ChatDtos.ChatMessage saved = context.getChatRepository().sendImage(scope, caption, file);
                 Platform.runLater(() -> {
                     setSending(false);
-                    input.clear();
-                    if (upsertAscending(saved)) {
+                    clearDraft(sent);
+                    if (closed) {
+                        return;
+                    }
+                    if (log.sent(history, saved)) {
                         renderMessages();
                         updateStatusLabel();
                         scrollToBottom();
                     }
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     setSending(false);
                     // Sin exponer detalles tecnicos del error al usuario.
-                    onStatus.accept("No pudimos enviar tu imagen. Comprueba que sea una foto valida e intentalo de nuevo.");
+                    onStatus.accept("No se ha podido enviar la imagen. " + UserText.imageError(ex));
                 });
             }
         });
+    }
+
+    private void clearDraft(Object sent) {
+        if (draft == sent) {
+            input.clear();
+        }
     }
 
     // ── Edicion / borrado individual ─────────────────────────────────────────────
@@ -532,17 +657,20 @@ public class ChatView extends VBox {
 
     private void editMessage(ChatDtos.ChatMessage message, String body) {
         onStatus.accept("Guardando mensaje...");
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatMessage updated = context.getChatRepository().edit(message.id(), body);
+                ChatDtos.ChatMessage updated = context.getChatRepository().edit(scope, message.id(), body);
                 Platform.runLater(() -> {
-                    upsertAscending(updated);
-                    renderMessages();
-                    updateStatusLabel();
+                    if (log.receive(updated)) {
+                        renderMessages();
+                        updateStatusLabel();
+                    }
+                    askIfNeeded();
                     onStatus.accept("Mensaje editado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo editar el mensaje."));
+                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex)));
             }
         });
     }
@@ -554,7 +682,7 @@ public class ChatView extends VBox {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Eliminar mensaje");
         confirm.setHeaderText("¿Eliminar este mensaje?");
-        confirm.setContentText("Se mostrara como mensaje eliminado para todos los miembros.");
+        confirm.setContentText("Se mostrará como mensaje eliminado para todos los miembros.");
         confirm.getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
         DialogStyler.apply(confirm);
         confirm.showAndWait().ifPresent(type -> {
@@ -566,17 +694,20 @@ public class ChatView extends VBox {
 
     private void deleteMessage(ChatDtos.ChatMessage message) {
         onStatus.accept("Eliminando mensaje...");
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatMessage updated = context.getChatRepository().delete(message.id());
+                ChatDtos.ChatMessage updated = context.getChatRepository().delete(scope, message.id());
                 Platform.runLater(() -> {
-                    upsertAscending(updated);
-                    renderMessages();
-                    updateStatusLabel();
+                    if (log.receive(updated)) {
+                        renderMessages();
+                        updateStatusLabel();
+                    }
+                    askIfNeeded();
                     onStatus.accept("Mensaje eliminado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo eliminar el mensaje."));
+                Platform.runLater(() -> onStatus.accept("No se ha podido eliminar el mensaje. " + UserText.messageError(ex)));
             }
         });
     }
@@ -585,25 +716,29 @@ public class ChatView extends VBox {
 
     private void exportChat() {
         onStatus.accept("Exportando chat...");
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
-                ChatDtos.ChatExport export = context.getChatRepository().export();
+                ChatDtos.ChatExport export = context.getChatRepository().export(scope);
                 String text = buildExportText(export);
                 Platform.runLater(() -> {
+                    if (closed) {
+                        return; // ya puede haber otra persona delante
+                    }
                     ClipboardContent content = new ClipboardContent();
                     content.putString(text);
                     Clipboard.getSystemClipboard().setContent(content);
                     onStatus.accept("Chat copiado al portapapeles ("
-                            + export.totalMessages() + " mensajes).");
+                            + UserText.count(export.totalMessages(), "mensaje", "mensajes") + ").");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo exportar el chat: " + ex.getMessage()));
+                Platform.runLater(() -> onStatus.accept("No se ha podido exportar el chat. " + UserText.error(ex)));
             }
         });
     }
 
     private String buildExportText(ChatDtos.ChatExport export) {
-        StringBuilder builder = new StringBuilder("Chat familiar - export\n\n");
+        StringBuilder builder = new StringBuilder("Chat familiar\n\n");
         if (export.messages() != null) {
             for (ChatDtos.ChatMessage message : export.messages()) {
                 List<ChatDtos.ChatAttachment> attachments = message.attachmentsOrEmpty();
@@ -615,11 +750,7 @@ public class ChatView extends VBox {
                     if (!body.isBlank()) {
                         builder.append(' ');
                     }
-                    builder.append('[').append(attachments.size()).append(" imagen");
-                    if (attachments.size() != 1) {
-                        builder.append("es");
-                    }
-                    builder.append(']');
+                    builder.append('[').append(UserText.count(attachments.size(), "imagen", "imágenes")).append(']');
                 }
                 builder.append('\n');
             }
@@ -631,8 +762,8 @@ public class ChatView extends VBox {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Borrar chat para ti");
         confirm.setHeaderText("¿Borrar tu historial de este chat?");
-        confirm.setContentText("Se ocultara tu historial en este chat. Los demas miembros "
-                + "conservaran el suyo. Esta accion no se puede deshacer.");
+        confirm.setContentText("Se ocultará tu historial en este chat. Los demás miembros "
+                + "conservarán el suyo. Esta acción no se puede deshacer.");
         confirm.getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
         DialogStyler.apply(confirm);
         confirm.showAndWait().ifPresent(type -> {
@@ -644,20 +775,21 @@ public class ChatView extends VBox {
 
     private void doClear() {
         onStatus.accept("Borrando chat...");
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
-                context.getChatRepository().clear();
+                context.getChatRepository().clear(scope);
                 Platform.runLater(() -> {
-                    messages.clear();
+                    log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;
                     updateLoadOlderBtn();
+                    loadInitialHistory(); // puede haber mensajes posteriores al borrado
                     renderMessages();
-                    updateStatusLabel();
                     onStatus.accept("Chat borrado para ti.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo borrar el chat: " + ex.getMessage()));
+                Platform.runLater(() -> onStatus.accept("No se ha podido borrar el chat. " + UserText.error(ex)));
             }
         });
     }
@@ -666,11 +798,13 @@ public class ChatView extends VBox {
 
     private void renderMessages() {
         messagesBox.getChildren().clear();
-        if (messages.isEmpty()) {
-            messagesBox.getChildren().add(emptyState);
+        if (log.messages().isEmpty()) {
+            if (log.isLoaded()) { // aún no se sabe si está vacío
+                messagesBox.getChildren().add(emptyState);
+            }
             return;
         }
-        for (ChatDtos.ChatMessage message : messages) {
+        for (ChatDtos.ChatMessage message : log.messages()) {
             messagesBox.getChildren().add(buildBubbleRow(message));
         }
     }
@@ -869,7 +1003,7 @@ public class ChatView extends VBox {
     }
 
     private Label viewerErrorLabel() {
-        Label label = new Label("No se pudo cargar la imagen");
+        Label label = new Label("No se ha podido cargar la imagen");
         label.getStyleClass().add("chat-attachment-placeholder");
         return label;
     }
@@ -892,7 +1026,7 @@ public class ChatView extends VBox {
                 Files.write(target.toPath(), bytes);
                 Platform.runLater(() -> onStatus.accept("Imagen guardada en " + target.getName()));
             } catch (IOException ex) {
-                Platform.runLater(() -> onStatus.accept("No pudimos guardar la imagen."));
+                Platform.runLater(() -> onStatus.accept("No se ha podido guardar la imagen."));
             }
         });
     }
@@ -927,6 +1061,7 @@ public class ChatView extends VBox {
     private void updateLoadOlderBtn() {
         loadOlderBtn.setVisible(hasMoreOlder);
         loadOlderBtn.setManaged(hasMoreOlder);
+        loadOlderBtn.setDisable(false);
     }
 
     private void setConnected(boolean isConnected) {
@@ -941,8 +1076,8 @@ public class ChatView extends VBox {
     }
 
     private void updateStatusLabel() {
-        String connectivity = connected ? "En linea" : "Sin conexion en tiempo real";
-        statusLabel.setText(connectivity + "  ·  " + messages.size() + " mensajes");
+        String connectivity = connected ? "En línea" : "Sin conexión en tiempo real";
+        statusLabel.setText(connectivity + "  ·  " + UserText.count(log.messages().size(), "mensaje", "mensajes"));
     }
 
     private void updateCharCounter(String value) {

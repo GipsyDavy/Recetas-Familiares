@@ -36,7 +36,7 @@ class PrivateChatRepositoryHttpTest {
         server = new MockWebServer();
         server.start();
         client = new ApiClient(session, server.url("/").toString());
-        repository = new PrivateChatRepository(client, session);
+        repository = new PrivateChatRepository(client);
     }
 
     @AfterEach
@@ -59,7 +59,7 @@ class PrivateChatRepositoryHttpTest {
                           "otherUserAvatarUrl":null,"lastMessagePreview":"Hola","lastMessageAt":"2026-07-22T10:00:00Z"}]
                         """));
 
-        var conversations = repository.listConversations();
+        var conversations = repository.listConversations(session.scope());
 
         assertEquals(1, conversations.length);
         assertEquals("c1", conversations[0].conversationId());
@@ -79,7 +79,7 @@ class PrivateChatRepositoryHttpTest {
                          "otherUserAvatarUrl":null,"lastMessagePreview":null,"lastMessageAt":null}
                         """));
 
-        PrivateChatDtos.PrivateConversation created = repository.createOrGetConversation("u2");
+        PrivateChatDtos.PrivateConversation created = repository.createOrGetConversation(session.scope(), "u2");
 
         assertEquals("c1", created.conversationId());
         RecordedRequest request = server.takeRequest();
@@ -91,7 +91,7 @@ class PrivateChatRepositoryHttpTest {
     void listConversationsSinFamiliaLanzaIllegalState() {
         session.setFamilyId(null);
 
-        assertThrows(IllegalStateException.class, () -> repository.listConversations());
+        assertThrows(IllegalStateException.class, () -> repository.listConversations(session.scope()));
     }
 
     @Test
@@ -99,7 +99,7 @@ class PrivateChatRepositoryHttpTest {
         server.enqueue(new MockResponse().setResponseCode(404).setBody("not found"));
 
         ApiException error = assertThrows(ApiException.class,
-                () -> repository.createOrGetConversation("stranger"));
+                () -> repository.createOrGetConversation(session.scope(), "stranger"));
 
         assertEquals(404, error.getHttpStatus());
     }
@@ -113,7 +113,7 @@ class PrivateChatRepositoryHttpTest {
                         {"items":[],"hasMore":false,"nextBefore":null}
                         """));
 
-        repository.loadHistory("c1", "msg-9", 30);
+        repository.loadHistory(session.scope(), "c1", "msg-9", 30);
 
         RecordedRequest request = server.takeRequest();
         assertEquals("GET", request.getMethod());
@@ -132,7 +132,7 @@ class PrivateChatRepositoryHttpTest {
                          "updatedAt":"2026-07-22T10:00:00Z","syncVersion":1,"deleted":false}
                         """));
 
-        PrivateChatDtos.PrivateMessage sent = repository.send("c1", "Hola");
+        PrivateChatDtos.PrivateMessage sent = repository.send(session.scope(), "c1", "Hola");
 
         assertEquals("m1", sent.id());
         RecordedRequest request = server.takeRequest();
@@ -143,7 +143,7 @@ class PrivateChatRepositoryHttpTest {
 
     @Test
     void sendVacioLanzaIllegalArgument() {
-        assertThrows(IllegalArgumentException.class, () -> repository.send("c1", "   "));
+        assertThrows(IllegalArgumentException.class, () -> repository.send(session.scope(), "c1", "   "));
     }
 
     @Test
@@ -157,7 +157,7 @@ class PrivateChatRepositoryHttpTest {
                          "updatedAt":"2026-07-22T10:05:00Z","syncVersion":2,"deleted":false}
                         """));
 
-        repository.edit("c1", "m1", "Editado");
+        repository.edit(session.scope(), "c1", "m1", "Editado");
 
         RecordedRequest request = server.takeRequest();
         assertEquals("PUT", request.getMethod());
@@ -175,7 +175,7 @@ class PrivateChatRepositoryHttpTest {
                          "updatedAt":"2026-07-22T10:06:00Z","syncVersion":3,"deleted":true}
                         """));
 
-        PrivateChatDtos.PrivateMessage deleted = repository.delete("c1", "m1");
+        PrivateChatDtos.PrivateMessage deleted = repository.delete(session.scope(), "c1", "m1");
 
         assertTrue(deleted.deleted());
         RecordedRequest request = server.takeRequest();
@@ -187,7 +187,7 @@ class PrivateChatRepositoryHttpTest {
     void clearLlamaAlEndpointDeClear() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(204));
 
-        repository.clear("c1");
+        repository.clear(session.scope(), "c1");
 
         RecordedRequest request = server.takeRequest();
         assertEquals("POST", request.getMethod());
@@ -203,7 +203,7 @@ class PrivateChatRepositoryHttpTest {
                         {"conversationId":"c1","exportedAt":"2026-07-22T10:10:00Z","totalMessages":0,"messages":[]}
                         """));
 
-        var export = repository.export("c1");
+        var export = repository.export(session.scope(), "c1");
 
         assertEquals("c1", export.conversationId());
         RecordedRequest request = server.takeRequest();
@@ -227,7 +227,7 @@ class PrivateChatRepositoryHttpTest {
                              "updatedAt":"2026-07-22T10:00:00Z","syncVersion":1,"deleted":false}
                             """));
 
-            PrivateChatDtos.PrivateMessage sent = repository.sendImage("c1", "Mira esto", tempFile);
+            PrivateChatDtos.PrivateMessage sent = repository.sendImage(session.scope(), "c1", "Mira esto", tempFile);
 
             assertEquals("m2", sent.id());
             RecordedRequest request = server.takeRequest();
@@ -246,8 +246,34 @@ class PrivateChatRepositoryHttpTest {
     void sendImageConArchivoInexistenteLanzaIllegalArgumentSinLlamarAlServidor() {
         File missing = new File("no-existe-" + UUID.randomUUID() + ".jpg");
 
-        assertThrows(IllegalArgumentException.class, () -> repository.sendImage("c1", "caption", missing));
+        assertThrows(IllegalArgumentException.class, () -> repository.sendImage(session.scope(), "c1", "caption", missing));
 
         assertEquals(0, server.getRequestCount());
+    }
+
+    /** Lo escrito para una familia no puede acabar pidiéndose a otra. */
+    @Test
+    void cadaOperacionUsaLaFamiliaDeCuandoSeEmpezo() throws Exception {
+        AppSession.Scope started = session.scope();
+        session.setFamilyId("fam-2");
+        for (int i = 0; i < 5; i++) {
+            server.enqueue(new MockResponse().setHeader("Content-Type", "application/json").setBody("{}"));
+        }
+        server.enqueue(new MockResponse().setResponseCode(204));
+
+        repository.createOrGetConversation(started, "u2");
+        repository.send(started, "c1", "Hola");
+        repository.edit(started, "c1", "m1", "Hola otra vez");
+        repository.delete(started, "c1", "m1");
+        repository.export(started, "c1");
+        repository.clear(started, "c1");
+
+        for (int i = 0; i < 6; i++) {
+            assertTrue(server.takeRequest().getPath().startsWith("/api/v1/families/fam-1/conversations/"));
+        }
+        session.clear();
+        session.setTokens("otra", "otra");
+        assertThrows(ApiException.class, () -> repository.send(started, "c1", "Hola"));
+        assertEquals(6, server.getRequestCount());
     }
 }

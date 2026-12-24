@@ -20,27 +20,26 @@ public class UserRepository {
      * userId en sesiones persistidas antes de que se guardara (chat familiar).
      */
     public UserDtos.UserResponse fetchMe() throws ApiException {
-        UserDtos.UserResponse response = api.get("api/v1/users/me", UserDtos.UserResponse.class);
-        session.setUserInfo(response.displayName(), response.email());
-        session.setAvatarUrl(response.avatarUrl());
-        session.setUserId(response.id());
-        return response;
+        AppSession.Scope who = session.scope();
+        return remember(who, api.as(who).get("api/v1/users/me", UserDtos.UserResponse.class));
     }
 
     public UserDtos.UserResponse updateDisplayName(String newName) throws ApiException {
-        UserDtos.UserResponse response = api.put("api/v1/users/me",
+        AppSession.Scope who = session.scope();
+        return remember(who, api.as(who).put("api/v1/users/me",
                 new UserDtos.UpdateDisplayNameRequest(newName.trim()),
-                UserDtos.UserResponse.class);
-        session.setUserInfo(response.displayName(), response.email());
-        session.setAvatarUrl(response.avatarUrl());
-        return response;
+                UserDtos.UserResponse.class));
     }
 
     public UserDtos.UserResponse uploadAvatar(java.io.File file) throws ApiException {
-        UserDtos.UserResponse response = api.postMultipart(
-                "api/v1/users/me/avatar", file, "file", UserDtos.UserResponse.class);
-        session.setUserInfo(response.displayName(), response.email());
-        session.setAvatarUrl(response.avatarUrl());
-        return response;
+        AppSession.Scope who = session.scope();
+        return remember(who, api.as(who).postMultipart(
+                "api/v1/users/me/avatar", file, "file", UserDtos.UserResponse.class));
+    }
+
+    /** Si entretanto ha salido, la respuesta ya no cambia la sesión: puede ser la de otra persona. */
+    private UserDtos.UserResponse remember(AppSession.Scope who, UserDtos.UserResponse me) {
+        session.setProfile(who, me.id(), me.displayName(), me.email(), me.avatarUrl());
+        return me;
     }
 }

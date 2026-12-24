@@ -24,7 +24,19 @@ public class AppSession {
     private static final String KEY_FAMILY_ROLE  = "familyRole";
     private static final String KEY_AVATAR_URL   = "avatarUrl";
 
+    /** Con qué cuenta y familia se empezó algo: si tarda, no puede acabar en las de después. */
+    public record Scope(Object login, String familyId) {
+        public String requireFamily() {
+            if (familyId == null || familyId.isBlank()) {
+                throw new IllegalStateException("No hay familia en la sesión");
+            }
+            return familyId;
+        }
+    }
+
     private final Preferences prefs;
+    /** Cambia al salir. */
+    private Object login = new Object();
 
     private String accessToken;
     private String refreshToken;
@@ -74,7 +86,50 @@ public class AppSession {
         return familyRole != null && familyRole.isAdminOrAbove();
     }
 
-    public void setTokens(String accessToken, String refreshToken) {
+    public synchronized Scope scope() {
+        return new Scope(login, familyId);
+    }
+
+    /** Si sigue dentro la misma persona, aunque haya cambiado de familia. */
+    public synchronized boolean isCurrent(Scope scope) {
+        return scope.login() == login;
+    }
+
+    /** Null si ya ha salido la persona que empezó. */
+    public synchronized String accessTokenOf(Scope scope) {
+        return isCurrent(scope) ? accessToken : null;
+    }
+
+    public synchronized String refreshTokenOf(Scope scope) {
+        return isCurrent(scope) ? refreshToken : null;
+    }
+
+    /** Renueva los tokens, salvo que ya haya salido. */
+    public synchronized boolean renewTokens(Scope scope, String accessToken, String refreshToken) {
+        if (!isCurrent(scope)) {
+            return false;
+        }
+        setTokens(accessToken, refreshToken);
+        return true;
+    }
+
+    /** Guarda quién es la persona, salvo que ya haya salido. */
+    public synchronized void setProfile(Scope scope, String userId, String displayName, String email, String avatarUrl) {
+        if (isCurrent(scope)) {
+            setUserId(userId);
+            setUserInfo(displayName, email);
+            setAvatarUrl(avatarUrl);
+        }
+    }
+
+    /** Cierra la sesión, salvo que ya sea la de otra persona. */
+    public synchronized void clear(Scope scope) {
+        if (isCurrent(scope)) {
+            clear();
+        }
+    }
+
+    public synchronized void setTokens(String accessToken, String refreshToken) {
         this.accessToken  = accessToken;
         this.refreshToken = refreshToken;
         persistToken(KEY_ACCESS,  accessToken);
@@ -121,7 +176,7 @@ public class AppSession {
         else prefs.remove(KEY_USER_ID);
     }
 
-    public void setFamilyId(String familyId) {
+    public synchronized void setFamilyId(String familyId) {
         this.familyId = familyId;
         if (familyId != null) prefs.put(KEY_FAMILY_ID, familyId);
         else prefs.remove(KEY_FAMILY_ID);
@@ -159,7 +214,8 @@ public class AppSession {
         else prefs.remove(KEY_AVATAR_URL);
     }
 
-    public void clear() {
+    public synchronized void clear() {
+        login        = new Object();
         accessToken  = null;
         refreshToken = null;
         userId       = null;

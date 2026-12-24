@@ -36,6 +36,7 @@ import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.SoundLevel;
 import org.gipsybuho.recetasfamiliares.core.FamilyRole;
 import org.gipsybuho.recetasfamiliares.core.ServerConfig;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -82,6 +83,7 @@ public class MainWindow {
     private Button btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping, btnNotes, btnChat,
             btnConversations, btnSettings, btnMembers;
     private SequentialTransition themeTransition;
+    private FadeTransition centerTransition;
     private final TextField globalSearch = new TextField();
     private final Label statusBar = new Label("");
 
@@ -140,21 +142,20 @@ public class MainWindow {
     // ── Login ────────────────────────────────────────────────────────────────
 
     private void showLogin() {
-        if (chatView != null) {
-            chatView.shutdown();
-        }
+        closeChats();
         context.clearFamilyScopedCaches();
         LoginView loginView = new LoginView(context, () -> {
             showMain();
             triggerInitialSync();
         });
         root.setLeft(null);
-        root.setCenter(loginView);
+        setCenterNow(loginView);
     }
 
     // ── Main shell ───────────────────────────────────────────────────────────
 
     private void showMain() {
+        closeChats(); // los de la ventana anterior, si la había
         dashboardView = new DashboardView(context, this::triggerSync,
                 () -> navigateTo("recipes"),
                 () -> navigateTo("stock"),
@@ -238,11 +239,29 @@ public class MainWindow {
 
     private void refreshPersistedRole() {
         FamilyRole before = context.getSession().getFamilyRole();
+        boolean managed = context.getSession().isAdmin();
+        String familyId = context.getSession().getFamilyId();
+        ChatView asking = chatView; // showMain crea otra
         Thread.ofVirtual().start(() -> {
             context.getFamilyRepository().detectAndSaveRole();
             FamilyRole after = context.getSession().getFamilyRole();
             if (!Objects.equals(before, after)) {
-                Platform.runLater(this::showMain);
+                Platform.runLater(() -> {
+                    if (chatView != asking || !context.getSession().isLoggedIn()) {
+                        return;
+                    }
+                    if (Objects.equals(familyId, context.getSession().getFamilyId())) {
+                        // Solo lo que depende del rol: rehacer la ventana borraría lo que se esté escribiendo.
+                        familyMembersView.showRole();
+                        profileView.showRole();
+                        reloadFamilyChoices();
+                        if (managed != context.getSession().isAdmin() && "settings".equals(activeView)) {
+                            refreshSettingsView(null); // pone o quita las pestañas de administración
+                        }
+                    } else {
+                        showMain();
+                    }
+                });
             }
         });
     }
@@ -305,7 +324,7 @@ public class MainWindow {
         exitTooltip.setShowDelay(Duration.millis(400));
         Tooltip.install(exitBtn, exitTooltip);
         exitBtn.setOnAction(e -> {
-            if (chatView != null) chatView.shutdown();
+            closeChats();
             Platform.exit();
         });
 
@@ -427,13 +446,20 @@ public class MainWindow {
 
     private void switchActiveFamily(FamilyChoice selected) {
         if (selected == null || Objects.equals(selected.id(), context.getSession().getFamilyId())) return;
-        if (chatView != null) {
-            chatView.shutdown();
-        }
+        closeChats(); // antes de cambiar: después pedirían lo suyo a la otra familia
         context.switchActiveFamily(selected.id(), parseFamilyRole(selected.role()));
         showMain();
         triggerInitialSync();
         setStatus("Familia activa: " + selected.name());
+    }
+
+    private void closeChats() {
+        if (chatView != null) {
+            chatView.shutdown();
+        }
+        if (conversationsView != null) {
+            conversationsView.shutdown();
+        }
     }
 
     private HBox buildUserCard() {
@@ -569,13 +595,24 @@ public class MainWindow {
                     item -> { navigateTo("stock"); stockView.open(item); },
                     note -> { navigateTo("notes"); notesView.open(note); });
         }
+        hideChats("");
         searchResultsView.search(query);
-        root.setCenter(searchResultsView);
+        setCenterNow(searchResultsView);
     }
 
     private void openConversationWith(String otherUserId) {
+        conversationsView.openWith(otherUserId); // antes de entrar: al entrar se reabre la que hubiera
         navigateTo("conversations");
-        conversationsView.openWith(otherUserId);
+    }
+
+    /** La conexion del chat familiar sigue viva: oculto, los mensajes entrantes cuentan como no leidos. */
+    private void hideChats(String nextView) {
+        if (chatView != null && !"chat".equals(nextView)) {
+            chatView.onHidden();
+        }
+        if (conversationsView != null && !"conversations".equals(nextView)) {
+            conversationsView.onHidden();
+        }
     }
 
     private void navigateTo(String view) {
@@ -586,14 +623,7 @@ public class MainWindow {
         activeView = view;
         globalSearch.clear();
         navigating = false;
-        // La conexion del chat sigue viva en segundo plano; solo se marca la
-        // vista como oculta para que los mensajes entrantes cuenten como no leidos.
-        if (chatView != null && !"chat".equals(view)) {
-            chatView.onHidden();
-        }
-        if (conversationsView != null && !"conversations".equals(view)) {
-            conversationsView.onHidden();
-        }
+        hideChats(view);
         updateActiveSidebarButton(view);
         if ("recipes".equals(view)) {
             markSectionSeen("RECIPE");
@@ -628,12 +658,10 @@ public class MainWindow {
                 notesView.refresh();
             }
             case "chat" -> {
-                setCenterWithFade(chatView);
-                chatView.onShown();
+                setCenterWithFade(chatView, chatView::onShown);
             }
             case "conversations" -> {
-                setCenterWithFade(conversationsView);
-                conversationsView.refresh();
+                setCenterWithFade(conversationsView, conversationsView::refresh);
             }
             case "members" -> {
                 setCenterWithFade(familyMembersView);
@@ -648,27 +676,43 @@ public class MainWindow {
     }
 
     private void setCenterWithFade(Node nextNode) {
-        if (MotionPreferences.isReducedMotion()) {
-            nextNode.setOpacity(1.0);
-            root.setCenter(nextNode);
+        setCenterWithFade(nextNode, () -> {});
+    }
+
+    /** onShown espera a que la pantalla esté puesta: si antes se va a otra, no se da por vista. */
+    private void setCenterWithFade(Node nextNode, Runnable onShown) {
+        Node prev = root.getCenter();
+        if (MotionPreferences.isReducedMotion() || prev == null) {
+            setCenterNow(nextNode);
+            onShown.run();
             return;
         }
-        Node prev = root.getCenter();
-        if (prev != null) {
-            FadeTransition out = new FadeTransition(Duration.millis(180), prev);
-            out.setFromValue(1.0);
-            out.setToValue(0.0);
-            out.setOnFinished(ev -> {
-                root.setCenter(nextNode);
-                nextNode.setOpacity(0.0);
-                FadeTransition in = new FadeTransition(Duration.millis(180), nextNode);
-                in.setFromValue(0.0);
-                in.setToValue(1.0);
-                in.play();
-            });
-            out.play();
-        } else {
+        stopCenterTransition();
+        centerTransition = new FadeTransition(Duration.millis(180), prev);
+        centerTransition.setFromValue(prev.getOpacity());
+        centerTransition.setToValue(0.0);
+        centerTransition.setOnFinished(ev -> {
             root.setCenter(nextNode);
+            onShown.run();
+            nextNode.setOpacity(0.0);
+            centerTransition = new FadeTransition(Duration.millis(180), nextNode);
+            centerTransition.setFromValue(0.0);
+            centerTransition.setToValue(1.0);
+            centerTransition.play();
+        });
+        centerTransition.play();
+    }
+
+    private void setCenterNow(Node node) {
+        stopCenterTransition();
+        node.setOpacity(1.0);
+        root.setCenter(node);
+    }
+
+    /** La pantalla que iba a aparecer ya no aparece: podría ser de quien acaba de salir. */
+    private void stopCenterTransition() {
+        if (centerTransition != null) {
+            centerTransition.stop();
         }
     }
 
@@ -1190,7 +1234,7 @@ public class MainWindow {
 
     private void refreshSettingsView(String focusControlId) {
         HBox settingsView = buildSettingsView();
-        root.setCenter(settingsView);
+        setCenterNow(settingsView);
         Platform.runLater(() -> {
             Node control = settingsView.lookup("#" + focusControlId);
             if (control != null) {
@@ -1267,7 +1311,7 @@ public class MainWindow {
                     status.setText("Servidor configurado: " + after);
                 }
             } catch (IllegalArgumentException ex) {
-                status.setText("La dirección del servidor no es válida.");
+                status.setText(UserText.error(ex));
                 setStatus("Dirección de servidor no válida.");
             }
         });

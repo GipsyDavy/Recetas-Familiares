@@ -67,7 +67,47 @@ public final class UserText {
             case 404 -> "Ya no existe. Actualiza para ver los últimos cambios.";
             case 409 -> "Alguien lo ha cambiado antes. Actualiza y prueba de nuevo.";
             case 413 -> "El archivo pesa demasiado.";
+            case 429 -> "Demasiados intentos seguidos. Espera un momento y prueba de nuevo.";
             default -> "Prueba de nuevo.";
         };
+    }
+
+    /** Al añadir, editar, cambiar de rol o expulsar a alguien. */
+    public static String memberError(Throwable ex) {
+        return switch (status(ex)) {
+            case 400 -> "Revisa los datos.";
+            case 404 -> "Esa persona ya no está en la familia. Actualiza la lista.";
+            case 409 -> "Ese correo ya está en uso.";
+            default -> error(ex);
+        };
+    }
+
+    /** Al editar a alguien pidiendo que se le envíe el correo de recuperación. */
+    public static String resetEmailError(Throwable ex) {
+        return status(ex) == 503 ? "El servidor no puede enviar correos. Pon una contraseña temporal." : memberError(ex);
+    }
+
+    /** Al enviar un mensaje: el 409 es un identificador repetido, y al reintentar lleva otro. */
+    public static String sendError(Throwable ex) {
+        return status(ex) == 409 ? "Prueba de nuevo." : error(ex);
+    }
+
+    /** Al editar o eliminar un mensaje. */
+    public static String messageError(Throwable ex) {
+        return switch (status(ex)) {
+            case 404 -> "Ese mensaje ya no existe.";
+            case 409 -> "Ya ha pasado el tiempo para cambiarlo.";
+            default -> error(ex);
+        };
+    }
+
+    public static String imageError(Throwable ex) {
+        return status(ex) == 400
+                ? "Usa una foto JPG, PNG o WebP de hasta 8 MB. Si sigue fallando, reduce su resolución."
+                : sendError(ex);
+    }
+
+    private static int status(Throwable ex) {
+        return ex instanceof ApiException api ? api.getHttpStatus() : -1;
     }
 }
