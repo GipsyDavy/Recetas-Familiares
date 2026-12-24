@@ -694,7 +694,9 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                                 canMakeShoppingList = canEditShopping,
                                 makingShoppingList = makingShoppingList,
                                 onMakeShoppingList = { monday, another, onExisting ->
-                                    viewModel.makeShoppingListFromMenu(monday, another, onExisting, ::openShoppingList)
+                                    viewModel.makeShoppingListFromMenu(monday, another, onExisting) { id ->
+                                        if (tab == MainTab.PLAN) openShoppingList(id) // en otro apartado puede haber algo a medio escribir
+                                    }
                                 },
                                 onOpenShoppingList = ::openShoppingList
                             )

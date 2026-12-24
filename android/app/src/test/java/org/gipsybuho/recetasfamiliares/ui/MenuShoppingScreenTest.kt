@@ -153,6 +153,24 @@ class MenuShoppingScreenTest {
         compose.onNodeWithText("Compra del sábado").assertIsDisplayed()
     }
 
+    /** Allí puede haber algo a medio escribir. */
+    @Test
+    fun siSeCambiaDeApartadoMientrasSeHaceNoSeSacaDeAlli() {
+        lateinit var ready: (String) -> Unit
+        val viewModel = shellViewModel().apply {
+            every { menuItems } returns MutableStateFlow(listOf(meal("m1", monday, "r1")))
+            every { makeShoppingListFromMenu(monday, false, any(), any()) } answers { ready = arg(3) }
+        }
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Generar lista de la compra").performScrollTo().performClick()
+        compose.onNodeWithText("Familia").performClick()
+
+        compose.runOnUiThread { ready("nueva") }
+
+        compose.onNodeWithText("Buscar notas").assertIsDisplayed()
+    }
+
     private fun meal(id: String, date: LocalDate, recipe: String?) = mockk<MenuItemEntity>(relaxed = true) {
         every { this@mockk.id } returns id
         every { recipeId } returns recipe

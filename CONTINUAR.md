@@ -7593,12 +7593,12 @@ DESPUES del `204`, en un comando aparte.
 - Los formularios del perfil y la valoración esperan la respuesta: si falla, siguen abiertos con lo escrito y dicen por qué junto al botón. Los de despensa y notas se desplazan en pantallas bajas (H150, H152).
 - Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma. La lista de miembros se vuelve a leer.
 - Al volver de una receta, toda la pantalla quedaba más abajo: el margen de las barras se contaba dos veces. Corregido, con prueba, en el commit de las pantallas nuevas.
-- Validado: 581 pruebas, 0 fallos; 39 de 39 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13). Sin mirar en un teléfono real ni en Android 15 o posterior.
+- Validado: 575 pruebas, 0 fallos; 39 de 39 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13). Sin mirar en un teléfono real ni en Android 15 o posterior.
 
 ## 2026-12-24 - Generar la lista de la compra desde el menú, en Android (5)
 
 - Nivel H: llama al servidor y cambia el repositorio de la compra. En Planificar, «Generar lista de la compra» junta los ingredientes de las recetas de la semana que se ve y abre la lista en «Compra». Solo lo ve quien administra la familia.
 - Antes sube lo pendiente y después descarga la lista. Si la semana ya tiene una, se elige entre abrirla y crear otra. Sin conexión lo dice y no hace nada.
 - Planificar recuerda si se estaba en «Menú» o en «Compra» al volver de otro apartado.
-- Validado: 594 pruebas, 0 fallos; 24 de 24 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13) contra el servidor local.
+- Validado: 589 pruebas, 0 fallos; 25 de 25 errores a propósito detectados; Semgrep y TruffleHog sin hallazgos; recorrido en el emulador (Android 13) contra el servidor local.
 - Pendiente: lo mismo en el escritorio, sobre las pantallas nuevas.
