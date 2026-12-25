@@ -1185,9 +1185,11 @@ tasks:
     name: "Escritorio en Pizarra: menú lateral de cinco apartados, entrada, chats, privados y miembros; y los avisos de privados son solo de la familia abierta"
     risk: "H"
     subsystem: "escritorio"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "fad0ffb2497fe4654151185f3416f1b2949554a3"
+    validated_commit: "3ea63fd0897d5115f6a64f44f0c95121fee89e3b"
+    evidence_sha256: "c9eb2806ce20a7410716085b460dbf9238c7b2e8556847c048015329d0c6ca2e"
     blockers_open: 0
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java"
