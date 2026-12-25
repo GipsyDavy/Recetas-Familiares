@@ -1,6 +1,6 @@
 {
-  "commit": "3ea63fd0897d5115f6a64f44f0c95121fee89e3b",
-  "ran_at": "2026-12-25T12:38:10.543Z",
+  "commit": "408b80b29a783ebef6de7bfbb2bfa193d10f0859",
+  "ran_at": "2026-12-25T13:17:56.648Z",
   "scope": {
     "base_commit": "fad0ffb2497fe4654151185f3416f1b2949554a3",
     "owned_paths": [
@@ -12,6 +12,7 @@
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/DashboardView.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ExpiryNotificationService.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/FamilyMembersView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/GlobalSearchView.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/LoginView.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/OnboardingDialog.java",
@@ -41,7 +42,7 @@
       "profile": "desktop",
       "command": "mvn -B -f desktop/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 14416
+      "duration_ms": 11704
     }
   ]
 }

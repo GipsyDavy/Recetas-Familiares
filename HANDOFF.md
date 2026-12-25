@@ -29,14 +29,14 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
     la marca se lee sobre el apartado abierto (H251); el lector de pantalla dice la familia, el apartado abierto y cada fila de Miembros y Privados, y en la entrada se ve el foco (H253); al ver la lista de privados deja de contar lo que
     se avisó de más por un fallo de red (H254); «No se ha podido sincronizar» cabe (H255). También las cuatro notas menores de Antigravity.
   - Encontrado al revisar las capturas: un nombre de familia de dos líneas se cortaba en la primera.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `408b80b`:** suite del escritorio en verde (336 pruebas, 1 omitida), 596 comprobaciones con la ventana principal, 300 000 secuencias de los chats contra un servidor modelo, 157 de 157 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real, con un lector de pantalla ni en el instalador.
 - **Al sprint 6.2:** al salir, el escritorio no manda el token de renovación que exige el servidor, así que allí no se anula (R295, Alta), y cerrar la ventana durante «Cerrando sesión…» conserva la sesión (R296, Media). Ya era así en la
   versión publicada, y el 6.2 es la tarea que cambia el servidor.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
 - **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Las fotos de una receta
   no renuevan el token: si caduca justo entonces, fallan y hay que repetir. Era así antes.
-- **Siguiente paso:** validar y pedir la ronda 2 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

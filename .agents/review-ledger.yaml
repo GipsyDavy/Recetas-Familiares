@@ -1188,9 +1188,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "fad0ffb2497fe4654151185f3416f1b2949554a3"
-    validated_commit: "3ea63fd0897d5115f6a64f44f0c95121fee89e3b"
-    evidence_sha256: "c9eb2806ce20a7410716085b460dbf9238c7b2e8556847c048015329d0c6ca2e"
-    blockers_open: 4
+    validated_commit: "408b80b29a783ebef6de7bfbb2bfa193d10f0859"
+    evidence_sha256: "17af9f15151d3386e36bc77086b5c38f8a38104e9c233c7c26ec1752c8b6a748"
+    blockers_open: 0
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/HelpContent.java"
@@ -1225,15 +1225,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Navegación entre apartados, pestañas y búsqueda; chats, privados y miembros; que no se pierda ningún aislamiento entre personas y familias del 4.2 al salir, entrar o cambiar de familia; y R267 a R270, R289, R294 y R297"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "3ea63fd0897d5115f6a64f44f0c95121fee89e3b"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: que se encuentre todo con cinco apartados, textos que ve la familia, accesibilidad, fidelidad a DESIGN.md, aislamiento entre personas y familias, y coherencia con el relevo"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "3ea63fd0897d5115f6a64f44f0c95121fee89e3b"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
