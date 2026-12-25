@@ -33,14 +33,14 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
   - Bloqueantes: una lista de conversaciones pedida antes contaba los privados de otra familia que aún se estaban aclarando (R305); ahora no cuentan mientras se pregunta, y solo si la pregunta falla. El desplegable de familias que estuviera
     abierto al llegar otra lista seguía ofreciendo las antiguas (R306); ahora se cierra.
   - Los demás: una novedad no se da por vista hasta que su pantalla aparece (R307); el lector de pantalla dice cada fila de Perfil (H257) y no ofrece cambiar de familia cuando no hay otra (H258). R308 era del paquete de pruebas de la ronda.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `e435823`:** suite del escritorio en verde (337 pruebas, 1 omitida), 612 comprobaciones con la ventana principal, 300 000 secuencias de los chats contra un servidor modelo, 166 de 166 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real, con un lector de pantalla ni en el instalador.
 - **Al sprint 6.2:** al salir, el escritorio no manda el token de renovación que exige el servidor, así que allí no se anula (R295, Alta), y cerrar la ventana durante «Cerrando sesión…» conserva la sesión (R296, Media). Ya era así en la
   versión publicada, y el 6.2 es la tarea que cambia el servidor.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
 - **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Las fotos de una receta
   no renuevan el token: si caduca justo entonces, fallan y hay que repetir. Era así antes.
-- **Siguiente paso:** validar y pedir la ronda 3 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
