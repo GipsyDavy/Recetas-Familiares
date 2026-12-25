@@ -1169,7 +1169,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en las correcciones a su ronda 3 de fix-2026-12-25-escritorio-entrada-y-avisos: qué queda abierto o actúa al salir, que siempre se llegue a la entrada, y qué lista de familias vale"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "e0833cc73078b56cc383700e706d3cec5b0f60bc"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: textos que ve la familia, aislamiento entre personas, familias y servidores al entrar, salir, caducar y cambiar, y coherencia con el relevo"
