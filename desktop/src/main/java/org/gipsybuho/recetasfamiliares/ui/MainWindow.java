@@ -255,14 +255,18 @@ public class MainWindow {
         if (scope.familyId() == null) {
             return;
         }
+        Unseen asking = unseen; // showMain crea otro
         Thread.ofVirtual().start(() -> {
             try {
                 var activity = context.getFamilyRepository().loadActivity(scope.familyId());
                 java.util.Set<String> news = new java.util.HashSet<>();
-                // Las recetas no: es la pantalla que se abre al entrar.
+                if (activity.recipe()) news.add("RECIPE");
                 if (activity.note()) news.add("NOTE");
                 if (activity.stock()) news.add("STOCK");
-                runIfStill(scope, () -> updateActivityBadges(news));
+                Platform.runLater(() -> {
+                    asking.setActivityAtEntry(news);
+                    showUnseen();
+                });
             } catch (ApiException ignored) {
                 // Sin bloquear el arranque de la ventana si esta llamada falla; el
                 // WebSocket de actividad (setActivityListener) sigue activo igualmente.
@@ -343,15 +347,16 @@ public class MainWindow {
             try {
                 List<FamilyDtos.FamilyResponse> families = List.of(context.getFamilyRepository().loadMyFamilies());
                 FamilyDtos.FamilyResponse active = activeOf(families, scope);
-                if (active == null) {
-                    return;
-                }
                 Platform.runLater(() -> showFamilies(asking, scope, families, asked));
-                if (!active.id().equals(scope.familyId())) {
-                    return; // se cambia a ella, y el menú nuevo lo vuelve a pedir
+                if (active == null || !active.id().equals(scope.familyId())) {
+                    return; // no hay ninguna, o se cambia a ella y el menú nuevo lo vuelve a pedir
                 }
                 long members = context.getFamilyRepository().loadStats(active.id()).totalMembers();
-                Platform.runLater(() -> asking.showMembers(members));
+                Platform.runLater(() -> {
+                    if (asked == familiesShown) {
+                        asking.showMembers(members);
+                    }
+                });
             } catch (ApiException ignored) {
                 // El menú funciona igual y se vuelve a pedir al sincronizar, salvo que haya que entrar otra vez.
                 Platform.runLater(() -> {
@@ -379,7 +384,7 @@ public class MainWindow {
             return;
         }
         FamilyDtos.FamilyResponse active = activeOf(families, scope);
-        if (active.id().equals(scope.familyId())) {
+        if (active == null || active.id().equals(scope.familyId())) {
             asking.showFamilies(families, active, this::switchActiveFamily);
         } else if (!afterDialog(() -> showFamilies(asking, scope, families, asked))) {
             switchActiveFamily(active); // ya no está en la que tenía abierta
@@ -479,7 +484,9 @@ public class MainWindow {
         Section section = Section.of(view);
         lastViews.put(section, view);
         sideMenu.select(section);
-        tabs.show(view, unseen);
+        tabs.show(view);
+        unseen.opened(view);
+        showUnseen();
         if ("recipes".equals(view)) {
             markSectionSeen("RECIPE");
         } else if ("stock".equals(view)) {
@@ -1252,9 +1259,9 @@ public class MainWindow {
         Label title = new Label("Recetas Familiares");
         title.getStyleClass().add("settings-preview-title");
 
-        Label nav1 = new Label("Inicio");
+        Label nav1 = new Label("Recetas");
         nav1.getStyleClass().add("settings-preview-nav-active");
-        Label nav2 = new Label("Recetas");
+        Label nav2 = new Label("Planificar");
         nav2.getStyleClass().add("settings-preview-nav");
         VBox sidebar = new VBox(8, title, nav1, nav2);
         sidebar.getStyleClass().add("settings-preview-sidebar");

@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui.state;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -12,12 +13,24 @@ public final class Unseen {
             Map.of("recipes", "RECIPE", "stock", "STOCK", "notes", "NOTE");
 
     private final Map<String, Integer> messages = new HashMap<>();
+    private final Set<String> opened = new HashSet<>();
+    private Set<String> atEntry = Set.of();
     private Set<String> activity = Set.of();
 
     public void setMessages(String view, int unread) {
         messages.put(view, unread);
     }
 
+    /** Lo que había al entrar. Puede llegar tarde: lo que ya se ha abierto no cuenta. */
+    public void setActivityAtEntry(Set<String> sections) {
+        atEntry = Set.copyOf(sections);
+    }
+
+    public void opened(String view) {
+        opened.add(view);
+    }
+
+    /** Lo que va llegando mientras la aplicación está abierta. */
     public void setActivity(Set<String> sections) {
         activity = Set.copyOf(sections);
     }
@@ -32,11 +45,18 @@ public final class Unseen {
 
     /** Lo mismo con palabras, para el lector de pantalla. */
     public String spoken(Section section) {
-        int unread = count(section);
+        return spoken(section.title(), count(section), hasNews(section));
+    }
+
+    public String spoken(String view, String title) {
+        return spoken(title, messages.getOrDefault(view, 0), hasNews(view));
+    }
+
+    private static String spoken(String title, int unread, boolean news) {
         if (unread > 0) {
-            return section.title() + ", " + unread + (unread == 1 ? " mensaje sin leer" : " mensajes sin leer");
+            return title + ", " + unread + (unread == 1 ? " mensaje sin leer" : " mensajes sin leer");
         }
-        return hasNews(section) ? section.title() + ", hay novedades" : section.title();
+        return news ? title + ", hay novedades" : title;
     }
 
     private int count(Section section) {
@@ -48,7 +68,9 @@ public final class Unseen {
     }
 
     private boolean hasNews(String view) {
-        return ACTIVITY.containsKey(view) && activity.contains(ACTIVITY.get(view));
+        String section = ACTIVITY.get(view);
+        return section != null
+                && (activity.contains(section) || atEntry.contains(section) && !opened.contains(view));
     }
 
     private static String mark(int unread, boolean news) {

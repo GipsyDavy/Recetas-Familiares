@@ -7572,4 +7572,6 @@ DESPUES del `204`, en un comando aparte.
 - Chats en papel y pizarra, con rótulo por día. Miembros pasa de tabla a fichas; a la derecha, la hoja de la persona o la pizarra de la familia. El mensaje privado se envía desde esa hoja.
 - Corrige los aplazables de Codex en el 4.2 (R267 a R270, R294 y R297) y que un cambio de rol o de tema tapara la búsqueda.
 - El número de mensajes privados sin leer es solo de la familia abierta; antes sumaba los de las demás familias de la misma persona (R289). No cambia el servidor.
+- Las novedades que había al entrar se apagan al abrir su pantalla y ya no se pisan con las que llegan en directo. Era un fallo anterior.
+- Si el servidor no es el de siempre, la entrada enseña su dirección: quien entra ve a quién da su contraseña.
 - La validación está en el [relevo](HANDOFF.md). Sin probar con el servidor real ni en el instalador.

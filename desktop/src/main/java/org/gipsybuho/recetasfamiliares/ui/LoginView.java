@@ -32,6 +32,7 @@ public class LoginView extends ScrollPane {
     private final Button loginButton = new Button("Iniciar sesión");
     private final Button modeSwitchButton = new Button("Crear cuenta");
     private final Hyperlink forgotPasswordLink = new Hyperlink("¿Has olvidado tu contraseña?");
+    private final Hyperlink serverLink = new Hyperlink("Cambiar de servidor");
     private final Label errorLabel   = new Label();
     private final Label formTitle = new Label("Entrar");
     private final VBox displayNameRow = row("Tu nombre", displayNameField);
@@ -89,16 +90,18 @@ public class LoginView extends ScrollPane {
         serverUrlField.setPromptText(ServerConfig.DEFAULT_API_BASE_URL);
         serverUrlField.getStyleClass().add("login-field");
         serverUrlField.setMaxWidth(Double.MAX_VALUE);
-        serverUrlField.setDisable(ServerConfig.hasSystemOverride());
+        serverUrlField.setEditable(!ServerConfig.hasSystemOverride());
         serverUrlField.setOnAction(e -> doSubmit());
         Tooltip.install(serverUrlField, new Tooltip(ServerConfig.hasSystemOverride()
                 ? "Servidor fijado por parámetro de arranque"
                 : "Solo si tu familia usa un servidor propio"));
-        show(serverRow, false);
-        Hyperlink serverLink = new Hyperlink("Cambiar de servidor");
+        // Si no es el de siempre se ve: quien entra tiene que saber a quién da su contraseña.
+        show(serverRow, !ServerConfig.getBaseUrl().equals(ServerConfig.DEFAULT_API_BASE_URL));
+        serverLink.visibleProperty().bind(serverRow.visibleProperty().not());
+        serverLink.managedProperty().bind(serverLink.visibleProperty());
         serverLink.setOnAction(e -> {
-            serverLink.setVisited(false);
-            show(serverRow, !serverRow.isVisible());
+            show(serverRow, true);
+            serverUrlField.requestFocus();
         });
 
         // ── Password field with show/hide toggle ──────────────────────────────

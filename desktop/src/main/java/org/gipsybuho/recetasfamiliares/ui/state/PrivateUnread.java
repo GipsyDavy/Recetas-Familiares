@@ -24,7 +24,12 @@ public final class PrivateUnread {
         return unknown;
     }
 
-    /** Llega la lista de esta familia, pedida para saber de quién son {@code asked}. */
+    /** Las que tienen algo sin leer, sean o no de esta familia. */
+    public Set<String> conversations() {
+        return unread.keySet();
+    }
+
+    /** Llega la lista de esta familia, pedida cuando ya se conocían {@code asked}: las que no trae son de otra. */
     public void listed(Set<String> asked, Collection<String> conversations) {
         ours.addAll(conversations);
         foreign.addAll(asked);

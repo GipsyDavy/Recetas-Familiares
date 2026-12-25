@@ -50,6 +50,15 @@ class PrivateUnreadTest {
     }
 
     @Test
+    void siFalloLaPreguntaLaListaSiguienteLoAclara() {
+        unread.update(Map.of("aqui", 1, "alli", 2));
+
+        unread.listed(unread.conversations(), List.of("aqui"));
+
+        assertEquals(1, unread.total());
+    }
+
+    @Test
     void loLeidoDejaDeContar() {
         unread.listed(unread.update(Map.of("aqui", 3)), List.of("aqui"));
         unread.update(Map.of());

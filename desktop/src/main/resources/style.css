@@ -130,9 +130,11 @@
 .login-toggle-btn {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
+    -fx-border-radius: 6;
+    -fx-border-width: 2;
     -fx-font-size: 16px;
     -fx-cursor: hand;
-    -fx-padding: 4 8;
+    -fx-padding: 3 7;
 }
 
 .login-toggle-btn:hover {
@@ -154,17 +156,30 @@
     -fx-background-color: recetas-primary-hover;
 }
 
+.login-button:focus-visible {
+    -fx-background-color: recetas-focus-border, recetas-surface, recetas-primary;
+    -fx-background-insets: -5, -3, 0;
+    -fx-background-radius: 13, 11, 8;
+}
+
 .login-mode-switch {
     -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-radius: 6;
+    -fx-border-width: 2;
     -fx-text-fill: recetas-primary;
     -fx-font-size: 13px;
     -fx-font-weight: bold;
-    -fx-padding: 4 0 0 0;
+    -fx-padding: 2 6;
     -fx-cursor: hand;
 }
 
 .login-mode-switch:hover {
     -fx-text-fill: recetas-primary-hover;
+}
+
+.login-toggle-btn:focus-visible, .login-mode-switch:focus-visible {
+    -fx-border-color: recetas-focus-border;
 }
 
 .login-error {
@@ -198,6 +213,8 @@
 .side-mark { -fx-min-width: 24; -fx-alignment: CENTER; -fx-padding: 2 7; -fx-background-color: recetas-sidebar-active; -fx-background-radius: 12; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-bg; }
 .paper-mark { -fx-min-width: 24; -fx-alignment: CENTER; -fx-padding: 2 7; -fx-background-color: recetas-sidebar-bg; -fx-background-radius: 12; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: recetas-sidebar-active; }
 .side-mark:news { -fx-background-color: transparent; -fx-font-size: 14px; -fx-text-fill: recetas-active; }
+.side-mark:current { -fx-background-color: recetas-sidebar-bg; -fx-text-fill: recetas-sidebar-active; }
+.side-mark:current:news { -fx-background-color: transparent; -fx-text-fill: recetas-on-active; }
 
 .sync-line { -fx-alignment: CENTER_LEFT; -fx-graphic-text-gap: 8; -fx-padding: 8 10; -fx-font-size: 13px; -fx-text-fill: recetas-sidebar-fg; }
 .sync-line:disabled { -fx-opacity: 1; }
@@ -813,7 +830,7 @@
 }
 
 .presence-dot-online {
-    -fx-fill: #22C55E;
+    -fx-fill: recetas-primary;
 }
 
 .presence-dot-offline {
@@ -1131,9 +1148,9 @@
 }
 
 .settings-preview-nav-active {
-    -fx-background-color: recetas-primary-cont;
+    -fx-background-color: recetas-active;
     -fx-background-radius: 6;
-    -fx-text-fill: recetas-on-primary-cont;
+    -fx-text-fill: recetas-on-active;
     -fx-font-weight: bold;
     -fx-padding: 7 8;
 }

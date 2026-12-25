@@ -22,14 +22,21 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
   conversación oculta no se pinta (R270), crear una familia y salir no recarga las de quien entra (R294) y una recarga de familias que falla no inutiliza el botón de cambiar (R297).
 - **Mensajes privados de otra familia (R289):** el contador sumaba los de todas las familias de la persona. El aviso del servidor no dice de qué familia es la conversación, así que se comprueba con la lista de conversaciones de la familia
   abierta (`PrivateUnread`), y las ya conocidas no se vuelven a preguntar. Si no se puede saber porque falla la red, se cuenta: mejor avisar de más. No cambia el servidor.
-- **Validado sobre `3ea63fd`:** suite del escritorio en verde (332 pruebas, 1 omitida), 545 comprobaciones con la ventana principal, 300 000 secuencias de los chats contra un servidor modelo, 133 de 133 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
+- **Ronda 1 (los dos pidieron cambios), corregida:**
+  - Bloqueantes: las pestañas conservaban los avisos de la familia o la persona anterior (R299, H250); la entrada no enseñaba el servidor cuando no es el de siempre, también si viene fijado por parámetro (R298); al volver a la misma
+    familia, una consulta antigua cambiaba el número de privados (R300); y las pestañas no decían sus avisos con palabras (H252).
+  - Los demás: sin ninguna familia el menú lo dice y no ofrece cambiar (R301, H255); lo que había al entrar y lo que llega después se suman, y lo ya abierto no vuelve (R302, H256); el número de miembros es el de la última consulta (R303);
+    la marca se lee sobre el apartado abierto (H251); el lector de pantalla dice la familia, el apartado abierto y cada fila de Miembros y Privados, y en la entrada se ve el foco (H253); al ver la lista de privados deja de contar lo que
+    se avisó de más por un fallo de red (H254); «No se ha podido sincronizar» cabe (H255). También las cuatro notas menores de Antigravity.
+  - Encontrado al revisar las capturas: un nombre de familia de dos líneas se cortaba en la primera.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Al sprint 6.2:** al salir, el escritorio no manda el token de renovación que exige el servidor, así que allí no se anula (R295, Alta), y cerrar la ventana durante «Cerrando sesión…» conserva la sesión (R296, Media). Ya era así en la
   versión publicada, y el 6.2 es la tarea que cambia el servidor.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
 - **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Las fotos de una receta
   no renuevan el token: si caduca justo entonces, fallan y hay que repetir. Era así antes.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity.
+- **Siguiente paso:** validar y pedir la ronda 2 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

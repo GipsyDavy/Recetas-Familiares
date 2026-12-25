@@ -29,7 +29,7 @@ final class SectionTabs extends HBox {
         setVisible(false);
     }
 
-    void show(String view, Unseen unseen) {
+    void show(String view) {
         List<String> views = Section.of(view).views();
         setVisible(views.size() > 1);
         if (!isVisible()) {
@@ -37,7 +37,6 @@ final class SectionTabs extends HBox {
         }
         if (!tabs.containsKey(view)) {
             build(views);
-            show(unseen);
         }
         tabs.get(view).setSelected(true);
     }
@@ -46,6 +45,7 @@ final class SectionTabs extends HBox {
         tabs.forEach((view, tab) -> {
             String mark = unseen.mark(view);
             tab.setText(mark.isEmpty() ? TITLES.get(view) : TITLES.get(view) + "  " + mark);
+            tab.setAccessibleText(unseen.spoken(view, TITLES.get(view)));
         });
     }
 

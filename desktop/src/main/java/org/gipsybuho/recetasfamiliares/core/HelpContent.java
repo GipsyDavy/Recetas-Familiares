@@ -79,7 +79,7 @@ public final class HelpContent {
         Map.entry("conversations", new Topic("Chats privados", List.of(
             "Conversaciones de dos, separadas del chat de la familia.",
             "Nadie más de la familia ve lo que escribís aquí.",
-            "El punto en la lista marca las conversaciones con mensajes nuevos.",
+            "El número en la lista dice cuántos mensajes nuevos hay en cada conversación.",
             "Puedes empezar una conversación desde la ficha de cualquier miembro."))),
 
         Map.entry("members", new Topic("Miembros", List.of(

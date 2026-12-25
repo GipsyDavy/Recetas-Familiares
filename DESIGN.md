@@ -169,7 +169,8 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - **Barra lateral (escritorio):** pizarra, con el apartado activo relleno de oro y texto en tinta. Cinco apartados y nada más: arriba la familia (se pulsa para cambiar de una a otra)
   y la búsqueda; abajo, cuándo se sincronizó por última vez.
 - **Pestañas del escritorio:** Planificar y Familia llevan las suyas arriba, en un botón partido. La elegida va en pizarra, no en oro. Se recuerda la última de cada apartado.
-- **Novedades:** número para los mensajes y punto para lo demás, en el apartado y en su pestaña. El lector de pantalla lo dice con palabras.
+- **Novedades:** número para los mensajes y punto para lo demás, en el apartado y en su pestaña. Sobre el oro del apartado abierto, el punto va en tinta. El lector de pantalla lo dice con palabras.
+- **Entrada:** si el servidor no es el de siempre, su dirección se ve y no se puede esconder.
 
 ### Botones
 - **Principal:** verde pizarra con tiza; de noche, menta con tinta verde.

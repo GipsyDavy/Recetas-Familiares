@@ -742,6 +742,7 @@ public class FamilyMembersView extends HBox {
             setText(null);
             if (empty || member == null) {
                 setGraphic(null);
+                setAccessibleText(null);
                 return;
             }
             Label name = new Label(member.getDisplayName());
@@ -753,8 +754,8 @@ public class FamilyMembersView extends HBox {
             writing.setMinWidth(0);
             HBox.setHgrow(writing, Priority.ALWAYS);
             Circle dot = presenceDot(member);
-            dot.setAccessibleText(member.isOnline() ? "En línea" : "Desconectado");
             Tooltip.install(dot, new Tooltip(member.isOnline() ? "En línea" : "Desconectado"));
+            setAccessibleText(String.join(", ", name.getText(), role.getText(), member.isOnline() ? "en línea" : "desconectado"));
             HBox card = new HBox(12, Pizarra.face(member.getDisplayName(), 44), writing, dot);
             card.setAlignment(Pos.CENTER_LEFT);
             card.setPrefWidth(0); // la ficha no se ensancha con el texto

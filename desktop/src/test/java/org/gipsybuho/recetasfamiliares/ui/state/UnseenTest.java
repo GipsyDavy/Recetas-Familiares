@@ -32,6 +32,16 @@ class UnseenTest {
     }
 
     @Test
+    void cadaPestanaDiceLoSuyo() {
+        unseen.setMessages("conversations", 12);
+        unseen.setActivity(Set.of("NOTE"));
+
+        assertEquals("Privados, 12 mensajes sin leer", unseen.spoken("conversations", "Privados"));
+        assertEquals("Notas, hay novedades", unseen.spoken("notes", "Notas"));
+        assertEquals("Chat", unseen.spoken("chat", "Chat"));
+    }
+
+    @Test
     void aPartirDeDiezSeResume() {
         unseen.setMessages("chat", 9);
         assertEquals("9", unseen.mark("chat"));
@@ -55,5 +65,28 @@ class UnseenTest {
         assertEquals("1", unseen.mark(Section.FAMILY));
         unseen.setActivity(Set.of());
         assertEquals("", unseen.mark(Section.RECIPES));
+    }
+
+    @Test
+    void loQueHabiaAlEntrarYLoQueLlegaDespuesSeSuman() {
+        unseen.setActivity(Set.of("RECIPE"));
+        unseen.setActivityAtEntry(Set.of("NOTE"));
+        assertEquals("●", unseen.mark("recipes"));
+        assertEquals("●", unseen.mark("notes"));
+
+        unseen.setActivity(Set.of("STOCK"));
+        assertEquals("", unseen.mark("recipes"));
+        assertEquals("●", unseen.mark("notes"));
+    }
+
+    @Test
+    void loAbiertoSoloVuelveAContarSiLlegaAlgoNuevo() {
+        unseen.opened("notes");
+        unseen.setActivityAtEntry(Set.of("NOTE", "STOCK"));
+        assertEquals("", unseen.mark("notes"));
+        assertEquals("●", unseen.mark("stock"));
+
+        unseen.setActivity(Set.of("NOTE"));
+        assertEquals("●", unseen.mark("notes"));
     }
 }

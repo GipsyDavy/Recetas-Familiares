@@ -3,6 +3,7 @@ package org.gipsybuho.recetasfamiliares.ui;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.beans.binding.Bindings;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -50,6 +51,7 @@ final class SideMenu extends VBox {
     private final Map<Section, Label> marks = new EnumMap<>(Section.class);
     private final Button syncLine = new Button();
     private final Timeline clock = new Timeline(new KeyFrame(Duration.seconds(30), e -> showSyncAge()));
+    private Section current;
     private Instant lastSync;
     private boolean syncing;
 
@@ -69,6 +71,8 @@ final class SideMenu extends VBox {
 
         syncLine.getStyleClass().add("sync-line");
         syncLine.setMaxWidth(Double.MAX_VALUE);
+        syncLine.setWrapText(true);
+        syncLine.setMinHeight(Region.USE_PREF_SIZE);
         syncLine.setOnAction(e -> onSync.run());
         syncLine.setTooltip(tooltip("Traer ahora los cambios de la familia"));
         getChildren().addAll(space, syncLine);
@@ -87,7 +91,7 @@ final class SideMenu extends VBox {
     private StackPane brand() {
         familyName.getStyleClass().add("side-brand");
         familyName.setWrapText(true);
-        familyName.setMaxHeight(58); // dos líneas; un nombre más largo se corta
+        familyName.setMaxHeight(70); // dos líneas; un nombre más largo se corta
         familySize.getStyleClass().add("side-brand-size");
         familySize.getTransforms().add(new Shear(-0.18, 0, 0, 12));
         familySize.managedProperty().bind(familySize.textProperty().isNotEmpty());
@@ -102,7 +106,10 @@ final class SideMenu extends VBox {
         familyButton.getStyleClass().add("side-family");
         familyButton.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         familyButton.setDisable(true);
-        familyButton.setAccessibleText("Cambiar de familia");
+        familyButton.accessibleTextProperty().bind(Bindings.createStringBinding(
+                () -> familyName.getText() + (familySize.getText().isEmpty() ? "" : ", " + familySize.getText())
+                        + ". Cambiar de familia",
+                familyName.textProperty(), familySize.textProperty()));
         StackPane brand = new StackPane(familyButton, row);
         setMargin(brand, new Insets(0, 0, 10, 0));
         return brand;
@@ -126,8 +133,12 @@ final class SideMenu extends VBox {
         return new StackPane(button, mark);
     }
 
-    void select(Section current) {
-        buttons.forEach((section, button) -> button.pseudoClassStateChanged(CURRENT, section == current));
+    void select(Section opened) {
+        current = opened;
+        for (Section section : Section.values()) {
+            buttons.get(section).pseudoClassStateChanged(CURRENT, section == opened);
+            marks.get(section).pseudoClassStateChanged(CURRENT, section == opened);
+        }
     }
 
     void show(Unseen unseen) {
@@ -135,14 +146,18 @@ final class SideMenu extends VBox {
             Label mark = marks.get(section);
             mark.setText(unseen.mark(section));
             mark.pseudoClassStateChanged(NEWS, Unseen.NEWS.equals(mark.getText()));
-            buttons.get(section).setAccessibleText(unseen.spoken(section));
+            buttons.get(section).setAccessibleText(
+                    unseen.spoken(section) + (section == current ? ", apartado abierto" : ""));
         }
     }
 
-    /** Con varias familias, el nombre abre la lista para cambiar de una a otra. */
+    /** Con varias familias, el nombre abre la lista para cambiar de una a otra. Sin ninguna, no hay activa. */
     void showFamilies(List<FamilyDtos.FamilyResponse> families, FamilyDtos.FamilyResponse active,
             Consumer<FamilyDtos.FamilyResponse> onSwitch) {
-        familyName.setText(active.name());
+        familyName.setText(active == null ? "Sin familia" : active.name());
+        if (active == null) {
+            familySize.setText("");
+        }
         familyButton.setDisable(families.size() < 2);
         showArrow(families.size() > 1);
         ContextMenu choices = new ContextMenu();

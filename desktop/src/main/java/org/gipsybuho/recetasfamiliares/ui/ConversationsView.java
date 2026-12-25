@@ -17,7 +17,9 @@ import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.ui.state.PrivateUnread;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
@@ -106,6 +108,7 @@ public class ConversationsView extends HBox {
     private void loadList() {
         Object asked = new Object();
         listAsked = asked;
+        Set<String> known = privateUnread.conversations();
         statusLabel.setText("Cargando...");
         Thread.ofVirtual().start(() -> {
             try {
@@ -115,6 +118,7 @@ public class ConversationsView extends HBox {
                         return; // una lista anterior puede no traer la que se acaba de abrir
                     }
                     statusLabel.setText(UserText.count(conversations.length, "conversación", "conversaciones"));
+                    listed(known, conversations);
                     if (!showRows(conversations)) {
                         leaveCurrent("Esta conversación ya no está disponible.");
                     }
@@ -206,15 +210,17 @@ public class ConversationsView extends HBox {
         Thread.ofVirtual().start(() -> {
             try {
                 var conversations = context.getPrivateChatRepository().listConversations(scope);
-                Platform.runLater(() -> {
-                    privateUnread.listed(unknown, Arrays.stream(conversations)
-                            .map(PrivateChatDtos.PrivateConversation::conversationId).toList());
-                    announceUnread();
-                });
+                Platform.runLater(() -> listed(unknown, conversations));
             } catch (Exception ex) {
                 Platform.runLater(this::announceUnread); // sin saber de quién es, mejor avisar de más
             }
         });
+    }
+
+    private void listed(Set<String> asked, PrivateChatDtos.PrivateConversation[] conversations) {
+        privateUnread.listed(asked, Arrays.stream(conversations)
+                .map(PrivateChatDtos.PrivateConversation::conversationId).toList());
+        announceUnread();
     }
 
     private void announceUnread() {
@@ -235,6 +241,7 @@ public class ConversationsView extends HBox {
 
     /** Se cambia de cuenta, de familia o de servidor: esta pantalla ya no se usa. */
     public void shutdown() {
+        onUnread = total -> {}; // si se vuelve a la misma familia, los avisos los da la pantalla nueva
         onHidden();
         current = null;
         listView.getItems().clear();
@@ -252,10 +259,12 @@ public class ConversationsView extends HBox {
             if (empty || conversation == null) {
                 setText(null);
                 setGraphic(null);
+                setAccessibleText(null);
                 return;
             }
             String who = conversation.otherUserDisplayName();
             Label title = new Label(who != null ? who : "Conversación");
+            List<String> spoken = new ArrayList<>(List.of(title.getText()));
             title.getStyleClass().add("recipe-cell-title");
             VBox writing = new VBox(1, title);
             writing.setAlignment(Pos.CENTER_LEFT);
@@ -264,6 +273,7 @@ public class ConversationsView extends HBox {
             if (conversation.lastMessagePreview() != null && !conversation.lastMessagePreview().isBlank()) {
                 Label preview = new Label(conversation.lastMessagePreview().strip().replaceAll("\\s+", " "));
                 preview.getStyleClass().add("recipe-cell-meta");
+                spoken.add(preview.getText());
                 writing.getChildren().add(preview);
             }
             HBox card = new HBox(12, Pizarra.face(who, 44), writing);
@@ -273,7 +283,7 @@ public class ConversationsView extends HBox {
                 Label mark = new Label(unread > 9 ? "9+" : String.valueOf(unread));
                 mark.getStyleClass().add("paper-mark");
                 mark.setMinWidth(Region.USE_PREF_SIZE);
-                mark.setAccessibleText(UserText.count(unread, "mensaje sin leer", "mensajes sin leer"));
+                spoken.add(1, UserText.count(unread, "mensaje sin leer", "mensajes sin leer"));
                 card.getChildren().add(mark);
             }
             card.setPrefWidth(0); // la ficha no se ensancha con el texto
@@ -281,6 +291,7 @@ public class ConversationsView extends HBox {
             card.setPadding(new Insets(10, 14, 10, 12));
             setGraphic(card);
             setText(null);
+            setAccessibleText(String.join(", ", spoken));
         }
     }
 }
