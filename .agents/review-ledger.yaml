@@ -1190,7 +1190,7 @@ tasks:
     base_commit: "fad0ffb2497fe4654151185f3416f1b2949554a3"
     validated_commit: "408b80b29a783ebef6de7bfbb2bfa193d10f0859"
     evidence_sha256: "17af9f15151d3386e36bc77086b5c38f8a38104e9c233c7c26ec1752c8b6a748"
-    blockers_open: 0
+    blockers_open: 2
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/HelpContent.java"
