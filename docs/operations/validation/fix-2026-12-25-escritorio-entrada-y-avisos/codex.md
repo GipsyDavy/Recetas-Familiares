@@ -1,269 +1,294 @@
-Commit: 6f6462f5258a2fd31ca7d0384c2c2c3ae88ba256
-Evidencia-SHA256: 9e96a2bcf673f8aaf909e2aa264c6594384c70d03b21a07918c44196d904418a
+Commit: 607c785f4324bdf1558f3ff310fc91f989c54f08
+Evidencia-SHA256: 5ea1f8ec51dae117988a7e6516cdc9ab91ad3ddd1e5448577a6bf56cf89d0d8b
 Veredicto: CAMBIOS_REQUERIDOS
 
-> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
 **Tarea:** `fix-2026-12-25-escritorio-entrada-y-avisos`  
-**Ronda:** 1 de 3.
+**Ronda:** 2 de 3. Revisión independiente en solo lectura.
 
-**Impide aprobar R279.** Durante el cambio de familia sigue existiendo un intervalo en el que una acción de la pantalla anterior puede modificar la familia nueva. Los demás hallazgos son aplazables.
+**Impide aprobar R285.** El cierre de sesión todavía permite dejar un diálogo con datos personales sobre la pantalla de entrada. R279 queda corregido. Los demás hallazgos de esta ronda son aplazables.
 
-Los escenarios adicionales descritos a continuación proceden de revisión estática. No los he reproducido ejecutando JavaFX.
+Los escenarios nuevos proceden del análisis estático del código. No los he reproducido ejecutando JavaFX.
+
+Las rutas de escritorio son relativas a `desktop/src/main/java/org/gipsybuho/recetasfamiliares/`, salvo indicación expresa.
 
 ## 1. Hallazgos
 
-Las rutas de escritorio son relativas a `desktop/src/main/java/org/gipsybuho/recetasfamiliares/`.
-
-### R279 — Alta — Una acción de Miembros puede ejecutarse sobre la familia equivocada durante el cambio de familia
+### R285 — Alta — Un diálogo de edición de miembros puede conservar datos personales sobre la entrada tras cerrar sesión
 
 **Impide aprobar.**
 
-Archivos afectados:
+**Archivos afectados**
 
-- `ui/MainWindow.java:173-217,491-514,687-690,739-759`
-- `ui/FamilyMembersView.java:298-318,499-508,627-646`
-- `data/repository/FamilyRepository.java:94-103`
-- `backend/src/main/java/org/gipsybuho/recetasfamiliares/families/FamilyService.java:248-260`
+- `ui/MainWindow.java:348-351,909-916,160-171,523-533`
+- `ui/FamilyMembersView.java:372-392,436-468`
+- `data/repository/AuthRepository.java:79-85`
 
 **Escenario concreto**
 
-1. Ana administra las familias A y B. Luis es miembro de ambas.
-2. Ana abre Miembros de A y selecciona a Luis. El botón de expulsión queda habilitado.
-3. Con las animaciones activadas, cambia a B.
-4. `switchActiveFamily()` cierra algunas vistas, instala B en la sesión y reconstruye la ventana.
-5. `navigateTo("dashboard")` inicia un fundido de salida de 180 ms. Durante ese intervalo, el centro todavía contiene la pantalla de Miembros de A. `closeViews()` no la deshabilita.
-6. Antes de finalizar el fundido, se activa el botón de expulsión de esa pantalla.
-7. `onRemoveMember()` obtiene la fila de Luis de A y captura el `Scope` actual, que ya corresponde a B.
-8. El diálogo pregunta si se desea expulsar a Luis «de la familia», sin identificarla.
-9. Si se confirma, la petición elimina a Luis de B.
+1. Una administradora abre Miembros y selecciona a otro miembro que puede gestionar.
+2. Pulsa «Cerrar sesión». La respuesta del servidor tarda.
+3. `doLogout()` cierra las vistas de chat y perfil y comienza la petición en segundo plano. Miembros sigue visible y operativo. Únicamente se deshabilita el botón de cerrar sesión.
+4. Antes de recibir la respuesta, pulsa «Editar».
+5. `canManage()` y `obstacle()` permiten continuar porque la sesión todavía existe. El diálogo se rellena con el nombre y el correo del miembro.
+6. Llega la respuesta del cierre de sesión. `AuthRepository.logout()` limpia la sesión y JavaFX ejecuta `showLoginFrom(mine)`.
+7. `showLogin()` instala la entrada, pero no cierra el diálogo de edición.
 
-He contrastado la operación con el servidor. Si Ana administra B y Luis es miembro activo de B sin ser propietario, las comprobaciones permiten la expulsión. Además, el servidor revoca sus tokens de renovación.
+El diálogo tiene su propia ventana. `showAndWait()` permite que JavaFX siga procesando callbacks mientras permanece abierto. Sustituir el centro de `MainWindow` no lo retira.
 
-La misma separación entre la pantalla visible y el ámbito capturado afecta a añadir miembros y cambiar roles. La imagen del grupo también obtiene el ámbito actual al abrir el selector de archivos.
+Quien se encuentre delante del ordenador después del cierre puede ver el nombre y el correo del miembro anterior. No necesita iniciar sesión.
 
-**Origen.** El fundido y la consulta de la familia desde los manejadores ya existían en la base. El rango revisado modifica precisamente el ciclo de vida de las vistas, las transiciones y la captura de `Scope` para estas operaciones. La protección queda incompleta porque el ámbito se captura cuando se activa el control, aunque ese control pertenezca a una pantalla anterior.
+El `Scope` fijo protege la petición posterior de modificación frente a otra cuenta. No protege los datos que ya están visibles en ese diálogo.
 
-**Propuesta mínima.** Al cambiar de familia, retirar inmediatamente el centro anterior y cancelar cualquier transición pendiente antes de instalar la nueva familia. Mantener el fundido para la navegación ordinaria. Como defensa adicional, vincular las acciones de administración al ámbito de la vista que presenta los datos y comprobar su vigencia antes de abrir el diálogo.
+**Origen.** La posibilidad de seguir utilizando la ventana mientras termina el cierre y el diálogo independiente ya existían en la base. El rango revisado modifica precisamente `doLogout()`, `showLogin()`, el cierre de vistas y la vigencia de las operaciones de Miembros. La protección introducida sigue incompleta en ese recorrido.
 
-**Regresión necesaria.** Con movimiento activado, conservar una referencia al control de expulsión de A, cambiar a B e intentar activarlo durante el fundido. Comprobar que no se abre el diálogo ni se emite ninguna petición de modificación. Repetir con añadir miembro y cambiar rol.
+**Propuesta mínima.** Al comenzar el cierre, impedir que la estancia saliente abra nuevas pantallas o diálogos con datos personales. Al retirarla, cancelar los diálogos que le pertenezcan, sin ejecutar sus acciones de aceptación. Mantener la comprobación de `visit` para que una respuesta antigua nunca cierre ventanas de una estancia posterior.
 
-### R280 — Media — La comprobación de sesión y el cambio de familia no son atómicos
+Aplicar la misma garantía al retorno a la entrada después del borrado de cuenta.
+
+No basta con esperar a que el usuario cierre el diálogo. Los datos deben dejar de estar visibles cuando termina la estancia.
+
+**Regresión necesaria.** Aprovechar el bloqueo de la respuesta de logout que ya utiliza `recorridos/Cuenta.java:42-43`. Con Miembros seleccionado y un miembro editable, intentar abrir Editar durante la espera, liberar la respuesta y comprobar tanto el centro de la ventana como las ventanas independientes que siguen visibles. Verificar que no queda ningún formulario de la estancia anterior ni se envía una modificación.
+
+### R286 — Media — La presencia almacenada antes del cambio de familia sobrevive al reinicio del repositorio
 
 **Aplazable.**
 
-Archivos afectados:
+**Archivos afectados**
 
-- `ui/MainWindow.java:491-501`
-- `core/AppContext.java:78-81`
-- `core/AppSession.java:80-82,236-240,274-295`
-- `api/ApiClient.java:339-342`
+- `data/repository/ChatRepository.java:35,56-67,79-83,255-259`
+- `ui/FamilyMembersView.java:161-164,276,285-289`
+- `core/AppContext.java:87-95`
 
 **Escenario concreto**
 
-1. El usuario elige otra familia mientras existe una renovación de sesión pendiente.
-2. `switchActiveFamily()` comprueba `isLoggedIn()` y obtiene `true`.
-3. Mientras se ejecuta `closeViews()`, la renovación fracasa en el hilo de red y `session.clear(who)` elimina la sesión.
-4. `AppContext.switchActiveFamily()` guarda el identificador y el rol seleccionados sin volver a comprobar la identidad.
-5. `showMain()` reconstruye la ventana y puede presentar «Familia activa» aunque ya no haya sesión.
+1. En la familia A llega una presencia que incluye a Luis.
+2. Luis pertenece también a B, pero no está conectado en B.
+3. Se cambia a B y se abre Miembros.
+4. `resetPrivateChatState()` limpia los contadores, la conversación activa y las novedades, pero conserva `lastOnlineUserIds`.
+5. `FamilyMembersView.refresh()` aplica ese conjunto al pintar los miembros de B.
+6. Si la consulta de presencia de B tarda o falla y todavía no ha llegado otro evento de presencia, Luis aparece conectado con información procedente de A.
 
-El resultado posible es un `Scope` con `login == null` y `familyId != null`. Las operaciones protegidas por `requireFamily()` siguen rechazándose. No he encontrado en este escenario una petición autenticada como otra persona.
+También puede ocurrir al sustituir una cuenta por otra si comparten algún miembro.
 
-**Origen.** El cambio de familia sin comprobación era anterior. La nueva comprobación resuelve la sesión que ya estaba caducada al elegir, pero deja abierta la carrera con la caducidad concurrente.
+`whileIn()` descarta las actualizaciones tardías de la conexión anterior, pero no elimina el último resultado que ya había aceptado.
 
-**Propuesta mínima.** Encapsular la comprobación de identidad y la actualización de familia y rol en una operación sincronizada de `AppSession` que reciba el ámbito esperado y devuelva si pudo aplicarse. Evitar reconstruir la ventana como si el cambio hubiera tenido éxito cuando se rechace.
+**Origen.** El almacenamiento sin reinicio es anterior. La corrección de R282 protege los eventos entrantes, pero deja esta parte del estado compartido sin aislar.
 
-### R281 — Baja — La transición de tema todavía puede escribir un aviso en la entrada
+**Propuesta mínima.** Vaciar `lastOnlineUserIds` dentro de `resetPrivateChatState()`, bajo el mismo cerrojo. Si se quiere evitar presentar una ausencia de información como desconexión, representar la presencia como desconocida hasta recibir el primer resultado vigente.
+
+**Regresión necesaria.** En `ChatRepositoryHttpTest.java:126-145`, recibir primero una presencia válida y no vacía de A, comprobar que se almacenó, cambiar a B y comprobar que desapareció antes de enviar el evento tardío de A.
+
+La prueba actual empieza con el conjunto vacío, por lo que puede pasar aunque el reinicio conserve una presencia anterior.
+
+### R287 — Media — Una recarga fallida después del diálogo puede dejar activa una familia que ya no es válida
+
+**Aplazable, con recuperación necesaria.**
+
+**Archivos afectados**
+
+- `ui/MainWindow.java:433-484,487-506`
+- `recorridos/Cuenta3.java:48-50`
+
+**Escenario concreto**
+
+1. La sesión conserva la familia A, de la que la persona acaba de dejar de ser miembro.
+2. Hay un formulario abierto.
+3. La consulta del selector termina correctamente. Devuelve B como alternativa válida y A ya no figura en la lista.
+4. `afterDialog(this::reloadFamilyChoices)` aplaza el cambio. El método retorna antes de instalar las opciones obtenidas.
+5. Se cierra el formulario.
+6. La segunda consulta de familias falla por un problema de red.
+7. El manejador de error deshabilita el selector. La sesión sigue conservando A y la ventana continúa asociada a ella.
+
+La primera respuesta ya permitía conocer que A no era válida. Al descartarla y depender exclusivamente de una segunda petición, se pierde esa posibilidad de recuperación.
+
+No existe en ese selector una acción directa para reintentar después del fallo.
+
+**Origen.** La posibilidad de una consulta fallida era anterior. La dependencia de una segunda consulta después de haber recibido correctamente una alternativa válida la introduce esta ronda.
+
+**Propuesta mínima.** Conservar la información de que la familia activa dejó de ser válida. Al cerrar el diálogo, comprobar que siguen vigentes la estancia, la familia y el selector que solicitaron el cambio. Si falla la recarga, ofrecer un reintento accesible y evitar presentar A como una familia operativa.
+
+La alternativa obtenida anteriormente puede utilizarse si sigue siendo válida para esa misma estancia y no existe una respuesta posterior que la contradiga.
+
+**Regresión necesaria.** Repetir el recorrido del formulario haciendo que la primera consulta devuelva B y la segunda falle. Comprobar que se conserva una vía de recuperación sin cerrar y volver a abrir la sesión.
+
+El recorrido aportado demuestra el caso favorable de las dos consultas satisfactorias.
+
+### R288 — Baja — La comprobación manual de actualizaciones aún puede abrir un aviso de la estancia anterior
 
 **Aplazable.**
 
-Archivos afectados:
+**Archivos afectados**
 
-- `ui/MainWindow.java:158-168,725-731,1087-1088,1275-1303`
-- `.superpowers/revision-55/recorridos/Cuenta2.java:48-50`
-
-**Escenario concreto**
-
-1. Ana cambia el tema con las animaciones activadas.
-2. Se muestra la entrada antes de que finalicen los primeros 110 ms de la transición.
-3. El callback del fundido aplica el tema.
-4. `refreshSettingsView()` encuentra `visit == null` y evita sustituir la entrada.
-5. A continuación se ejecuta `setStatus(status)`. Captura `null` como visita.
-6. Si continúa visible la entrada, la comparación `visit == mine` resulta verdadera y aparece «Tema aplicado».
-
-El recorrido aportado comprueba que permanece `LoginView`, pero no comprueba el contenido de la barra después de esta transición.
-
-**Origen.** La transición es anterior. El nuevo filtro corrige la sustitución de la pantalla, pero deja pendiente el aviso.
-
-**Propuesta mínima.** Capturar la visita al iniciar la transición y comprobarla antes de reconstruir Ajustes y publicar el aviso. También puede cancelarse la transición al abandonar la ventana, restaurando la opacidad de la raíz.
-
-### R282 — Media — Las novedades recibidas por WebSocket pueden actualizar la barra lateral de otra familia
-
-**Aplazable.**
-
-Archivos afectados:
-
-- `ui/MainWindow.java:203-208,230-247,849-866`
-- `data/repository/ChatRepository.java:79-83,113-119,150-162,267-278`
-- `api/ChatSocket.java:113-122,191-200,260-275`
+- `ui/MainWindow.java:1535-1546`
+- `ui/UpdateNotificationService.java:74-94,103-124,154-159`
 
 **Escenario concreto**
 
-1. El socket de A recibe una novedad de recetas.
-2. El listener obtiene el conjunto de novedades y encola `updateActivityBadges(sections)` en JavaFX.
-3. Antes de ejecutar ese callback, se procesa el cambio a B y se sustituyen los botones de la barra lateral.
-4. El callback pendiente utiliza los campos actuales de `MainWindow` y coloca el punto de novedades en B.
+1. Una persona pulsa «Buscar actualizaciones».
+2. Sale de la aplicación a la pantalla de entrada o cambia de servidor antes de recibir la respuesta.
+3. Se recibe una respuesta que anuncia una versión superior.
+4. El callback de `MainWindow` descarta correctamente la escritura en la barra de estado por haber cambiado `visit`.
+5. A continuación, `UpdateNotificationService.checkNow()` llama directamente a `show(desktop, owner)`.
+6. El `Stage` principal sigue visible, por lo que aparece una ventana independiente con la versión y el enlace de descarga proporcionados por el servidor anterior.
 
-El vaciado de `sectionsWithUnseenActivity` no invalida la copia inmutable que ya estaba encolada. Existe una variante equivalente con el contador de conversaciones privadas.
+El aviso permanece hasta que se interactúa con él.
 
-Además, los callbacks del socket compartido que actualizan el repositorio no comprueban que procedan de la conexión vigente.
+**Origen.** La apertura directa del aviso ya existía. Esta ronda protege la barra de estado de la comprobación manual, pero no la apertura de su ventana independiente.
 
-**Origen.** Estos listeners existían antes del rango. La corrección actual protege la respuesta HTTP de `loadInitialActivity()`, pero no la otra vía de recepción de las mismas novedades.
+No contiene información familiar. El efecto es más relevante si entretanto se ha cambiado de servidor, porque el enlace sigue perteneciendo a la respuesta anterior.
 
-**Propuesta mínima.** Asociar los listeners a la generación de ventana familiar que los instaló y verificarla al ejecutar el callback en JavaFX. Invalidar también los eventos de conexiones sustituidas antes de actualizar los contadores compartidos.
+**Propuesta mínima.** Hacer que la comprobación manual verifique la vigencia de la estancia y del servidor también antes de abrir el aviso. Mantener independiente la comprobación pública automática de arranque, que tiene expresamente permitido avisar en la entrada.
 
-El recorrido de `Cuenta2.java:75` retiene la respuesta HTTP de actividad. No demuestra el comportamiento de un evento WebSocket pendiente.
+**Regresión necesaria.** Retener la respuesta de una búsqueda manual, cambiar de estancia o servidor y devolver una versión superior. Comprobar que no aparece la ventana de descarga antigua.
 
-### R283 — Media — Miembros puede permanecer en «Cargando» si caduca la sesión después de recibir una respuesta satisfactoria
+### R289 — Baja — El contador privado puede incluir novedades de otra familia recibidas por la conexión vigente
 
-**Aplazable.**
+**Aplazable. Limitación anterior del diseño.**
 
-Archivos afectados:
+**Archivos afectados**
 
-- `ui/FamilyMembersView.java:237-275`
-- `core/AppSession.java:274-285`
-
-**Escenario concreto**
-
-1. Miembros muestra «Cargando miembros...» y vacía la tabla.
-2. Las consultas de familias y miembros terminan correctamente.
-3. La actualización visual queda encolada en JavaFX.
-4. Otra petición recibe un 401 y la renovación fracasa antes de ejecutar la actualización.
-5. La familia de la sesión pasa a `null`.
-6. El callback de éxito retorna en la línea 253 porque el identificador ya no coincide.
-
-La vista permanece abierta, vacía y con «Cargando miembros...». No se ejecuta el nuevo tratamiento del `catch`, porque las consultas de Miembros tuvieron éxito.
-
-**Origen.** La comparación del identificador ya existía. La corrección de H242 cubre el error de la propia consulta, pero no esta variante concurrente de una respuesta satisfactoria.
-
-**Propuesta mínima.** En el callback de éxito, distinguir la sesión caducada del cambio legítimo de familia. Si la vista sigue vigente y la sesión ha caducado, terminar el estado de carga y mostrar `UserText.SESSION_OVER`.
-
-### R284 — Media — El diagnóstico del chat puede seguir indicando un fallo de red cuando la sesión ya ha caducado
-
-**Aplazable.**
-
-Archivos afectados:
-
-- `ui/ChatView.java:431-443`
-- `ui/PrivateChatView.java:321-333`
-- `ui/state/ChatLog.java:138-151`
-- `ui/state/UserText.java:62-74`
+- `api/ChatSocket.java:95,242-247,268-269`
+- `data/repository/ChatRepository.java:113-119,255-259,282-285`
+- `ui/MainWindow.java:883-893`
+- `backend/src/main/java/org/gipsybuho/recetasfamiliares/dm/PrivateConversationRealtimePublisher.java:30-39` — dependencia consultada, sin cambios.
 
 **Escenario concreto**
 
-1. La carga del historial falla por un problema de red y se comunica el motivo.
-2. Comienza el siguiente intento.
-3. Otra petición provoca la caducidad de la sesión.
-4. El intento de historial que estaba en curso termina también con un error de red.
-5. `UserText.error(ex)` devuelve el mismo motivo anterior.
-6. `isNewFailure(reason)` suprime el aviso repetido.
-7. Como ya no hay sesión, tampoco se programa otro intento que pueda descubrir el 401.
+1. Una persona pertenece a A y B y tiene abierta B.
+2. Recibe un mensaje privado correspondiente a una conversación de A.
+3. El servidor publica el aviso en `/topic/users/{userId}/inbox`, que es una bandeja de usuario.
+4. La conexión vigente de B está suscrita a ese destino.
+5. `whileIn()` acepta correctamente el evento porque la conexión pertenece al ámbito vigente de B.
+6. `handleInboxPing()` incrementa el contador y la barra lateral suma todas las conversaciones recibidas.
+7. Al abrir la bandeja de B, puede no existir ninguna conversación que explique el aviso, porque la lista REST sí está filtrada por familia.
 
-La persona puede quedarse con la indicación de comprobar la red cuando necesita volver a entrar.
+Esto no permite leer el mensaje de otra familia desde la bandeja de B ni expone mensajes de otra cuenta. Sí permite que un aviso de A aparezca en B.
 
-**Origen.** La comparación por motivo y la interrupción de los reintentos sin sesión pertenecen a la corrección actual. El escenario original de R278 queda resuelto cuando el propio historial devuelve el 401.
+**Origen.** El destino por usuario y el formato del aviso son anteriores. No es una regresión de `whileIn()` ni una razón para modificar el contrato en esta tarea.
 
-**Propuesta mínima.** Al procesar un fallo vigente del historial, utilizar `SESSION_OVER` como motivo efectivo cuando la sesión ya se haya cerrado. Comparar después ese motivo con el anterior. Aplicar el mismo criterio en ambos chats.
+**Propuesta mínima.** En la tarea que rehaga la navegación y la bandeja, decidir si el contador es global para la persona o específico de la familia. Si debe ser familiar, contar únicamente las conversaciones confirmadas para la familia activa y resolver las desconocidas mediante una actualización de la lista.
 
-## 2. Dictamen sobre los hallazgos anteriores
+## 2. Resultado de los hallazgos anteriores
 
-| Hallazgo | Resultado |
+| Hallazgo | Resultado de la ronda 2 |
 |---|---|
-| R274 / H243 | Corregido el acceso mediante atajos durante la entrada. La comprobación de `visit` se realiza antes de procesar las teclas. |
-| R275 | Corregido. Una salida o eliminación antigua no retira la ventana de una visita posterior, aunque su sesión haya caducado. |
-| R276 | Corregidos el texto persistente y los callbacks de las vistas ligados a otra visita. Queda la variante R281. |
-| R277 | Corregidos los escenarios originales del selector. Queda la carrera de R280. |
-| R278 | Corregido el cambio de motivo cuando el historial devuelve el nuevo error. Queda R284. |
-| H242 | Corregidos los errores directos revisados de Miembros y la imagen del grupo. Queda R283. |
+| R279 | **Corregido.** Se retira inmediatamente el centro anterior y las operaciones de administración conservan el ámbito de su vista. |
+| R280 | **Corregido.** La comprobación de identidad y la actualización de familia y rol se realizan dentro de `AppSession.switchFamily()`. Se respeta el resultado negativo. |
+| R281 | **Corregido.** La transición de tema comprueba la estancia antes de actualizar la barra y reconstruir Ajustes. |
+| R282 | **Corregido en el escenario original.** Se protegen los eventos de conexiones anteriores y su aplicación diferida en JavaFX. Quedan R286 y R289. |
+| R283 | **Corregido.** El callback satisfactorio de Miembros termina el estado de carga e informa de la sesión caducada. |
+| R284 | **Corregido en ambos historiales.** El motivo mostrado cuando ya no existe sesión tiene prioridad sobre el error de red anterior. |
+| H244 | **Corregido para la barra de estado y la navegación.** Queda R288 para la ventana independiente de actualización manual. |
+| H245 | **Corregido.** Comparte solución con R283. |
 
-### Coherencia entre `visit` y `AppSession.Scope`
+### Matiz sobre R279
+
+El cambio cumple el objetivo de impedir una expulsión, cambio de rol o alta en la familia equivocada.
+
+El recorrido `Cuenta3.java:21-26` conserva la referencia al botón retirado, lo activa mediante `fire()` y comprueba que no hay modificaciones dirigidas a `f-2`.
+
+No demuestra que el control retirado sea incapaz de abrir un diálogo o enviar una operación a su familia original. Filtra expresamente las peticiones dirigidas a la familia nueva. Esta distinción importa al interpretar el resultado, aunque no invalida el cierre del defecto original.
+
+## 3. Coherencia entre `visit` y `AppSession.Scope`
 
 La separación de responsabilidades es adecuada.
 
-- Durante la autenticación pueden existir tokens válidos mientras `visit` sigue siendo `null`. Esto protege la entrada.
-- Tras caducar la sesión puede permanecer una visita activa. Esto permite comunicar la caducidad y cerrar la ventana correspondiente.
-- Al cambiar de familia se conserva la visita y cambia el ámbito familiar. Esto permite que una eliminación de cuenta pendiente siga llevando a la entrada.
+| Situación | `visit` | `Scope` | Resultado |
+|---|---|---|---|
+| Entrada antes de autenticar | Ausente | Sin cuenta | Correcto. |
+| Tokens instalados mientras termina la entrada | Ausente | Cuenta nueva | Correcto. Los atajos todavía están bloqueados. |
+| Ventana principal | Presente | Cuenta y familia vigentes | Correcto. |
+| Cambio de familia | Se conserva | Cambia la familia | Correcto. Permite completar operaciones de cuenta pendientes. |
+| Caducidad con la ventana abierta | Se conserva | Sin cuenta | Correcto para informar y permitir salir. |
+| Cierre de sesión en curso | Se conserva | Puede seguir vigente | **Incompleto por R285.** |
+| Entrada tras cerrar sesión | Ausente | Sin cuenta | Correcto para el centro y la barra principal. Quedan los diálogos independientes. |
 
-El problema de R279 aparece precisamente en el tercer caso. La visita continúa siendo válida para la persona, pero la pantalla anterior todavía puede entregar una operación correspondiente a otra familia.
+`AppSession.isCurrent(scope)` comprueba la identidad de la entrada, no la igualdad de familia. Es coherente con las operaciones que deben sobrevivir al cambio de familia y con el envío de operaciones al ámbito original mediante `api.as(scope)`.
 
-No recomiendo sustituir `visit` por `isLoggedIn()` ni crear una visita nueva por cada cambio de familia.
+`Scope.equals()` tampoco identifica una conexión individual. Una vuelta A → B → A dentro de la misma entrada recupera un ámbito igual al inicial. Las pruebas aportadas no demuestran la invalidación de todas las generaciones anteriores de conexión. No he encontrado evidencia suficiente de una modificación entre familias derivada de ese caso para registrarlo como otro bloqueante.
 
-## 3. Validación
+## 4. Concurrencia y pérdida de eventos
 
-### Ejecutada directamente por Codex
+### `switchFamily()` y `whileIn()`
 
-- Consulta de la tabla de modelos y de las tres colas con Node 24.24.0.
-- Comprobación del commit solicitado y de su base.
-- Comparación de `diff-tarea.patch` con el diff de escritorio `d50196c..6f6462f`. Coinciden, normalizando finales de línea.
-- Comparación de `diff-correccion.patch` con `7e51daa..6f6462f`. Coinciden con el mismo criterio.
-- Comprobación de que el commit posterior `a0e8c92` no modifica el escritorio.
-- Contraste de las fuentes de escritorio entregadas con el árbol de trabajo y del árbol de escritorio con el commit revisado.
-- `git diff --check` del rango de escritorio sin incidencias.
-- Cálculo del SHA-256 de la evidencia entregada y de la registrada. Ambas coinciden con la huella solicitada.
-- Suma independiente de las 45 entradas de `tests.txt`.
-- Inspección de los recorridos, las mutaciones y sus resultados.
-- Revisión estática de aislamiento, identidad, concurrencia y gestión de errores con `owasp-security`.
-- Contraste del escenario de expulsión con el código del servidor del commit revisado.
+No he identificado un interbloqueo entre ambos en las rutas revisadas.
 
-### Evidencia aportada por el implementador
+- `ChatRepository.whileIn()` adquiere el cerrojo del repositorio y consulta `session.scope()`.
+- `AppContext.switchActiveFamily()` llama primero a `session.switchFamily()`.
+- El cerrojo de `AppSession` queda liberado antes de que `clearFamilyScopedCaches()` llame a `resetPrivateChatState()`.
 
-| Comprobación | Resultado contrastado |
-|---|---:|
-| Pruebas registradas | 313 |
-| Ejecutadas sin omisión | 312 |
-| Omitidas, en `TokenVaultTest` | 1 |
-| Fallos | 0 |
-| Errores | 0 |
-| Código de salida del perfil Maven | 0 |
-| Comprobaciones `BIEN` en `despues.txt` | 392 |
-| Comprobaciones `MAL` en `despues.txt` | 0 |
-| Comprobaciones `MAL` en `antes.txt` | 33 |
-| Identificadores distintos de mutaciones registradas como detectadas | 69 |
+No se mantiene simultáneamente el cerrojo de sesión mientras se espera al del repositorio en esa ruta.
 
-`scan.txt` registra cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a URI de ejemplo. Ningún bloqueante registrado.
+El cerrojo compartido de `whileIn()` y `resetPrivateChatState()` resuelve correctamente la carrera entre aceptar un evento antiguo y reiniciar los contadores. El segundo control en JavaFX evita aplicar posteriormente el resultado en otro ámbito.
 
-### Alcance real de los recorridos
+La excepción identificada es la presencia almacenada, descrita en R286.
 
-La evidencia respalda los escenarios originales reproducidos y aporta regresiones útiles. Tiene las siguientes limitaciones:
+### Alcance de la atomicidad
 
-- Los recorridos específicos de R274–R278 utilizan movimiento reducido salvo la comprobación dedicada al cambio de tema. No cubren la activación de controles de administración durante el fundido entre familias.
-- Parte de los recorridos manipula directamente campos y callbacks mediante reflexión. Esto permite controlar el orden de las respuestas, pero no verifica todas las interacciones reales entre controles.
-- La comprobación del tema verifica el centro de la ventana, no la barra de estado.
-- El recorrido de novedades comprueba la respuesta HTTP retenida.
-- El recorrido de R278 provoca la caducidad mediante el error del propio historial.
-- Las entradas `n3` y `u7` de `mutaciones.txt` documentan una repetición y una ampliación del recorrido, respectivamente. Sus líneas finales no incluyen la salida concreta de la aserción fallida.
+`switchFamily()` garantiza la exclusión frente a `clear()`, `scope()` y los demás métodos sincronizados de sesión. Los getters individuales de familia y rol siguen leyendo campos `volatile` por separado.
 
-He comprobado que están registrados los 69 identificadores. No he reproducido las mutaciones de forma independiente.
+Por tanto, la garantía comprobada corresponde a la operación sincronizada y a sus consumidores sincronizados. No afirmo que dos lecturas independientes de getters constituyan una instantánea atómica. No he encontrado en el cambio un recorrido concreto que convierta esa diferencia en una operación de administración sobre otra familia.
 
-### No ejecutada o no verificable
+## 5. Validación ejecutada
 
-- Maven, Gradle, compilación y pruebas JavaFX, conforme al encargo.
-- Escaneos Semgrep y TruffleHog propios.
-- Contraste de las 300 000 secuencias aleatorias. No he encontrado en el material entregado el programa y la salida necesarios para verificar esa cifra independientemente.
-- Servidor real e instalador.
-- `owasp-compliance-checker`, no disponible en esta sesión. No declaro un PASS de cumplimiento OWASP.
-- La validación `--authorship` se intentó y quedó bloqueada por `EPERM` al crear el directorio temporal `recetas-merge-tree` en el entorno de solo lectura.
+### Comprobaciones propias
+
+- Consultados el relevo, el registro, la tabla de modelos y las colas de revisión.
+- Contrastados los cambios del rango completo y los de la corrección `85d4ef2..607c785`.
+- Comprobado que el código de escritorio de `HEAD` coincide con el del commit revisado.
+- Confirmado que `6f6462f` y `85d4ef2` tienen el mismo árbol de escritorio, `230bbf9fa4a930a18ac910b6154ea180699d1dd5`. La diferencia entre ambos árboles completos se limita al registro de gobernanza.
+- Verificado el SHA-256 de `evidencia.json` y del archivo de evidencia registrado. Ambos coinciden con la huella solicitada.
+- Revisados los manejadores de sesión, familia, chat, presencia, transiciones, diálogos y actualizaciones, junto con sus dependencias directas pertinentes.
+- Contrastados los destinos de presencia y bandeja privada con el código del servidor, exclusivamente como lectura del contrato existente.
+- `git diff --check` del escritorio sin errores observados.
+- Revisión manual de aislamiento y ciclo de sesión siguiendo `owasp-security` y `VibeSec`. No constituye una certificación completa de cumplimiento OWASP.
+
+### Evidencia aportada y contrastada
+
+| Evidencia | Resultado comprobado |
+|---|---|
+| `tests.txt` | 45 clases, 316 pruebas contabilizadas, una omitida en `TokenVaultTest`, cero fallos y errores. |
+| `evidencia.json` | Perfil `desktop`, comando Maven de pruebas, código de salida 0 y commit correcto. |
+| `recorridos/antes.txt` | Contiene fallos anteriores de R279, R281, R282, R283, R284, H244 y del cambio automático con formulario abierto. |
+| `recorridos/despues.txt` | 382 líneas `BIEN`, ninguna línea `MAL`. |
+| `recorridos/mutaciones.mjs` | 80 definiciones de mutaciones. |
+| `recorridos/mutaciones.txt` | 80 identificadores distintos registrados como detectados. |
+| `scan.txt` | Semgrep sin hallazgos. TruffleHog con tres URI de prueba no verificadas y sin bloqueantes registrados. |
+
+Los recorridos de `Cuenta3.java` utilizan un `Stage` de JavaFX y activan las animaciones. La ventana se mantiene transparente y fuera de pantalla. Las comprobaciones inspeccionan controles y estado programáticamente. Son evidencia útil de comportamiento de JavaFX, sin equivaler a una inspección visual manual.
+
+### Límites de la evidencia
+
+- La comprobación de R280 en `Cuenta3.java:33` limpia la sesión antes de invocar el cambio. Ya figura como favorable en `antes.txt`. No reproduce por sí sola la carrera concurrente original. La implementación sincronizada y el test de `AppSession` aportan la evidencia adicional.
+- `Cuenta3.java:40-42` prueba principalmente los callbacks puestos en cola. El test de `ChatRepositoryHttpTest` aporta la comprobación complementaria mediante WebSocket simulado.
+- El recorrido del formulario comprueba que la familia se conserva mientras está abierto y cambia al cerrarlo. No guarda una receta ni provoca el fallo de la segunda consulta.
+- `Cuenta3.java:51-52` captura `Throwable`, imprime la excepción y termina con `System.exit(0)`. El código de salida del recorrido, por sí solo, no acredita que se hayan alcanzado todas sus comprobaciones. Conviene devolver un código distinto de cero ante una excepción inesperada.
+- Las 68 comprobaciones adicionales de vistas y las 300 000 secuencias contra el servidor modelo constan en el relevo. No he localizado en las entradas suministradas un registro separado que permita verificar de manera independiente esas dos cifras sobre este commit. No las contabilizo como verificadas por mí.
+
+## 6. Validación no ejecutada
+
+- Maven, Gradle, compilación y pruebas de escritorio, por instrucción expresa.
+- Recorridos JavaFX y mutaciones.
+- Reproducción dinámica de R285–R289.
+- Servidor real, instalador y publicación.
+- Semgrep y TruffleHog independientes. He revisado sus resultados aportados.
+- Validación completa de autoría. `--authorship` terminó con código 1 por `EPERM` al intentar crear el directorio temporal `recetas-merge-tree-*` en el entorno de solo lectura. No atribuyo ese fallo al registro del proyecto.
+- Gate de integración.
 
 No he modificado archivos, realizado commits ni lanzado subagentes.
 
-## 4. Condición para aprobar
+## 7. Decisión para la ronda 3
 
-**Corregir R279 y aportar una regresión que conserve las animaciones activadas y demuestre que una pantalla de la familia anterior no puede iniciar modificaciones en la nueva.**
+**Corregir R285 y aportar una regresión que compruebe las ventanas independientes además de la pantalla central.**
 
-R280–R284 pueden quedar registrados para una tarea posterior. No condiciono esta aprobación a resolver R267–R270 ni a ampliar el alcance a los repositorios expresamente aplazados.
+R286–R289 pueden registrarse para una tarea posterior. No condiciono la aprobación a modificar el servidor, cambiar contratos, resolver R267–R270 ni extender el alcance a los repositorios expresamente aplazados.
 
-**Revisión pendiente:** Google Antigravity, ronda 1, diseño, aislamiento y coherencia de los avisos.
+La corrección de R279 es válida. El motivo de solicitar cambios en esta ronda es que todavía existe un recorrido de salida en el que los datos personales de Miembros pueden permanecer visibles después de instalar la entrada.
 
-> **[Agente: Codex | Modelo: GPT-6, variante DESCONOCIDA | Esfuerzo: DESCONOCIDO | Nivel: H]**
+**Revisión pendiente:** Google Antigravity, ronda 2, ámbito de diseño, riesgo y aislamiento.
+
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
