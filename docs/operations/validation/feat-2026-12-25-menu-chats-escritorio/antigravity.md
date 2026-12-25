@@ -1,134 +1,80 @@
-Commit: 3ea63fd0897d5115f6a64f44f0c95121fee89e3b
-Evidencia-SHA256: c9eb2806ce20a7410716085b460dbf9238c7b2e8556847c048015329d0c6ca2e
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: 408b80b29a783ebef6de7bfbb2bfa193d10f0859
+Evidencia-SHA256: 17af9f15151d3386e36bc77086b5c38f8a38104e9c233c7c26ec1752c8b6a748
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Google Antigravity | Modelo: Gemini 4 Neon | Esfuerzo: xhigh | Nivel: H]**
 > `[Modelo recomendado: Gemini 4 Neon · xhigh]`
 
-## Resumen ejecutivo y dictamen por ámbito
+## Resumen ejecutivo y dictamen
 
-- **Qué impide aprobar:** **H250** (Alta, fuga de contadores/novedades de la familia o cuenta anterior en `SectionTabs`) y **H252** (Media, las pestañas de `SectionTabs` no exponen los avisos con palabras al lector de pantalla, contradiciendo `HANDOFF.md` y `DESIGN.md`). Ya que se abre corrección, conviene cerrar en la misma ronda **H251** (punto de novedades invisible 1:1 sobre el apartado activo) y **H253** (regresión de lector de pantalla en las fichas de `Miembros` y `Privados`, botón de cambio de familia y foco de teclado en `LoginView`), todos de cambio mínimo.
-- **Qué puede ir a una tarea posterior (no impide aprobar):** **H254** (Media, recuperación de R289 al abrir/actualizar `Privados` tras un fallo previo de red), **H255** (Baja, recorte de «No se ha podido sincronizar» en 236 px, guarda de orden en `showMembers` y lista de familias vacía), **H256** (Media, anterior al cambio: puntos de novedades iniciales que no se apagan al entrar en Despensa o Notas) y las cuatro notas menores anteriores al cambio al final del informe.
+- **Qué impide aprobar:** **Nada.** Quedan cerrados los siete hallazgos de la ronda 1 de Antigravity (**H250 a H256**), las cuatro notas menores anteriores al cambio y los hallazgos bloqueantes y secundarios de la ronda 1 de Codex (**R298 a R304**). No se han detectado regresiones ni caminos nuevos por los que se vea o cuente información de otra cuenta o familia.
+- **Reservas (no impiden aprobar ni integrar; pueden ir a una tarea posterior):** dos hallazgos de severidad **Baja** en accesibilidad (**H257**, anterior a este cambio en `SettingsCell`, y **H258**, texto `". Cambiar de familia"` aún presente cuando `familyButton` está deshabilitado) y las limitaciones de validación ya declaradas en `HANDOFF.md` (sin probar con servidor real, lector de pantalla real ni instalador empaquetado).
+
+### Dictamen de H250 a H256 y notas de la ronda 1
+
+| Hallazgo | Dictamen | Verificación en `408b80b` |
+|---|---|---|
+| **H250** (Alta · bloqueante R1 / R299) | **Cerrado** | `MainWindow.navigateTo()` (`MainWindow.java:487-489`) llama siempre a `showUnseen()`, que actualiza `sideMenu` y `tabs` con el `Unseen` vigente; `SectionTabs.show(String)` ya no omite el refresco cuando conserva botones de una visita anterior. Al entrar en otra cuenta o cambiar de familia, `navigateTo("recipes")` limpia de inmediato los textos de `tabs`. Cubierto en `Cuenta8` (`R299` con `/activity` retenida). |
+| **H251** (Media) | **Cerrado** | `SideMenu.select()` (`SideMenu.java:136-142`) propaga `:current` también a `marks`; `style.css:216-217` aplica pastilla en pizarra (`.side-mark:current`) y punto en tinta (`.side-mark:current:news`) sobre el oro activo. Verificado en `StylesTest` (4,5:1 en los 34 archivos de tema), `Cuenta8` (`readable()`) y capturas `pizarra-light-r61-punto.png`, `pizarra-dark-r61-punto.png` y `pizarra-light-r61-num.png`. |
+| **H252** (Media · bloqueante R1) | **Cerrado** | `Unseen.spoken(view, title)` (`Unseen.java:51-53`) y `SectionTabs.show(Unseen)` (`SectionTabs.java:45-50`) fijan `accessibleText` en palabras (con la cifra exacta incluso cuando la pastilla visual abrevia `9+`). Cubierto en `UnseenTest` y `Cuenta8`. |
+| **H253** (Media) | **Cerrado** | `MemberCell` (`FamilyMembersView.java:742-763`) y `ConversationCell` (`ConversationsView.java:259-295`) fijan y limpian `setAccessibleText` en la propia `ListCell` (con recuento de no leídos antes del avance en `Privados` y presencia actualizada en `Miembros`); `SideMenu` enlaza `familyButton.accessibleTextProperty()` (`SideMenu.java:109-112`) y añade `", apartado abierto"` al botón activo (`SideMenu.java:149-150`); `style.css:159-183` añade `:focus-visible` en `.login-button`, `.login-toggle-btn` y `.login-mode-switch`. Verificado en `Cuenta8` y en `pizarra-light-r61-login.png` / `pizarra-dark-r61-login.png`. |
+| **H254** (Media) | **Cerrado** | `ConversationsView.loadList()` (`ConversationsView.java:108-126`) toma `Set<String> known = privateUnread.conversations()` antes de consultar el servidor y llama a `listed(known, conversations)` al recibir la respuesta. Como `PrivateUnread.update()` sustituye `unread` mediante `Map.copyOf(...)` (`PrivateUnread.java:21`), `known` es una instantánea inmutable y no clasifica como ajenas conversaciones nuevas llegadas durante la petición. Cubierto en `PrivateUnreadTest` y `Cuenta8`. |
+| **H255** (Baja / R301, R303) | **Cerrado** | `syncLine` usa `setWrapText(true)` y `setMinHeight(Region.USE_PREF_SIZE)` (`SideMenu.java:74-75`) y `"No se ha podido sincronizar"` cabe en dos líneas sin recorte (`pizarra-light-r61-punto.png`, `pizarra-dark-r61-punto.png`, `Cuenta8`). `MainWindow.loadFamily()` (`MainWindow.java:355-357, 387`) protege `asking.showMembers(members)` con `asked == familiesShown` y procesa listas vacías mostrando `"Sin familia"`, sin miembros ni flecha y con el botón deshabilitado (`SideMenu.java:155-163`, `pizarra-light-r61-vacia.png`). Además, `familyName.setMaxHeight(70)` (`SideMenu.java:94`) corrige el corte de nombres de dos líneas (`pizarra-light-r61-larga.png`). |
+| **H256** (Media · anterior / R302) | **Cerrado** | `Unseen` (`Unseen.java:16-36, 70-74`) separa `atEntry`, `activity` y `opened`, sumando lo inicial y lo recibido en directo y apagando lo inicial en cuanto se abre la vista; `loadInitialActivity()` (`MainWindow.java:258, 266-269`) escribe sobre el `Unseen` capturado al lanzar la petición (`asking`), evitando que una respuesta tardía marque otra cuenta o familia y sin riesgo de `NullPointerException` tras salir (`showUnseen()` comprueba `sideMenu != null`). Cubierto en `UnseenTest` y `Cuenta8`. |
+| **Notas menores R1** | **Cerradas** | Muestra de `Apariencia` actualizada a `"Recetas"` / `"Planificar"` en `recetas-active` (`MainWindow.java:1262-1265`, `style.css:1150-1156`); ayuda de `Privados` corregida a *"El número en la lista..."* (`HelpContent.java:82`); búsqueda global actualizada a `"📦  Despensa"` (`GlobalSearchView.java:80`); `.presence-dot-online` usa `recetas-primary` (`style.css:833`). |
 
 ### Dictamen por punto del encargo
 
-1. **¿Encuentra la familia todo lo que había con cinco apartados?** Sí. Las catorce entradas anteriores se redistribuyen sin perder ninguna función: `Recetas` pasa a ser la entrada y conserva «Hoy» (menú del día y caducidades); `Planificar` agrupa `Menú` y `Compra`; `Despensa` sustituye a `Stock`; `Familia` reúne `Chat`, `Privados`, `Notas` y `Miembros` recordando la última pestaña visitada; `Perfil` abre en `Tu cuenta` e integra `Apariencia`, `Servidor` y `Diagnóstico` (administradores), `Acerca de`, `Ayuda` y `Cerrar sesión`; `Salir` se retira según lo pedido. La búsqueda (`Ctrl+F`), el cambio de familia (pulsando su nombre arriba cuando hay varias) y la sincronización manual (línea inferior) siguen visibles en todo momento. *Observación menor:* al desaparecer la tarjeta de usuario de la barra lateral, en un ordenador compartido ya no se ve de un vistazo qué cuenta está abierta hasta abrir `Perfil` (coherente con `DESIGN.md`).
-2. **¿Se entienden los textos?** En general, sí: son claros, en español natural y sin jerga. `HelpContent`, `OnboardingDialog` y `ExpiryNotificationService` actualizan las referencias a `Inicio`, `Ajustes`, `Stock` y `«Sincronizar»` (`HelpContentTest` lo cubre). Quedan detalles menores: `"No se ha podido sincronizar"` es demasiado largo para `236 px` sin ajuste de línea (H255) y persisten dos textos anteriores (`"Inicio"` en la vista previa de `Apariencia` y `"El punto en la lista..."` en la ayuda de `Privados`).
-3. **¿Siguen las pantallas `DESIGN.md` (incluido `capturas/`)?** Mayormente sí. En `pizarra-light-chat.png`, `pizarra-dark-chat.png`, `pizarra-dark-conversations.png` y `pizarra-light-members.png` se verifica el reparto pizarra/papel, el oro de tiza solo para el apartado activo en el menú lateral, las pestañas en botón partido (en pizarra de día y menta de noche, sin oro), mensajes ajenos en papel con iniciales/nombre solo al inicio de turno, mensajes propios en pizarra con `···` a la izquierda y fotos que reservan sitio sin distorsión, la pizarra `«¿Con quién hablamos?»` en `Privados`, y `Miembros` en fichas con ficha de persona sobre papel y presencia con palabras y punto relleno/hueco. **Excepción introducida:** el punto de novedades `.side-mark:news` sobre el apartado `:current` rompe la regla de contraste 4,5:1 de `DESIGN.md` §2 al quedar oro sobre oro (H251), y las pestañas no cumplen la accesibilidad hablada de `DESIGN.md` §7 (H252).
-4. **Teclado y lector de pantalla:** Mejora en `LoginView` (vuelven al foco el ojo de contraseña y «¿Has olvidado tu contraseña?», con `labelFor` y `accessibleText`), en `SideMenu` (apartados con `Unseen.spoken`) y en `ChatSheet` (botones `···` con nombre accesible y tooltip). Sin embargo, quedan regresiones concretas: falta `accessibleText` en `SectionTabs` (H252), en las `ListCell` de `Miembros` (regresión respecto al `TableView` anterior) y `Privados`, y el nombre de la familia activa en `SideMenu.familyButton`, además de faltar foco visible `:focus-visible` en los botones de `LoginView` (H253).
-5. **Aislamiento entre familias y cuentas:** Se conservan correctamente `scope`, `MainWindow.visit`, la retirada inmediata de la pantalla al cambiar de familia (`pages.setCenter(null)`), el cierre de vistas/ventanas y `sideMenu = null` al salir, así como R267, R268, R269 y R270. **Fuga detectada:** `SectionTabs` no se reinicia ni refresca sus textos al volver a `Familia` tras cambiar de familia o de cuenta, pudiendo mostrar contadores de privados y novedades de otra familia o persona (H250).
-6. **Dictamen de R289, R294 y R297:**
-   - **R289 (`PrivateUnread` + `ConversationsView.updateUnread`):** Resuelve el caso principal sin cambiar el servidor: filtra los avisos de conversaciones ajenas a la familia abierta, consulta cada conversación desconocida una vez, no mezcla familias al cambiar (por `scope.equals(...)` y `PrivateUnread` nuevo por familia) y cuenta si falla la red. Queda un hueco de recuperación (H254): tras un fallo puntual de red que enciende el contador de una conversación ajena, abrir o actualizar `Privados` (`loadList`) no reconcilia `PrivateUnread` y deja ese contador colgado.
-   - **R294 (`FamilyMembersView.onCreateFamily`):** Correcto (`FamilyMembersView.java:360` comprueba `context.getSession().isCurrent(scope)` antes de invocar `onFamiliesChanged`, permitiendo recargar en otra familia de la misma persona y evitando hacerlo tras salir o entrar otra).
-   - **R297 (`MainWindow.loadFamily`):** Correcto (`MainWindow.java:355-361` deja intacto el botón y la lista previa de familias ante un fallo de recarga, y avisa de sesión caducada si `!isLoggedIn()`). Solo faltan el filtro de orden para `showMembers` y el caso de lista vacía (H255).
-7. **¿Dice `HANDOFF.md` lo que hace el código?** Casi todo coincide con exactitud (cifras de validación 332/1, 545 recorridos, 300 000 secuencias, 133/133 mutaciones, escaneo limpio, residuos y cobertura de R267–R270/R289/R294/R297). **Dos discrepancias:**
-   - `HANDOFF.md:16` afirma que las novedades llevan palabras para el lector de pantalla «en el apartado y en su pestaña», pero `SectionTabs.java:45-50` no establece `accessibleText` (H252).
-   - `HANDOFF.md:19-20` indica que el menú se rehace por cuenta y familia y no arrastra estado anterior, pero `SectionTabs` (`MainWindow.java:73`) es único para toda la ventana y conserva las etiquetas con avisos anteriores (H250).
+1. **Comprensión de los cambios y textos:** Todo lo añadido es legible, sobrio y coherente con el resto del escritorio. `LoginView` (`LoginView.java:93-105`) muestra siempre la dirección del servidor cuando difiere de la predeterminada (incluido el caso fijado por parámetro de arranque, en solo lectura para mantener el contraste) y oculta `"Cambiar de servidor"` en cuanto el campo es visible, cerrando R298 con un comportamiento claro. `"Sin familia"` y `"No se ha podido sincronizar"` se leen completos.
+2. **Conformidad con `DESIGN.md` y capturas (`capturas/`):** Verificado visualmente en las 11 capturas aportadas:
+   - `pizarra-light-r61-punto.png`, `pizarra-dark-r61-punto.png` y `pizarra-light-r61-num.png`: punto en tinta sobre oro y pastilla en pizarra sobre oro con alto contraste; `No se ha podido sincronizar` en dos líneas limpias; pestañas en botón partido (pizarra de día, menta de noche, sin oro).
+   - `pizarra-light-r61-larga.png` y `pizarra-light-r61-vacia.png`: nombre de familia de dos líneas entero (`Los García / Fernández de ...`) y estado `"Sin familia"` sin recuento ni flecha.
+   - `pizarra-light-r61-login.png` y `pizarra-dark-r61-login.png`: pizarra con marco a la izquierda y formulario en papel/panel a la derecha, dirección personalizada visible sin enlace para ocultarla y anillo `:focus-visible` nítido en `Iniciar sesión` tanto de día como de noche.
+   - `pizarra-dark-conversations.png`, `pizarra-light-privado0.png`, `pizarra-light-members.png` y `pizarra-light-miembro1.png`: coherentes con `DESIGN.md` §7. *Observación factual:* `pizarra-light-members.png` y `pizarra-light-miembro1.png` conservan el punto verde `#22C55E` de la ronda 1 (no se regeneraron tras el cambio de CSS), aunque en `style.css:833` del commit `408b80b` sí consta ya `-fx-fill: recetas-primary;`.
+3. **Teclado y lector de pantalla:** Mejora sustancial respecto a la ronda 1: todas las pestañas de `SectionTabs`, los apartados y la familia de `SideMenu`, las filas de `Miembros` y `Privados`, y los tres botones de `LoginView` (más el traspaso de foco a `serverUrlField` al pulsar `"Cambiar de servidor"`) están cubiertos en código y en `Cuenta8`. Quedan solo dos detalles menores no bloqueantes (H257 anterior al cambio y H258).
+4. **Aislamiento entre cuentas y familias:** Revisados `MainWindow`, `SideMenu`, `SectionTabs`, `Unseen`, `PrivateUnread`, `ConversationsView`, `ChatView`, `PrivateChatView`, `FamilyMembersView`, `ProfileView`, `LoginView`, `AppSession`, `ChatRepository` y `PrivateChatRepository`:
+   - `ConversationsView.shutdown()` (`ConversationsView.java:244`) anula `onUnread` además de conservar la guarda de `scope`, cerrando R300 en el regreso `A → B → A` (tanto en éxito como en error).
+   - `loadInitialActivity()` aísla la escritura sobre el `Unseen` local de la visita (`asking`), y `navigateTo()` refresca siempre `SideMenu` y `SectionTabs`.
+   - `loadFamily()` y `showFamilies()` preservan `sideMenu == asking`, `asked >= familiesShown`, `asked == familiesShown` para `showMembers`, y `isCurrent(scope)` (si un `loadStats` antiguo termina tras crear otro `SideMenu`, solo tocaría el `asking` ya desacoplado de la escena).
+   - No se ha hallado ningún camino nuevo por el que se muestren o cuenten datos de otra cuenta o familia, más allá del alcance explícitamente excluido y documentado en `HANDOFF.md:36-38` (lecturas de familia y repositorios que toman sesión al iniciar la petición, e imágenes).
+5. **Coincidencia de `HANDOFF.md` con el código y la evidencia:** Exacta. Las dos discrepancias señaladas en la ronda 1 han desaparecido: `SectionTabs` anuncia ya las novedades con palabras (`HANDOFF.md:16`) y no conserva avisos de visitas anteriores (`HANDOFF.md:19-20`). Todas las cifras verificadas coinciden exactamente con los registros adjuntos: suma independiente de `tests.txt` = 336 pruebas (1 omitida en `TokenVaultTest`, 0 fallos/errores), `despues.txt` = 596 comprobaciones `BIEN` (0 `MAL`), `modelo.txt` = 300 000 secuencias (0 mal), `mutaciones.txt` = 157/157 `cazado` con su comprobación concreta y `scan.txt` sin bloqueantes.
 
 ---
 
 ## Hallazgos
 
-### H250 — `SectionTabs` conserva y muestra avisos de la familia o la cuenta anterior
-- **Severidad:** Alta *(impide aprobar)*
+### H257 — `SettingsCell` en `Perfil` no fija `accessibleText` en la propia `ListCell`
+- **Severidad:** Baja *(anterior a este cambio — no impide aprobar; puede ir a una tarea posterior)*
+- **Origen:** Anterior a este cambio (`SettingsCell` ya existía en `fad0ffb`, aunque este cambio promueve `Perfil` a uno de los cinco apartados del menú lateral y añade `Ayuda` y `Cerrar sesión` en esa columna).
+- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java:787-809`
+- **Escenario concreto:**
+  1. Una persona que usa lector de pantalla abre `Perfil` y recorre con las flechas la lista `Tu cuenta y los ajustes` (`Tu cuenta`, `Apariencia`, `Servidor`, `Acerca de`, `Diagnóstico`).
+  2. `SettingsCell.updateItem` ejecuta `setText(null)` y `setGraphic(row)` sin llamar a `setAccessibleText(...)` en la propia `ListCell` (ni limpiarlo cuando `empty`), el mismo patrón que se corrigió en `MemberCell` y `ConversationCell` en H253.
+  3. El lector de pantalla no recibe el título ni el resumen al moverse por las filas del `ListView`.
+- **Propuesta mínima:** En `SettingsCell.updateItem`, añadir `setAccessibleText(null);` en la rama vacía y `setAccessibleText(page.title() + ", " + page.summary());` al pintar una ficha.
+
+### H258 — `SideMenu.familyButton` anuncia «Cambiar de familia» incluso cuando está deshabilitado
+- **Severidad:** Baja *(introducido por este cambio — no impide aprobar; puede ir a una tarea posterior)*
 - **Origen:** Introducido por este cambio.
-- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java:73, 233-240` y `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SectionTabs.java:32-43`
+- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SideMenu.java:109-112, 162`
 - **Escenario concreto:**
-  1. Ana entra en la Familia A, abre `Familia` (lo que guarda en el mapa `SectionTabs.tabs` los `ToggleButton` de `chat`, `conversations`, `notes` y `members`) y recibe mensajes privados sin leer o novedades en Notas: las pestañas quedan rotuladas `"Privados  3"` y `"Notas  ●"`.
-  2. Ana cambia a la Familia B —o cierra sesión y entra Berta en el mismo equipo— estando sin conexión, o con `/activity` fallando o aún sin responder (`loadInitialActivity()` corre en segundo plano y silencia `ApiException`). En `MainWindow.showMain()` se crea `unseen = new Unseen()` y se navega a `"recipes"`; como `Section.RECIPES` solo tiene una vista, `SectionTabs.show("recipes", unseen)` sale en la línea 36 sin limpiar ni actualizar `tabs`.
-  3. Al pulsar `Familia`, `SectionTabs.show("chat", unseen)` comprueba `if (!tabs.containsKey("chat"))`: al ser `false` (sigue el mapa de Familia A / Ana), omite `build(views)` y **omite `show(unseen)`**. En Familia B o en la cuenta de Berta aparecen `"Privados  3"` y `"Notas  ●"` procedentes de la familia o cuenta anterior.
-- **Propuesta mínima:**
-  1. En `SectionTabs.show(String view, Unseen unseen)`, sacar `show(unseen);` fuera del `if (!tabs.containsKey(view))` para refrescar siempre los textos con el `Unseen` vigente.
-  2. Recrear `SectionTabs` en `MainWindow.showMain()` (igual que `SideMenu`) o añadir un `reset()` llamado en `showMain()` y `showLogin()` que vacíe `tabs` y sus hijos.
-  3. Añadir comprobación en los recorridos (y prueba unitaria si procede) de cambio de familia/cuenta con `/activity` fallando tras haber abierto `Familia` con avisos.
-
-### H251 — El punto de novedades del menú lateral es invisible sobre el apartado activo (contraste 1:1)
-- **Severidad:** Media *(recomendado corregir en esta ronda)*
-- **Origen:** Introducido por este cambio.
-- **Ubicación:** `desktop/src/main/resources/style.css:198, 200-202` y `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SideMenu.java:129-131`
-- **Escenario concreto:**
-  1. La persona está en `Familia > Chat` o `Familia > Miembros` (sin mensajes sin leer): el botón `Familia` tiene pseudoclase `:current`, con fondo `recetas-active` (`#F2C14E` en Pizarra).
-  2. Otro miembro crea o edita una nota: `SideMenu.show(unseen)` escribe `"●"` en `mark` y activa la pseudoclase `:news`.
-  3. `.side-mark:news` aplica `-fx-background-color: transparent` y `-fx-text-fill: recetas-active` directamente encima del fondo `recetas-active`: contraste 1,00:1, el punto es completamente invisible en los diecisiete temas (incumple `DESIGN.md` §2). En el mismo estado con contador numérico (`.side-mark` sobre `:current`), la pastilla clara `recetas-sidebar-active` sobre oro también tiene borde poco diferenciado.
-- **Propuesta mínima:** En `SideMenu.select(Section)`, propagar `CURRENT` también a `marks.get(section)` y añadir en `style.css`:
-  ```css
-  .side-mark:current { -fx-background-color: recetas-sidebar-bg; -fx-text-fill: recetas-sidebar-active; }
-  .side-mark:current:news { -fx-background-color: transparent; -fx-text-fill: recetas-on-active; }
-  ```
-
-### H252 — Las pestañas de `SectionTabs` no exponen los avisos con palabras al lector de pantalla (contradice `HANDOFF.md` y `DESIGN.md`)
-- **Severidad:** Media *(impide aprobar por contradicción directa con `HANDOFF.md` y `DESIGN.md` §7)*
-- **Origen:** Introducido por este cambio.
-- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SectionTabs.java:45-50`, `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/Unseen.java:33-40`, `HANDOFF.md:16` y `DESIGN.md:148`
-- **Escenario concreto:**
-  1. Hay 3 mensajes sin leer en `Privados` y novedades en `Notas`.
-  2. En el menú lateral (`SideMenu.java:138`), el lector de pantalla oye `"Familia, 3 mensajes sin leer"`.
-  3. Al tabular a las pestañas superiores de `Familia`, `SectionTabs.show(Unseen)` solo fija `tab.setText(...)` (`"Privados  3"`, `"Privados  9+"`, `"Notas  ●"`) sin llamar a `tab.setAccessibleText(...)`. El lector lee `"Notas círculo negro"` / `"Notas"` y `"Privados 9 más"` sin explicar qué significa la marca, contradiciendo lo documentado en `DESIGN.md:148` y `HANDOFF.md:16`.
-- **Propuesta mínima:** Añadir `Unseen.spoken(String view, String title)` (análogo a `spoken(Section)`) y llamar a `tab.setAccessibleText(unseen.spoken(view, TITLES.get(view)))` dentro de `SectionTabs.show(Unseen)`, cubriéndolo en `UnseenTest`.
-
-### H253 — Regresiones de accesibilidad para lector de pantalla y foco de teclado en `Miembros`, `Privados`, `SideMenu` y `LoginView`
-- **Severidad:** Media *(recomendado corregir en esta ronda)*
-- **Origen:** Introducido por este cambio.
-- **Ubicación:**
-  - `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/FamilyMembersView.java:740-764` (`MemberCell`)
-  - `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsView.java:250-284` (`ConversationCell`)
-  - `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SideMenu.java:104, 129-131, 143-162`
-  - `desktop/src/main/resources/style.css:130-168` y `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/LoginView.java:125-129`
-- **Escenario concreto:**
-  1. **Listas con lector de pantalla:** al sustituir la tabla de `Miembros` por un `ListView` con `MemberCell`, la celda pone `setText(null)` y `setGraphic(card)` sin llamar a `setAccessibleText(...)` en la propia `ListCell` (ponerlo en `Circle dot` dentro del gráfico no se anuncia al moverse con flechas en un `ListView` de JavaFX; compárese con `RecipeListView.java:540`). Ocurre igual en `ConversationsView.ConversationCell` (`setText(null)` y `accessibleText` solo en `mark`). Un usuario de lector de pantalla que recorre `Miembros` o `Privados` con el teclado no oye el nombre, el rol, el estado en línea ni los mensajes sin leer de cada fila.
-  2. **Selector de familia y apartado actual en `SideMenu`:** `familyButton` tiene texto vacío y `setAccessibleText("Cambiar de familia")` fijo (`SideMenu.java:104`); al enfocarlo con Tab no anuncia qué familia está abierta ni cuántos miembros tiene. Asimismo, `SideMenu.select(Section)` solo aplica la pseudoclase visual `:current` a un `Button`, sin anunciar al lector cuál es el apartado actual.
-  3. **Foco invisible en `LoginView`:** este cambio hace navegable con Tab el botón de mostrar/ocultar contraseña (al retirar `setFocusTraversable(false)`), pero `.login-toggle-btn`, `.login-button` y `.login-mode-switch` sobrescriben `-fx-background-color` / `-fx-border-color` sin regla `:focus-visible` (y `.root` fija `-fx-faint-focus-color: transparent`), por lo que el foco desaparece visualmente al pasar por esos tres controles.
-- **Propuesta mínima:**
-  - En `MemberCell.updateItem` y `ConversationCell.updateItem`, llamar a `setAccessibleText(...)` en la propia `ListCell` (nombre, rol y presencia en `Miembros`; interlocutor, avance y no leídos en `Privados`, y `null` cuando `empty`).
-  - En `SideMenu`, actualizar `familyButton.setAccessibleText(...)` al recibir familia y recuento (p. ej. `"Los García, 4 miembros. Cambiar de familia"`) e incluir estado actual en el texto accesible del apartado elegido (o añadir `", apartado actual"` cuando coincida con la selección).
-  - En `style.css`, añadir `:focus-visible` con `-fx-border-color: recetas-focus-border` (y `-fx-border-width: 2; -fx-border-radius: ...`) a `.login-toggle-btn`, `.login-button` y `.login-mode-switch`.
-
-### H254 — R289: un contador fantasma de otra familia tras un fallo de red no se limpia al abrir o actualizar `Privados`
-- **Severidad:** Media *(puede ir a una tarea posterior, o cerrarse en esta ronda)*
-- **Origen:** Introducido por este cambio.
-- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsView.java:107-131, 199-219` y `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/PrivateUnread.java:14-32`
-- **Escenario concreto:**
-  1. Ana está en Familia A y llega un aviso de mensaje privado para una conversación `c-B` de Familia B.
-  2. La petición `listConversations(scope)` lanzada por `updateUnread` falla por un corte breve de red. Como es deseado, el `catch` llama a `announceUnread()` y aparece un `1` en `Familia` y en `Privados`.
-  3. Vuelve la red y Ana entra en `Familia > Privados` (o pulsa `Actualizar`). `loadList()` obtiene con éxito la lista de conversaciones de Familia A y muestra que ninguna tiene mensajes sin leer.
-  4. Como `loadList()` no entrega esos identificadores a `privateUnread` ni llama a `announceUnread()`, el `1` de Familia B queda atascado en `Familia` y en la pestaña `Privados` hasta que llegue otro aviso de bandeja o se cambie de familia.
-- **Propuesta mínima:** Añadir en `PrivateUnread` un método de reconciliación con la lista recién cargada de la familia (que marque como `ours` las devueltas y como `foreign` las que ya estaban en `unread` antes de esa petición y no aparecieron) e invocarlo desde `ConversationsView.loadList()` seguido de `announceUnread()`.
-
-### H255 — Truncado de «No se ha podido sincronizar» en `SideMenu`, orden en `showMembers` y lista de familias vacía
-- **Severidad:** Baja *(puede ir a una tarea posterior)*
-- **Origen:** Introducido por este cambio.
-- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SideMenu.java:70-75, 186` y `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java:329-330, 346-354`
-- **Escenario concreto:**
-  1. `SideMenu` tiene ancho fijo `236 px` (`208 px` internos; descontando relleno, borde, icono de `19 px` y separación de `8 px` quedan ~`157 px` para el texto) y `syncLine` no tiene `setWrapText(true)`. El texto `"No se ha podido sincronizar"` (27 caracteres a `13 px`, frente a `"Sin sincronizar"` de 15 en `pizarra-light-chat.png`) se corta con puntos suspensivos; con `"Sincronizado hace 59 min"` queda justo al borde.
-  2. En `MainWindow.loadFamily()` (líneas 353-354), `asking.showMembers(members)` no comprueba `asked >= familiesShown` como sí hace `showFamilies`: si dos recargas se cruzan en el mismo menú (p. ej. al salir de `Miembros`), el recuento anterior puede pisar al más reciente.
-  3. En `MainWindow.java:346-348`, si `loadMyFamilies()` devuelve una lista vacía (expulsión de la única familia), el `return` temprano deja el botón de familia con el nombre y las opciones anteriores.
-- **Propuesta mínima:** Poner `syncLine.setWrapText(true)` (o acortar el texto a `"Error al sincronizar"`), proteger `asking.showMembers(members)` con `if (sideMenu == asking && asked >= familiesShown)` y deshabilitar `familyButton` si `families.isEmpty()`.
-
-### H256 — Las novedades iniciales de `loadInitialActivity()` no se apagan al abrir `Despensa` o `Notas`
-- **Severidad:** Media *(anterior a este cambio — no impide aprobar; puede ir a una tarea posterior)*
-- **Origen:** Anterior a este cambio (`fad0ffb` ya omitía poblar `ChatRepository.sectionsWithUnseenActivity` desde `loadInitialActivity`), aunque este cambio toca ambas rutas y lo expone ahora en `SideMenu` y en la pestaña `Notas`.
-- **Ubicación:** `desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java:252-275, 664-667` y `desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.java:153-163`
-- **Escenario concreto:**
-  1. Al entrar con novedades pendientes en Despensa o Notas, `loadInitialActivity()` consulta `/activity` y llama a `updateActivityBadges(news)` -> `unseen.setActivity(news)`, encendiendo `●` en `Despensa` y `Familia`/`Notas`, pero `ChatRepository.sectionsWithUnseenActivity` sigue vacío.
-  2. La persona abre `Despensa` (o `Familia > Notas`). `markSectionSeen("STOCK")` llama a `ChatRepository.markSectionSeenLocally("STOCK")`, donde `sectionsWithUnseenActivity.remove("STOCK")` devuelve `false` y no notifica al listener.
-  3. El punto `●` permanece encendido en `Despensa` y en `Familia`/`Notas` hasta que llegue otro aviso por WebSocket (y cuando llega uno por WebSocket, además borra de `unseen` cualquier otra sección que solo hubiera venido por REST).
-- **Propuesta mínima:** Cargar las novedades iniciales a través de `ChatRepository` (fusionándolas con las recibidas por WebSocket y descartando las ya marcadas como vistas en esta sesión) para mantener una sola fuente de verdad.
-
-### Notas menores anteriores a este cambio (sin impacto en la aprobación)
-- `MainWindow.java:1255` (`buildThemePreview` en `Perfil > Apariencia`): la miniatura del menú sigue rotulando `"Inicio"` en `recetas-primary-cont` en lugar de `"Recetas"` en `recetas-active`.
-- `HelpContent.java:82`: la ayuda contextual de `Chats privados` dice *"El punto en la lista marca las conversaciones con mensajes nuevos"*, cuando `ConversationsView` muestra una pastilla con número (`1`..`9+`).
-- `GlobalSearchView.java:74`: sigue titulando los resultados de despensa como `"📦  Stock"`.
-- `style.css:816`: `.presence-dot-online` usa el color fijo `#22C55E` en vez de una variable `recetas-*` (`DESIGN.md` §2).
+  1. La cuenta pertenece a una sola familia (`Los García`, 2 miembros) o a ninguna (`Sin familia`). `familyButton` queda deshabilitado (`families.size() < 2`), por lo que el tabulador lo omite.
+  2. Si un lector de pantalla inspecciona el control en modo exploración, su `accessibleText` sigue devolviendo `"Los García, 2 miembros. Cambiar de familia"` o `"Sin familia. Cambiar de familia"`, anunciando una acción que no está disponible.
+- **Propuesta mínima:** Añadir `familyButton.disableProperty()` a las dependencias de `Bindings.createStringBinding(...)` y concatenar `". Cambiar de familia"` únicamente cuando `!familyButton.isDisable()`.
 
 ---
 
 ## Validación ejecutada y no ejecutada
 
-- **Ejecutada (en solo lectura, dentro de `C:/tmp/w8/.superpowers/revision-61/`):**
-  - Revisión completa de `diff-tarea.patch` (4 720 líneas), `log.txt`, `evidencia.json`, `tests.txt`, `scan.txt`, `recorridos/antes.txt`, `recorridos/despues.txt` (545/545 comprobaciones en verde), `recorridos/modelo.txt` (300 000 secuencias, 0 fallos), `recorridos/mutaciones.mjs` y `recorridos/mutaciones.txt` (133/133 detectados).
-  - Lectura íntegra de los archivos fuente y de prueba aportados en `fuentes/` (`MainWindow.java`, `SideMenu.java`, `SectionTabs.java`, `Section.java`, `Unseen.java`, `PrivateUnread.java`, `SyncText.java`, `ChatSheet.java`, `ChatView.java`, `PrivateChatView.java`, `ConversationsView.java`, `FamilyMembersView.java`, `LoginView.java`, `ProfileView.java`, `Pizarra.java`, `HelpContent.java`, `OnboardingDialog.java`, `ExpiryNotificationService.java`, `AppSession.java`, `ChatLog.java`, `ChatRepository.java`, `PrivateChatRepository.java`, `PrivateChatDtos.java`, `PrivateChatService.java`, `FamilyRepository.java`, `ChatSocket.java`, `SyncRepository.java`, `GlobalSearchView.java`, `RecipeListView.java`, `RecipeDetailView.java`, `StockView.java`, `WeeklyMenuView.java`, `ShoppingListView.java`, `NotesView.java`, `HelpCenterDialog.java`, `DialogStyler.java`, `ThemeManager.java`, `UserText.java`, `style.css`, `HANDOFF.md`, `DESIGN.md`, `roadmap.md` y tests unitarios).
-  - Inspección visual de 4 capturas de `capturas/`: `pizarra-light-chat.png`, `pizarra-dark-chat.png`, `pizarra-dark-conversations.png` y `pizarra-light-members.png`.
+- **Ejecutada (en solo lectura, sobre los archivos de `C:/tmp/w8/.superpowers/revision-61r2/`):**
+  - Revisión completa de `diff-correccion.patch` (619 líneas), las secciones relevantes de `diff-tarea.patch` (incluyendo `MainWindow.java`, `LoginView.java`, `FamilyMembersView.java` y `Pizarra.java`), `log.txt`, `evidencia.json` (commit `408b80b29a783ebef6de7bfbb2bfa193d10f0859`, `exit_code: 0`), `tests.txt` (suma independiente: 336 pruebas, 1 omitida, 0 fallos), `scan.txt` (Semgrep 0 hallazgos; TruffleHog 3 URI de ejemplo no verificadas en `example.test`), `recorridos/LEEME.txt`, `recorridos/antes.txt`, `recorridos/despues.txt` (suma independiente: 596 `BIEN`, 0 `MAL`), `recorridos/modelo.txt` (300 000 secuencias, 0 mal), `recorridos/mutaciones.txt` (157/157 `cazado`), `recorridos/programas/Cuenta8.java`, `recorridos/lanzadores/todo.sh`, `recorridos/lanzadores/par.sh`, `recorridos/mutaciones/mut61.mjs`, `recorridos/mutaciones/m59tab.mjs`, `recorridos/mutaciones/m8tab.mjs` y `recorridos/modelo/Sim.java`.
+  - Lectura íntegra de los archivos fuente y de prueba modificados y sus dependencias directas en `fuentes/`: `MainWindow.java`, `SideMenu.java`, `SectionTabs.java`, `Section.java`, `Unseen.java`, `PrivateUnread.java`, `SyncText.java`, `ConversationsView.java`, `FamilyMembersView.java`, `LoginView.java`, `ProfileView.java`, `ChatView.java`, `PrivateChatView.java`, `ChatSheet.java`, `Pizarra.java`, `HelpContent.java`, `GlobalSearchView.java`, `OnboardingDialog.java`, `ExpiryNotificationService.java`, `AppSession.java`, `ChatLog.java`, `ChatRepository.java`, `PrivateChatRepository.java`, `FamilyRepository.java`, `SyncRepository.java`, `ChatSocket.java`, `UserText.java`, `ThemeManager.java`, `style.css`, `HelpContentTest.java`, `StylesTest.java`, `PrivateUnreadTest.java`, `UnseenTest.java`, `SectionTest.java`, `SyncTextTest.java`, `HANDOFF.md`, `DESIGN.md` y `roadmap.md`.
+  - Inspección visual en alta resolución de las 11 capturas de `capturas/`: `pizarra-light-r61-punto.png`, `pizarra-light-r61-num.png`, `pizarra-light-r61-larga.png`, `pizarra-light-r61-vacia.png`, `pizarra-light-r61-login.png`, `pizarra-dark-r61-login.png`, `pizarra-dark-r61-punto.png`, `pizarra-light-members.png`, `pizarra-light-miembro1.png`, `pizarra-dark-conversations.png` y `pizarra-light-privado0.png`.
 - **No ejecutada:**
-  - No se ejecutaron comandos (`mvn test`, escaneos ni recorridos en vivo) por la restricción de solo lectura del encargo; los resultados de pruebas, recorridos, modelo, mutaciones y escaneo proceden de los informes generados por el implementador.
-  - No se pudo listar el directorio `capturas/` (sin herramienta de listado ni comandos) para comprobar si había capturas adicionales de `LoginView`, `Perfil`, `Planificar`, modo claro de `Privados`, pizarra de `Miembros` u otros temas; solo se verificaron visualmente las 4 imágenes arriba citadas.
-  - No probado con servidor real, lector de pantalla real (NVDA/Narrador) ni en el instalador empaquetado.
+  - No se ejecutaron comandos (`mvn test`, escaneos de seguridad, recorridos JavaFX ni mutaciones) por la restricción de solo lectura del encargo; los resultados de ejecución proceden de los registros generados por el implementador.
+  - No se ha probado contra el servidor real, con un lector de pantalla real (NVDA/Narrador) ni en el instalador empaquetado (ya declarado en `HANDOFF.md`).
+  - No se ha comprobado con herramientas automáticas de cumplimiento OWASP (`owasp-compliance-checker` no ejecutado en este modo de solo lectura); la comprobación de aislamiento de sesión, destino de credenciales y respuestas asíncronas fue manual sobre el código fuente.
+
+**Revisiones pendientes:** Codex (ronda 2, según `HANDOFF.md`).
+
+> **[Agente: Google Antigravity | Modelo: Gemini 4 Neon | Esfuerzo: xhigh | Nivel: H]**
