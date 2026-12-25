@@ -61,14 +61,14 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   (R275), la barra de estado conservaba avisos de la cuenta anterior (R276), el selector y Miembros no decían que la sesión había caducado (R277 y H242), y un fallo de red del chat tapaba después la caducidad (R278).
 - **Encontrado por Claude Code al buscar casos parecidos:** cambiar de tema y salir enseguida ponía Ajustes en lugar de la entrada; elegir familia con la sesión caducada guardaba esa familia sin nadie dentro; las novedades
   de una familia podían marcarse en otra al cambiar deprisa; y sincronizar que fallaba tras salir abría un aviso en la entrada.
-- **Ronda 1 de esta tarea, sobre `6f6462f`:** Antigravity aprueba con reservas (H244 y H245). Codex pide cambios: durante el fundido al cambiar de familia, los botones de la pantalla anterior ya actuaban en la nueva (R279).
+- **Ronda 1 de `fix-2026-12-25-escritorio-entrada-y-avisos`, sobre `6f6462f`:** Antigravity aprueba con reservas (H244 y H245). Codex pide cambios: durante el fundido al cambiar de familia, los botones de la pantalla anterior ya actuaban en la nueva (R279).
   Se corrige, y también lo aplazable: comprobar la sesión y cambiar de familia es una sola operación (R280), el aviso del tema y el de actualizaciones no salen en la entrada (R281 y H244), las novedades en cola o de una
   conexión anterior no se marcan en otra familia (R282), Miembros no se queda en «Cargando» si la sesión caduca (R283 y H245) y un fallo de red repetido no tapa la caducidad (R284).
 - **Encontrado por Claude Code al buscar casos parecidos:** si ya no se pertenece a la familia abierta, la aplicación cambiaba sola a otra aunque hubiera un formulario a medias, y al guardarlo iba a la familia nueva.
 - **Identificadores de los commits:** tres mensajes de esta rama, que no se había subido, tenían mal separadas las etiquetas `Task` y `Agent` y el validador los rechazaba. Se han rehecho solo esos mensajes y, por la cadena, los
   identificadores siguientes; el código y los informes son los mismos. Los informes y este relevo citan los originales: `0b98032` es ahora `6c3df3d`; `7e51daa`, `be29732`; y `6f6462f`, `85d4ef2`. La rama local
   `respaldo/escritorio-chats-etiquetas` guarda la historia original.
-- **Ronda 2 de esta tarea, sobre `607c785`:** los dos dan por cerrados los hallazgos anteriores. Antigravity aprueba con reservas (H246). Codex pide cambios: si se pulsaba «Cerrar sesión» y el servidor tardaba, se podía
+- **Ronda 2 de `fix-2026-12-25-escritorio-entrada-y-avisos`, sobre `607c785`:** los dos dan por cerrados los hallazgos anteriores. Antigravity aprueba con reservas (H246). Codex pide cambios: si se pulsaba «Cerrar sesión» y el servidor tardaba, se podía
   abrir «Editar miembro», y el diálogo se quedaba encima de la entrada con el nombre y el correo de esa persona (R285). Se corrige, y también lo aplazable: quién estaba en línea se olvida al cambiar de familia (R286, el mismo que
   H246), si falla la red al cerrar un formulario la ventana ya no se queda en una familia que no es suya (R287) y la búsqueda de actualizaciones no abre su aviso tras salir (R288).
   Aplazado a la tarea del menú lateral, que rehace esa bandeja: el contador de mensajes privados suma los de otras familias de la misma persona (R289, era así antes).
@@ -80,7 +80,12 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   añade al de las dos, que es donde consta el commit. También se corrige que una lista de familias antigua podía imponerse a otra más nueva (R292). R293 era de los recorridos, que no están en el repositorio.
 - **Encontrado por Claude Code al buscar casos parecidos:** un fallo antiguo al pedir las familias inutilizaba el selector aunque ya hubiera una lista buena. Se revisaron todos los sitios que abren una ventana tras una respuesta: no
   queda otro con datos de la familia. El de «Contraseña cambiada» puede salir después de cerrar su diálogo, y solo dice eso.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Revisión de esta tarea, ronda 1 sobre `e0833cc`:** aprobada por [Antigravity](docs/operations/validation/fix-2026-12-25-escritorio-salida-limpia/antigravity.md), sin hallazgos, y aprobada con reservas por [Codex](docs/operations/validation/fix-2026-12-25-escritorio-salida-limpia/codex.md). Las cuatro reservas
+  son de antes de esta tarea y no la impiden:
+  - **R295 (Alta) y R296 (Media), al sprint 6.2:** al cerrar sesión, el escritorio no manda el token de renovación que exige el servidor, así que se sale en este equipo pero el token no se anula allí; y si se cierra la ventana
+    mientras se espera, la sesión puede seguir guardada al volver a abrir. Contrastado leyendo los dos lados. Hasta entonces, un token copiado de este equipo sirve hasta que caduca.
+  - **R294 (Media) y R297 (Baja), al menú lateral:** la respuesta tardía de una familia creada por quien salió recarga el selector de quien entra, sin enseñarle nada ajeno; y una recarga que falla inutiliza una lista que valía.
+- **Siguiente paso:** fusionar la PR con la CI en verde. No despliega nada. Después, el menú lateral.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

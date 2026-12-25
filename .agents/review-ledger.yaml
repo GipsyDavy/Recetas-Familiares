@@ -1124,7 +1124,7 @@ tasks:
     name: "En el escritorio, al salir no queda abierto nada de quien estaba y siempre se llega a la entrada; con todo lo de fix-2026-12-25-escritorio-entrada-y-avisos"
     risk: "H"
     subsystem: "escritorio"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "d50196c98be84b53c01c9659f37d1678677b2f44"
     validated_commit: "e0833cc73078b56cc383700e706d3cec5b0f60bc"
