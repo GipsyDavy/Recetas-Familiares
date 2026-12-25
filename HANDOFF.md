@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-25-escritorio-entrada-y-avisos`
+**Tarea activa:** `fix-2026-12-25-escritorio-salida-limpia`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-25
 
