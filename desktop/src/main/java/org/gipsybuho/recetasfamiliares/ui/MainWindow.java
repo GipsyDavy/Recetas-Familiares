@@ -274,7 +274,7 @@ public class MainWindow {
         });
     }
 
-    /** Ya se ve: hasta que la pantalla aparece, su novedad sigue pendiente. */
+    /** Ya se ve: hasta que la pantalla aparece, su novedad sigue pendiente. Después se piden los datos, que así la traen. */
     private void seen(String view, String section) {
         unseen.opened(view);
         showUnseen();
@@ -495,12 +495,16 @@ public class MainWindow {
         showUnseen();
         switch (view) {
             case "recipes" -> {
-                setCenterWithFade(recipeListView, () -> seen(view, "RECIPE"));
-                recipeListView.refresh();
+                setCenterWithFade(recipeListView, () -> {
+                    seen(view, "RECIPE");
+                    recipeListView.refresh();
+                });
             }
             case "stock" -> {
-                setCenterWithFade(stockView, () -> seen(view, "STOCK"));
-                stockView.refresh();
+                setCenterWithFade(stockView, () -> {
+                    seen(view, "STOCK");
+                    stockView.refresh();
+                });
             }
             case "menu" -> {
                 setCenterWithFade(weeklyMenuView);
@@ -511,8 +515,10 @@ public class MainWindow {
                 shoppingListView.refresh();
             }
             case "notes" -> {
-                setCenterWithFade(notesView, () -> seen(view, "NOTE"));
-                notesView.refresh();
+                setCenterWithFade(notesView, () -> {
+                    seen(view, "NOTE");
+                    notesView.refresh();
+                });
             }
             case "chat" -> {
                 setCenterWithFade(chatView, chatView::onShown);

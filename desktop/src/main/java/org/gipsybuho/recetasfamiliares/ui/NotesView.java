@@ -520,10 +520,11 @@ public class NotesView extends HBox {
     public void refresh() {
         String family = context.getSession().getFamilyId();
         if (!Objects.equals(family, shownFamily)) { // otra familia: nada de lo anterior sigue a la vista
+            boolean first = shownFamily == null;
             shownFamily = family;
             notes = List.of();
             showFiltered();
-            closeSheet();
+            if (!first) closeSheet(); // sin estrenar, lo abierto viene de la búsqueda
         }
         int asked = changes;
         loading = true;
