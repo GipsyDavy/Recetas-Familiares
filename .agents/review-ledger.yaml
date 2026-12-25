@@ -1225,8 +1225,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Navegación entre apartados, pestañas y búsqueda; chats, privados y miembros; que no se pierda ningún aislamiento entre personas y familias del 4.2 al salir, entrar o cambiar de familia; y R267 a R270, R289, R294 y R297"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "408b80b29a783ebef6de7bfbb2bfa193d10f0859"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: que se encuentre todo con cinco apartados, textos que ve la familia, accesibilidad, fidelidad a DESIGN.md, aislamiento entre personas y familias, y coherencia con el relevo"
