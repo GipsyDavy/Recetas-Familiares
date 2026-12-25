@@ -1,6 +1,6 @@
 {
-  "commit": "607c785f4324bdf1558f3ff310fc91f989c54f08",
-  "ran_at": "2026-12-25T10:01:18.809Z",
+  "commit": "6bc5fb92bd616c162f39007b12618c789cb33345",
+  "ran_at": "2026-12-25T10:46:24.237Z",
   "scope": {
     "base_commit": "d50196c98be84b53c01c9659f37d1678677b2f44",
     "owned_paths": [
@@ -48,7 +48,7 @@
       "profile": "desktop",
       "command": "mvn -B -f desktop/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 8846
+      "duration_ms": 8159
     }
   ]
 }

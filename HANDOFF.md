@@ -38,7 +38,7 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `6bc5fb9`:** suite del escritorio en verde (316 pruebas, 1 omitida), 410 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 93 de 93 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `607c785`, ronda 2:** suite del escritorio en verde (316 pruebas, 1 omitida), 382 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 80 de 80 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `6f6462f`, ronda 1:** suite del escritorio en verde (313 pruebas, 1 omitida), 324 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 69 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `7e51daa`, ronda 3 de la tarea anterior:** 312 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 328 comprobaciones con ventanas reales contra servidores simulados (260 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez y las salidas tardías con tres servidores; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 50 de 50 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
@@ -72,7 +72,7 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   Aplazado a la tarea del menú lateral, que rehace esa bandeja: el contador de mensajes privados suma los de otras familias de la misma persona (R289, era así antes).
 - **Encontrado por Claude Code al buscar casos parecidos:** el modo cocina y el aviso de caducidades se quedaban abiertos al salir; con la salida en marcha, las familias o el rol que llegaban tarde rehacían la ventana o abrían Ajustes; y
   sincronizar justo antes de salir abría el aviso de caducidades.
-- **Siguiente paso:** validar y pedir la ronda 3 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
