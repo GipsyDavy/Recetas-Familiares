@@ -1114,6 +1114,8 @@ tasks:
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: textos que ve la familia, aislamiento entre personas, familias y servidores al entrar, salir, caducar y cambiar, y coherencia con el relevo"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 3
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "6bc5fb92bd616c162f39007b12618c789cb33345"
         requested_by: "Claude Code"
