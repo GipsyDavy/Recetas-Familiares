@@ -49,7 +49,11 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
     Como consecuencia, una nota abierta desde la búsqueda con la pantalla sin estrenar no se cierra al llegar la lista (`NotesView.refresh`).
   - **H259 (Baja), no ocurre:** con el desplegable de familias abierto, JavaFX lo cierra al poner otro menú y al salir. Comprobado con la ventana real; no se cambia el código.
   - **R310 (Baja), corregida:** `todo.sh`, el lanzador de los recorridos, falla si uno acaba mal, a medias o con menos comprobaciones de las previstas. No está en el repositorio.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 1, sobre `9b4afd3`:** aprobada con reservas por [Antigravity](docs/operations/validation/feat-2026-12-25-menu-escritorio-completo/antigravity.md). Codex no ha podido revisar: sin cuota hasta el 2026-12-27 a las 6:22, según su propio aviso. Su plaza sigue pendiente, en la ronda 1. No hay
+  suplente posible: Claude Code es quien implementa y Antigravity ya tiene la otra plaza. Reservas, las dos para el sprint 5, o antes si hiciera falta una ronda 2:
+  - **H260 (Baja, anterior a esta tarea):** con una nota a medio escribir y las animaciones activas, abrir otra desde la búsqueda falla en `NotesView.leaveSheet`, porque la pantalla aún no está puesta. No se pierde lo escrito.
+  - **H261 (Baja):** dos frases de `DESIGN.md`: la letra se elige en «Perfil > Apariencia», y la ficha elegida de una lista va con borde en tinta.
+- **Siguiente paso:** ronda 1 de Codex, con el encargo de `.superpowers/revision-62`, sin tocar el código. Con su dictamen favorable, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
