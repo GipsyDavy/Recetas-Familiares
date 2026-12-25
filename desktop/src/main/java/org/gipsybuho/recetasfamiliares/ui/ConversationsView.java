@@ -203,8 +203,8 @@ public class ConversationsView extends HBox {
     public void updateUnread(Map<String, Integer> unreadByConversation) {
         Set<String> unknown = privateUnread.update(unreadByConversation);
         listView.refresh();
+        announceUnread();
         if (unknown.isEmpty()) {
-            announceUnread();
             return;
         }
         Thread.ofVirtual().start(() -> {
@@ -212,7 +212,10 @@ public class ConversationsView extends HBox {
                 var conversations = context.getPrivateChatRepository().listConversations(scope);
                 Platform.runLater(() -> listed(unknown, conversations));
             } catch (Exception ex) {
-                Platform.runLater(this::announceUnread); // sin saber de quién es, mejor avisar de más
+                Platform.runLater(() -> {
+                    privateUnread.unresolved(unknown);
+                    announceUnread();
+                });
             }
         });
     }

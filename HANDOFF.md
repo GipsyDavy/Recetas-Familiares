@@ -21,7 +21,7 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
 - **Hallazgos aplazados a esta tarea, corregidos:** lo ya visto no vuelve a contar al vaciar un chat (R267), cambiar de tema no tapa otra pantalla ni la búsqueda (R268), un aviso no adelanta el reintento de una carga (R269), una
   conversación oculta no se pinta (R270), crear una familia y salir no recarga las de quien entra (R294) y una recarga de familias que falla no inutiliza el botón de cambiar (R297).
 - **Mensajes privados de otra familia (R289):** el contador sumaba los de todas las familias de la persona. El aviso del servidor no dice de qué familia es la conversación, así que se comprueba con la lista de conversaciones de la familia
-  abierta (`PrivateUnread`), y las ya conocidas no se vuelven a preguntar. Si no se puede saber porque falla la red, se cuenta: mejor avisar de más. No cambia el servidor.
+  abierta (`PrivateUnread`), y las ya conocidas no se vuelven a preguntar. Mientras se pregunta no se cuenta, y si no se puede saber porque falla la red, sí: mejor avisar de más. No cambia el servidor.
 - **Ronda 1 (los dos pidieron cambios), corregida:**
   - Bloqueantes: las pestañas conservaban los avisos de la familia o la persona anterior (R299, H250); la entrada no enseñaba el servidor cuando no es el de siempre, también si viene fijado por parámetro (R298); al volver a la misma
     familia, una consulta antigua cambiaba el número de privados (R300); y las pestañas no decían sus avisos con palabras (H252).
@@ -29,14 +29,18 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
     la marca se lee sobre el apartado abierto (H251); el lector de pantalla dice la familia, el apartado abierto y cada fila de Miembros y Privados, y en la entrada se ve el foco (H253); al ver la lista de privados deja de contar lo que
     se avisó de más por un fallo de red (H254); «No se ha podido sincronizar» cabe (H255). También las cuatro notas menores de Antigravity.
   - Encontrado al revisar las capturas: un nombre de familia de dos líneas se cortaba en la primera.
-- **Validado sobre `408b80b`:** suite del escritorio en verde (336 pruebas, 1 omitida), 596 comprobaciones con la ventana principal, 300 000 secuencias de los chats contra un servidor modelo, 157 de 157 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real, con un lector de pantalla ni en el instalador.
+- **Ronda 2 (Codex pidió cambios; Antigravity, aprobada con reservas), corregida:**
+  - Bloqueantes: una lista de conversaciones pedida antes contaba los privados de otra familia que aún se estaban aclarando (R305); ahora no cuentan mientras se pregunta, y solo si la pregunta falla. El desplegable de familias que estuviera
+    abierto al llegar otra lista seguía ofreciendo las antiguas (R306); ahora se cierra.
+  - Los demás: una novedad no se da por vista hasta que su pantalla aparece (R307); el lector de pantalla dice cada fila de Perfil (H257) y no ofrece cambiar de familia cuando no hay otra (H258). R308 era del paquete de pruebas de la ronda.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Al sprint 6.2:** al salir, el escritorio no manda el token de renovación que exige el servidor, así que allí no se anula (R295, Alta), y cerrar la ventana durante «Cerrando sesión…» conserva la sesión (R296, Media). Ya era así en la
   versión publicada, y el 6.2 es la tarea que cambia el servidor.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
 - **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Las fotos de una receta
   no renuevan el token: si caduca justo entonces, fallan y hay que repetir. Era así antes.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** validar y pedir la ronda 3 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

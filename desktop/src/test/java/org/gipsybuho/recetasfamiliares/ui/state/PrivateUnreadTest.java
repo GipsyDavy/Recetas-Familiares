@@ -33,8 +33,22 @@ class PrivateUnreadTest {
     }
 
     @Test
-    void siNoSeSabeDeQuienEsCuenta() {
-        unread.update(Map.of("nueva", 1));
+    void mientrasSePreguntaNoCuentaYSiNoSeSabeSi() {
+        Set<String> asked = unread.update(Map.of("nueva", 1));
+        assertEquals(0, unread.total());
+
+        unread.unresolved(asked);
+        assertEquals(1, unread.total());
+        assertEquals(asked, unread.update(Map.of("nueva", 2))); // se vuelve a preguntar, y mientras sigue contando
+        assertEquals(2, unread.total());
+    }
+
+    @Test
+    void unFalloTardioNoDevuelveLoQueYaSeSabe() {
+        Set<String> asked = unread.update(Map.of("aqui", 1, "alli", 2));
+        unread.listed(asked, List.of("aqui"));
+
+        unread.unresolved(asked);
 
         assertEquals(1, unread.total());
     }
@@ -42,16 +56,19 @@ class PrivateUnreadTest {
     @Test
     void loQueLlegaMientrasSePreguntaNoSeDaPorAjeno() {
         Set<String> asked = unread.update(Map.of("aqui", 1));
-        unread.update(Map.of("aqui", 1, "recien-creada", 1));
+        Set<String> askedLater = unread.update(Map.of("aqui", 1, "recien-creada", 1));
 
         unread.listed(asked, List.of("aqui"));
+        assertEquals(1, unread.total()); // de la otra aún no se sabe nada
 
+        unread.listed(askedLater, List.of("aqui", "recien-creada"));
         assertEquals(2, unread.total());
     }
 
     @Test
     void siFalloLaPreguntaLaListaSiguienteLoAclara() {
-        unread.update(Map.of("aqui", 1, "alli", 2));
+        unread.unresolved(unread.update(Map.of("aqui", 1, "alli", 2)));
+        assertEquals(3, unread.total());
 
         unread.listed(unread.conversations(), List.of("aqui"));
 

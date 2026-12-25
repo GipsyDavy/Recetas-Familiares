@@ -274,6 +274,13 @@ public class MainWindow {
         });
     }
 
+    /** Ya se ve: hasta que la pantalla aparece, su novedad sigue pendiente. */
+    private void seen(String view, String section) {
+        unseen.opened(view);
+        showUnseen();
+        markSectionSeen(section);
+    }
+
     /** Marca una seccion de actividad como vista: local al instante, REST en segundo plano. */
     private void markSectionSeen(String section) {
         context.getChatRepository().markSectionSeenLocally(section);
@@ -485,22 +492,14 @@ public class MainWindow {
         lastViews.put(section, view);
         sideMenu.select(section);
         tabs.show(view);
-        unseen.opened(view);
         showUnseen();
-        if ("recipes".equals(view)) {
-            markSectionSeen("RECIPE");
-        } else if ("stock".equals(view)) {
-            markSectionSeen("STOCK");
-        } else if ("notes".equals(view)) {
-            markSectionSeen("NOTE");
-        }
         switch (view) {
             case "recipes" -> {
-                setCenterWithFade(recipeListView);
+                setCenterWithFade(recipeListView, () -> seen(view, "RECIPE"));
                 recipeListView.refresh();
             }
             case "stock" -> {
-                setCenterWithFade(stockView);
+                setCenterWithFade(stockView, () -> seen(view, "STOCK"));
                 stockView.refresh();
             }
             case "menu" -> {
@@ -512,7 +511,7 @@ public class MainWindow {
                 shoppingListView.refresh();
             }
             case "notes" -> {
-                setCenterWithFade(notesView);
+                setCenterWithFade(notesView, () -> seen(view, "NOTE"));
                 notesView.refresh();
             }
             case "chat" -> {
@@ -789,8 +788,10 @@ public class MainWindow {
             setText(null);
             if (empty || page == null) {
                 setGraphic(null);
+                setAccessibleText(null);
                 return;
             }
+            setAccessibleText(page.title() + ", " + page.summary());
             Label title = new Label(page.title());
             title.getStyleClass().add("recipe-cell-title");
             Label summary = new Label(page.summary());

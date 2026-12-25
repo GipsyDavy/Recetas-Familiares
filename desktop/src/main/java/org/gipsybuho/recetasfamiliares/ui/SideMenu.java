@@ -51,6 +51,7 @@ final class SideMenu extends VBox {
     private final Map<Section, Label> marks = new EnumMap<>(Section.class);
     private final Button syncLine = new Button();
     private final Timeline clock = new Timeline(new KeyFrame(Duration.seconds(30), e -> showSyncAge()));
+    private ContextMenu choices = new ContextMenu();
     private Section current;
     private Instant lastSync;
     private boolean syncing;
@@ -108,8 +109,8 @@ final class SideMenu extends VBox {
         familyButton.setDisable(true);
         familyButton.accessibleTextProperty().bind(Bindings.createStringBinding(
                 () -> familyName.getText() + (familySize.getText().isEmpty() ? "" : ", " + familySize.getText())
-                        + ". Cambiar de familia",
-                familyName.textProperty(), familySize.textProperty()));
+                        + (familyButton.isDisable() ? "" : ". Cambiar de familia"),
+                familyName.textProperty(), familySize.textProperty(), familyButton.disableProperty()));
         StackPane brand = new StackPane(familyButton, row);
         setMargin(brand, new Insets(0, 0, 10, 0));
         return brand;
@@ -160,7 +161,8 @@ final class SideMenu extends VBox {
         }
         familyButton.setDisable(families.size() < 2);
         showArrow(families.size() > 1);
-        ContextMenu choices = new ContextMenu();
+        choices.hide(); // si estaba abierto, ofrecía familias en las que quizá ya no se está
+        choices = new ContextMenu();
         choices.getStyleClass().add("recetas-context-menu");
         for (FamilyDtos.FamilyResponse family : families) {
             CheckMenuItem choice = new CheckMenuItem(family.name());
