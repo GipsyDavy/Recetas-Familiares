@@ -84,6 +84,8 @@ public class MainWindow {
     private boolean updatingFamilySelector = false;
     private ComboBox<FamilyChoice> familySelector;
     private Label familySelectorStatus;
+    private int familiesAsked;
+    private int familiesShown;
     /** De quién es la ventana principal: uno nuevo cada vez que se entra, el mismo al cambiar de familia, y null mientras se ve la entrada. */
     private Object visit;
     private Button btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping, btnNotes, btnChat,
@@ -433,6 +435,7 @@ public class MainWindow {
 
     private void loadFamilyChoices(ComboBox<FamilyChoice> selector, Label status) {
         AppSession.Scope scope = context.getSession().scope();
+        int asked = ++familiesAsked;
         Thread.ofVirtual().start(() -> {
             try {
                 var families = context.getFamilyRepository().loadMyFamilies();
@@ -440,10 +443,10 @@ public class MainWindow {
                 for (var family : families) {
                     choices.add(new FamilyChoice(family.id(), family.name(), family.role()));
                 }
-                Platform.runLater(() -> showFamilyChoices(selector, status, scope, choices));
+                Platform.runLater(() -> showFamilyChoices(selector, status, scope, choices, asked));
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    if (familySelector != selector) return;
+                    if (familySelector != selector || asked < familiesShown) return;
                     if (!context.getSession().isLoggedIn()) {
                         selector.setPromptText("Sin sesión");
                     }
@@ -454,9 +457,11 @@ public class MainWindow {
         });
     }
 
+    /** Una lista puede esperar a que se cierre un diálogo, o llegar tarde: si ya se ha visto otra pedida después, no vale. */
     private void showFamilyChoices(ComboBox<FamilyChoice> selector, Label status, AppSession.Scope scope,
-                                   List<FamilyChoice> choices) {
-        if (visit == null || familySelector != selector) return;
+                                   List<FamilyChoice> choices, int asked) {
+        if (visit == null || familySelector != selector || asked < familiesShown) return;
+        familiesShown = asked;
         if (!context.getSession().isCurrent(scope)) {
             selector.setPromptText("Sin sesión");
             status.setText(UserText.SESSION_OVER);
@@ -468,7 +473,7 @@ public class MainWindow {
                 .findFirst()
                 .orElse(choices.isEmpty() ? null : choices.get(0));
         boolean changes = active != null && !Objects.equals(active.id(), context.getSession().getFamilyId());
-        if (changes && afterDialog(() -> showFamilyChoices(selector, status, scope, choices))) {
+        if (changes && afterDialog(() -> showFamilyChoices(selector, status, scope, choices, asked))) {
             return;
         }
         updatingFamilySelector = true;
@@ -933,12 +938,15 @@ public class MainWindow {
         root.setLeft(null);
         setCenterNow(leaving);
         Thread.ofVirtual().start(() -> {
-            context.getAuthRepository().logout(scope);
-            Platform.runLater(() -> {
-                if (root.getCenter() == leaving) {
-                    showLogin();
-                }
-            });
+            try {
+                context.getAuthRepository().logout(scope);
+            } finally { // sin menú ni pantalla, la entrada es la única salida
+                Platform.runLater(() -> {
+                    if (root.getCenter() == leaving) {
+                        showLogin();
+                    }
+                });
+            }
         });
     }
 

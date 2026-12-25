@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -165,12 +166,23 @@ class AuthRepositoryTest {
         assertEquals("berta", session.getUserId());
     }
 
+    @Test
+    void salirLimpiaSesionAunqueNoSeEntiendaLaRespuesta() {
+        session.setTokens("access-token", "refresh-token");
+        api.answersNonsense = true;
+
+        assertDoesNotThrow(() -> repository.logout(session.scope()));
+
+        assertFalse(session.isLoggedIn());
+    }
+
     private static final class FakeApiClient extends ApiClient {
         private String lastAuthPath;
         private Object lastAuthBody;
         private AuthDtos.AuthResponse authResponse;
         private String lastPostPath;
         private boolean throwOnPost;
+        private boolean answersNonsense;
         private final java.util.List<AppSession.Scope> askedAs = new java.util.ArrayList<>();
 
         FakeApiClient(AppSession session) {
@@ -197,6 +209,9 @@ class AuthRepositoryTest {
         @Override
         public <T> T post(String path, Object body, Class<T> responseType) throws ApiException {
             this.lastPostPath = path;
+            if (answersNonsense) {
+                throw new com.google.gson.JsonSyntaxException("respuesta simulada que no es JSON");
+            }
             if (throwOnPost) {
                 throw new ApiException(500, "fallo simulado");
             }

@@ -79,8 +79,8 @@ public class AuthRepository {
     public void logout(AppSession.Scope who) {
         try {
             api.as(who).post("api/v1/auth/logout", "{}", Void.class);
-        } catch (ApiException ignored) {
-            // Best-effort logout — clear session regardless
+        } catch (RuntimeException ignored) {
+            // Se sale igual, conteste lo que conteste el servidor: también algo que no se entienda.
         } finally {
             session.clear(who);
         }

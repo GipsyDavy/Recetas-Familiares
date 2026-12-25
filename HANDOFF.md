@@ -7,7 +7,7 @@
 ## Retomar aquí
 
 Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` (`d50196c`). Empezar por
-[AGENTS.md §1](AGENTS.md). Sucede a `fix-2026-12-24-escritorio-chats-y-familia`, que agotó las tres rondas de Codex, y cubre todo su rango. Es el sprint 4.2 de la [hoja de ruta](docs/roadmap.md). Solo escritorio: fusionarlo no despliega nada ni saca versión.
+[AGENTS.md §1](AGENTS.md). Sucede a `fix-2026-12-25-escritorio-entrada-y-avisos`, y esta a `fix-2026-12-24-escritorio-chats-y-familia`: las dos agotaron las tres rondas. Cubre todo su rango. Es el sprint 4.2 de la [hoja de ruta](docs/roadmap.md). Solo escritorio: fusionarlo no despliega nada ni saca versión.
 
 - **Errores:** ninguna pantalla enseña ya el mensaje de una excepción (lo vigila `StylesTest`). El motivo sale del código de respuesta. La dirección del servidor dice qué hay
   que corregir; lo que se acepta no cambia.
@@ -25,10 +25,11 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
 - **Al salir:** desde que se pulsa «Cerrar sesión» se retiran la pantalla y el menú, y se cierran los diálogos, el modo cocina y los avisos, sin aceptar nada de lo que tuvieran; mientras contesta el servidor se lee «Cerrando sesión…».
-  Lo mismo pasa al acabar de borrar la cuenta y al cambiar de servidor. Nada de lo que llegue después rehace la ventana ni abre otra. El aviso de versión nueva también se cierra: vuelve a salir al abrir la aplicación.
+  Lo mismo pasa al acabar de borrar la cuenta y al cambiar de servidor. Conteste lo que conteste el servidor, se llega a la entrada.
+  Nada de lo que llegue después rehace la ventana ni abre otra: lo que se pidió de una receta (editarla o copiarla a otra familia) solo abre su diálogo si se sigue en ella. El aviso de versión nueva también se cierra: vuelve a salir al abrir la aplicación.
 - **De quién es cada pantalla:** los chats, las conversaciones, los miembros y el perfil son de la cuenta y la familia con que se crearon (`scope`), y no cambian. Al cambiar de familia, la pantalla anterior se retira en el acto, sin
   fundido. Lo que llega por la conexión en tiempo real de otra cuenta o familia no cuenta en la de ahora. Si la aplicación tiene que cambiar sola de familia porque ya no se está en ella, espera a que se cierre el diálogo abierto
-  y usa la lista de familias que ya tenía, sin volver a pedirla.
+  y usa la lista de familias que ya tenía, sin volver a pedirla, salvo que entretanto haya llegado otra más nueva.
 - **Cambio de rol:** con la misma cuenta y familia no se rehace la ventana, así que no se pierde lo que se estaba escribiendo.
 - **Fotos de recetas:** se puede elegir WebP y se envía con su tipo.
 - **Antecedentes.** Este trabajo se hizo en una rama local, `fix/escritorio-chats-y-miembros`, que no se ha subido. Tuvo tres tareas seguidas: `fix-2026-12-23-escritorio-chats-miembros`,
@@ -38,7 +39,8 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `6bc5fb9`:** suite del escritorio en verde (316 pruebas, 1 omitida), 410 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 93 de 93 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
+- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado antes sobre `6bc5fb9`, ronda 3 de la tarea anterior:** suite del escritorio en verde (316 pruebas, 1 omitida), 410 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 93 de 93 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `607c785`, ronda 2:** suite del escritorio en verde (316 pruebas, 1 omitida), 382 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 80 de 80 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `6f6462f`, ronda 1:** suite del escritorio en verde (313 pruebas, 1 omitida), 324 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 69 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `7e51daa`, ronda 3 de la tarea anterior:** 312 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 328 comprobaciones con ventanas reales contra servidores simulados (260 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez y las salidas tardías con tres servidores; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 50 de 50 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
@@ -72,7 +74,13 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   Aplazado a la tarea del menú lateral, que rehace esa bandeja: el contador de mensajes privados suma los de otras familias de la misma persona (R289, era así antes).
 - **Encontrado por Claude Code al buscar casos parecidos:** el modo cocina y el aviso de caducidades se quedaban abiertos al salir; con la salida en marcha, las familias o el rol que llegaban tarde rehacían la ventana o abrían Ajustes; y
   sincronizar justo antes de salir abría el aviso de caducidades.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 3 de `fix-2026-12-25-escritorio-entrada-y-avisos`, sobre `6bc5fb9`:** los dos piden cambios. Con las rondas agotadas, Claude Code decidió corregir en esta sucesora, según la autorización de abajo.
+  Pedir «Copiar a otra familia» y salir antes de que contestara el servidor abría el diálogo sobre la entrada, o sobre la sesión de otra persona, con el título de la receta y las familias de quien salió (H247). Si el servidor
+  contestaba algo que no se entiende al salir, la ventana se quedaba en «Cerrando sesión…» (R291 y H249). `UpdateNotificationService.java` se había cambiado sin estar en el alcance de la tarea (R290 y H248): se
+  añade al de las dos, que es donde consta el commit. También se corrige que una lista de familias antigua podía imponerse a otra más nueva (R292). R293 era de los recorridos, que no están en el repositorio.
+- **Encontrado por Claude Code al buscar casos parecidos:** un fallo antiguo al pedir las familias inutilizaba el selector aunque ya hubiera una lista buena. Se revisaron todos los sitios que abren una ventana tras una respuesta: no
+  queda otro con datos de la familia. El de «Contraseña cambiada» puede salir después de cerrar su diálogo, y solo dice eso.
+- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
