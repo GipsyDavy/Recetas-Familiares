@@ -12,6 +12,8 @@ import java.util.Locale;
 /** Lo que lee la persona en lugar de códigos y mensajes técnicos. */
 public final class UserText {
 
+    public static final String SESSION_OVER = "La sesión ha caducado. Vuelve a entrar.";
+
     private UserText() {
     }
 
@@ -62,7 +64,7 @@ public final class UserText {
         if (!(ex instanceof ApiException api)) return "Prueba de nuevo.";
         return switch (api.getHttpStatus()) {
             case 0 -> "No hay conexión. Comprueba la red y prueba de nuevo.";
-            case 401 -> "La sesión ha caducado. Vuelve a entrar.";
+            case 401 -> SESSION_OVER;
             case 403 -> "No tienes permiso para hacerlo.";
             case 404 -> "Ya no existe. Actualiza para ver los últimos cambios.";
             case 409 -> "Alguien lo ha cambiado antes. Actualiza y prueba de nuevo.";

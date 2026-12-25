@@ -382,7 +382,10 @@ public class ProfileView extends ScrollPane {
 
     private void chooseAndUploadFamilyAvatar() {
         AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
-        if (scope.familyId() == null) return;
+        if (scope.familyId() == null) {
+            if (!context.getSession().isLoggedIn()) onStatus.accept(UserText.SESSION_OVER);
+            return;
+        }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Seleccionar imagen del grupo familiar");
         chooser.getExtensionFilters().add(

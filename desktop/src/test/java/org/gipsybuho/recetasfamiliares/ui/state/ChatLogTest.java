@@ -87,6 +87,18 @@ class ChatLogTest {
     }
 
     @Test
+    void elMismoMotivoSeCuentaUnaVezYOtroDistintoTambien() {
+        assertTrue(log.isNewFailure("No hay conexión."));
+        assertFalse(log.isNewFailure("No hay conexión."), "la carga se repite sola: no se cuenta cada intento");
+        assertTrue(log.isNewFailure("La sesión ha caducado."), "ya no es la red: hay que volver a entrar");
+
+        load();
+        assertTrue(log.isNewFailure("La sesión ha caducado."), "entre medias había cargado");
+        log.clear();
+        assertTrue(log.isNewFailure("La sesión ha caducado."), "es otra conversación");
+    }
+
+    @Test
     void unaEdicionDeAlgoYaVaciadoNoReaparece() {
         load(message("a", T0, "Hola", 1));
         log.clear();

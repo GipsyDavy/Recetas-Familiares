@@ -40,6 +40,8 @@ public final class ChatLog<M> {
     private Object load;
     private boolean loaded = false;
     private boolean emptied = false;
+    /** Por qué falló la última carga, o null si salió bien. */
+    private String failure;
 
     private ChatLog(Function<M, String> id, Function<M, String> createdAt, ToLongFunction<M> version) {
         this.id = id;
@@ -69,6 +71,7 @@ public final class ChatLog<M> {
         load = null;
         loaded = false;
         emptied = false;
+        failure = null;
     }
 
     /** Vacía la vista porque se ha borrado el chat: lo que el servidor enseñe desde ahora es posterior, y por tanto nuevo. */
@@ -108,6 +111,7 @@ public final class ChatLog<M> {
             return false;
         }
         loaded = true;
+        failure = null;
         complete = !hasMore;
         page.forEach(this::show);
         if (complete) {
@@ -129,6 +133,13 @@ public final class ChatLog<M> {
     /** La respuesta que falte por llegar ya no vale: se ha cerrado el chat. */
     public void stopLoading() {
         load = null;
+    }
+
+    /** Si hay que contarlo: la carga se repite sola, y el mismo motivo se dice una vez. */
+    public boolean isNewFailure(String reason) {
+        boolean isNew = !reason.equals(failure);
+        failure = reason;
+        return isNew;
     }
 
     /** La carga no ha salido. false si ya no importa. */

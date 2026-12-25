@@ -108,7 +108,6 @@ public class ChatView extends VBox {
     private final PauseTransition whoRetry = new PauseTransition(Duration.seconds(10));
     private java.util.function.IntConsumer unreadListener;
     private final PauseTransition retry = new PauseTransition(Duration.seconds(10));
-    private boolean loadFailed = false;
     private String myUserId;
     /** Cambia con cada letra: solo se vacía el campo si nadie ha escrito desde que se envió. */
     private Object draft = new Object();
@@ -416,7 +415,6 @@ public class ChatView extends VBox {
                     if (!log.finishLoading(asked, items, page.hasMore())) {
                         return;
                     }
-                    loadFailed = false;
                     forgetHiddenUnread();
                     countUnread(newOnes); // el historial puede adelantarse al aviso
                     askWho(); // y resolver lo que esperaba a esta carga
@@ -436,11 +434,11 @@ public class ChatView extends VBox {
                         return;
                     }
                     statusLabel.setText("No se ha podido cargar el chat");
-                    if (!loadFailed) { // se dice una vez, no en cada intento
-                        onStatus.accept("No se ha podido cargar el chat. " + UserText.error(ex));
+                    String reason = UserText.error(ex);
+                    if (log.isNewFailure(reason)) {
+                        onStatus.accept("No se ha podido cargar el chat. " + reason);
                     }
-                    loadFailed = true;
-                    if (socket != null) {
+                    if (socket != null && context.getSession().isLoggedIn()) {
                         retry.playFromStart();
                     }
                 });

@@ -51,6 +51,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.prefs.Preferences;
 
@@ -81,8 +82,8 @@ public class MainWindow {
     private boolean updatingFamilySelector = false;
     private ComboBox<FamilyChoice> familySelector;
     private Label familySelectorStatus;
-    /** Si lo que se ve es la entrada y no la ventana principal. */
-    private boolean loginShown;
+    /** De quién es la ventana principal: uno nuevo cada vez que se entra, el mismo al cambiar de familia, y null mientras se ve la entrada. */
+    private Object visit;
     private Button btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping, btnNotes, btnChat,
             btnConversations, btnSettings, btnMembers;
     private SequentialTransition themeTransition;
@@ -116,6 +117,9 @@ public class MainWindow {
         BorderPane.setMargin(statusBar, new Insets(0, 12, 4, 12));
         stage.show();
         scene.setOnKeyPressed((KeyEvent e) -> {
+            if (visit == null) {
+                return; // entrando puede haber ya sesión, pero las pantallas son aún de quien estaba antes
+            }
             if (e.isControlDown() && e.getCode() == KeyCode.F) {
                 globalSearch.requestFocus();
                 e.consume();
@@ -144,15 +148,16 @@ public class MainWindow {
 
     // ── Login ────────────────────────────────────────────────────────────────
 
-    /** Al acabar de salir o de borrar la cuenta. Puede tardar: si ya se está entrando o ha entrado otra persona, no hay nada que mostrar. */
-    private void showLoginIfOut() {
-        if (!loginShown && !context.getSession().isLoggedIn()) {
+    /** Al acabar de salir o de borrar la cuenta. Puede tardar: si la ventana ya no es la de entonces, no hay nada que mostrar. */
+    private void showLoginFrom(Object from) {
+        if (visit == from) {
             showLogin();
         }
     }
 
     private void showLogin() {
-        loginShown = true;
+        visit = null;
+        statusBar.setText("");
         closeViews();
         context.clearFamilyScopedCaches();
         LoginView loginView = new LoginView(context, () -> {
@@ -166,19 +171,28 @@ public class MainWindow {
     // ── Main shell ───────────────────────────────────────────────────────────
 
     private void showMain() {
-        loginShown = false;
+        if (visit == null) {
+            visit = new Object();
+            statusBar.setText("");
+        }
+        Object mine = visit;
+        Consumer<String> status = text -> { // lo que acaba tras salir no se le cuenta a la persona siguiente
+            if (visit == mine) {
+                setStatus(text);
+            }
+        };
         closeViews(); // las de la ventana anterior, si la había
         dashboardView = new DashboardView(context, this::triggerSync,
                 () -> navigateTo("recipes"),
                 () -> navigateTo("stock"),
                 () -> navigateTo("notes"));
         recipeListView = new RecipeListView(context, () -> navigateTo("menu"));
-        stockView = new StockView(context, this::triggerSync, this::setStatus);
+        stockView = new StockView(context, this::triggerSync, status);
         weeklyMenuView = new WeeklyMenuView(context, this::triggerSync,
                 recipe -> { navigateTo("recipes"); recipeListView.open(recipe); });
         shoppingListView = new ShoppingListView(context, this::triggerSync);
         notesView = new NotesView(context, this::triggerSync);
-        chatView = new ChatView(context, this::setStatus);
+        chatView = new ChatView(context, status);
         chatView.setUnreadListener(this::updateChatBadge);
         // Conexion en segundo plano desde el login: permite avisar en la
         // sidebar de mensajes nuevos aunque el chat no este abierto.
@@ -192,8 +206,8 @@ public class MainWindow {
         // hilo de JavaFX antes de tocar la sidebar, igual que los listeners anteriores.
         context.getChatRepository().setActivityListener(
                 sections -> Platform.runLater(() -> updateActivityBadges(sections)));
-        profileView = new ProfileView(context, stage, this::refreshUserCard, this::setStatus,
-                this::showLoginIfOut);
+        profileView = new ProfileView(context, stage, this::refreshUserCard, status,
+                () -> showLoginFrom(mine));
         settingsList = null;
         activeSettingsTab = SETTINGS_TAB_APPEARANCE;
         familyMembersView = new FamilyMembersView(context, this::reloadFamilyChoices, this::openConversationWith);
@@ -214,18 +228,22 @@ public class MainWindow {
      * refreshPersistedRole/triggerInitialSync).
      */
     private void loadInitialActivity() {
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null) {
+        AppSession.Scope scope = context.getSession().scope();
+        if (scope.familyId() == null) {
             return;
         }
         Thread.ofVirtual().start(() -> {
             try {
-                var activity = context.getFamilyRepository().loadActivity(familyId);
+                var activity = context.getFamilyRepository().loadActivity(scope.familyId());
                 java.util.Set<String> unseen = new java.util.HashSet<>();
                 if (activity.recipe()) unseen.add("RECIPE");
                 if (activity.note()) unseen.add("NOTE");
                 if (activity.stock()) unseen.add("STOCK");
-                Platform.runLater(() -> updateActivityBadges(unseen));
+                Platform.runLater(() -> {
+                    if (scope.equals(context.getSession().scope())) { // si no, los botones son ya de otra familia
+                        updateActivityBadges(unseen);
+                    }
+                });
             } catch (ApiException ignored) {
                 // Sin bloquear el arranque de la ventana si esta llamada falla; el
                 // WebSocket de actividad (setActivityListener) sigue activo igualmente.
@@ -427,7 +445,8 @@ public class MainWindow {
                     if (familySelector != selector) return;
                     if (!context.getSession().isCurrent(scope)) {
                         selector.setPromptText("Sin sesión");
-                        status.setText("La sesión ha caducado. Vuelve a entrar.");
+                        status.setText(UserText.SESSION_OVER);
+                        selector.setDisable(true);
                         return;
                     }
                     updatingFamilySelector = true;
@@ -452,7 +471,10 @@ public class MainWindow {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     if (familySelector != selector) return;
-                    status.setText("No se pudieron cargar tus familias.");
+                    if (!context.getSession().isLoggedIn()) {
+                        selector.setPromptText("Sin sesión");
+                    }
+                    status.setText("No se han podido cargar tus familias. " + UserText.error(ex));
                     selector.setDisable(true);
                 });
             }
@@ -468,6 +490,10 @@ public class MainWindow {
 
     private void switchActiveFamily(FamilyChoice selected) {
         if (selected == null || Objects.equals(selected.id(), context.getSession().getFamilyId())) return;
+        if (!context.getSession().isLoggedIn()) {
+            setStatus(UserText.SESSION_OVER);
+            return;
+        }
         closeViews(); // antes de cambiar: después pedirían lo suyo a la otra familia
         context.switchActiveFamily(selected.id(), parseFamilyRole(selected.role()));
         showMain();
@@ -697,7 +723,12 @@ public class MainWindow {
     }
 
     public void setStatus(String msg) {
-        Platform.runLater(() -> statusBar.setText(msg));
+        Object mine = visit;
+        Platform.runLater(() -> {
+            if (visit == mine) {
+                statusBar.setText(msg);
+            }
+        });
     }
 
     private void setCenterWithFade(Node nextNode) {
@@ -757,6 +788,7 @@ public class MainWindow {
     }
 
     private void triggerSync() {
+        Object mine = visit;
         Thread.ofVirtual().start(() -> {
             try {
                 context.getSyncRepository().pull();
@@ -771,8 +803,11 @@ public class MainWindow {
                         context.getStockRepository().getCache().getItems(), stage);
                 });
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        showAlert("Error de sincronización", ShoppingListView.loadErrorText(ex)));
+                Platform.runLater(() -> {
+                    if (visit == mine) {
+                        showAlert("Error de sincronización", ShoppingListView.loadErrorText(ex));
+                    }
+                });
             }
         });
     }
@@ -839,10 +874,11 @@ public class MainWindow {
 
     private void doLogout() {
         AppSession.Scope scope = context.getSession().scope();
+        Object mine = visit;
         closeViews();
         Thread.ofVirtual().start(() -> {
             context.getAuthRepository().logout(scope);
-            Platform.runLater(this::showLoginIfOut);
+            Platform.runLater(() -> showLoginFrom(mine));
         });
     }
 
@@ -1260,6 +1296,9 @@ public class MainWindow {
     }
 
     private void refreshSettingsView(String focusControlId) {
+        if (visit == null) {
+            return; // se ha salido mientras cambiaba el tema
+        }
         HBox settingsView = buildSettingsView();
         setCenterNow(settingsView);
         Platform.runLater(() -> {
@@ -1337,8 +1376,8 @@ public class MainWindow {
                 ServerConfig.saveUserBaseUrl(after);
                 serverUrl.setText(after);
                 if (leaving) {
-                    setStatus("Servidor actualizado. Inicia sesión de nuevo.");
                     showLogin();
+                    setStatus("Servidor actualizado. Inicia sesión de nuevo.");
                 } else {
                     setStatus("Servidor actualizado.");
                     status.setText("Servidor configurado: " + after);
@@ -1358,8 +1397,8 @@ public class MainWindow {
             ServerConfig.resetUserBaseUrl();
             serverUrl.setText(after);
             if (leaving) {
-                setStatus("Servidor restablecido. Inicia sesión de nuevo.");
                 showLogin();
+                setStatus("Servidor restablecido. Inicia sesión de nuevo.");
             } else {
                 setStatus("Servidor restablecido.");
                 status.setText("Servidor configurado: " + after);

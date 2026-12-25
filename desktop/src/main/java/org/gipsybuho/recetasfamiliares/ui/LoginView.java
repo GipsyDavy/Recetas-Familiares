@@ -280,7 +280,7 @@ public class LoginView extends ScrollPane {
                     if (context.getSession().isCurrent(who)) {
                         onLoginSuccess.run();
                     } else {
-                        letRetry("La sesión ha caducado. Vuelve a entrar.");
+                        letRetry(UserText.SESSION_OVER);
                     }
                 });
             } catch (Exception ex) {

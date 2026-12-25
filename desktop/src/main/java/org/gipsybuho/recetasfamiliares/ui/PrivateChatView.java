@@ -93,7 +93,6 @@ public class PrivateChatView extends VBox {
     private String nextBefore = null;
     private String myUserId;
     private final PauseTransition retry = new PauseTransition(Duration.seconds(10));
-    private boolean loadFailed = false;
     private boolean open = false;
     private boolean closed = false; // esta vista ya no se usa: la sustituye otra
     /** Lo que se estaba escribiendo a cada persona: al cambiar de conversación no puede acabar en otra. */
@@ -228,7 +227,6 @@ public class PrivateChatView extends VBox {
         changeConversation(conversation.conversationId());
         emptyState.setText("Escribe el primer mensaje para empezar la conversación.");
         open = true;
-        loadFailed = false;
         headerLabel.setText(conversation.otherUserDisplayName() != null
                 ? conversation.otherUserDisplayName() : "Conversación");
         statusLabel.setText("");
@@ -310,7 +308,6 @@ public class PrivateChatView extends VBox {
                     if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), page.hasMore())) {
                         return;
                     }
-                    loadFailed = false;
                     hasMoreOlder = page.hasMore();
                     nextBefore = page.nextBefore();
                     updateLoadOlderBtn();
@@ -327,11 +324,11 @@ public class PrivateChatView extends VBox {
                         return;
                     }
                     statusLabel.setText("No se ha podido cargar el chat");
-                    if (!loadFailed) { // se dice una vez, no en cada intento
-                        onStatus.accept("No se ha podido cargar la conversación. " + UserText.error(ex));
+                    String reason = UserText.error(ex);
+                    if (log.isNewFailure(reason)) {
+                        onStatus.accept("No se ha podido cargar la conversación. " + reason);
                     }
-                    loadFailed = true;
-                    if (open) {
+                    if (open && context.getSession().isLoggedIn()) {
                         retry.playFromStart();
                     }
                 });

@@ -229,13 +229,17 @@ public class FamilyMembersView extends ScrollPane {
         refresh("");
     }
 
+    private String noFamily() {
+        return context.getSession().isLoggedIn() ? "Sin sesión de familia activa." : UserText.SESSION_OVER;
+    }
+
     /** {@code done} es lo que se acaba de hacer: se deja a la vista junto al recuento. */
     private void refresh(String done) {
         statusLabel.setText("Cargando miembros...");
         table.getItems().clear();
         String familyId = context.getSession().getFamilyId();
         if (familyId == null || familyId.isBlank()) {
-            Platform.runLater(() -> statusLabel.setText("Sin sesión de familia activa."));
+            Platform.runLater(() -> statusLabel.setText(noFamily()));
             return;
         }
         Thread.ofVirtual().start(() -> {
@@ -265,7 +269,8 @@ public class FamilyMembersView extends ScrollPane {
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    if (!familyId.equals(context.getSession().getFamilyId())) return;
+                    // Al caducar la sesión se vacía también la familia, y hay que decirlo.
+                    if (context.getSession().isLoggedIn() && !familyId.equals(context.getSession().getFamilyId())) return;
                     statusLabel.setText("No se han podido cargar los miembros. " + UserText.error(ex));
                 });
                 return;
@@ -369,7 +374,7 @@ public class FamilyMembersView extends ScrollPane {
 
         AppSession.Scope scope = context.getSession().scope();
         if (scope.familyId() == null || scope.familyId().isBlank()) {
-            statusLabel.setText("Sin sesión de familia activa.");
+            statusLabel.setText(noFamily());
             return;
         }
 
@@ -494,7 +499,7 @@ public class FamilyMembersView extends ScrollPane {
     private void onAddMember() {
         AppSession.Scope scope = context.getSession().scope();
         if (scope.familyId() == null || scope.familyId().isBlank()) {
-            statusLabel.setText("Sin sesión de familia activa.");
+            statusLabel.setText(noFamily());
             return;
         }
 
