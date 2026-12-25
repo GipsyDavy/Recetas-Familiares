@@ -1007,7 +1007,7 @@ tasks:
     base_commit: "d50196c98be84b53c01c9659f37d1678677b2f44"
     validated_commit: "0b98032871f4a075299d86a1a33c28d0bbc0fe0a"
     evidence_sha256: "d130998571c89f53e467ec2247a05d7349edc31f9d44cc233631f2641fcf7647"
-    blockers_open: 0
+    blockers_open: 2
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ApiClient.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContext.java"
