@@ -30,10 +30,9 @@ public class AuthRepository {
     }
 
     private void applyAuthResponse(AuthDtos.AuthResponse response) {
-        session.setTokens(response.accessToken(), response.refreshToken());
         // prefer nested family.id; fall back to legacy flat familyId field
         String fid = (response.family() != null) ? response.family().id() : response.familyId();
-        session.setFamilyId(fid);
+        session.open(response.accessToken(), response.refreshToken(), fid);
         if (response.user() != null) {
             session.setUserInfo(response.user().displayName(), response.user().email());
             session.setUserId(response.user().id());
@@ -69,18 +68,18 @@ public class AuthRepository {
      * Borra (anonimiza) la cuenta autenticada. Exige la password actual.
      * Si el backend acepta, limpia la sesion local; el llamador vuelve al login.
      */
-    public void deleteAccount(String password) throws ApiException {
-        api.deleteWithBody("api/v1/auth/account", new AuthDtos.DeleteAccountRequest(password));
-        session.clear();
+    public void deleteAccount(AppSession.Scope who, String password) throws ApiException {
+        api.as(who).deleteWithBody("api/v1/auth/account", new AuthDtos.DeleteAccountRequest(password));
+        session.clear(who);
     }
 
-    public void logout() {
+    public void logout(AppSession.Scope who) {
         try {
-            api.post("api/v1/auth/logout", "{}", Void.class);
+            api.as(who).post("api/v1/auth/logout", "{}", Void.class);
         } catch (ApiException ignored) {
             // Best-effort logout — clear session regardless
         } finally {
-            session.clear();
+            session.clear(who);
         }
     }
 }

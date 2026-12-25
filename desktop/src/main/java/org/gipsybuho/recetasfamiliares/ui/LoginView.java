@@ -225,6 +225,9 @@ public class LoginView extends ScrollPane {
     }
 
     private void doSubmit() {
+        if (loginButton.isDisabled()) {
+            return; // ya se está entrando: Intro en una casilla cambiaría el servidor con la respuesta de este en camino
+        }
         String displayName = displayNameField.getText().trim();
         String email    = emailField.getText().trim();
         String familyName = familyNameField.getText().trim();
@@ -264,12 +267,13 @@ public class LoginView extends ScrollPane {
                 } else {
                     context.getAuthRepository().login(email, password);
                 }
-                context.getFamilyRepository().detectAndSaveRole();
+                var who = context.getSession().scope();
+                context.getFamilyRepository().detectAndSaveRole(who);
                 // El login no devuelve el avatar (AuthUserResponse no lo incluye), asi
                 // que la barra lateral se quedaria con las iniciales hasta abrir el
                 // perfil. fetchMe lo guarda en la sesion; si falla, se sigue entrando.
                 try {
-                    context.getUserRepository().fetchMe();
+                    context.getUserRepository().fetchMe(who);
                 } catch (Exception ignored) {
                     // Sin conexion al perfil: iniciales. No es motivo para fallar el login.
                 }

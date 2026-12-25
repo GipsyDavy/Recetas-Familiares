@@ -18,13 +18,17 @@ public class FamilyRepository {
 
     /** Returns all families the current user belongs to, each including the user's role. */
     public FamilyDtos.FamilyResponse[] loadMyFamilies() throws ApiException {
+        return loadMyFamilies(api);
+    }
+
+    private static FamilyDtos.FamilyResponse[] loadMyFamilies(ApiClient api) throws ApiException {
         FamilyDtos.FamilyResponse[] result = api.get("api/v1/families", FamilyDtos.FamilyResponse[].class);
         return result != null ? result : new FamilyDtos.FamilyResponse[0];
     }
 
     /** Creates an additional family; the caller becomes its OWNER (backend enforces role and limits). */
-    public FamilyDtos.FamilyResponse createFamily(String name) throws ApiException {
-        return api.post("api/v1/families",
+    public FamilyDtos.FamilyResponse createFamily(AppSession.Scope who, String name) throws ApiException {
+        return api.as(who).post("api/v1/families",
                 new FamilyDtos.CreateFamilyRequest(name),
                 FamilyDtos.FamilyResponse.class);
     }
@@ -66,68 +70,66 @@ public class FamilyRepository {
     }
 
     /** Changes the role of a family member (OWNER/ADMIN only). */
-    public FamilyDtos.FamilyMemberResponse updateMemberRole(String familyId, String userId, String newRole) throws ApiException {
-        return api.put("api/v1/families/" + familyId + "/members/" + userId + "/role",
+    public FamilyDtos.FamilyMemberResponse updateMemberRole(AppSession.Scope who, String userId, String newRole) throws ApiException {
+        return api.as(who).put("api/v1/families/" + who.requireFamily() + "/members/" + userId + "/role",
                 java.util.Map.of("role", newRole), FamilyDtos.FamilyMemberResponse.class);
     }
 
     /** Updates member profile data and optional password action (OWNER/ADMIN only). */
     public FamilyDtos.FamilyMemberResponse updateMember(
-            String familyId,
+            AppSession.Scope who,
             String userId,
             String displayName,
             String email,
             String passwordAction,
             String temporaryPassword
     ) throws ApiException {
-        return api.put(
-                "api/v1/families/" + familyId + "/members/" + userId,
+        return api.as(who).put(
+                "api/v1/families/" + who.requireFamily() + "/members/" + userId,
                 new FamilyDtos.UpdateFamilyMemberRequest(displayName, email, passwordAction, temporaryPassword),
                 FamilyDtos.FamilyMemberResponse.class);
     }
 
     /** Invites an existing user or creates and adds a new user (OWNER/ADMIN only). */
-    public void inviteMember(String familyId, String email, String displayName, String password, String role) throws ApiException {
-        api.post("api/v1/families/" + familyId + "/members",
+    public void inviteMember(AppSession.Scope who, String email, String displayName, String password, String role) throws ApiException {
+        api.as(who).post("api/v1/families/" + who.requireFamily() + "/members",
                 new FamilyDtos.InviteMemberRequest(email, displayName, password, role),
                 Void.class);
     }
 
     /** Removes (soft-deletes) a member from the family (OWNER/ADMIN only). */
-    public void removeMember(String familyId, String userId) throws ApiException {
-        api.delete("api/v1/families/" + familyId + "/members/" + userId);
+    public void removeMember(AppSession.Scope who, String userId) throws ApiException {
+        api.as(who).delete("api/v1/families/" + who.requireFamily() + "/members/" + userId);
     }
 
     /** Sube la imagen del grupo familiar (OWNER/ADMIN only). */
-    public FamilyDtos.FamilyResponse uploadAvatar(String familyId, java.io.File file) throws ApiException {
-        return api.postMultipart("api/v1/families/" + familyId + "/avatar", file, "file",
+    public FamilyDtos.FamilyResponse uploadAvatar(AppSession.Scope who, java.io.File file) throws ApiException {
+        return api.as(who).postMultipart("api/v1/families/" + who.requireFamily() + "/avatar", file, "file",
                 FamilyDtos.FamilyResponse.class);
     }
 
     /**
      * Calls GET /api/v1/families, reads the role for the active family, and
      * persists it in the session. Defaults to MEMBER on any error (fail-safe).
+     * Nothing changes if that person has left or switched family meanwhile.
      */
-    public void detectAndSaveRole() {
-        AppSession.Scope who = session.scope();
+    public void detectAndSaveRole(AppSession.Scope who) {
         try {
-            FamilyDtos.FamilyResponse[] families = loadMyFamilies();
-            if (!session.isCurrent(who)) {
-                return; // el rol es de quien ya ha salido
-            }
-            String activeFamilyId = session.getFamilyId();
+            FamilyDtos.FamilyResponse[] families = loadMyFamilies(api.as(who));
+            String familyId = who.familyId();
             FamilyRole role = FamilyRole.MEMBER;
             FamilyDtos.FamilyResponse active = null;
-            for (FamilyDtos.FamilyResponse family : families) {
-                if (activeFamilyId != null && activeFamilyId.equals(family.id())) {
-                    active = family;
-                    break;
+            if (familyId == null || familyId.isBlank()) {
+                if (families.length > 0) {
+                    active = families[0];
+                    familyId = active.id();
                 }
-            }
-            if (active == null && families.length > 0) {
-                active = families[0];
-                if (activeFamilyId == null || activeFamilyId.isBlank()) {
-                    session.setFamilyId(active.id());
+            } else { // si ya no está en ella, MEMBER: el rol que tenga en otra no vale para esta
+                for (FamilyDtos.FamilyResponse family : families) {
+                    if (familyId.equals(family.id())) {
+                        active = family;
+                        break;
+                    }
                 }
             }
             if (active != null && active.role() != null) {
@@ -137,11 +139,9 @@ public class FamilyRepository {
                     // Unknown role string — default to MEMBER
                 }
             }
-            session.setFamilyRole(role);
+            session.setDetectedRole(who, familyId, role);
         } catch (Exception ex) {
-            if (session.isCurrent(who) && session.getFamilyRole() == null) {
-                session.setFamilyRole(FamilyRole.MEMBER);
-            }
+            session.setRoleIfUnknown(who);
         }
     }
 }

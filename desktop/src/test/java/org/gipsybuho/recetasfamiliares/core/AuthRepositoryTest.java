@@ -93,7 +93,7 @@ class AuthRepositoryTest {
         session.setUserInfo("Emma", "emma@example.test");
         api.throwOnPost = true;
 
-        repository.logout();
+        repository.logout(session.scope());
 
         assertEquals("api/v1/auth/logout", api.lastPostPath);
         assertFalse(session.isLoggedIn());
@@ -104,15 +104,60 @@ class AuthRepositoryTest {
         assertNull(session.getEmail());
     }
 
+    /** Dos pulsaciones en «Cerrar sesión», o un borrado que contesta tarde: ya puede haber entrado otra persona. */
+    @Test
+    void salirTardeNoCierraLaSesionDeQuienHaEntradoDespues() {
+        session.setTokens("token-ana", "refresh-ana");
+        AppSession.Scope ana = session.scope();
+        repository.logout(ana);
+        session.setTokens("token-berta", "refresh-berta");
+
+        repository.logout(ana);
+        repository.deleteAccount(ana, "clave-de-ana");
+
+        assertEquals("token-berta", session.getAccessToken());
+        assertEquals(java.util.List.of(ana, ana, ana), api.askedAs);
+    }
+
+    @Test
+    void entrarNoHeredaNadaDeQuienEstabaAntes() {
+        session.setTokens("token-ana", "refresh-ana");
+        session.setFamilyId("fam-ana");
+        session.setFamilyRole(FamilyRole.OWNER);
+        session.setAvatarUrl("http://localhost/ana.jpg");
+        AppSession.Scope ana = session.scope();
+        api.authResponse = new AuthDtos.AuthResponse("token-berta", "refresh-berta",
+                new AuthDtos.AuthUserInfo("berta", "berta@example.test", "Berta"), null, null);
+
+        repository.login("berta@example.test", "secret-pass");
+
+        assertFalse(session.isCurrent(ana));
+        assertNull(session.getFamilyId());
+        assertNull(session.getFamilyRole());
+        assertNull(session.getAvatarUrl());
+        assertEquals("berta", session.getUserId());
+    }
+
     private static final class FakeApiClient extends ApiClient {
         private String lastAuthPath;
         private Object lastAuthBody;
         private AuthDtos.AuthResponse authResponse;
         private String lastPostPath;
         private boolean throwOnPost;
+        private final java.util.List<AppSession.Scope> askedAs = new java.util.ArrayList<>();
 
         FakeApiClient(AppSession session) {
             super(session);
+        }
+
+        @Override
+        public ApiClient as(AppSession.Scope scope) {
+            askedAs.add(scope);
+            return this;
+        }
+
+        @Override
+        public void deleteWithBody(String path, Object body) {
         }
 
         @Override

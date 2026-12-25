@@ -31,6 +31,7 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.core.AppVersion;
 import org.gipsybuho.recetasfamiliares.core.SoundEffect;
 import org.gipsybuho.recetasfamiliares.core.SoundLevel;
@@ -242,12 +243,13 @@ public class MainWindow {
         boolean managed = context.getSession().isAdmin();
         String familyId = context.getSession().getFamilyId();
         ChatView asking = chatView; // showMain crea otra
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
-            context.getFamilyRepository().detectAndSaveRole();
+            context.getFamilyRepository().detectAndSaveRole(scope);
             FamilyRole after = context.getSession().getFamilyRole();
             if (!Objects.equals(before, after)) {
                 Platform.runLater(() -> {
-                    if (chatView != asking || !context.getSession().isLoggedIn()) {
+                    if (chatView != asking || !context.getSession().isCurrent(scope)) {
                         return;
                     }
                     if (Objects.equals(familyId, context.getSession().getFamilyId())) {
@@ -315,7 +317,10 @@ public class MainWindow {
         Button logoutBtn = new Button("Cerrar sesión");
         logoutBtn.getStyleClass().addAll("sidebar-nav-button", "logout-button");
         logoutBtn.setMaxWidth(Double.MAX_VALUE);
-        logoutBtn.setOnAction(e -> doLogout());
+        logoutBtn.setOnAction(e -> {
+            logoutBtn.setDisable(true); // salir dos veces cerraría también la sesión de quien entre
+            doLogout();
+        });
 
         Button exitBtn = new Button("Salir");
         exitBtn.getStyleClass().add("sidebar-nav-button");
@@ -398,7 +403,8 @@ public class MainWindow {
     }
 
     private void loadFamilyChoices(ComboBox<FamilyChoice> selector, Label status) {
-        String activeFamilyId = context.getSession().getFamilyId();
+        AppSession.Scope scope = context.getSession().scope();
+        String activeFamilyId = scope.familyId();
         Thread.ofVirtual().start(() -> {
             try {
                 var families = context.getFamilyRepository().loadMyFamilies();
@@ -407,7 +413,7 @@ public class MainWindow {
                     choices.add(new FamilyChoice(family.id(), family.name(), family.role()));
                 }
                 Platform.runLater(() -> {
-                    if (familySelector != selector) return;
+                    if (familySelector != selector || !context.getSession().isCurrent(scope)) return;
                     updatingFamilySelector = true;
                     selector.getItems().setAll(choices);
                     FamilyChoice active = choices.stream()
@@ -813,8 +819,10 @@ public class MainWindow {
     }
 
     private void doLogout() {
+        AppSession.Scope scope = context.getSession().scope();
+        closeChats();
         Thread.ofVirtual().start(() -> {
-            context.getAuthRepository().logout();
+            context.getAuthRepository().logout(scope);
             Platform.runLater(this::showLogin);
         });
     }
@@ -1277,6 +1285,16 @@ public class MainWindow {
         return grid;
     }
 
+    /** La sesión se cierra antes de cambiar la dirección: nada de la de ahora puede salir hacia el servidor nuevo. */
+    private boolean leaveBeforeChangingTo(String server) {
+        if (backendUrl().equals(server) || !context.getSession().isLoggedIn()) {
+            return false;
+        }
+        closeChats();
+        context.getSession().clear();
+        return true;
+    }
+
     private Node createServerConfigEditor() {
         TextField serverUrl = new TextField(backendUrl());
         serverUrl.getStyleClass().add("form-field");
@@ -1295,15 +1313,11 @@ public class MainWindow {
         save.setDisable(ServerConfig.hasSystemOverride());
         save.setOnAction(e -> {
             try {
-                String before = backendUrl();
-                ServerConfig.saveUserBaseUrl(serverUrl.getText());
-                String after = backendUrl();
+                String after = ServerConfig.checkUserBaseUrl(serverUrl.getText());
+                boolean leaving = leaveBeforeChangingTo(after);
+                ServerConfig.saveUserBaseUrl(after);
                 serverUrl.setText(after);
-                if (!before.equals(after) && context.getSession().isLoggedIn()) {
-                    if (chatView != null) {
-                        chatView.onHidden();
-                    }
-                    context.getSession().clear();
+                if (leaving) {
                     setStatus("Servidor actualizado. Inicia sesión de nuevo.");
                     showLogin();
                 } else {
@@ -1320,15 +1334,11 @@ public class MainWindow {
         reset.getStyleClass().add("action-button-secondary");
         reset.setDisable(ServerConfig.hasSystemOverride());
         reset.setOnAction(e -> {
-            String before = backendUrl();
+            String after = ServerConfig.DEFAULT_API_BASE_URL;
+            boolean leaving = leaveBeforeChangingTo(after);
             ServerConfig.resetUserBaseUrl();
-            String after = backendUrl();
             serverUrl.setText(after);
-            if (!before.equals(after) && context.getSession().isLoggedIn()) {
-                if (chatView != null) {
-                    chatView.onHidden();
-                }
-                context.getSession().clear();
+            if (leaving) {
                 setStatus("Servidor restablecido. Inicia sesión de nuevo.");
                 showLogin();
             } else {

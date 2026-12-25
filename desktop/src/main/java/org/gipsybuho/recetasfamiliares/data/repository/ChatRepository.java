@@ -259,13 +259,14 @@ public class ChatRepository {
             Consumer<ChatDtos.ChatMessage> onMessage,
             Consumer<Boolean> onConnectionChange
     ) {
-        String family = familyId();
+        AppSession.Scope who = session.scope();
+        String family = who.familyId();
         if (family == null || family.isBlank()) {
             return null;
         }
         ChatSocket socket = new ChatSocket(
                 api,
-                session::getAccessToken,
+                () -> session.accessTokenOf(who), // si reconecta con otra persona dentro, no usa su cuenta
                 family,
                 session.getUserId(),
                 gson,

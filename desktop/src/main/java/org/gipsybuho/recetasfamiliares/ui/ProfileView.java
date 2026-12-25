@@ -15,6 +15,7 @@ import javafx.stage.Stage;
 import org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.core.FamilyRole;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
@@ -59,8 +60,17 @@ public class ProfileView extends ScrollPane {
                        java.util.function.Consumer<String> onStatus, Runnable onAccountDeleted) {
         this.context = context;
         this.stage = stage;
-        this.onUserInfoChanged = onUserInfoChanged;
-        this.onStatus = onStatus;
+        AppSession.Scope mine = context.getSession().scope();
+        this.onUserInfoChanged = () -> { // lo que acaba tras salir no cambia ni cuenta nada a la persona siguiente
+            if (context.getSession().isCurrent(mine)) {
+                onUserInfoChanged.run();
+            }
+        };
+        this.onStatus = text -> {
+            if (context.getSession().isCurrent(mine)) {
+                onStatus.accept(text);
+            }
+        };
         this.onAccountDeleted = onAccountDeleted;
         build();
     }
@@ -193,9 +203,10 @@ public class ProfileView extends ScrollPane {
         verificationLabel.setText("Comprobando tu correo…");
         verificationActions.setVisible(false);
         verificationActions.setManaged(false);
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
-                var me = context.getUserRepository().fetchMe();
+                var me = context.getUserRepository().fetchMe(scope);
                 Platform.runLater(() -> {
                     if (me.emailVerified()) {
                         verificationLabel.setText("Tu correo está verificado: podrás recuperar la cuenta si olvidas la contraseña.");
@@ -364,8 +375,8 @@ public class ProfileView extends ScrollPane {
     }
 
     private void chooseAndUploadFamilyAvatar() {
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null) return;
+        AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
+        if (scope.familyId() == null) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Seleccionar imagen del grupo familiar");
         chooser.getExtensionFilters().add(
@@ -383,7 +394,7 @@ public class ProfileView extends ScrollPane {
         changeFamilyPhotoBtn.setDisable(true);
         Thread.ofVirtual().start(() -> {
             try {
-                var updated = context.getFamilyRepository().uploadAvatar(familyId, file);
+                var updated = context.getFamilyRepository().uploadAvatar(scope, file);
                 Platform.runLater(() -> {
                     changeFamilyPhotoBtn.setDisable(false);
                     renderFamilyAvatar(updated.name(), updated.avatarUrl());
@@ -511,6 +522,7 @@ public class ProfileView extends ScrollPane {
     // ── Acciones ──────────────────────────────────────────────────────────────
 
     private void chooseAndUploadAvatar() {
+        AppSession.Scope scope = context.getSession().scope();
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Seleccionar foto de perfil");
         chooser.getExtensionFilters().add(
@@ -538,8 +550,9 @@ public class ProfileView extends ScrollPane {
         }
         Thread.ofVirtual().start(() -> {
             try {
-                context.getUserRepository().uploadAvatar(file);
+                context.getUserRepository().uploadAvatar(scope, file);
                 Platform.runLater(() -> {
+                    if (!context.getSession().isCurrent(scope)) return;
                     refresh();
                     onUserInfoChanged.run();
                     onStatus.accept("Foto de perfil actualizada");
@@ -597,6 +610,7 @@ public class ProfileView extends ScrollPane {
     }
 
     private void confirmDeleteAccount() {
+        AppSession.Scope scope = context.getSession().scope();
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Eliminar cuenta");
         dialog.initOwner(stage);
@@ -625,7 +639,7 @@ public class ProfileView extends ScrollPane {
             String password = passwordField.getText();
             Thread.ofVirtual().start(() -> {
                 try {
-                    context.getAuthRepository().deleteAccount(password);
+                    context.getAuthRepository().deleteAccount(scope, password);
                     Platform.runLater(onAccountDeleted);
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
@@ -641,6 +655,7 @@ public class ProfileView extends ScrollPane {
     }
 
     private void editDisplayName() {
+        AppSession.Scope scope = context.getSession().scope();
         String current = context.getSession().getDisplayName();
         TextInputDialog dialog = new TextInputDialog(current != null ? current : "");
         dialog.setTitle("Editar nombre");
@@ -651,8 +666,9 @@ public class ProfileView extends ScrollPane {
             if (newName.isBlank()) return;
             Thread.ofVirtual().start(() -> {
                 try {
-                    context.getUserRepository().updateDisplayName(newName.trim());
+                    context.getUserRepository().updateDisplayName(scope, newName.trim());
                     Platform.runLater(() -> {
+                        if (!context.getSession().isCurrent(scope)) return;
                         refresh();
                         onUserInfoChanged.run();
                         onStatus.accept("Nombre actualizado");

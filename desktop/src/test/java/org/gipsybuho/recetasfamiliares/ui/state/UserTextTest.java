@@ -7,6 +7,7 @@ import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UserTextTest {
 
@@ -104,6 +105,15 @@ class UserTextTest {
             assertEquals("Prueba de nuevo.", text);
             assertFalse(text.contains("HTTP"));
         }
+    }
+
+    /** El servidor no deja cambiar el acceso de quien está en varias familias, y contesta igual que con un dato mal puesto. */
+    @Test
+    void changingTheAccessOfAMemberMentionsOtherFamilies() {
+        ApiException rejected = new ApiException(400, "HTTP 400: Cannot change this member's email directly");
+        assertTrue(UserText.editMemberError(rejected, true).contains("más de una familia"));
+        assertEquals("Revisa los datos.", UserText.editMemberError(rejected, false));
+        assertEquals("Ese correo ya está en uso.", UserText.editMemberError(new ApiException(409, ""), true));
     }
 
     @Test

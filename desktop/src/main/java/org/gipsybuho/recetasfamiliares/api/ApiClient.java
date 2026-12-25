@@ -36,7 +36,7 @@ public class ApiClient {
         this(session, fixedBaseUrl(baseUrl));
     }
 
-    private ApiClient(AppSession session, Supplier<String> baseUrlSupplier) {
+    public ApiClient(AppSession session, Supplier<String> baseUrlSupplier) {
         this.session = session;
         this.gson = new GsonBuilder().create();
         this.baseUrlSupplier = baseUrlSupplier;
@@ -199,10 +199,11 @@ public class ApiClient {
      * propio backend para no filtrarlo a otros hosts.
      */
     public byte[] fetchImage(String absoluteUrl) throws ApiException {
+        AppSession.Scope who = account();
         HttpUrl requested = normalizeBackendImageUrl(absoluteUrl);
         Request.Builder builder = new Request.Builder().url(requested != null ? requested.toString() : absoluteUrl).get();
         if (requested != null && isApiOrigin(requested)) {
-            builder.tag(AppSession.Scope.class, session.scope()).header("Authorization", "Bearer " + session.getAccessToken());
+            builder.tag(AppSession.Scope.class, who).header("Authorization", "Bearer " + tokenOf(who));
         }
         try (Response response = client.newCall(builder.build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
@@ -260,17 +261,32 @@ public class ApiClient {
         }
     }
 
-    /** La petición lleva con qué cuenta se hizo: {@link #authenticate} no la repite con otra. */
-    private Request.Builder authorized(String path) throws ApiException {
-        AppSession.Scope who = scope != null ? scope : session.scope();
+    /**
+     * La petición lleva con qué cuenta se hizo: {@link #authenticate} no la repite con otra.
+     *
+     * <p>El orden importa: cuenta, dirección y token. El servidor solo se cambia con la sesión cerrada, así que si el token
+     * sigue siendo de esa cuenta, la dirección leída entre medias es la de su servidor. Quien envíe con otro cliente, como
+     * las fotos de recetas, que necesitan más tiempo, tiene que empezar también por aquí.
+     */
+    public Request.Builder authorized(String path) throws ApiException {
+        AppSession.Scope who = account();
+        String url = url(path);
+        return new Request.Builder()
+                .url(url)
+                .tag(AppSession.Scope.class, who)
+                .header("Authorization", "Bearer " + tokenOf(who));
+    }
+
+    private AppSession.Scope account() {
+        return scope != null ? scope : session.scope();
+    }
+
+    private String tokenOf(AppSession.Scope who) throws ApiException {
         String token = session.accessTokenOf(who);
-        if (scope != null && token == null) {
+        if (token == null) {
             throw new ApiException(401, "La sesión que empezó la petición ya se ha cerrado");
         }
-        return new Request.Builder()
-                .url(url(path))
-                .tag(AppSession.Scope.class, who)
-                .header("Authorization", "Bearer " + token);
+        return token;
     }
 
     /** OkHttp Authenticator — called automatically on 401. */
@@ -279,8 +295,10 @@ public class ApiClient {
         if (!isApiOrigin(response.request().url())) {
             return null;
         }
-        AppSession.Scope tagged = response.request().tag(AppSession.Scope.class);
-        AppSession.Scope who = tagged != null ? tagged : session.scope();
+        AppSession.Scope who = response.request().tag(AppSession.Scope.class);
+        if (who == null) {
+            return null; // no llevaba cuenta: ni se repite con la que haya ni se cierra
+        }
         // Prevent infinite retry loops
         if (responseCount(response) >= 2) {
             session.clear(who);
@@ -303,6 +321,7 @@ public class ApiClient {
                         .header("Authorization", "Bearer " + current)
                         .build();
             }
+            String refreshUrl = url("api/v1/auth/refresh"); // antes que el token, como en authorized
             String refreshToken = session.refreshTokenOf(who);
             if (refreshToken == null || refreshToken.isBlank()) {
                 session.clear(who);
@@ -313,7 +332,7 @@ public class ApiClient {
             var refreshBody = new AuthDtos.RefreshRequest(refreshToken);
             RequestBody rb = RequestBody.create(gson.toJson(refreshBody), JSON);
             Request refreshRequest = new Request.Builder()
-                    .url(url("api/v1/auth/refresh"))
+                    .url(refreshUrl)
                     .post(rb)
                     .build();
 

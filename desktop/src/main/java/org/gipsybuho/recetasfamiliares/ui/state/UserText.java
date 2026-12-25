@@ -82,6 +82,13 @@ public final class UserText {
         };
     }
 
+    /** Al editar a alguien. Con el correo o la contraseña, el servidor también rechaza a quien está en varias familias. */
+    public static String editMemberError(Throwable ex, boolean changesAccess) {
+        return changesAccess && status(ex) == 400
+                ? "Revisa los datos. Si está en más de una familia, su correo y su contraseña no se pueden cambiar desde aquí."
+                : memberError(ex);
+    }
+
     /** Al editar a alguien pidiendo que se le envíe el correo de recuperación. */
     public static String resetEmailError(Throwable ex) {
         return status(ex) == 503 ? "El servidor no puede enviar correos. Pon una contraseña temporal." : memberError(ex);

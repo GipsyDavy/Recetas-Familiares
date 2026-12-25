@@ -14,8 +14,12 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
 - **Miembros:** nombre de la familia activa, roles en español, y una lista que llega tarde no se pinta en otra familia. Los botones vuelven tras un fallo.
 - **Chats:** `ChatLog` decide qué se ve y qué es nuevo. Lo vaciado no vuelve, lo que llega mientras carga no se pierde, y una carga fallida se repite sola. Cerrar un chat es
   definitivo. Al abrir otra conversación, no se puede escribir hasta que está abierta, y lo escrito a medias se guarda en la suya.
-- **Cuenta y familia de cada operación:** los chats toman al empezar la cuenta y la familia (`AppSession.Scope`). Si la persona ya ha salido, la petición falla sin enviarse y no toca la sesión nueva. Vale
-  también para renovar el token, el perfil y el rol.
+- **Servidor y cuenta de cada petición:** toda petición con sesión toma, por este orden, la cuenta, la dirección y el token. El servidor solo cambia con la sesión ya cerrada, así que nada de una cuenta sale hacia
+  otro servidor ni con el token de otra persona, tampoco al renovarlo, en las imágenes ni en las fotos de recetas. Sin sesión no se envía. Entrar no hereda nada de quien estuviera antes.
+- **Quién lo pidió (`AppSession.Scope`):** los chats, el perfil, el rol, salir, borrar la cuenta y los cambios de miembros y de familia se hacen con la cuenta de cuando se pidieron, aunque el hilo empiece
+  o el diálogo se acepte más tarde. Los chats y los cambios de miembros, además, en la familia de entonces. Si esa persona ya ha salido, la petición falla sin enviarse.
+- **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (miembros, presencia, actividad y estadísticas) y las imágenes
+  usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
 - **Cambio de rol:** con la misma cuenta y familia no se rehace la ventana, así que no se pierde lo que se estaba escribiendo.
 - **Fotos de recetas:** se puede elegir WebP y se envía con su tipo.
 - **Antecedentes.** Este trabajo se hizo en una rama local, `fix/escritorio-chats-y-miembros`, que no se ha subido. Tuvo tres tareas seguidas: `fix-2026-12-23-escritorio-chats-miembros`,
@@ -25,13 +29,16 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `8fa8746`:** 294 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 204 recorridos con la ventana principal real y 68 con las vistas, contra un servidor simulado; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 21 de 21 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
-- **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Recetas, compra, notas, menú y despensa
-  siguen usando la cuenta del momento.
+- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado antes sobre `8fa8746`, ronda 1:** 294 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 204 recorridos con la ventana principal real y 68 con las vistas, contra un servidor simulado; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 21 de 21 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
+- **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Las fotos de una receta
+  no renuevan el token: si caduca justo entonces, fallan y hay que repetir. Era así antes.
 - **Ronda 1 sobre `8fa8746`:** Codex aprueba con reservas y da por cerrados R263 a R266. No dictamina la cuenta y la familia de cada operación ni la renovación del token: queda para Antigravity.
   Quedan aplazados, y se corrigen en la tarea del menú lateral, que rehace esas pantallas: un mensaje ya visto puede volver a contar si se estaba vaciando el chat (R267), cambiar de tema y pulsar enseguida otro apartado
   puede dejar a la vista Ajustes (R268), un aviso adelanta el reintento de una carga fallida (R269) y una conversación oculta puede pintar mensajes en segundo plano (R270).
-- **Siguiente paso:** ronda 1 de Antigravity, cuando tenga cuota (26 de diciembre por la noche). El encargo está en `.superpowers/revision-52`. Con ella favorable, abrir la PR y fusionar con la CI en verde.
+  Antigravity pide cambios: el rol podía llegar de otra familia o de otra persona (H230), lo empezado sin sesión o al salir podía usar la cuenta siguiente (H231), al cambiar de servidor el token podía llegar al nuevo
+  (H232) y este relevo prometía más de lo que hacía el código (H235). También señaló H233, H234, H236 y H237. Se corrigen todos, más un caso que encontró Claude Code: las fotos de recetas leían el token por su cuenta.
+- **Siguiente paso:** validar y pedir la ronda 2 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

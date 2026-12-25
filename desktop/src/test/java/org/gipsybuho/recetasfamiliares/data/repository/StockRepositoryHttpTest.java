@@ -24,6 +24,7 @@ class StockRepositoryHttpTest {
             server.enqueue(json("{\"items\":[{\"id\":\"s2\",\"name\":\"Leche\"}],\"totalPages\":2}"));
             server.start();
             AppSession session = new AppSession(prefs);
+            session.setTokens("token", "refresh");
             StockRepository repository = new StockRepository(new ApiClient(session, server.url("/").toString()), session);
 
             assertEquals(List.of("s1", "s2"), repository.load().stream().map(StockItemDto::id).toList());

@@ -164,9 +164,7 @@ public class RecipeRepository {
 
     public List<RecipeDtos.RecipePhotoResponse> loadPhotos(String familyId, String recipeId) throws Exception {
         String path = "api/v1/families/" + familyId + "/recipes/" + recipeId + "/photos";
-        Request request = new Request.Builder()
-                .url(api.getBaseUrl() + path)
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = api.authorized(path)
                 .get()
                 .build();
 
@@ -198,9 +196,7 @@ public class RecipeRepository {
             multipart.addFormDataPart("caption", caption);
         }
 
-        Request request = new Request.Builder()
-                .url(api.getBaseUrl() + path)
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = api.authorized(path)
                 .post(multipart.build())
                 .build();
 
@@ -217,9 +213,7 @@ public class RecipeRepository {
 
     public void deletePhoto(String familyId, String recipeId, String photoId) throws Exception {
         String path = "api/v1/families/" + familyId + "/recipes/" + recipeId + "/photos/" + photoId;
-        Request request = new Request.Builder()
-                .url(api.getBaseUrl() + path)
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = api.authorized(path)
                 .delete()
                 .build();
 

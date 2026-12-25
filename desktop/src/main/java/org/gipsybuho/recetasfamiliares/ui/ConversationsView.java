@@ -111,7 +111,7 @@ public class ConversationsView extends ScrollPane {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     if (listAsked == asked) {
-                        statusLabel.setText("No se pudieron cargar las conversaciones.");
+                        statusLabel.setText("No se han podido cargar las conversaciones. " + UserText.error(ex));
                     }
                 });
             }

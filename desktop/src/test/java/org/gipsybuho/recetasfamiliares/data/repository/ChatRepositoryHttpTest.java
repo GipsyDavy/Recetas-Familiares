@@ -21,6 +21,7 @@ import java.util.prefs.Preferences;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Lo que se escribe va a la familia y con la cuenta de cuando se escribió, aunque se cambie antes de que salga. */
 class ChatRepositoryHttpTest {
@@ -52,6 +53,51 @@ class ChatRepositoryHttpTest {
         server.shutdown();
         prefs.removeNode();
         prefs.flush();
+    }
+
+    /** El token se manda al abrirse la conexión, que tarda: si ya está otra persona, no se conecta con el suyo. */
+    @Test
+    void elTiempoRealNoSeAbreConLaCuentaDeOtraPersona() throws Exception {
+        for (boolean leaves : new boolean[]{false, true}) {
+            session.clear();
+            session.setTokens("token-ana", "refresh-ana");
+            session.setFamilyId("garcia");
+            var received = new java.util.concurrent.LinkedBlockingQueue<String>();
+            var closed = new java.util.concurrent.CountDownLatch(1);
+            server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (leaves) {
+                        session.clear();
+                        session.setTokens("token-berta", "refresh-berta");
+                    }
+                    return new MockResponse().withWebSocketUpgrade(new okhttp3.WebSocketListener() {
+                        @Override
+                        public void onMessage(okhttp3.WebSocket socket, String text) {
+                            received.add(text);
+                        }
+
+                        @Override
+                        public void onClosing(okhttp3.WebSocket socket, int code, String reason) {
+                            socket.close(1000, null);
+                            closed.countDown();
+                        }
+                    });
+                }
+            });
+
+            var socket = repository.openRealtime(message -> {}, connected -> {});
+            try {
+                if (leaves) {
+                    assertTrue(closed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                    assertTrue(received.isEmpty(), received::toString);
+                } else {
+                    assertTrue(received.poll(5, java.util.concurrent.TimeUnit.SECONDS).contains("Authorization:Bearer token-ana\n"));
+                }
+            } finally {
+                socket.disconnect();
+            }
+        }
     }
 
     @Test

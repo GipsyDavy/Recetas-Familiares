@@ -80,6 +80,40 @@ class AppSessionTest {
         assertFalse(session.isAdmin());
     }
 
+    /** Lo que se empieza sin nadie dentro no es de nadie: si no, valdría para quien entre después. */
+    @Test
+    void loEmpezadoSinSesionNoValeParaQuienEntraDespues() {
+        AppSession session = new AppSession(prefs);
+        AppSession.Scope beforeAnyone = session.scope();
+        assertFalse(session.isCurrent(beforeAnyone));
+        session.setTokens("token-ana", "refresh-ana");
+        AppSession.Scope ana = session.scope();
+        session.clear();
+        AppSession.Scope between = session.scope();
+        session.setTokens("token-berta", "refresh-berta");
+
+        for (AppSession.Scope old : new AppSession.Scope[]{beforeAnyone, ana, between}) {
+            assertFalse(session.isCurrent(old));
+            assertNull(session.accessTokenOf(old));
+            assertNull(session.refreshTokenOf(old));
+            session.clear(old);
+        }
+        assertEquals("token-berta", session.getAccessToken());
+    }
+
+    @Test
+    void renovarOVolverAAbrirLaAplicacionNoEsEntrarDeNuevo() {
+        AppSession session = new AppSession(prefs);
+        session.setTokens("token-ana", "refresh-ana");
+        AppSession.Scope ana = session.scope();
+
+        assertTrue(session.renewTokens(ana, "token-ana-2", "refresh-ana-2"));
+        assertEquals("token-ana-2", session.accessTokenOf(ana));
+
+        AppSession reloaded = new AppSession(prefs);
+        assertEquals("token-ana-2", reloaded.accessTokenOf(reloaded.scope()));
+    }
+
     @Test
     void lastSyncTimeQuedaAisladoPorFamiliaActiva() {
         AppSession session = new AppSession(prefs);

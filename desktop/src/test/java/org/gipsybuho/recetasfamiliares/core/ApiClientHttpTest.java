@@ -132,6 +132,117 @@ class ApiClientHttpTest {
         }
     }
 
+    /**
+     * Ana sale justo antes de cada paso de su petición, y entra Berta, en el mismo servidor o en otro. Lo de Ana no puede
+     * llegar al servidor nuevo, ni salir con la cuenta de Berta, ni cerrarle la sesión.
+     */
+    @Test
+    void siSaleAMediasNadaVaConOtraCuentaNiAOtroServidor() throws Throwable {
+        MockWebServer other = new MockWebServer();
+        other.start();
+        InterruptedSession ana = new InterruptedSession(prefs);
+        java.util.concurrent.atomic.AtomicReference<MockWebServer> chosen = new java.util.concurrent.atomic.AtomicReference<>(server);
+        java.util.List<String> atHome = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.List<String> atOther = new java.util.concurrent.CopyOnWriteArrayList<>();
+        server.setDispatcher(ana.answering(atHome));
+        other.setDispatcher(ana.answering(atOther));
+        ApiClient api = new ApiClient(ana, () -> {
+            ana.step();
+            return chosen.get().url("/").toString();
+        });
+        String image = server.url("/uploads/chat/de-ana.jpg").toString();
+        var recipes = new org.gipsybuho.recetasfamiliares.data.repository.RecipeRepository(api, ana);
+        java.io.File photo = new java.io.File("pom.xml");
+        java.util.Map<String, org.junit.jupiter.api.function.ThrowingConsumer<AppSession.Scope>> requests = java.util.Map.of(
+                "foto de receta: ver", who -> recipes.loadPhotos("de-ana", "r1"),
+                "foto de receta: subir", who -> recipes.uploadPhoto("de-ana", "r1", photo, "image/png", null),
+                "foto de receta: borrar", who -> recipes.deletePhoto("de-ana", "r1", "p1"),
+                "general", who -> api.put("api/v1/recipes/de-ana", "hola de ana"),
+                "con su cuenta", who -> api.as(who).put("api/v1/recipes/de-ana", "hola de ana"),
+                "imagen", who -> api.fetchImage(image),
+                "imagen con su cuenta", who -> api.as(who).fetchImage(image));
+        int interruptions = 0;
+        try {
+            for (var request : requests.entrySet()) {
+                for (boolean moves : new boolean[]{false, true}) {
+                    // Sin cuenta fijada, la petición es de quien esté al empezar: su primer paso es preguntarlo
+                    for (int step = request.getKey().endsWith("con su cuenta") ? 0 : 1; ; step++) {
+                        chosen.set(server);
+                        ana.clear();
+                        ana.setTokens("token-ana", "refresh-ana");
+                        atHome.clear();
+                        atOther.clear();
+                        AppSession.Scope who = ana.scope();
+                        ana.interruptAt(step, () -> {
+                            ana.clear();
+                            if (moves) {
+                                chosen.set(other);
+                            }
+                            ana.setTokens("token-berta", "refresh-berta");
+                        });
+
+                        try {
+                            request.getValue().accept(who);
+                        } catch (ApiException | com.google.gson.JsonParseException expected) {
+                            // La petición de quien ya no está puede fallar; lo que importa es qué ha llegado y a dónde
+                        }
+
+                        String where = request.getKey() + (moves ? ", con otro servidor" : "") + ", paso " + step;
+                        if (!ana.interrupted()) {
+                            // Las fotos de recetas van por un cliente que no renueva
+                            assertEquals(where.startsWith("foto") ? "token-ana" : "token-ana-2", ana.getAccessToken(), where);
+                            break;
+                        }
+                        interruptions++;
+                        assertEquals("token-berta", ana.getAccessToken(), where);
+                        assertEquals("refresh-berta", ana.getRefreshToken(), where);
+                        assertFalse(atHome.toString().contains("berta"), where + ": " + atHome);
+                        assertFalse(atOther.toString().contains("berta"), where + ": " + atOther);
+                        assertFalse(atOther.toString().contains("ana"), where + ": " + atOther);
+                    }
+                }
+            }
+        } finally {
+            api.shutdown();
+            other.shutdown();
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(interruptions > 40, "interrupciones: " + interruptions);
+    }
+
+    @Test
+    void sinSesionNoSeEnviaNada() {
+        session.setTokens("token-ana", "refresh-ana");
+        session.clear();
+
+        assertEquals(401, assertThrows(ApiException.class, () -> client.put("api/v1/recipes/r1", "hola")).getHttpStatus());
+        assertEquals(401, assertThrows(ApiException.class, () -> new org.gipsybuho.recetasfamiliares.data.repository
+                .RecipeRepository(client, session).loadPhotos("f1", "r1")).getHttpStatus());
+        assertEquals(401, assertThrows(ApiException.class,
+                () -> client.fetchImage(server.url("/uploads/recipe.jpg").toString())).getHttpStatus());
+        assertEquals(0, server.getRequestCount());
+    }
+
+    /** Lo que no lleva cuenta no la usa aunque el servidor la pida, ni cierra la que haya abierta. */
+    @Test
+    void unaPeticionPublicaRechazadaNoUsaNiCierraLaSesion() throws Exception {
+        session.setTokens("token-ana", "refresh-ana");
+        for (org.junit.jupiter.api.function.Executable request : java.util.List.<org.junit.jupiter.api.function.Executable>of(
+                () -> client.getPublic("api/v1/app-version", String.class),
+                () -> client.postAuth("api/v1/auth/password-reset/request", "hola", String.class))) {
+            int before = server.getRequestCount();
+            for (int i = 0; i < 4; i++) {
+                server.enqueue(new MockResponse().setResponseCode(401));
+            }
+
+            assertThrows(ApiException.class, request);
+
+            assertEquals(1, server.getRequestCount() - before);
+            assertNull(server.takeRequest().getHeader("Authorization"));
+            assertEquals("token-ana", session.getAccessToken());
+            server.setDispatcher(new okhttp3.mockwebserver.QueueDispatcher());
+        }
+    }
+
     @Test
     void fetchImageSoloEnviaAuthorizationAlOrigenDelApi() throws Exception {
         session.setTokens("access-token", "refresh-token");
@@ -181,6 +292,82 @@ class ApiClientHttpTest {
             assertEquals(0, server.getRequestCount());
         } finally {
             external.shutdown();
+        }
+    }
+
+    /** Avisa de cada paso de una petición, para poder cambiar la sesión justo ahí. */
+    private static final class InterruptedSession extends AppSession {
+        private int left;
+        private Runnable change;
+
+        InterruptedSession(Preferences prefs) {
+            super(prefs);
+        }
+
+        void interruptAt(int step, Runnable change) {
+            this.left = step;
+            this.change = change;
+        }
+
+        boolean interrupted() {
+            boolean done = change == null;
+            change = null;
+            return done;
+        }
+
+        void step() {
+            if (change != null && left-- == 0) {
+                Runnable now = change;
+                change = null;
+                now.run();
+            }
+        }
+
+        /** Caduca el primer token de Ana, así que cada petición pasa también por la renovación. */
+        okhttp3.mockwebserver.Dispatcher answering(java.util.List<String> seen) {
+            return new okhttp3.mockwebserver.Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    String sent = request.getHeader("Authorization");
+                    seen.add(request.getPath() + " " + sent + " " + request.getBody().readUtf8());
+                    step();
+                    if ("/api/v1/auth/refresh".equals(request.getPath())) {
+                        return jsonResponse("{\"accessToken\": \"token-ana-2\", \"refreshToken\": \"refresh-ana-2\"}");
+                    }
+                    return "Bearer token-ana".equals(sent) || sent == null
+                            ? new MockResponse().setResponseCode(401) : new MockResponse().setResponseCode(200).setBody("bien");
+                }
+            };
+        }
+
+        @Override
+        public Scope scope() {
+            step();
+            return super.scope();
+        }
+
+        @Override
+        public String getAccessToken() {
+            step();
+            return super.getAccessToken();
+        }
+
+        @Override
+        public boolean isCurrent(Scope scope) {
+            step();
+            return super.isCurrent(scope);
+        }
+
+        @Override
+        public String accessTokenOf(Scope scope) {
+            step();
+            return super.accessTokenOf(scope);
+        }
+
+        @Override
+        public String refreshTokenOf(Scope scope) {
+            step();
+            return super.refreshTokenOf(scope);
         }
     }
 

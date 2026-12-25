@@ -116,8 +116,8 @@ public class ChatView extends VBox {
     public ChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
         AppSession.Scope mine = context.getSession().scope();
-        this.onStatus = text -> { // lo que acaba tras salir no se le cuenta a la persona siguiente
-            if (context.getSession().isCurrent(mine)) {
+        this.onStatus = text -> { // lo que acaba tras salir o cambiar de familia ya no se cuenta
+            if (!closed && context.getSession().isCurrent(mine)) {
                 onStatus.accept(text);
             }
         };
@@ -370,15 +370,19 @@ public class ChatView extends VBox {
             afterReady.run();
             return;
         }
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             String resolved = null;
             try {
-                resolved = context.getUserRepository().fetchMe().id();
+                resolved = context.getUserRepository().fetchMe(scope).id();
             } catch (Exception ignored) {
                 // Sin userId: los mensajes propios se mostraran alineados a la izquierda.
             }
             final String finalResolved = resolved;
             Platform.runLater(() -> {
+                if (closed) {
+                    return;
+                }
                 if (finalResolved != null) {
                     myUserId = finalResolved;
                     // Si ya hubiera mensajes pintados, recolocar burbujas propias.
@@ -656,12 +660,18 @@ public class ChatView extends VBox {
     }
 
     private void editMessage(ChatDtos.ChatMessage message, String body) {
+        if (closed) {
+            return; // con el diálogo abierto ha cambiado la familia
+        }
         onStatus.accept("Guardando mensaje...");
         AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().edit(scope, message.id(), body);
                 Platform.runLater(() -> {
+                    if (closed) {
+                        return;
+                    }
                     if (log.receive(updated)) {
                         renderMessages();
                         updateStatusLabel();
@@ -693,12 +703,18 @@ public class ChatView extends VBox {
     }
 
     private void deleteMessage(ChatDtos.ChatMessage message) {
+        if (closed) {
+            return;
+        }
         onStatus.accept("Eliminando mensaje...");
         AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().delete(scope, message.id());
                 Platform.runLater(() -> {
+                    if (closed) {
+                        return;
+                    }
                     if (log.receive(updated)) {
                         renderMessages();
                         updateStatusLabel();
@@ -774,12 +790,18 @@ public class ChatView extends VBox {
     }
 
     private void doClear() {
+        if (closed) {
+            return; // vaciaría el chat de la otra familia
+        }
         onStatus.accept("Borrando chat...");
         AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 context.getChatRepository().clear(scope);
                 Platform.runLater(() -> {
+                    if (closed) {
+                        return;
+                    }
                     log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;

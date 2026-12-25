@@ -36,6 +36,15 @@ public final class ServerConfig {
                 && !System.getProperty(SYSTEM_PROPERTY).isBlank();
     }
 
+    /** La dirección tal como se guardaría. */
+    public static String checkUserBaseUrl(String rawBaseUrl) {
+        String baseUrl = normalizeAndValidate(rawBaseUrl);
+        if (baseUrl.length() > Preferences.MAX_VALUE_LENGTH) {
+            throw new IllegalArgumentException("La dirección del servidor es demasiado larga.");
+        }
+        return baseUrl;
+    }
+
     public static void saveUserBaseUrl(String rawBaseUrl) {
         DEFAULT_INSTANCE.saveBaseUrl(rawBaseUrl);
     }
@@ -110,11 +119,7 @@ public final class ServerConfig {
     }
 
     void saveBaseUrl(String rawBaseUrl) {
-        String baseUrl = normalizeAndValidate(rawBaseUrl);
-        if (baseUrl.length() > Preferences.MAX_VALUE_LENGTH) {
-            throw new IllegalArgumentException("La dirección del servidor es demasiado larga.");
-        }
-        preferences.put(PREF_KEY, baseUrl);
+        preferences.put(PREF_KEY, checkUserBaseUrl(rawBaseUrl));
     }
 
     void resetBaseUrl() {

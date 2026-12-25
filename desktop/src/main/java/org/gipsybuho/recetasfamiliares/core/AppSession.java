@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.core;
 
+import java.util.Objects;
 import java.util.prefs.Preferences;
 
 /**
@@ -35,18 +36,19 @@ public class AppSession {
     }
 
     private final Preferences prefs;
-    /** Cambia al salir. */
-    private Object login = new Object();
+    /** Quién está dentro: uno nuevo cada vez que se entra, y null si no hay nadie. */
+    private Object login;
 
-    private String accessToken;
-    private String refreshToken;
-    private String userId;
-    private String familyId;
-    private String lastSyncTime;
-    private String displayName;
-    private String email;
-    private FamilyRole familyRole;
-    private String avatarUrl;
+    // Se leen desde varios hilos; para usar juntos la cuenta y su token, scope() y accessTokenOf()
+    private volatile String accessToken;
+    private volatile String refreshToken;
+    private volatile String userId;
+    private volatile String familyId;
+    private volatile String lastSyncTime;
+    private volatile String displayName;
+    private volatile String email;
+    private volatile FamilyRole familyRole;
+    private volatile String avatarUrl;
 
     public AppSession() {
         this(Preferences.userRoot().node(PREF_NODE));
@@ -65,6 +67,7 @@ public class AppSession {
         String roleStr    = prefs.get(KEY_FAMILY_ROLE,   null);
         this.familyRole   = parseFamilyRole(roleStr);
         this.lastSyncTime = readLastSyncTime(this.familyId, true);
+        this.login        = isLoggedIn() ? new Object() : null;
     }
 
     public boolean isLoggedIn() {
@@ -90,9 +93,9 @@ public class AppSession {
         return new Scope(login, familyId);
     }
 
-    /** Si sigue dentro la misma persona, aunque haya cambiado de familia. */
+    /** Si sigue dentro la misma persona, aunque haya cambiado de familia. Lo empezado sin nadie dentro no es de nadie. */
     public synchronized boolean isCurrent(Scope scope) {
-        return scope.login() == login;
+        return login != null && scope.login() == login;
     }
 
     /** Null si ya ha salido la persona que empezó. */
@@ -122,6 +125,23 @@ public class AppSession {
         }
     }
 
+    /** Guarda el rol que ha dado el servidor, salvo que ya haya salido o cambiado de familia. */
+    public synchronized void setDetectedRole(Scope scope, String familyId, FamilyRole role) {
+        if (isCurrent(scope) && Objects.equals(scope.familyId(), this.familyId)) {
+            if (!Objects.equals(familyId, this.familyId)) {
+                setFamilyId(familyId);
+            }
+            setFamilyRole(role);
+        }
+    }
+
+    /** Sin saber el rol, el que menos permite. */
+    public synchronized void setRoleIfUnknown(Scope scope) {
+        if (isCurrent(scope) && familyRole == null) {
+            setFamilyRole(FamilyRole.MEMBER);
+        }
+    }
+
     /** Cierra la sesión, salvo que ya sea la de otra persona. */
     public synchronized void clear(Scope scope) {
         if (isCurrent(scope)) {
@@ -129,9 +149,19 @@ public class AppSession {
         }
     }
 
+    /** Entra alguien: no hereda nada de quien estuviera antes, ni lo que aquel dejara a medias. */
+    public synchronized void open(String accessToken, String refreshToken, String familyId) {
+        clear();
+        setTokens(accessToken, refreshToken);
+        setFamilyId(familyId);
+    }
+
     public synchronized void setTokens(String accessToken, String refreshToken) {
         this.accessToken  = accessToken;
         this.refreshToken = refreshToken;
+        if (login == null && isLoggedIn()) {
+            login = new Object();
+        }
         persistToken(KEY_ACCESS,  accessToken);
         persistToken(KEY_REFRESH, refreshToken);
     }
@@ -170,7 +200,7 @@ public class AppSession {
         return plain;
     }
 
-    public void setUserId(String userId) {
+    public synchronized void setUserId(String userId) {
         this.userId = userId;
         if (userId != null) prefs.put(KEY_USER_ID, userId);
         else prefs.remove(KEY_USER_ID);
@@ -183,7 +213,7 @@ public class AppSession {
         this.lastSyncTime = readLastSyncTime(familyId, false);
     }
 
-    public void setLastSyncTime(String lastSyncTime) {
+    public synchronized void setLastSyncTime(String lastSyncTime) {
         this.lastSyncTime = lastSyncTime;
         String key = lastSyncKeyForFamily(familyId);
         if (key == null) {
@@ -195,27 +225,27 @@ public class AppSession {
         else prefs.remove(key);
     }
 
-    public void setUserInfo(String displayName, String email) {
+    public synchronized void setUserInfo(String displayName, String email) {
         this.displayName = displayName;
         this.email       = email;
         if (displayName != null) prefs.put(KEY_DISPLAY_NAME, displayName); else prefs.remove(KEY_DISPLAY_NAME);
         if (email       != null) prefs.put(KEY_EMAIL,        email);       else prefs.remove(KEY_EMAIL);
     }
 
-    public void setFamilyRole(FamilyRole role) {
+    public synchronized void setFamilyRole(FamilyRole role) {
         this.familyRole = role;
         if (role != null) prefs.put(KEY_FAMILY_ROLE, role.name());
         else prefs.remove(KEY_FAMILY_ROLE);
     }
 
-    public void setAvatarUrl(String avatarUrl) {
+    public synchronized void setAvatarUrl(String avatarUrl) {
         this.avatarUrl = avatarUrl;
         if (avatarUrl != null) prefs.put(KEY_AVATAR_URL, avatarUrl);
         else prefs.remove(KEY_AVATAR_URL);
     }
 
     public synchronized void clear() {
-        login        = new Object();
+        login        = null;
         accessToken  = null;
         refreshToken = null;
         userId       = null;

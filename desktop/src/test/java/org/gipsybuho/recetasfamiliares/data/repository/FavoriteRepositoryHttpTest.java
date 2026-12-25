@@ -24,6 +24,7 @@ class FavoriteRepositoryHttpTest {
             server.enqueue(json("{\"items\":[{\"id\":\"f3\",\"recipeId\":\"r3\"}],\"totalPages\":2}"));
             server.start();
             AppSession session = new AppSession(prefs);
+            session.setTokens("token", "refresh");
             FavoriteRepository repository = new FavoriteRepository(new ApiClient(session, server.url("/").toString()), session);
 
             List<FavoriteRecipeDto> favorites = repository.loadAll("familia");
