@@ -13,6 +13,7 @@ import javafx.scene.text.Text;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.core.ServerConfig;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
@@ -245,6 +246,7 @@ public class LoginView extends ScrollPane {
             showError("La contraseña debe tener al menos 12 caracteres.");
             return;
         }
+        AppSession.Entry entry = context.getSession().startEntry(); // antes de cambiar el servidor
         if (!ServerConfig.hasSystemOverride()) {
             try {
                 ServerConfig.saveUserBaseUrl(serverUrlField.getText());
@@ -262,12 +264,9 @@ public class LoginView extends ScrollPane {
 
         Thread.ofVirtual().start(() -> {
             try {
-                if (createAccount) {
-                    context.getAuthRepository().register(email, displayName, password, familyName);
-                } else {
-                    context.getAuthRepository().login(email, password);
-                }
-                var who = context.getSession().scope();
+                AppSession.Scope who = createAccount
+                        ? context.getAuthRepository().register(entry, email, displayName, password, familyName)
+                        : context.getAuthRepository().login(entry, email, password);
                 context.getFamilyRepository().detectAndSaveRole(who);
                 // El login no devuelve el avatar (AuthUserResponse no lo incluye), asi
                 // que la barra lateral se quedaria con las iniciales hasta abrir el
@@ -277,15 +276,23 @@ public class LoginView extends ScrollPane {
                 } catch (Exception ignored) {
                     // Sin conexion al perfil: iniciales. No es motivo para fallar el login.
                 }
-                Platform.runLater(onLoginSuccess);
-            } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    loginButton.setDisable(false);
-                    modeSwitchButton.setDisable(false);
-                    showError(errorMessage(ex, createAccount));
+                    if (context.getSession().isCurrent(who)) {
+                        onLoginSuccess.run();
+                    } else {
+                        letRetry("La sesión ha caducado. Vuelve a entrar.");
+                    }
                 });
+            } catch (Exception ex) {
+                Platform.runLater(() -> letRetry(errorMessage(ex, createAccount)));
             }
         });
+    }
+
+    private void letRetry(String message) {
+        loginButton.setDisable(false);
+        modeSwitchButton.setDisable(false);
+        showError(message);
     }
 
     private String errorMessage(Exception ex, boolean createAccount) {

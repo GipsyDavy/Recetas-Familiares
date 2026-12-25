@@ -477,11 +477,12 @@ public class FamilyMembersView extends ScrollPane {
                         refresh("Datos guardados.");
                     });
                 } catch (Exception ex) {
+                    boolean changesEmail = !form.email().equalsIgnoreCase(selected.getEmail());
                     Platform.runLater(() -> {
                         statusLabel.setText("No se han podido guardar los datos. "
                                 + (PasswordActionOption.SEND_RESET.apiValue().equals(form.passwordAction())
-                                ? UserText.resetEmailError(ex)
-                                : UserText.editMemberError(ex, !form.email().equalsIgnoreCase(selected.getEmail())
+                                ? UserText.resetEmailError(ex, changesEmail)
+                                : UserText.editMemberError(ex, changesEmail
                                         || PasswordActionOption.SET_TEMPORARY.apiValue().equals(form.passwordAction()))));
                         updateButtonStates(table.getSelectionModel().getSelectedItem());
                     });

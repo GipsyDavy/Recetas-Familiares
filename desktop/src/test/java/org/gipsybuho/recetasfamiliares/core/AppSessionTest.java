@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.core;
 
+import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import java.util.prefs.Preferences;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppSessionTest {
@@ -171,5 +173,17 @@ class AppSessionTest {
         assertFalse(session.isLoggedIn());
         assertNull(session.getAccessToken());
         assertNull(prefs.get("accessToken", null));
+    }
+
+    /** Al caducar se vacía también la familia: el segundo intento tiene que decir lo mismo que el primero. */
+    @Test
+    void sinSesionLoQueFaltaEsEntrarYNoLaFamilia() {
+        AppSession session = new AppSession(prefs);
+        session.setTokens("access", "refresh");
+        assertThrows(IllegalStateException.class, () -> session.scope().requireFamily());
+
+        session.clear();
+        ApiException error = assertThrows(ApiException.class, () -> session.scope().requireFamily());
+        assertEquals(401, error.getHttpStatus());
     }
 }

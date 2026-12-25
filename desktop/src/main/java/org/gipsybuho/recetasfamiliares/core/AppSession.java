@@ -1,5 +1,7 @@
 package org.gipsybuho.recetasfamiliares.core;
 
+import org.gipsybuho.recetasfamiliares.api.ApiException;
+
 import java.util.Objects;
 import java.util.prefs.Preferences;
 
@@ -28,6 +30,9 @@ public class AppSession {
     /** Con qué cuenta y familia se empezó algo: si tarda, no puede acabar en las de después. */
     public record Scope(Object login, String familyId) {
         public String requireFamily() {
+            if (login == null) { // al caducar la sesión se vacía también la familia
+                throw new ApiException(401, "Se ha cerrado la sesión");
+            }
             if (familyId == null || familyId.isBlank()) {
                 throw new IllegalStateException("No hay familia en la sesión");
             }
@@ -38,6 +43,8 @@ public class AppSession {
     private final Preferences prefs;
     /** Quién está dentro: uno nuevo cada vez que se entra, y null si no hay nadie. */
     private Object login;
+    /** El último intento de entrar, hasta que llega su respuesta. */
+    private Entry entry;
 
     // Se leen desde varios hilos; para usar juntos la cuenta y su token, scope() y accessTokenOf()
     private volatile String accessToken;
@@ -149,11 +156,31 @@ public class AppSession {
         }
     }
 
-    /** Entra alguien: no hereda nada de quien estuviera antes, ni lo que aquel dejara a medias. */
-    public synchronized void open(String accessToken, String refreshToken, String familyId) {
+    /** Un intento de entrar. */
+    public static final class Entry {
+        private Entry() {
+        }
+    }
+
+    /** Alguien va a entrar. Hay que pedirlo antes de elegir el servidor: cierra lo que hubiera y anula el intento anterior. */
+    public synchronized Entry startEntry() {
+        clear();
+        entry = new Entry();
+        return entry;
+    }
+
+    /**
+     * Entra alguien: no hereda nada de quien estuviera antes, ni lo que aquel dejara a medias. Null, sin tocar nada, si ese
+     * intento se ha sustituido por otro: su servidor puede no ser ya el elegido.
+     */
+    public synchronized Scope open(Entry attempt, String accessToken, String refreshToken, String familyId) {
+        if (attempt == null || attempt != entry) {
+            return null;
+        }
         clear();
         setTokens(accessToken, refreshToken);
         setFamilyId(familyId);
+        return scope();
     }
 
     public synchronized void setTokens(String accessToken, String refreshToken) {
@@ -246,6 +273,7 @@ public class AppSession {
 
     public synchronized void clear() {
         login        = null;
+        entry        = null;
         accessToken  = null;
         refreshToken = null;
         userId       = null;

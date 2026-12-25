@@ -57,8 +57,8 @@ public class FamilyRepository {
     }
 
     /** Marca una seccion de actividad como vista para el usuario actual. */
-    public void markSectionSeen(String familyId, String section) throws ApiException {
-        api.post("api/v1/families/" + familyId + "/activity/" + section + "/seen", "{}", Void.class);
+    public void markSectionSeen(AppSession.Scope who, String section) throws ApiException {
+        api.as(who).post("api/v1/families/" + who.requireFamily() + "/activity/" + section + "/seen", "{}", Void.class);
     }
 
     /** Returns recipe contribution ranking for active family members. */

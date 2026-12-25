@@ -81,6 +81,8 @@ public class MainWindow {
     private boolean updatingFamilySelector = false;
     private ComboBox<FamilyChoice> familySelector;
     private Label familySelectorStatus;
+    /** Si lo que se ve es la entrada y no la ventana principal. */
+    private boolean loginShown;
     private Button btnDashboard, btnRecipes, btnStock, btnMenu, btnShopping, btnNotes, btnChat,
             btnConversations, btnSettings, btnMembers;
     private SequentialTransition themeTransition;
@@ -142,8 +144,16 @@ public class MainWindow {
 
     // ── Login ────────────────────────────────────────────────────────────────
 
+    /** Al acabar de salir o de borrar la cuenta. Puede tardar: si ya se está entrando o ha entrado otra persona, no hay nada que mostrar. */
+    private void showLoginIfOut() {
+        if (!loginShown && !context.getSession().isLoggedIn()) {
+            showLogin();
+        }
+    }
+
     private void showLogin() {
-        closeChats();
+        loginShown = true;
+        closeViews();
         context.clearFamilyScopedCaches();
         LoginView loginView = new LoginView(context, () -> {
             showMain();
@@ -156,7 +166,8 @@ public class MainWindow {
     // ── Main shell ───────────────────────────────────────────────────────────
 
     private void showMain() {
-        closeChats(); // los de la ventana anterior, si la había
+        loginShown = false;
+        closeViews(); // las de la ventana anterior, si la había
         dashboardView = new DashboardView(context, this::triggerSync,
                 () -> navigateTo("recipes"),
                 () -> navigateTo("stock"),
@@ -182,7 +193,7 @@ public class MainWindow {
         context.getChatRepository().setActivityListener(
                 sections -> Platform.runLater(() -> updateActivityBadges(sections)));
         profileView = new ProfileView(context, stage, this::refreshUserCard, this::setStatus,
-                this::showLogin);
+                this::showLoginIfOut);
         settingsList = null;
         activeSettingsTab = SETTINGS_TAB_APPEARANCE;
         familyMembersView = new FamilyMembersView(context, this::reloadFamilyChoices, this::openConversationWith);
@@ -225,13 +236,13 @@ public class MainWindow {
     /** Marca una seccion de actividad como vista: local al instante, REST en segundo plano. */
     private void markSectionSeen(String section) {
         context.getChatRepository().markSectionSeenLocally(section);
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null) {
+        AppSession.Scope scope = context.getSession().scope();
+        if (scope.familyId() == null) {
             return;
         }
         Thread.ofVirtual().start(() -> {
             try {
-                context.getFamilyRepository().markSectionSeen(familyId, section);
+                context.getFamilyRepository().markSectionSeen(scope, section);
             } catch (ApiException ignored) {
                 // Best-effort: si falla, el proximo fetch de loadActivity() lo corrige.
             }
@@ -329,7 +340,7 @@ public class MainWindow {
         exitTooltip.setShowDelay(Duration.millis(400));
         Tooltip.install(exitBtn, exitTooltip);
         exitBtn.setOnAction(e -> {
-            closeChats();
+            closeViews();
             Platform.exit();
         });
 
@@ -413,7 +424,12 @@ public class MainWindow {
                     choices.add(new FamilyChoice(family.id(), family.name(), family.role()));
                 }
                 Platform.runLater(() -> {
-                    if (familySelector != selector || !context.getSession().isCurrent(scope)) return;
+                    if (familySelector != selector) return;
+                    if (!context.getSession().isCurrent(scope)) {
+                        selector.setPromptText("Sin sesión");
+                        status.setText("La sesión ha caducado. Vuelve a entrar.");
+                        return;
+                    }
                     updatingFamilySelector = true;
                     selector.getItems().setAll(choices);
                     FamilyChoice active = choices.stream()
@@ -452,19 +468,22 @@ public class MainWindow {
 
     private void switchActiveFamily(FamilyChoice selected) {
         if (selected == null || Objects.equals(selected.id(), context.getSession().getFamilyId())) return;
-        closeChats(); // antes de cambiar: después pedirían lo suyo a la otra familia
+        closeViews(); // antes de cambiar: después pedirían lo suyo a la otra familia
         context.switchActiveFamily(selected.id(), parseFamilyRole(selected.role()));
         showMain();
         triggerInitialSync();
         setStatus("Familia activa: " + selected.name());
     }
 
-    private void closeChats() {
+    private void closeViews() {
         if (chatView != null) {
             chatView.shutdown();
         }
         if (conversationsView != null) {
             conversationsView.shutdown();
+        }
+        if (profileView != null) {
+            profileView.shutdown();
         }
     }
 
@@ -820,10 +839,10 @@ public class MainWindow {
 
     private void doLogout() {
         AppSession.Scope scope = context.getSession().scope();
-        closeChats();
+        closeViews();
         Thread.ofVirtual().start(() -> {
             context.getAuthRepository().logout(scope);
-            Platform.runLater(this::showLogin);
+            Platform.runLater(this::showLoginIfOut);
         });
     }
 
@@ -1287,10 +1306,10 @@ public class MainWindow {
 
     /** La sesión se cierra antes de cambiar la dirección: nada de la de ahora puede salir hacia el servidor nuevo. */
     private boolean leaveBeforeChangingTo(String server) {
-        if (backendUrl().equals(server) || !context.getSession().isLoggedIn()) {
+        if (backendUrl().equals(server)) {
             return false;
         }
-        closeChats();
+        closeViews();
         context.getSession().clear();
         return true;
     }

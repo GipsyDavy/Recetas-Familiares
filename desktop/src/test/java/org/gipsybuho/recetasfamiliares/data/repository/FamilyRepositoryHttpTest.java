@@ -182,6 +182,7 @@ class FamilyRepositoryHttpTest {
                 () -> repository.updateMember(inGarcia, "luis", "Luis", "luis@example.test", "NONE", null),
                 () -> repository.inviteMember(inGarcia, "eva@example.test", "Eva", "una-clave-larga", "MEMBER"),
                 () -> repository.removeMember(inGarcia, "luis"),
+                () -> repository.markSectionSeen(inGarcia, "RECIPE"),
                 () -> repository.uploadAvatar(inGarcia, new java.io.File("pom.xml")));
         for (var change : changes) {
             server.enqueue(new MockResponse().setResponseCode(204));

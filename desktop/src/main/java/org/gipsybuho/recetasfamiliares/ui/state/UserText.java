@@ -90,8 +90,8 @@ public final class UserText {
     }
 
     /** Al editar a alguien pidiendo que se le envíe el correo de recuperación. */
-    public static String resetEmailError(Throwable ex) {
-        return status(ex) == 503 ? "El servidor no puede enviar correos. Pon una contraseña temporal." : memberError(ex);
+    public static String resetEmailError(Throwable ex, boolean changesEmail) {
+        return status(ex) == 503 ? "El servidor no puede enviar correos. Pon una contraseña temporal." : editMemberError(ex, changesEmail);
     }
 
     /** Al enviar un mensaje: el 409 es un identificador repetido, y al reintentar lleva otro. */

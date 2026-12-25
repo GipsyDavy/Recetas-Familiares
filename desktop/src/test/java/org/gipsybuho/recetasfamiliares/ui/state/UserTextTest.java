@@ -66,9 +66,9 @@ class UserTextTest {
     @Test
     void theResetEmailHasItsOwnReason() {
         assertEquals("El servidor no puede enviar correos. Pon una contraseña temporal.",
-                UserText.resetEmailError(new ApiException(503, "HTTP 503: {}")));
-        assertEquals("Ese correo ya está en uso.", UserText.resetEmailError(new ApiException(409, "HTTP 409: {}")));
-        assertEquals("Prueba de nuevo.", UserText.resetEmailError(new IOException("x")));
+                UserText.resetEmailError(new ApiException(503, "HTTP 503: {}"), true));
+        assertEquals("Ese correo ya está en uso.", UserText.resetEmailError(new ApiException(409, "HTTP 409: {}"), true));
+        assertEquals("Prueba de nuevo.", UserText.resetEmailError(new IOException("x"), false));
     }
 
     /** Al enviar, el 409 es un identificador repetido: nadie ha cambiado nada. */
@@ -112,7 +112,9 @@ class UserTextTest {
     void changingTheAccessOfAMemberMentionsOtherFamilies() {
         ApiException rejected = new ApiException(400, "HTTP 400: Cannot change this member's email directly");
         assertTrue(UserText.editMemberError(rejected, true).contains("más de una familia"));
+        assertTrue(UserText.resetEmailError(rejected, true).contains("más de una familia"));
         assertEquals("Revisa los datos.", UserText.editMemberError(rejected, false));
+        assertEquals("Revisa los datos.", UserText.resetEmailError(rejected, false));
         assertEquals("Ese correo ya está en uso.", UserText.editMemberError(new ApiException(409, ""), true));
     }
 

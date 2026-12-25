@@ -55,6 +55,7 @@ public class ProfileView extends ScrollPane {
     private int familyAvatarLoadGeneration = 0;
     // Solo se toca en FX thread: invalida cargas de avatar antiguas que lleguen tarde
     private int avatarLoadGeneration = 0;
+    private boolean closed = false;
 
     public ProfileView(AppContext context, Stage stage, Runnable onUserInfoChanged,
                        java.util.function.Consumer<String> onStatus, Runnable onAccountDeleted) {
@@ -66,13 +67,18 @@ public class ProfileView extends ScrollPane {
                 onUserInfoChanged.run();
             }
         };
-        this.onStatus = text -> {
-            if (context.getSession().isCurrent(mine)) {
+        this.onStatus = text -> { // que la sesión ha caducado sí se cuenta, mientras se siga viendo esta ventana
+            if (!closed && (context.getSession().isCurrent(mine) || !context.getSession().isLoggedIn())) {
                 onStatus.accept(text);
             }
         };
         this.onAccountDeleted = onAccountDeleted;
         build();
+    }
+
+    /** Se ha salido o se ha cambiado de familia: lo que acabe después ya no se cuenta. */
+    public void shutdown() {
+        closed = true;
     }
 
     private void build() {

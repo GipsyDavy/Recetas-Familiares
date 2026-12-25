@@ -116,8 +116,8 @@ public class ChatView extends VBox {
     public ChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
         AppSession.Scope mine = context.getSession().scope();
-        this.onStatus = text -> { // lo que acaba tras salir o cambiar de familia ya no se cuenta
-            if (!closed && context.getSession().isCurrent(mine)) {
+        this.onStatus = text -> { // lo que acaba tras salir o cambiar de familia ya no se cuenta; que la sesión ha caducado, sí
+            if (!closed && (context.getSession().isCurrent(mine) || !context.getSession().isLoggedIn())) {
                 onStatus.accept(text);
             }
         };
