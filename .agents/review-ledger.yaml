@@ -1124,10 +1124,12 @@ tasks:
     name: "En el escritorio, al salir no queda abierto nada de quien estaba y siempre se llega a la entrada; con todo lo de fix-2026-12-25-escritorio-entrada-y-avisos"
     risk: "H"
     subsystem: "escritorio"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "d50196c98be84b53c01c9659f37d1678677b2f44"
-    blockers_open: 1
+    validated_commit: "e0833cc73078b56cc383700e706d3cec5b0f60bc"
+    evidence_sha256: "d948914e1322f87c45dc4500b5b4e65a570accdadb4f191b280ddd225abd4a44"
+    blockers_open: 0
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ApiClient.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContext.java"

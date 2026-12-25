@@ -39,7 +39,7 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `e0833cc`:** suite del escritorio en verde (317 pruebas, 1 omitida), 444 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 100 de 100 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `6bc5fb9`, ronda 3 de la tarea anterior:** suite del escritorio en verde (316 pruebas, 1 omitida), 410 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 93 de 93 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `607c785`, ronda 2:** suite del escritorio en verde (316 pruebas, 1 omitida), 382 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 80 de 80 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `6f6462f`, ronda 1:** suite del escritorio en verde (313 pruebas, 1 omitida), 324 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 69 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
@@ -80,7 +80,7 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   añade al de las dos, que es donde consta el commit. También se corrige que una lista de familias antigua podía imponerse a otra más nueva (R292). R293 era de los recorridos, que no están en el repositorio.
 - **Encontrado por Claude Code al buscar casos parecidos:** un fallo antiguo al pedir las familias inutilizaba el selector aunque ya hubiera una lista buena. Se revisaron todos los sitios que abren una ventana tras una respuesta: no
   queda otro con datos de la familia. El de «Contraseña cambiada» puede salir después de cerrar su diálogo, y solo dice eso.
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
