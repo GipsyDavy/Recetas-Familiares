@@ -1053,6 +1053,8 @@ tasks:
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo, con dictamen expreso sobre la cuenta y la familia de cada operación (AppSession.Scope, renovación del token y rol que llega tarde). Diseño y riesgo: textos que ve la familia, que no salga ningún detalle técnico, roles y expulsiones, y a quién se escribe"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "0b98032871f4a075299d86a1a33c28d0bbc0fe0a"
         requested_by: "Claude Code"
