@@ -1007,12 +1007,13 @@ tasks:
     base_commit: "d50196c98be84b53c01c9659f37d1678677b2f44"
     validated_commit: "8fa87466953dad94f1efdefc56af57cd8f86f7a0"
     evidence_sha256: "9fa146461d534280f83d1f4cc6f399228655625ec8a9a02f88764c60619c0446"
-    blockers_open: 0
+    blockers_open: 4
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ApiClient.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContext.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/ServerConfig.java"
+      - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/AuthRepository.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/FamilyRepository.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepository.java"
@@ -1029,8 +1030,11 @@ tasks:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLog.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/UserText.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/ApiClientHttpTest.java"
+      - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/AppSessionTest.java"
+      - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/AuthRepositoryTest.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/ServerConfigTest.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepositoryHttpTest.java"
+      - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FamilyRepositoryHttpTest.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepositoryHttpTest.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/UserRepositoryHttpTest.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/StylesTest.java"
