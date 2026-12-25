@@ -1,367 +1,261 @@
-Commit: 8fa87466953dad94f1efdefc56af57cd8f86f7a0
-Evidencia-SHA256: 9fa146461d534280f83d1f4cc6f399228655625ec8a9a02f88764c60619c0446
-Veredicto: APROBADA_CON_RESERVAS
+Commit: 0b98032871f4a075299d86a1a33c28d0bbc0fe0a
+Evidencia-SHA256: d130998571c89f53e467ec2247a05d7349edc31f9d44cc233631f2641fcf7647
+Veredicto: CAMBIOS_REQUERIDOS
 
-> **[Agente: Codex | Modelo: GPT-6 | Esfuerzo: DESCONOCIDO | Nivel: H]**
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-24-escritorio-chats-y-familia`  
-**Ronda:** 1 de 3.
+**Tarea:** `fix-2026-12-24-escritorio-chats-y-familia` · Ronda 2 de 3.
 
-He revisado el rango completo desde `d50196c98be84b53c01c9659f37d1678677b2f44`.
+**Impide aprobar R271.** La corrección protege correctamente las operaciones individuales del cliente HTTP, pero queda una secuencia de navegación que permite incumplir la condición de seguridad en la que se apoya el cambio de servidor.
 
-Los cuatro hallazgos anteriores quedan corregidos en sus escenarios originales. Identifico cuatro reservas funcionales aplazables. Ninguna impide aprobar mi ámbito de revisión.
-
-**No emito dictamen sobre `AppSession.Scope`, `ApiClient.as` ni la renovación del token.** He consultado sus cambios para entender las llamadas y las pruebas, pero dejo su evaluación independiente a Google Antigravity, conforme al reparto solicitado.
+R272 y R273 son aplazables.
 
 ## 1. Hallazgos
 
-Las rutas de producción son relativas a `desktop/src/main/java/org/gipsybuho/recetasfamiliares/`.
+### R271 — Alta — Un cierre tardío puede volver a mostrar el formulario de entrada y permitir que un token termine en otro servidor
 
-### R267 — Media — Un mensaje ya visto puede volver a contar como pendiente después de vaciar el chat
+**Impide aprobar.**
 
-**Archivos afectados**
+Archivos:
 
-- `ui/ChatView.java:232-235,316-334,409-418,493-504,776-789`
-- `ui/state/ChatLog.java:64-78,125-127`
-
-**Escenario concreto**
-
-1. El chat familiar está abierto y tiene historial cargado.
-2. La persona solicita vaciarlo.
-3. El servidor completa el vaciado.
-4. Otro miembro envía un mensaje nuevo.
-5. El aviso en tiempo real llega antes de que JavaFX procese la confirmación del vaciado.
-6. El mensaje aparece en el chat abierto. `viewActive` es verdadero y, correctamente, no aumenta el contador.
-7. La persona cambia de pantalla.
-8. Llega la confirmación del vaciado y se ejecuta `log.emptied()`.
-9. La recarga devuelve aquel mismo mensaje, que sigue siendo posterior al vaciado.
-10. `newOnes()` lo considera nuevo porque `emptied()` ha eliminado el conocimiento anterior de su identificador.
-11. `countUnread()` lo cuenta porque ahora el chat está oculto.
-
-El contador muestra un mensaje pendiente que la persona ya había tenido a la vista.
-
-No se duplica el contenido del historial. El contador vuelve a cero al entrar en el chat.
-
-**Origen.** Introducido por la combinación de la recarga posterior al vaciado y la corrección de R264. El escenario original de R264 sí queda resuelto.
-
-**Propuesta mínima**
-
-Conservar los identificadores de los mensajes vistos mientras está pendiente la confirmación del vaciado y excluirlos del recuento al reconciliar la respuesta posterior.
-
-Añadir una prueba que reproduzca ambos órdenes de llegada, con el chat visible y oculto durante cada fase.
-
-**Aplazable.** Es un falso positivo del contador. No implica pérdida de mensajes ni cambio de destinatario.
-
-### R268 — Media — Una transición pendiente de Apariencia puede cancelar la navegación al chat
-
-**Archivo afectado**
-
-- `ui/MainWindow.java:618-626,660-664,683-716,1196-1237`
+- `ui/MainWindow.java:145-154,184-185,320-323,821-827,1289-1295,1314-1323`
+- `ui/ProfileView.java:74,640-643`
+- `ui/LoginView.java:228-230,248-270`
+- `data/repository/AuthRepository.java:19-39,71-83`
 
 **Escenario concreto**
 
-1. Con las animaciones activadas, la persona cambia el tema desde Ajustes.
-2. `applyThemeWithTransition()` inicia una transición de salida de 110 ms.
-3. Antes de que termine, pulsa Chat familiar o Chat privado.
-4. `navigateTo()` actualiza `activeView`, la selección lateral e inicia la transición de navegación de 180 ms.
-5. Termina la transición del tema y llama a `refreshSettingsView()`.
-6. Este método ejecuta `setCenterNow(settingsView)`, que detiene la transición de navegación pendiente.
-7. No llega a ejecutarse `chatView.onShown()` o `conversationsView.refresh()`.
+1. Ana está dentro del servidor A, con permisos de administración y la página de configuración del servidor abierta.
+2. Pulsa «Cerrar sesión». Se desactiva ese botón y se cierran los chats. La petición de salida queda pendiente. El resto de la ventana sigue operativo.
+3. Antes de recibir la respuesta, guarda el servidor B. `leaveBeforeChangingTo()` limpia correctamente la sesión y aparece un primer `LoginView`.
+4. Berta comienza a entrar en B. Su petición de autenticación queda pendiente.
+5. Termina la salida de Ana. `session.clear(scope)` protege correctamente la sesión, pero `MainWindow.doLogout()` ejecuta incondicionalmente `Platform.runLater(this::showLogin)`.
+6. Aparece un segundo `LoginView`. Su botón está habilitado porque pertenece a otra instancia. La protección contra el doble envío del primer formulario ya no sirve.
+7. Se introduce el servidor C y se inicia otra autenticación. `LoginView` guarda C como dirección global.
+8. Llega antes la respuesta satisfactoria de B. `AuthRepository.applyAuthResponse()` ejecuta `session.open()` con los tokens de B. A continuación, `detectAndSaveRole(who)` consulta la dirección vigente, que ya es C, y obtiene el token recién instalado de B.
 
-La ventana puede quedarse mostrando Ajustes mientras la barra lateral indica que está seleccionado el chat. En el familiar, el contador permanece pendiente porque el chat nunca llegó a mostrarse.
+**Resultado:** la petición de familias puede llevar el token de B al servidor C. La secuencia cuenta → dirección → token se cumple dentro de `authorized()`, pero ha dejado de cumplirse su condición previa.
 
-**Origen.** La transición independiente del tema ya existía. La cancelación de la navegación posterior deriva del nuevo uso de `setCenterNow()` en `refreshSettingsView()`.
+Hay una variante más sencilla. Si Berta ya ha terminado de entrar cuando llega la salida de Ana, `showLogin()` cierra sus chats, limpia sus cachés y sustituye su ventana aunque la sesión de Berta siga abierta.
 
-La integración con el `HBox` de Ajustes es correcta en cuanto al tipo de componente y la construcción de sus apartados. La reserva afecta a la coordinación entre las dos animaciones.
+El borrado de cuenta tiene el mismo problema de navegación. `ProfileView` protege `onStatus` y `onUserInfoChanged`, pero conserva `onAccountDeleted` sin protección y lo ejecuta al terminar la petición.
+
+**Origen:** los callbacks incondicionales de navegación ya existían en la base. La ronda 2 corrige el cierre en el repositorio y el doble envío dentro de un formulario, pero deja abierta esta variante de H232 y H234. La garantía de aislamiento sigue incompleta.
 
 **Propuesta mínima**
 
-Aplicar el tema cuando termine su transición, pero reconstruir Ajustes únicamente si sigue siendo el destino vigente de la navegación.
+- Vincular la navegación posterior a salir y borrar la cuenta con la generación de ventana o de navegación desde la que se solicitó. Descartarla si ya se ha mostrado otro formulario o se ha iniciado otra sesión.
+- Evitar que una respuesta de autenticación de un formulario sustituido pueda instalar sus tokens.
+- Comprobar la vigencia en el hilo de JavaFX antes de cambiar la pantalla. Comprobar únicamente `!isLoggedIn()` resulta insuficiente porque el siguiente inicio de sesión puede estar todavía pendiente.
 
-Añadir un recorrido con cambio de tema seguido inmediatamente de navegación a cada chat, con animaciones activadas.
+**Regresión necesaria:** dos servidores simulados para el cambio y un tercero como destino de la segunda entrada, con respuestas retenidas de forma determinista. Liberar la salida anterior durante la autenticación nueva y comprobar que no se genera otro formulario, que no se sustituye la sesión y que ningún servidor recibe credenciales de otro. Repetir con el borrado de cuenta.
 
-**Aplazable.** La navegación se recupera seleccionando de nuevo la pantalla. No encuentro pérdida de borradores en este recorrido.
+### R272 — Media — Una sesión invalidada durante la entrada o la carga inicial puede dejar la ventana principal a medias
 
-### R269 — Baja — Los avisos en tiempo real pueden adelantar los reintentos de historial
+**Aplazable.**
 
-**Archivos afectados**
+Archivos:
 
-- `ui/ChatView.java:396-403,429-451,493-514`
-- `ui/PrivateChatView.java:295-303,324-346,387-399`
-- `ui/state/ChatLog.java:143-146,175-183`
+- `ui/LoginView.java:270-280`
+- `api/ApiClient.java:303-305,325-346`
+- `ui/MainWindow.java:378-382,405-441`
+- `data/repository/FamilyRepository.java:116-145`
 
 **Escenario concreto**
 
-1. La primera consulta del historial falla mientras la conexión en tiempo real sigue funcionando.
-2. La vista programa un reintento para dentro de diez segundos.
-3. Antes de que transcurran, llega un mensaje.
-4. Como todavía no hay una fecha `visibleFrom`, el mensaje queda en `held`.
-5. `askIfNeeded()` comprueba `log.needsHistory()` y empieza inmediatamente otra consulta.
-6. `loadInitialHistory()` detiene el temporizador anterior.
-7. Si la consulta vuelve a fallar, el siguiente aviso puede repetir el recorrido.
+La autenticación termina correctamente, pero la consulta de familias o del perfil devuelve un 401 y la renovación fracasa.
 
-Por tanto, el intervalo de diez segundos no constituye una espera mínima entre intentos fallidos. Con actividad frecuente pueden producirse más consultas de las previstas.
+`authenticate()` limpia la sesión correspondiente. `detectAndSaveRole()` absorbe la excepción y `LoginView` también permite que falle `fetchMe()`. A continuación se ejecuta `onLoginSuccess` sin comprobar que siga vigente `who`.
 
-`log.startLoading()` sí evita dos cargas simultáneas. La reserva se refiere a consultas sucesivas.
+La aplicación puede mostrar la ventana principal sin una sesión válida.
 
-**Origen.** Introducido por la combinación del mecanismo nuevo de mensajes retenidos y los reintentos automáticos.
+Existe otra variante relacionada directamente con el nuevo retorno de `loadFamilyChoices()`. El selector empieza desactivado y con «Cargando...». Si otra petición invalida la sesión mientras la respuesta satisfactoria de familias espera en JavaFX, la línea 416 retorna antes de completar el selector. Si ninguna otra acción sustituye la ventana, queda en ese estado.
 
-**Propuesta mínima**
+**Origen:** continuar después de fallar las consultas auxiliares ya existía. El retorno por `!isCurrent(scope)` del selector se incorpora en esta corrección.
 
-Hacer que `askIfNeeded()` respete el temporizador de reintento cuando ya haya una espera programada, siguiendo el criterio empleado por `askWho()` para resolver la identidad.
+**Propuesta mínima:** comprobar la vigencia de `who` antes de completar la entrada. Si la sesión ha caducado y el formulario sigue siendo el vigente, recuperar sus controles e indicar que hay que volver a entrar. Diferenciar también una vista sustituida de una ventana todavía visible cuya sesión ha caducado.
 
-Mantener la carga inmediata cuando todavía no haya fallado una consulta.
+No propongo retirar la protección de la línea 416. Evita aplicar datos de una cuenta anterior.
 
-**Aplazable.** Afecta al número de peticiones durante un fallo parcial del servicio. No he identificado pérdida de mensajes por este motivo.
+### R273 — Baja — Cambiar el correo y solicitar recuperación simultáneamente sigue ocultando el motivo del 400
 
-### R270 — Baja — Una conversación privada oculta todavía puede reconstruir mensajes y descargar miniaturas
+**Aplazable.**
 
-**Archivo afectado**
+Archivos:
 
-- `ui/PrivateChatView.java:245-263,387-399,431-441,477-487,703-713,739-742,809-823`
+- `ui/FamilyMembersView.java:448-458,481-485,607-618`
+- `ui/state/UserText.java:85-95`
+- `ui/state/UserTextTest.java:67-71,114-116`
+- Contraste con `backend/.../families/FamilyService.java:180-184`.
 
 **Escenario concreto**
 
-1. La persona envía una imagen en una conversación privada.
-2. Antes de recibir la respuesta, navega a otra pantalla.
-3. `close()` establece `open = false`, cancela la carga del historial y elimina la suscripción.
-4. Conserva `conversationId` para poder volver a abrir la conversación.
-5. Termina el envío de la imagen.
-6. La continuación comprueba que coincide `targetConversation` con `conversationId`, pero no comprueba `open`.
-7. `log.sent()` puede incorporar el mensaje y provocar `renderMessages()`.
-8. La reconstrucción de las burbujas inicia descargas de miniaturas aunque la conversación esté oculta.
+Un administrador modifica el correo de alguien que pertenece a varias familias y selecciona «Enviar correo de recuperación».
 
-Un aviso ya entregado a `Platform.runLater()` antes de retirar la suscripción también puede alcanzar `onRealtimeMessage()` después de `close()`.
+El formulario admite la combinación. El servidor comprueba primero el cambio de correo y responde 400. La vista da prioridad a `SEND_RESET` y llama a `resetEmailError()`, que para ese código delega en `memberError()`.
 
-**Origen.** Comportamiento parcialmente anterior al rango. La versión base ya permitía procesar respuestas de envío tras ocultar la conversación. El nuevo estado `open` corrige las recargas de historial, pero todavía no cubre estas continuaciones.
+El resultado vuelve a ser «Revisa los datos», sin explicar la limitación de pertenecer a varias familias.
 
-El cierre definitivo mediante `shutdown()` sí elimina el identificador de conversación y los borradores. Distingo ese cierre de la navegación ordinaria.
+**Origen:** H237 queda corregido para el cambio de correo ordinario y la contraseña temporal. La nueva selección del mensaje no cubre esta combinación.
 
-**Propuesta mínima**
+**Propuesta mínima:** dar prioridad al 400 cuando cambia el correo, conservando el tratamiento específico del 503 de recuperación. Añadir una prueba de la combinación, además de las pruebas independientes de los dos métodos de texto.
 
-Mantener la reconciliación del borrador enviado y del estado de envío. Evitar la reconstrucción visual cuando `open` sea falso y descartar los avisos pendientes de una suscripción cerrada.
+## 2. Dictamen expreso sobre H230 a H237
 
-Al volver, `open()` ya solicita el historial.
-
-**Aplazable.** Es trabajo innecesario en segundo plano. No he encontrado en este escenario que el mensaje se pinte en otra conversación.
-
-## 2. Estado de R263 a R266
-
-| Hallazgo anterior | Resultado | Evidencia estática |
+| Hallazgo | Dictamen | Fundamentación |
 |---|---|---|
-| R263 — Etiqueta de rol desactualizada | Corregido | `FamilyMembersView.java:218-224,253` |
-| R264 — Infrarrecuento tras vaciar cuando se adelanta el historial | Corregido en el escenario original, con la reserva R267 | `ChatLog.java:64-78,125-127` y `ChatView.java:411-418,783-787` |
-| R265 — Consulta redundante al abrir desde Miembros durante la animación | Corregido | `ConversationsView.java:86-92,147-162,175-180` |
-| R266 — Pérdida de la dirección sin guardar al cambiar entre Administrador y Propietario | Corregido | `MainWindow.java:240-260` |
+| H230 | Corregido | Consulta vinculada a `who`, selección de la familia abierta y escritura sincronizada de cuenta y familia. |
+| H231 | Corregido en los escenarios originales | El testigo sin sesión es nulo, cada entrada crea otro y las solicitudes autenticadas comprueban su propietario. El socket conserva la cuenta de apertura. |
+| H232 | **Incompleto** | El orden de lectura y el cambio ordinario desde Ajustes son correctos. R271 permite romper la condición previa mediante dos formularios de entrada. |
+| H233 | Corregido | Un 401 sin etiqueta de cuenta no inicia renovación ni limpia la sesión. |
+| H234 | Parcialmente corregido | Las operaciones de perfil y miembros reciben el ámbito adecuado. Queda el callback de navegación posterior al borrado de cuenta de R271. |
+| H235 | Parcialmente corregido | El relevo delimita los repositorios pendientes, pero su garantía general sobre el servidor todavía excede lo demostrado por el código. |
+| H236 | Corregido | Se comprueba `closed` en los puntos solicitados y se silencian los avisos posteriores al cierre. |
+| H237 | Parcialmente corregido | Conversaciones informa del motivo. Queda la combinación descrita en R273. |
 
-### R263 — Rol en Miembros y Perfil
+## 3. Sesión, peticiones y renovación
 
-`FamilyMembersView.showRole()` actualiza conjuntamente la visibilidad de la barra de administración, la etiqueta del rol y el estado de los botones.
+### `AppSession` y `Scope`
 
-La carga de miembros reutiliza ese método. Además, obtiene el nombre mediante el identificador de la familia activa.
+**Favorable para los cambios revisados.**
 
-`ProfileView.showRole()` actualiza tanto el botón de cambio de fotografía familiar como el indicador del rol.
+En `core/AppSession.java:92-166,247-267`:
 
-### R264 — Historial posterior al vaciado
+- `scope()` obtiene conjuntamente la identidad de entrada y la familia.
+- `isCurrent()` exige una identidad activa y compara por identidad de objeto.
+- `clear()` invalida el testigo anterior.
+- `open()` limpia el estado heredado antes de instalar los nuevos tokens.
+- `renewTokens()` conserva la identidad de entrada y rechaza una renovación tardía de otra cuenta.
+- `clear(who)` y `setProfile(who, ...)` comprueban y modifican bajo la misma sincronización.
 
-`ChatLog.emptied()` distingue un vaciado confirmado de una apertura ordinaria. La primera recarga posterior puede devolver mensajes nuevos que todavía no hayan llegado por el socket.
+La distinción entre identidad de entrada y familia es coherente con los contratos revisados. Permite conservar la cuenta durante una renovación y dirigir una operación familiar a la familia desde la que se solicitó.
 
-`clear()` elimina esa condición al comenzar otra conversación.
+### `ApiClient.as()` y `authorized()`
 
-La prueba `ChatLogTest.java:388` comprueba esta distinción. R267 requiere conservar información adicional sobre lo que se había visto antes de procesar la confirmación.
+**Favorable bajo la condición de que la dirección permanezca vinculada a la sesión.**
 
-### R265 — Apertura desde Miembros
+En `api/ApiClient.java:55-67,271-290`, el cliente acotado conserva el `Scope` suministrado y comparte el cliente HTTP original, incluido su autenticador.
 
-Si la respuesta llega mientras aparece Conversaciones, `openWith()` conserva la conversación y deja que `refresh()` solicite la lista.
+La solicitud obtiene la cuenta, resuelve la dirección y finalmente solicita el token de esa cuenta. Si la identidad ha dejado de ser válida, falla localmente con 401.
 
-Si la pantalla ya está visible, solicita la actualización necesaria para incorporar la conversación obtenida o creada.
+No encuentro una secuencia interna de estas lecturas que permita tomar directamente el token de la siguiente cuenta cuando la transición de servidor respeta el cierre previo.
 
-La petición redundante descrita en la ronda anterior queda eliminada.
+R271 afecta precisamente a esa condición externa.
 
-### R266 — Ajustes y cambios de rol
+### `fetchImage()`
 
-La reconstrucción de Ajustes depende ahora de un cambio efectivo en `isAdmin()`.
+**Favorable respecto a H231 y al envío de credenciales.**
 
-Un cambio entre Administrador y Propietario conserva el editor del servidor. Cuando cambian las capacidades administrativas, la reconstrucción vuelve a seleccionar el apartado vigente si permanece disponible y utiliza el primero en caso contrario.
+En `api/ApiClient.java:201-215,361-381` se utiliza `account()`, se respeta el ámbito explícito y se obtiene el token mediante `tokenOf(who)` para el origen del API.
 
-No encuentro referencias funcionales residuales a la antigua estructura de pestañas en este recorrido.
+Las imágenes externas conservan la descarga sin autorización. Por tanto, la afirmación «sin sesión no se envía» debe entenderse referida a las peticiones autenticadas. Las descargas externas y los endpoints públicos mantienen sus excepciones previstas.
 
-## 3. Conversaciones, destinatarios y borradores
+### `authenticate()`
 
-### Selección de la conversación
+**Favorable para los escenarios propios de la renovación.**
 
-He seguido los recorridos de apertura desde Miembros, selección manual, actualización de la lista, salida de la pantalla y respuestas tardías.
+En `api/ApiClient.java:293-352`:
 
-Los mecanismos relevantes son:
+- Se comprueba el origen.
+- Una petición sin cuenta no intenta renovar.
+- El reintento con un token ya renovado comprueba la identidad correspondiente.
+- La dirección de renovación se obtiene antes que el token de renovación.
+- Una renovación tardía no instala sus resultados en otra entrada.
+- Los cierres por error o agotamiento de reintentos están vinculados a `who`.
 
-- `ConversationsView.java:136-150` cierra la conversación anterior antes de solicitar otra.
-- `ConversationsView.java:155-169` descarta la respuesta de una apertura sustituida.
-- `ConversationsView.java:122-133` sincroniza la selección de la lista sin provocar otra apertura.
-- `ConversationsView.java:190-205` invalida la apertura pendiente al abandonar la pantalla.
-- `PrivateChatView.java:423-430,461-476` conserva el destinatario del envío iniciado.
+Los clientes creados mediante `as()` comparten el cliente OkHttp cuyo autenticador se configuró en la instancia original. No he encontrado una duplicación efectiva de la renovación por crear esos clientes acotados.
 
-No he identificado un recorrido dentro de estos cambios en el que seleccionar otra conversación redirija automáticamente un envío ya iniciado.
+### `AuthRepository`
 
-### Conservación de borradores
+**Favorable para el cierre condicionado. Insuficiente para el flujo completo de autenticación.**
 
-`PrivateChatView.java:265-285` utiliza el identificador de conversación y una identidad independiente para cada revisión del texto.
+`data/repository/AuthRepository.java:71-83` protege correctamente las solicitudes de salida y borrado, además de la limpieza posterior.
 
-| Recorrido | Resultado del análisis |
+En cambio, `applyAuthResponse()` instala la respuesta sin comprobar si continúa vigente el intento de entrada que la originó. Esa ausencia resulta relevante en R271.
+
+### `FamilyRepository.detectAndSaveRole()`
+
+**Favorable.**
+
+En `data/repository/FamilyRepository.java:116-145` y `core/AppSession.java:129-143`:
+
+- La consulta utiliza `api.as(who)`.
+- Si existe familia activa, se busca exactamente esa familia.
+- Si ha desaparecido de la respuesta, se aplica `MEMBER`.
+- Si todavía no hay familia seleccionada, se admite la primera disponible.
+- La comprobación de cuenta y familia y la escritura se realizan dentro de `setDetectedRole()`.
+
+Ante un fallo de conexión se conserva un rol conocido y solo se completa como `MEMBER` el desconocido. Las pruebas reflejan expresamente ese comportamiento.
+
+### Cambio de servidor, imágenes de recetas y tiempo real
+
+`MainWindow.java:1289-1347` ordena correctamente la validación, el cierre y el guardado en el recorrido ordinario.
+
+`RecipeRepository.java:165-220` utiliza `authorized()` para las tres operaciones de fotos. Conserva la limitación declarada de no renovar automáticamente el token en su cliente específico.
+
+`ChatRepository.java:258-284` utiliza `accessTokenOf(who)` al abrir o reconectar el canal. El socket anterior no obtiene el token de la persona siguiente.
+
+La reserva sobre el cambio de servidor sigue siendo R271.
+
+## 4. Valoración de las pruebas
+
+La cobertura añadida aborda directamente buena parte de los defectos de la primera ronda.
+
+| Prueba | Qué demuestra |
 |---|---|
-| Escribir en A, abrir B y volver a A | Recupera el texto de A |
-| Escribir textos distintos en A y B | Conserva cada texto en su conversación |
-| Enviar en A y pasar a B antes de la respuesta | La respuesta de A no limpia el texto de B |
-| Enviar en A y continuar escribiendo | La identidad nueva del borrador evita borrar la edición posterior |
-| Enviar en A, pasar a B y regresar a A | La limpieza depende de la identidad del texto enviado |
-| Fallar el envío | Se conserva el borrador |
-| Cambiar el rol manteniendo cuenta y familia | Se conservan las instancias de los chats |
-| Cambiar de cuenta, familia o servidor | Se descartan deliberadamente los borradores anteriores |
+| `AppSessionTest.java:85-115` | Invalidez de ámbitos anteriores y sin sesión, continuidad de la renovación y recuperación de tokens persistidos. |
+| `ApiClientHttpTest.java:109-132` | Una renovación tardía, satisfactoria o fallida, no sustituye ni elimina los tokens de otra cuenta. |
+| `ApiClientHttpTest.java:140-210` | Interrupciones controladas durante solicitudes generales, acotadas, imágenes y fotos de recetas, con dos servidores simulados. |
+| `ApiClientHttpTest.java:213-244` | Rechazo local sin sesión y ausencia de renovación o cierre ante un 401 público. |
+| `AuthRepositoryTest.java:109-119` | El repositorio conserva los tokens de la entrada posterior y solicita el ámbito esperado. |
+| `FamilyRepositoryHttpTest.java:96-199` | Familia activa, pérdida de pertenencia, respuesta tardía, cambio de cuenta y destino de las mutaciones. |
+| `UserRepositoryHttpTest.java:60-92` | Protección del perfil ante cambios de cuenta anteriores o posteriores al envío. |
+| `ChatRepositoryHttpTest.java:60-101` | El canal no transmite el token nuevo si cambia la cuenta durante la apertura. |
 
-En el chat familiar, `ChatView.java:191-194,538-547,615-619` aplica el mismo criterio para evitar borrar texto escrito después de iniciar el envío.
+**Límite relevante de la evidencia:** `ApiClientHttpTest` simula el cambio de servidor limpiando primero la sesión y cambiando después el servidor elegido, en las líneas 176-182. Es una prueba útil de esa condición, que el propio montaje garantiza. No demuestra que todos los recorridos de JavaFX la mantengan.
 
-No encuentro una reserva adicional que justifique bloquear por pérdida de borradores o transferencia de texto entre destinatarios.
+Asimismo, `AuthRepositoryTest` utiliza un cliente simulado para confirmar el cierre condicionado. No alcanza el posterior `Platform.runLater(this::showLogin)`.
 
-## 4. Recuento de mensajes sin leer
+Los dos límites explican por qué R271 es compatible con los resultados positivos aportados.
 
-En el chat familiar he comprobado estáticamente los siguientes criterios:
+## 5. Validación ejecutada
 
-| Condición | Resultado |
-|---|---|
-| Primera carga ordinaria | Excluida del contador |
-| Mensaje nuevo ajeno con el chat oculto | Se incorpora al contador |
-| Mensaje propio | Excluido cuando se conoce la identidad |
-| Identidad desconocida | Se conserva en `undecided` |
-| Consulta de identidad en curso | No inicia otra simultánea |
-| Fallo al resolver la identidad | Programa un reintento |
-| Edición o borrado | No se considera un mensaje nuevo |
-| Eliminación de un mensaje ya contado | Se retira mediante `forgetHiddenUnread()` |
-| Aviso repetido del mismo identificador conocido | No añade otra unidad |
-| Entrada efectiva en el chat | Limpia `unread` y `undecided` |
-| Historial posterior al vaciado | Corregido con la reserva R267 |
+Revisión exclusivamente de lectura.
 
-No he encontrado otro recorrido concluyente, dentro del código cambiado, que deje permanentemente el contador familiar sin posibilidad de bajar.
+- Comprobado el commit solicitado y el rango desde `d50196c98be84b53c01c9659f37d1678677b2f44`.
+- Comprobado que el árbol de escritorio disponible coincide con el commit revisado mediante `git diff --exit-code`. Resultado 0.
+- Comprobado que la revisión posterior de gobernanza no contiene cambios adicionales de escritorio.
+- `git diff --check` sobre el rango de escritorio. Resultado 0.
+- Contrastados los informes de ronda 1, la corrección, el código afectado, sus pruebas y el relevo.
+- Verificada la coincidencia del SHA-256 de `evidencia.json` y del archivo de evidencia registrado con la huella solicitada.
+- Contrastado el registro de pruebas aportado. La suma de sus 45 entradas da **310 pruebas, 1 omitida, 0 fallos y 0 errores**. La omisión corresponde a `TokenVaultTest`.
+- Revisado `scan.txt`. Declara cero hallazgos de Semgrep y tres coincidencias URI no verificadas de TruffleHog, sin bloqueantes.
+- Consultadas las tres colas de revisión con Node 24.24.0. Figuran pendientes Codex y Google Antigravity para esta tarea.
 
-El contador privado utiliza el mecanismo de avisos de `ChatRepository`, que ya existía. No atribuyo a esta tarea garantías adicionales sobre la entrega de esos avisos.
+La comprobación `--authorship` se intentó y no pudo terminar. El entorno rechazó la creación del directorio temporal `recetas-merge-tree-XXXXXX` con `EPERM`. No atribuyo un resultado favorable a esa comprobación.
 
-## 5. Cierre y actividad pendiente
+## 6. Validación no ejecutada
 
-La revisión distingue tres situaciones:
+- Maven, Gradle y compilación, conforme al encargo.
+- Recorridos JavaFX con ventanas reales y servidor simulado.
+- Reproducción dinámica de R271, R272 y R273. Los escenarios se deducen del flujo de control revisado.
+- Las 35 mutaciones comunicadas y su detección.
+- Semgrep y TruffleHog de nuevo.
+- Servidor real, instalador y plataformas móviles.
+- Comprobación automática `owasp-compliance-checker`, no disponible en esta sesión. Se ha aplicado revisión estática con `owasp-security` sobre autenticación, aislamiento, gestión de sesión y errores.
 
-- **Chat familiar oculto.** Conserva intencionadamente la conexión para contar mensajes.
-- **Conversación privada oculta.** Retira la suscripción, invalida la carga y detiene los reintentos. Permanece la reserva R270.
-- **Cierre definitivo.** `MainWindow.closeChats()` llama a los dos cierres definitivos. Se invalidan las cargas, se detienen los temporizadores correspondientes y se descartan los borradores.
+Los 230 recorridos de la ventana principal y los 68 de las vistas constan en el encargo. No dispongo de sus implementaciones para verificar independientemente qué intercalaciones ejercitan.
 
-`ChatLog.stopLoading()` y la identidad de cada consulta permiten rechazar respuestas de historial antiguas.
+No se han modificado archivos, creado commits ni lanzado subagentes.
 
-La afirmación de que después del cierre no queda absolutamente ninguna operación en marcha sería demasiado amplia. Los trabajos HTTP iniciados previamente no se cancelan físicamente por el mero hecho de invalidar sus respuestas.
+## 7. Decisión y pendientes
 
-## 6. Validación ejecutada
+**Antes de aprobar:** corregir R271 y aportar una regresión que cubra la navegación tardía durante otra autenticación. Actualizar la evidencia y mantener la garantía de `HANDOFF.md` únicamente cuando se cumpla también en ese recorrido.
 
-### Identidad del rango y evidencia
+**Aplazables:** R272 y R273. Se mantienen las reservas anteriores R267 a R270 para la tarea del menú lateral. No encuentro motivo en esta corrección para elevar su severidad.
 
-He comprobado directamente:
+**Revisiones pendientes:** resolución de R271 por el implementador, dictamen independiente de Google Antigravity y nueva revisión de Codex sobre la corrección y su evidencia.
 
-- El identificador completo del commit base.
-- El identificador completo del commit revisado.
-- El SHA-256 de `.superpowers/revision-52/evidencia.json`.
-- El SHA-256 del archivo de evidencia registrado en `docs/operations/validation/`.
-- La correspondencia del commit, la base y las 27 rutas de escritorio con el registro.
-- La ausencia de diferencias adicionales en escritorio entre el commit revisado y el árbol consultado.
-- `git diff --check` sobre el rango solicitado, con código de salida 0.
-
-El `HEAD` del worktree es `30ede3871c12e4e0c64c00b46e5da485260b0fbb`. Su diferencia respecto al commit revisado se limita al registro, el relevo y la incorporación de la evidencia.
-
-### Pruebas aportadas
-
-He sumado independientemente las 45 entradas individuales de `tests.txt`.
-
-| Resultado | Cantidad |
-|---|---:|
-| Pruebas contabilizadas | 294 |
-| Ejecutadas sin fallo | 293 |
-| Omitidas | 1 |
-| Fallos | 0 |
-| Errores | 0 |
-
-La omisión corresponde a `TokenVaultTest`.
-
-La evidencia JSON registra el perfil `desktop`, el comando de Maven, un código de salida 0 y una duración de 7.675 ms.
-
-He revisado el alcance de las pruebas modificadas, especialmente:
-
-- `ChatLogTest`, con 31 pruebas.
-- `ChatRepositoryHttpTest`.
-- `PrivateChatRepositoryHttpTest`.
-- `UserRepositoryHttpTest`.
-- `ApiClientHttpTest`.
-- `ServerConfigTest`.
-- `UserTextTest`.
-- `StylesTest`.
-
-`StylesTest.screensDoNotShowExceptionMessages()` elimina las excepciones anteriores para las tres pantallas pendientes. Comprueba textualmente la presencia de `.getMessage()` en los archivos examinados, con la excepción de `UserText.java`. Su alcance es el de una comprobación estática concreta.
-
-Las pruebas de `ChatLog` acreditan el comportamiento del registro aislado. No cubren por sí solas el orden completo de las continuaciones de JavaFX, el estado de visibilidad y los temporizadores de las vistas.
-
-### Escaneo aportado
-
-`scan.txt` informa de:
-
-- Semgrep con cero hallazgos.
-- TruffleHog con tres coincidencias sin verificar sobre direcciones de ejemplo.
-- Cero hallazgos bloqueantes.
-
-He leído el resultado aportado. No he repetido el escaneo ni emito una certificación independiente de cumplimiento OWASP.
-
-### Gobernanza
-
-He consultado las tres colas con Node `v24.24.0`.
-
-El registro mantiene la tarea en `VALIDADA`, con las revisiones de Codex y Google Antigravity pendientes.
-
-El validador `--authorship` no pudo terminar. El entorno rechazó la creación de su directorio temporal mediante `EPERM` en `mkdtemp`.
-
-**No declaro superada esa comprobación.** El impedimento observado pertenece al entorno de solo lectura y no constituye evidencia de un defecto del registro.
-
-## 7. Validación no ejecutada
-
-| Comprobación | Estado |
-|---|---|
-| Maven y compilación del escritorio | No ejecutados por instrucción expresa |
-| Gradle | No ejecutado por instrucción expresa |
-| Ventana principal JavaFX, 204 comprobaciones | Resultado comunicado, sin reproducción independiente |
-| Vistas de miembros y chats, 68 comprobaciones | Resultado comunicado, sin reproducción independiente |
-| 300.000 secuencias aleatorias de `ChatLog` | Resultado comunicado, sin reproducción independiente |
-| 21 errores introducidos deliberadamente | Resultado comunicado, sin reproducción independiente |
-| Servidor real | No probado |
-| Instalador | No probado |
-| Semgrep y TruffleHog | Informes consultados, sin nueva ejecución |
-| Validador de autoría | Intentado, bloqueado por `EPERM` |
-| Gate de integración | No ejecutado |
-
-Los hallazgos R267 a R270 proceden del seguimiento estático de las ramas y del orden de las operaciones asíncronas. No afirmo haberlos reproducido mediante ejecución.
-
-No he modificado archivos, realizado commits ni lanzado subagentes.
-
-## 8. Decisión y pendientes
-
-| Hallazgo | Severidad | Decisión |
-|---|---|---|
-| R267 — Mensaje visto que vuelve a contar tras vaciar | Media | Aplazable |
-| R268 — Transición de Ajustes que cancela la navegación | Media | Aplazable |
-| R269 — Reintentos de historial adelantados | Baja | Aplazable |
-| R270 — Reconstrucción privada después de ocultar | Baja | Aplazable |
-
-**Bloqueantes de mi revisión: ninguno.**
-
-Priorizaría R267 y R268 en una tarea posterior, incorporando pruebas reproducibles que controlen expresamente el orden de las respuestas y las animaciones.
-
-**Revisiones pendientes**
-
-- Claude Code debe registrar este dictamen de Codex para la ronda 1.
-- Google Antigravity debe emitir su revisión independiente del rango completo, incluido el dictamen expreso sobre cuenta, familia, renovación del token y persistencia tardía del rol.
-
-> **[Agente: Codex | Modelo: GPT-6 | Esfuerzo: DESCONOCIDO | Nivel: H]**
-
-**Cierre.** Dictamen favorable con reservas para el ámbito asignado a Codex. La aprobación global de la tarea H queda pendiente de la segunda revisión independiente y de las comprobaciones de gobernanza correspondientes. No autorizo ni realizo la integración en `main`.
+La revisión HTTP es favorable en sus escenarios individuales. La transición completa entre sesiones y servidores todavía requiere corrección.
