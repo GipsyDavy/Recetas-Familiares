@@ -33,7 +33,7 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
   - Bloqueantes: una lista de conversaciones pedida antes contaba los privados de otra familia que aún se estaban aclarando (R305); ahora no cuentan mientras se pregunta, y solo si la pregunta falla. El desplegable de familias que estuviera
     abierto al llegar otra lista seguía ofreciendo las antiguas (R306); ahora se cierra.
   - Los demás: una novedad no se da por vista hasta que su pantalla aparece (R307); el lector de pantalla dice cada fila de Perfil (H257) y no ofrece cambiar de familia cuando no hay otra (H258). R308 era del paquete de pruebas de la ronda.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `9b4afd3`:** suite del escritorio en verde (337 pruebas, 1 omitida), 630 comprobaciones con la ventana principal, 300 000 secuencias de los chats contra un servidor modelo, 171 de 171 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real, con un lector de pantalla ni en el instalador.
 - **Al sprint 6.2:** al salir, el escritorio no manda el token de renovación que exige el servidor, así que allí no se anula (R295, Alta), y cerrar la ventana durante «Cerrando sesión…» conserva la sesión (R296, Media). Ya era así en la
   versión publicada, y el 6.2 es la tarea que cambia el servidor.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
@@ -49,7 +49,7 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
     Como consecuencia, una nota abierta desde la búsqueda con la pantalla sin estrenar no se cierra al llegar la lista (`NotesView.refresh`).
   - **H259 (Baja), no ocurre:** con el desplegable de familias abierto, JavaFX lo cierra al poner otro menú y al salir. Comprobado con la ventana real; no se cambia el código.
   - **R310 (Baja), corregida:** `todo.sh`, el lanzador de los recorridos, falla si uno acaba mal, a medias o con menos comprobaciones de las previstas. No está en el repositorio.
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
