@@ -80,6 +80,7 @@ public class ChatRepository {
         unreadByConversation.clear();
         activeConversationId = null;
         sectionsWithUnseenActivity.clear();
+        lastOnlineUserIds.set(Set.of());
     }
 
     /** Snapshot inmutable de no-leidos por conversacion, para pintar la bandeja/badge. */

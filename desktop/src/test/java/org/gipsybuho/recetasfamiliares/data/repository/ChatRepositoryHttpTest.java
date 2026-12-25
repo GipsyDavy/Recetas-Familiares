@@ -130,13 +130,17 @@ class ChatRepositoryHttpTest {
             var fromServer = opened.poll(5, java.util.concurrent.TimeUnit.SECONDS);
             fromServer.send(frame("/topic/families/garcia/activity", "{\"section\":\"RECIPE\",\"actorUserId\":\"luis\"}"));
             assertEquals(java.util.Set.of("RECIPE"), activity.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+            fromServer.send(frame("/topic/families/garcia/presence", "{\"onlineUserIds\":[\"berta\"]}"));
+            fromServer.send(frame("/topic/families/garcia/chat", message("primero")));
+            assertEquals("primero", arrived.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(java.util.Set.of("berta"), repository.lastOnlineUserIds());
 
             session.setFamilyId("lopez");
             repository.resetPrivateChatState();
             fromServer.send(frame("/topic/families/garcia/activity", "{\"section\":\"NOTE\",\"actorUserId\":\"luis\"}"));
             fromServer.send(frame("/topic/users/ana/inbox", "{\"conversationId\":\"c-1\",\"senderUserId\":\"luis\"}"));
             fromServer.send(frame("/topic/families/garcia/presence", "{\"onlineUserIds\":[\"luis\"]}"));
-            fromServer.send(frame("/topic/families/garcia/chat", "{\"id\":\"ultimo\",\"familyId\":\"garcia\",\"authorUserId\":\"luis\",\"authorDisplayName\":\"Luis\",\"body\":\"Hola\",\"createdAt\":\"2026-12-25T10:00:00Z\"}"));
+            fromServer.send(frame("/topic/families/garcia/chat", message("ultimo")));
             assertEquals("ultimo", arrived.poll(5, java.util.concurrent.TimeUnit.SECONDS)); // los anteriores ya se han leído
 
             assertEquals(java.util.Set.of(), repository.sectionsWithUnseenActivity());
@@ -146,6 +150,11 @@ class ChatRepositoryHttpTest {
         } finally {
             socket.disconnect();
         }
+    }
+
+    private static String message(String id) {
+        return "{\"id\":\"" + id + "\",\"familyId\":\"garcia\",\"authorUserId\":\"luis\",\"authorDisplayName\":\"Luis\","
+                + "\"body\":\"Hola\",\"createdAt\":\"2026-12-25T10:00:00Z\"}";
     }
 
     private static String frame(String destination, String body) {

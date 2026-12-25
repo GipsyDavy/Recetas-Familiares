@@ -24,8 +24,11 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   o el diálogo se acepte más tarde. Los chats y los cambios de miembros, además, en la familia de entonces. Si esa persona ya ha salido, la petición falla sin enviarse.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
+- **Al salir:** desde que se pulsa «Cerrar sesión» se retiran la pantalla y el menú, y se cierran los diálogos, el modo cocina y los avisos, sin aceptar nada de lo que tuvieran; mientras contesta el servidor se lee «Cerrando sesión…».
+  Lo mismo pasa al acabar de borrar la cuenta y al cambiar de servidor. Nada de lo que llegue después rehace la ventana ni abre otra. El aviso de versión nueva también se cierra: vuelve a salir al abrir la aplicación.
 - **De quién es cada pantalla:** los chats, las conversaciones, los miembros y el perfil son de la cuenta y la familia con que se crearon (`scope`), y no cambian. Al cambiar de familia, la pantalla anterior se retira en el acto, sin
-  fundido. Lo que llega por la conexión en tiempo real de otra cuenta o familia no cuenta en la de ahora. Si la aplicación tiene que cambiar sola de familia porque ya no se está en ella, espera a que se cierre el diálogo abierto.
+  fundido. Lo que llega por la conexión en tiempo real de otra cuenta o familia no cuenta en la de ahora. Si la aplicación tiene que cambiar sola de familia porque ya no se está en ella, espera a que se cierre el diálogo abierto
+  y usa la lista de familias que ya tenía, sin volver a pedirla.
 - **Cambio de rol:** con la misma cuenta y familia no se rehace la ventana, así que no se pierde lo que se estaba escribiendo.
 - **Fotos de recetas:** se puede elegir WebP y se envía con su tipo.
 - **Antecedentes.** Este trabajo se hizo en una rama local, `fix/escritorio-chats-y-miembros`, que no se ha subido. Tuvo tres tareas seguidas: `fix-2026-12-23-escritorio-chats-miembros`,
@@ -35,7 +38,8 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `607c785`:** suite del escritorio en verde (316 pruebas, 1 omitida), 382 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 80 de 80 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
+- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado antes sobre `607c785`, ronda 2:** suite del escritorio en verde (316 pruebas, 1 omitida), 382 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 80 de 80 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `6f6462f`, ronda 1:** suite del escritorio en verde (313 pruebas, 1 omitida), 324 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 69 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `7e51daa`, ronda 3 de la tarea anterior:** 312 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 328 comprobaciones con ventanas reales contra servidores simulados (260 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez y las salidas tardías con tres servidores; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 50 de 50 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `0b98032`, ronda 2:** 310 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 298 comprobaciones con ventanas reales contra un servidor simulado (230 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 35 de 35 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
@@ -62,7 +66,13 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
 - **Identificadores de los commits:** tres mensajes de esta rama, que no se había subido, tenían mal separadas las etiquetas `Task` y `Agent` y el validador los rechazaba. Se han rehecho solo esos mensajes y, por la cadena, los
   identificadores siguientes; el código y los informes son los mismos. Los informes y este relevo citan los originales: `0b98032` es ahora `6c3df3d`; `7e51daa`, `be29732`; y `6f6462f`, `85d4ef2`. La rama local
   `respaldo/escritorio-chats-etiquetas` guarda la historia original.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 2 de esta tarea, sobre `607c785`:** los dos dan por cerrados los hallazgos anteriores. Antigravity aprueba con reservas (H246). Codex pide cambios: si se pulsaba «Cerrar sesión» y el servidor tardaba, se podía
+  abrir «Editar miembro», y el diálogo se quedaba encima de la entrada con el nombre y el correo de esa persona (R285). Se corrige, y también lo aplazable: quién estaba en línea se olvida al cambiar de familia (R286, el mismo que
+  H246), si falla la red al cerrar un formulario la ventana ya no se queda en una familia que no es suya (R287) y la búsqueda de actualizaciones no abre su aviso tras salir (R288).
+  Aplazado a la tarea del menú lateral, que rehace esa bandeja: el contador de mensajes privados suma los de otras familias de la misma persona (R289, era así antes).
+- **Encontrado por Claude Code al buscar casos parecidos:** el modo cocina y el aviso de caducidades se quedaban abiertos al salir; con la salida en marcha, las familias o el rol que llegaban tarde rehacían la ventana o abrían Ajustes; y
+  sincronizar justo antes de salir abría el aviso de caducidades.
+- **Siguiente paso:** validar y pedir la ronda 3 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

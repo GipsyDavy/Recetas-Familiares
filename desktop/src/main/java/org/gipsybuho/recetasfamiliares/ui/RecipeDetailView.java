@@ -921,7 +921,8 @@ public class RecipeDetailView extends StackPane {
                 var ingredients = context.getRecipeRepository().loadIngredients(recipe.id());
                 var steps = context.getRecipeRepository().loadSteps(recipe.id());
                 Platform.runLater(() -> {
-                    if (currentRecipe == null || !recipe.id().equals(currentRecipe.id())) return;
+                    // Fuera de la ventana ya no hay nadie editando: se ha salido o cambiado de pantalla.
+                    if (getScene() == null || currentRecipe == null || !recipe.id().equals(currentRecipe.id())) return;
                     say(null);
                     var dialog = RecipeFormDialog.forEdit(
                             getScene().getWindow(), context,

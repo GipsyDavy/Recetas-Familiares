@@ -150,7 +150,7 @@ public class MainWindow {
 
     // ── Login ────────────────────────────────────────────────────────────────
 
-    /** Al acabar de salir o de borrar la cuenta. Puede tardar: si la ventana ya no es la de entonces, no hay nada que mostrar. */
+    /** Al acabar de borrar la cuenta. Puede tardar: si la ventana ya no es la de entonces, no hay nada que mostrar. */
     private void showLoginFrom(Object from) {
         if (visit == from) {
             showLogin();
@@ -161,6 +161,7 @@ public class MainWindow {
         visit = null;
         statusBar.setText("");
         closeViews();
+        closeOtherWindows();
         context.clearFamilyScopedCaches();
         LoginView loginView = new LoginView(context, () -> {
             showMain();
@@ -277,7 +278,7 @@ public class MainWindow {
             FamilyRole after = context.getSession().getFamilyRole();
             if (!Objects.equals(before, after)) {
                 Platform.runLater(() -> {
-                    if (chatView != asking || !context.getSession().isCurrent(scope)) {
+                    if (visit == null || chatView != asking || !context.getSession().isCurrent(scope)) {
                         return;
                     }
                     if (Objects.equals(familyId, context.getSession().getFamilyId())) {
@@ -432,7 +433,6 @@ public class MainWindow {
 
     private void loadFamilyChoices(ComboBox<FamilyChoice> selector, Label status) {
         AppSession.Scope scope = context.getSession().scope();
-        String activeFamilyId = scope.familyId();
         Thread.ofVirtual().start(() -> {
             try {
                 var families = context.getFamilyRepository().loadMyFamilies();
@@ -440,37 +440,7 @@ public class MainWindow {
                 for (var family : families) {
                     choices.add(new FamilyChoice(family.id(), family.name(), family.role()));
                 }
-                Platform.runLater(() -> {
-                    if (familySelector != selector) return;
-                    if (!context.getSession().isCurrent(scope)) {
-                        selector.setPromptText("Sin sesión");
-                        status.setText(UserText.SESSION_OVER);
-                        selector.setDisable(true);
-                        return;
-                    }
-                    FamilyChoice active = choices.stream()
-                            .filter(choice -> Objects.equals(choice.id(), activeFamilyId))
-                            .findFirst()
-                            .orElse(choices.isEmpty() ? null : choices.get(0));
-                    boolean changes = active != null && !Objects.equals(active.id(), context.getSession().getFamilyId());
-                    if (changes && afterDialog(this::reloadFamilyChoices)) {
-                        return;
-                    }
-                    updatingFamilySelector = true;
-                    selector.getItems().setAll(choices);
-                    if (active != null) {
-                        selector.getSelectionModel().select(active);
-                        status.setText(roleText(active.role()));
-                    } else {
-                        status.setText("Sin familias disponibles.");
-                    }
-                    selector.setDisable(choices.size() < 2);
-                    updatingFamilySelector = false;
-
-                    if (changes) {
-                        switchActiveFamily(active);
-                    }
-                });
+                Platform.runLater(() -> showFamilyChoices(selector, status, scope, choices));
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     if (familySelector != selector) return;
@@ -482,6 +452,39 @@ public class MainWindow {
                 });
             }
         });
+    }
+
+    private void showFamilyChoices(ComboBox<FamilyChoice> selector, Label status, AppSession.Scope scope,
+                                   List<FamilyChoice> choices) {
+        if (visit == null || familySelector != selector) return;
+        if (!context.getSession().isCurrent(scope)) {
+            selector.setPromptText("Sin sesión");
+            status.setText(UserText.SESSION_OVER);
+            selector.setDisable(true);
+            return;
+        }
+        FamilyChoice active = choices.stream()
+                .filter(choice -> Objects.equals(choice.id(), scope.familyId()))
+                .findFirst()
+                .orElse(choices.isEmpty() ? null : choices.get(0));
+        boolean changes = active != null && !Objects.equals(active.id(), context.getSession().getFamilyId());
+        if (changes && afterDialog(() -> showFamilyChoices(selector, status, scope, choices))) {
+            return;
+        }
+        updatingFamilySelector = true;
+        selector.getItems().setAll(choices);
+        if (active != null) {
+            selector.getSelectionModel().select(active);
+            status.setText(roleText(active.role()));
+        } else {
+            status.setText("Sin familias disponibles.");
+        }
+        selector.setDisable(choices.size() < 2);
+        updatingFamilySelector = false;
+
+        if (changes) {
+            switchActiveFamily(active);
+        }
     }
 
     /** Lo que se escribe en un diálogo es para la familia de antes: si hay uno abierto, el cambio espera a que se cierre. */
@@ -529,6 +532,15 @@ public class MainWindow {
         }
         if (profileView != null) {
             profileView.shutdown();
+        }
+    }
+
+    /** Diálogos, modo cocina y avisos enseñan datos de quien estaba. Cerrados así no aceptan nada. */
+    private void closeOtherWindows() {
+        for (Window window : List.copyOf(Window.getWindows())) {
+            if (window != stage) {
+                window.hide();
+            }
         }
     }
 
@@ -744,7 +756,7 @@ public class MainWindow {
     /** Lo que se deja en cola para la ventana puede ejecutarse cuando ya es de otra familia o de otra persona. */
     private void runIfStill(AppSession.Scope scope, Runnable change) {
         Platform.runLater(() -> {
-            if (scope.equals(context.getSession().scope())) {
+            if (visit != null && scope.equals(context.getSession().scope())) {
                 change.run();
             }
         });
@@ -809,10 +821,11 @@ public class MainWindow {
     // ── Sync ─────────────────────────────────────────────────────────────────
 
     private void triggerInitialSync() {
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 context.getSyncRepository().pull();
-                Platform.runLater(() ->
+                runIfStill(scope, () ->
                     ExpiryNotificationService.showIfNeeded(
                         context.getStockRepository().getCache().getItems(), stage));
             } catch (Exception ignored) {
@@ -823,10 +836,11 @@ public class MainWindow {
 
     private void triggerSync() {
         Object mine = visit;
+        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 context.getSyncRepository().pull();
-                Platform.runLater(() -> {
+                runIfStill(scope, () -> {
                     if (root.getCenter() instanceof DashboardView) dashboardView.refresh();
                     else if (root.getCenter() instanceof RecipeListView) recipeListView.refresh();
                     else if (root.getCenter() instanceof StockView) stockView.refresh();
@@ -906,13 +920,25 @@ public class MainWindow {
         button.setText(hasUnseenActivity ? baseText + "  ●" : baseText);
     }
 
+    /** El servidor puede tardar en contestar: desde que se pulsa no queda a mano nada de quien sale. */
     private void doLogout() {
         AppSession.Scope scope = context.getSession().scope();
-        Object mine = visit;
+        Label wait = new Label("Cerrando sesión…");
+        wait.getStyleClass().add("view-header");
+        Node leaving = new StackPane(wait);
+        visit = null;
+        statusBar.setText("");
         closeViews();
+        closeOtherWindows();
+        root.setLeft(null);
+        setCenterNow(leaving);
         Thread.ofVirtual().start(() -> {
             context.getAuthRepository().logout(scope);
-            Platform.runLater(() -> showLoginFrom(mine));
+            Platform.runLater(() -> {
+                if (root.getCenter() == leaving) {
+                    showLogin();
+                }
+            });
         });
     }
 
@@ -1535,11 +1561,9 @@ public class MainWindow {
         updateBtn.setOnAction(e -> {
             updateBtn.setDisable(true);
             Object mine = visit;
-            UpdateNotificationService.checkNow(context, stage, message -> {
+            UpdateNotificationService.checkNow(context, stage, () -> visit == mine, message -> {
                 updateStatus.setText(message);
-                if (visit == mine) {
-                    setStatus(message);
-                }
+                setStatus(message);
                 if (!message.startsWith("Buscando")) {
                     updateBtn.setDisable(false);
                 }
