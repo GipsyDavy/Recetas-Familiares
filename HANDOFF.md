@@ -29,7 +29,7 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `0b98032`:** 310 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 298 comprobaciones con ventanas reales contra un servidor simulado (230 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 35 de 35 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `8fa8746`, ronda 1:** 294 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 204 recorridos con la ventana principal real y 68 con las vistas, contra un servidor simulado; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 21 de 21 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
 - **Residuos:** vaciar un chat desde otro dispositivo no lo vacía aquí hasta volver a abrirlo. El guardado de recetas del escritorio sigue sin ser de una sola vez. Las fotos de una receta
   no renuevan el token: si caduca justo entonces, fallan y hay que repetir. Era así antes.
@@ -38,7 +38,7 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   puede dejar a la vista Ajustes (R268), un aviso adelanta el reintento de una carga fallida (R269) y una conversación oculta puede pintar mensajes en segundo plano (R270).
   Antigravity pide cambios: el rol podía llegar de otra familia o de otra persona (H230), lo empezado sin sesión o al salir podía usar la cuenta siguiente (H231), al cambiar de servidor el token podía llegar al nuevo
   (H232) y este relevo prometía más de lo que hacía el código (H235). También señaló H233, H234, H236 y H237. Se corrigen todos, más un caso que encontró Claude Code: las fotos de recetas leían el token por su cuenta.
-- **Siguiente paso:** validar y pedir la ronda 2 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

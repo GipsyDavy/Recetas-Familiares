@@ -1,6 +1,6 @@
 {
-  "commit": "8fa87466953dad94f1efdefc56af57cd8f86f7a0",
-  "ran_at": "2026-12-24T03:45:34.193Z",
+  "commit": "0b98032871f4a075299d86a1a33c28d0bbc0fe0a",
+  "ran_at": "2026-12-25T08:14:43.757Z",
   "scope": {
     "base_commit": "d50196c98be84b53c01c9659f37d1678677b2f44",
     "owned_paths": [
@@ -8,6 +8,7 @@
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContext.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/ServerConfig.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/AuthRepository.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/FamilyRepository.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepository.java",
@@ -24,9 +25,15 @@
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLog.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/UserText.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/ApiClientHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/AppSessionTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/AuthRepositoryTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/ServerConfigTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FamilyRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/NoteRepositoryHttpTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/StockRepositoryHttpTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/UserRepositoryHttpTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/StylesTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLogTest.java",
@@ -39,7 +46,7 @@
       "profile": "desktop",
       "command": "mvn -B -f desktop/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 7675
+      "duration_ms": 9802
     }
   ]
 }
