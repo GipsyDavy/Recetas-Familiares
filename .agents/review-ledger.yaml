@@ -1068,7 +1068,7 @@ tasks:
     base_commit: "d50196c98be84b53c01c9659f37d1678677b2f44"
     validated_commit: "6bc5fb92bd616c162f39007b12618c789cb33345"
     evidence_sha256: "6974e6ef6aa39a496efb8edb8df48ab030026c9b492c922e7f8e61086c998f75"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ApiClient.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContext.java"
@@ -1107,15 +1107,13 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en las correcciones a su ronda 3 de fix-2026-12-24-escritorio-chats-y-familia: qué se puede abrir mientras se entra, a quién pertenece cada salida, transición y aviso, y qué se dice al caducar la sesión"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "6bc5fb92bd616c162f39007b12618c789cb33345"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: un archivo fuera del alcance registrado (R290), un Alta (R291, una respuesta ilegible al salir deja la ventana sin salida) y dos aplazables (R292 y R293). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: textos que ve la familia, aislamiento entre personas, familias y servidores al entrar, salir, caducar y cambiar, y coherencia con el relevo"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "6bc5fb92bd616c162f39007b12618c789cb33345"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: un diálogo de copiar receta que se abre tarde con datos de quien salió (H247), el mismo archivo fuera del alcance (H248) y un aplazable (H249, el mismo que R291). Decide el usuario"
