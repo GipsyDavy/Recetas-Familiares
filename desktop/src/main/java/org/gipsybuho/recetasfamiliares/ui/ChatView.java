@@ -112,11 +112,14 @@ public class ChatView extends VBox {
     /** Cambia con cada letra: solo se vacía el campo si nadie ha escrito desde que se envió. */
     private Object draft = new Object();
 
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
+
     public ChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
-        AppSession.Scope mine = context.getSession().scope();
+        this.scope = context.getSession().scope();
         this.onStatus = text -> { // lo que acaba tras salir o cambiar de familia ya no se cuenta; que la sesión ha caducado, sí
-            if (!closed && (context.getSession().isCurrent(mine) || !context.getSession().isLoggedIn())) {
+            if (!closed && (context.getSession().isCurrent(scope) || !context.getSession().isLoggedIn())) {
                 onStatus.accept(text);
             }
         };
@@ -369,7 +372,6 @@ public class ChatView extends VBox {
             afterReady.run();
             return;
         }
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             String resolved = null;
             try {
@@ -403,7 +405,6 @@ public class ChatView extends VBox {
         }
         retry.stop();
         statusLabel.setText("Cargando...");
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatHistory page =
@@ -434,7 +435,7 @@ public class ChatView extends VBox {
                         return;
                     }
                     statusLabel.setText("No se ha podido cargar el chat");
-                    String reason = UserText.error(ex);
+                    String reason = UserText.error(ex, context.getSession().isLoggedIn());
                     if (log.isNewFailure(reason)) {
                         onStatus.accept("No se ha podido cargar el chat. " + reason);
                     }
@@ -460,7 +461,6 @@ public class ChatView extends VBox {
         }
         loadOlderBtn.setDisable(true);
         final String before = nextBefore;
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatHistory page =
@@ -539,7 +539,6 @@ public class ChatView extends VBox {
         }
         Object history = log.history();
         Object sent = draft;
-        AppSession.Scope scope = context.getSession().scope();
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
@@ -571,7 +570,6 @@ public class ChatView extends VBox {
         if (sending || closed) {
             return;
         }
-        AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
         Object sent = draft;
         String caption = input.getText() == null ? "" : input.getText().trim();
         if (caption.length() > ChatRepository.MAX_BODY_LENGTH) {
@@ -662,7 +660,6 @@ public class ChatView extends VBox {
             return; // con el diálogo abierto ha cambiado la familia
         }
         onStatus.accept("Guardando mensaje...");
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().edit(scope, message.id(), body);
@@ -705,7 +702,6 @@ public class ChatView extends VBox {
             return;
         }
         onStatus.accept("Eliminando mensaje...");
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().delete(scope, message.id());
@@ -730,7 +726,6 @@ public class ChatView extends VBox {
 
     private void exportChat() {
         onStatus.accept("Exportando chat...");
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatExport export = context.getChatRepository().export(scope);
@@ -792,7 +787,6 @@ public class ChatView extends VBox {
             return; // vaciaría el chat de la otra familia
         }
         onStatus.accept("Borrando chat...");
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 context.getChatRepository().clear(scope);

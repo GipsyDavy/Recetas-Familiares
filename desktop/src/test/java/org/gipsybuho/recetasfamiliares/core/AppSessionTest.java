@@ -117,6 +117,27 @@ class AppSessionTest {
     }
 
     @Test
+    void cambiarDeFamiliaSoloValeParaQuienLoPidio() {
+        AppSession session = new AppSession(prefs);
+        session.setTokens("token-ana", "refresh-ana");
+        session.setFamilyId("garcia");
+        AppSession.Scope ana = session.scope();
+
+        session.clear();
+        assertFalse(session.switchFamily(ana, "lopez", FamilyRole.OWNER));
+        assertNull(session.getFamilyId());
+
+        session.setTokens("token-berta", "refresh-berta");
+        session.setFamilyId("ruiz");
+        assertFalse(session.switchFamily(ana, "lopez", FamilyRole.OWNER));
+        assertEquals("ruiz", session.getFamilyId());
+
+        assertTrue(session.switchFamily(session.scope(), "lopez", FamilyRole.OWNER));
+        assertEquals("lopez", session.getFamilyId());
+        assertEquals(FamilyRole.OWNER, session.getFamilyRole());
+    }
+
+    @Test
     void lastSyncTimeQuedaAisladoPorFamiliaActiva() {
         AppSession session = new AppSession(prefs);
 

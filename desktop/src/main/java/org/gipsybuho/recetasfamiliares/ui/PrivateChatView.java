@@ -102,8 +102,12 @@ public class PrivateChatView extends VBox {
 
     private record Draft(String text, Object id) {}
 
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
+
     public PrivateChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
+        this.scope = context.getSession().scope();
         this.onStatus = onStatus;
         this.myUserId = context.getSession().getUserId();
         build();
@@ -296,7 +300,6 @@ public class PrivateChatView extends VBox {
             return;
         }
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         retry.stop();
         statusLabel.setText("Cargando...");
         Thread.ofVirtual().start(() -> {
@@ -324,7 +327,7 @@ public class PrivateChatView extends VBox {
                         return;
                     }
                     statusLabel.setText("No se ha podido cargar el chat");
-                    String reason = UserText.error(ex);
+                    String reason = UserText.error(ex, context.getSession().isLoggedIn());
                     if (log.isNewFailure(reason)) {
                         onStatus.accept("No se ha podido cargar la conversación. " + reason);
                     }
@@ -349,7 +352,6 @@ public class PrivateChatView extends VBox {
             return;
         }
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         loadOlderBtn.setDisable(true);
         final String before = nextBefore;
         Thread.ofVirtual().start(() -> {
@@ -418,7 +420,6 @@ public class PrivateChatView extends VBox {
             return;
         }
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         Object sent = draft;
         Object history = log.history();
         setSending(true);
@@ -456,7 +457,6 @@ public class PrivateChatView extends VBox {
             return;
         }
         String targetConversation = conversationId; // con el diálogo abierto puede cerrarse
-        AppSession.Scope scope = context.getSession().scope();
         Object sent = draft;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Enviar imagen");
@@ -535,7 +535,6 @@ public class PrivateChatView extends VBox {
         }
         onStatus.accept("Guardando mensaje...");
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 PrivateChatDtos.PrivateMessage updated =
@@ -579,7 +578,6 @@ public class PrivateChatView extends VBox {
         }
         onStatus.accept("Eliminando mensaje...");
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 PrivateChatDtos.PrivateMessage updated = privateChatRepository().delete(scope, targetConversation, message.id());
@@ -607,7 +605,6 @@ public class PrivateChatView extends VBox {
         }
         onStatus.accept("Exportando conversación...");
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 PrivateChatDtos.PrivateMessageExport export = privateChatRepository().export(scope, targetConversation);
@@ -672,7 +669,6 @@ public class PrivateChatView extends VBox {
             return;
         }
         String targetConversation = conversationId;
-        AppSession.Scope scope = context.getSession().scope();
         onStatus.accept("Borrando conversación...");
         Thread.ofVirtual().start(() -> {
             try {

@@ -57,18 +57,21 @@ public class ProfileView extends ScrollPane {
     private int avatarLoadGeneration = 0;
     private boolean closed = false;
 
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
+
     public ProfileView(AppContext context, Stage stage, Runnable onUserInfoChanged,
                        java.util.function.Consumer<String> onStatus, Runnable onAccountDeleted) {
         this.context = context;
         this.stage = stage;
-        AppSession.Scope mine = context.getSession().scope();
+        this.scope = context.getSession().scope();
         this.onUserInfoChanged = () -> { // lo que acaba tras salir no cambia ni cuenta nada a la persona siguiente
-            if (context.getSession().isCurrent(mine)) {
+            if (context.getSession().isCurrent(scope)) {
                 onUserInfoChanged.run();
             }
         };
         this.onStatus = text -> { // que la sesión ha caducado sí se cuenta, mientras se siga viendo esta ventana
-            if (!closed && (context.getSession().isCurrent(mine) || !context.getSession().isLoggedIn())) {
+            if (!closed && (context.getSession().isCurrent(scope) || !context.getSession().isLoggedIn())) {
                 onStatus.accept(text);
             }
         };
@@ -209,7 +212,6 @@ public class ProfileView extends ScrollPane {
         verificationLabel.setText("Comprobando tu correo…");
         verificationActions.setVisible(false);
         verificationActions.setManaged(false);
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 var me = context.getUserRepository().fetchMe(scope);
@@ -313,10 +315,9 @@ public class ProfileView extends ScrollPane {
         Thread.ofVirtual().start(() -> {
             try {
                 FamilyDtos.FamilyResponse[] families = context.getFamilyRepository().loadMyFamilies();
-                String sessionFamilyId = context.getSession().getFamilyId();
                 FamilyDtos.FamilyResponse match = null;
                 for (FamilyDtos.FamilyResponse family : families) {
-                    if (family.id() != null && family.id().equals(sessionFamilyId)) {
+                    if (family.id() != null && family.id().equals(scope.familyId())) {
                         match = family;
                         break;
                     }
@@ -339,8 +340,8 @@ public class ProfileView extends ScrollPane {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     familyLabel.setText("Familia no disponible sin conexión");
-                    loadFamilyStats(context.getSession().getFamilyId());
-                    loadRecipeRanking(context.getSession().getFamilyId());
+                    loadFamilyStats(scope.familyId());
+                    loadRecipeRanking(scope.familyId());
                 });
             }
         });
@@ -381,11 +382,11 @@ public class ProfileView extends ScrollPane {
     }
 
     private void chooseAndUploadFamilyAvatar() {
-        AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
-        if (scope.familyId() == null) {
-            if (!context.getSession().isLoggedIn()) onStatus.accept(UserText.SESSION_OVER);
+        if (!context.getSession().isCurrent(scope)) {
+            onStatus.accept(UserText.SESSION_OVER);
             return;
         }
+        if (scope.familyId() == null) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Seleccionar imagen del grupo familiar");
         chooser.getExtensionFilters().add(
@@ -531,7 +532,6 @@ public class ProfileView extends ScrollPane {
     // ── Acciones ──────────────────────────────────────────────────────────────
 
     private void chooseAndUploadAvatar() {
-        AppSession.Scope scope = context.getSession().scope();
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Seleccionar foto de perfil");
         chooser.getExtensionFilters().add(
@@ -619,7 +619,6 @@ public class ProfileView extends ScrollPane {
     }
 
     private void confirmDeleteAccount() {
-        AppSession.Scope scope = context.getSession().scope();
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Eliminar cuenta");
         dialog.initOwner(stage);
@@ -664,7 +663,6 @@ public class ProfileView extends ScrollPane {
     }
 
     private void editDisplayName() {
-        AppSession.Scope scope = context.getSession().scope();
         String current = context.getSession().getDisplayName();
         TextInputDialog dialog = new TextInputDialog(current != null ? current : "");
         dialog.setTitle("Editar nombre");

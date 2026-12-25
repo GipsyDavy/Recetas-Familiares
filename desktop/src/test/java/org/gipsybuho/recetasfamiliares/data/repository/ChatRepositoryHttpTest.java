@@ -100,6 +100,58 @@ class ChatRepositoryHttpTest {
         }
     }
 
+    /** La conexión de la familia anterior puede traer algo más antes de cerrarse. */
+    @Test
+    void loQueLlegaDeLaFamiliaAnteriorNoCuentaEnLaDeAhora() throws Exception {
+        session.setUserId("ana");
+        var opened = new java.util.concurrent.LinkedBlockingQueue<okhttp3.WebSocket>();
+        server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                return new MockResponse().withWebSocketUpgrade(new okhttp3.WebSocketListener() {
+                    @Override
+                    public void onOpen(okhttp3.WebSocket socket, okhttp3.Response response) {
+                        opened.add(socket);
+                    }
+
+                    @Override
+                    public void onClosing(okhttp3.WebSocket socket, int code, String reason) {
+                        socket.close(1000, null);
+                    }
+                });
+            }
+        });
+        var arrived = new java.util.concurrent.LinkedBlockingQueue<String>();
+        var activity = new java.util.concurrent.LinkedBlockingQueue<java.util.Set<String>>();
+        repository.setActivityListener(activity::add);
+
+        var socket = repository.openRealtime(message -> arrived.add(message.id()), connected -> {});
+        try {
+            var fromServer = opened.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            fromServer.send(frame("/topic/families/garcia/activity", "{\"section\":\"RECIPE\",\"actorUserId\":\"luis\"}"));
+            assertEquals(java.util.Set.of("RECIPE"), activity.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            session.setFamilyId("lopez");
+            repository.resetPrivateChatState();
+            fromServer.send(frame("/topic/families/garcia/activity", "{\"section\":\"NOTE\",\"actorUserId\":\"luis\"}"));
+            fromServer.send(frame("/topic/users/ana/inbox", "{\"conversationId\":\"c-1\",\"senderUserId\":\"luis\"}"));
+            fromServer.send(frame("/topic/families/garcia/presence", "{\"onlineUserIds\":[\"luis\"]}"));
+            fromServer.send(frame("/topic/families/garcia/chat", "{\"id\":\"ultimo\",\"familyId\":\"garcia\",\"authorUserId\":\"luis\",\"authorDisplayName\":\"Luis\",\"body\":\"Hola\",\"createdAt\":\"2026-12-25T10:00:00Z\"}"));
+            assertEquals("ultimo", arrived.poll(5, java.util.concurrent.TimeUnit.SECONDS)); // los anteriores ya se han leído
+
+            assertEquals(java.util.Set.of(), repository.sectionsWithUnseenActivity());
+            assertEquals(java.util.Map.of(), repository.unreadByConversation());
+            assertEquals(java.util.Set.of(), repository.lastOnlineUserIds());
+            assertTrue(activity.isEmpty(), activity::toString);
+        } finally {
+            socket.disconnect();
+        }
+    }
+
+    private static String frame(String destination, String body) {
+        return "MESSAGE\ndestination:" + destination + "\n\n" + body + "\0";
+    }
+
     @Test
     void loEscritoParaUnaFamiliaNoSaleHaciaOtra(@TempDir Path folder) throws Exception {
         File photo = Files.write(folder.resolve("foto.png"), new byte[]{1, 2, 3}).toFile();

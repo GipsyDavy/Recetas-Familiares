@@ -42,8 +42,12 @@ public class ConversationsView extends ScrollPane {
     private PrivateChatDtos.PrivateConversation current;
     private boolean markingRow = false;
 
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
+
     public ConversationsView(AppContext context, Runnable onSync) {
         this.context = context;
+        this.scope = context.getSession().scope();
         this.onSync = onSync;
         this.detailView = new PrivateChatView(context, this::setStatus);
         build();
@@ -94,7 +98,6 @@ public class ConversationsView extends ScrollPane {
     private void loadList() {
         Object asked = new Object();
         listAsked = asked;
-        AppSession.Scope scope = context.getSession().scope();
         statusLabel.setText("Cargando...");
         Thread.ofVirtual().start(() -> {
             try {
@@ -148,7 +151,6 @@ public class ConversationsView extends ScrollPane {
         leaveCurrent("Abriendo la conversación...");
         Object asked = new Object();
         opening = asked;
-        AppSession.Scope scope = context.getSession().scope();
         Thread.ofVirtual().start(() -> {
             try {
                 var conversation = context.getPrivateChatRepository().createOrGetConversation(scope, otherUserId);

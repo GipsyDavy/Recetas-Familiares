@@ -76,7 +76,7 @@ public class ChatRepository {
      * familia: sin esto, el contador de un usuario/familia anterior sobrevive en este
      * singleton y se mezcla con el del siguiente en un PC compartido.
      */
-    public void resetPrivateChatState() {
+    public synchronized void resetPrivateChatState() {
         unreadByConversation.clear();
         activeConversationId = null;
         sectionsWithUnseenActivity.clear();
@@ -251,6 +251,13 @@ public class ChatRepository {
         return api.as(scope).get("api/v1/families/" + scope.requireFamily() + "/chat/export", ChatDtos.ChatExport.class);
     }
 
+    /** Lo que aún llega por la conexión de otra cuenta o familia no cuenta en la de ahora. */
+    private synchronized void whileIn(AppSession.Scope who, Runnable change) {
+        if (who.equals(session.scope())) {
+            change.run();
+        }
+    }
+
     /**
      * Abre la conexion en tiempo real. Devuelve el socket para que el llamador
      * lo cierre al salir del chat. Null si no hay familia en sesion.
@@ -272,10 +279,10 @@ public class ChatRepository {
                 gson,
                 onMessage,
                 onConnectionChange,
-                this::handlePresenceUpdate,
-                this::handleInboxPing,
-                this::handlePrivateMessage,
-                this::handleActivityPing);
+                online -> whileIn(who, () -> handlePresenceUpdate(online)),
+                ping -> whileIn(who, () -> handleInboxPing(ping)),
+                message -> whileIn(who, () -> handlePrivateMessage(message)),
+                ping -> whileIn(who, () -> handleActivityPing(ping)));
         if (activeConversationId != null) {
             socket.subscribeConversation(activeConversationId); // se abrió antes de haber conexión
         }

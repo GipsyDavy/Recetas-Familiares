@@ -24,6 +24,8 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   o el diálogo se acepte más tarde. Los chats y los cambios de miembros, además, en la familia de entonces. Si esa persona ya ha salido, la petición falla sin enviarse.
 - **Lo que no cubre:** los demás repositorios (recetas, compra, notas, menú, despensa, favoritos y sincronización), las lecturas de familia (la lista de familias del selector, miembros, presencia, actividad, estadísticas y clasificación de recetas) y las imágenes
   usan la cuenta y la familia de cuando empieza la petición, no las de cuando se pidió en la pantalla.
+- **De quién es cada pantalla:** los chats, las conversaciones, los miembros y el perfil son de la cuenta y la familia con que se crearon (`scope`), y no cambian. Al cambiar de familia, la pantalla anterior se retira en el acto, sin
+  fundido. Lo que llega por la conexión en tiempo real de otra cuenta o familia no cuenta en la de ahora. Si la aplicación tiene que cambiar sola de familia porque ya no se está en ella, espera a que se cierre el diálogo abierto.
 - **Cambio de rol:** con la misma cuenta y familia no se rehace la ventana, así que no se pierde lo que se estaba escribiendo.
 - **Fotos de recetas:** se puede elegir WebP y se envía con su tipo.
 - **Antecedentes.** Este trabajo se hizo en una rama local, `fix/escritorio-chats-y-miembros`, que no se ha subido. Tuvo tres tareas seguidas: `fix-2026-12-23-escritorio-chats-miembros`,
@@ -33,7 +35,8 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   no se puede corregir con otro commit. Aquellas revisiones no cuentan para esta tarea: se piden las dos de nuevo, desde la ronda 1.
 - **Nuevo respecto a lo que aprobó Codex:** la unión con el perfil y los ajustes nuevos (PR #60) y la corrección de sus cuatro reservas: el rol de Miembros se actualiza (R263), lo que trae el historial tras vaciar
   cuenta como sin leer (R264), la lista de conversaciones se pide una vez (R265) y un cambio de rol solo rehace Ajustes si cambia quién administra (R266).
-- **Validado sobre `6f6462f`:** suite del escritorio en verde (313 pruebas, 1 omitida), 324 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 69 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
+- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado antes sobre `6f6462f`, ronda 1:** suite del escritorio en verde (313 pruebas, 1 omitida), 324 comprobaciones con la ventana principal y 68 con las vistas, 300 000 secuencias contra un servidor modelo, 69 errores a propósito detectados y escaneo sin bloqueantes. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `7e51daa`, ronda 3 de la tarea anterior:** 312 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 328 comprobaciones con ventanas reales contra servidores simulados (260 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez y las salidas tardías con tres servidores; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 50 de 50 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `0b98032`, ronda 2:** 310 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 298 comprobaciones con ventanas reales contra un servidor simulado (230 con la principal y 68 con las vistas), incluidos 25 cambios de servidor con seis hilos pidiendo a la vez; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 35 de 35 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
 - **Validado antes sobre `8fa8746`, ronda 1:** 294 pruebas del escritorio, 0 fallos, 1 omitida; escaneo sin bloqueantes; 204 recorridos con la ventana principal real y 68 con las vistas, contra un servidor simulado; contraste con el servidor modelo, 300 000 secuencias, ninguna mal; 21 de 21 errores a propósito detectados. Sin probar con el servidor real ni en el instalador.
@@ -52,7 +55,14 @@ Rama `fix/escritorio-chats-y-familia`, en el worktree `C:\tmp\w4`, desde `main` 
   (R275), la barra de estado conservaba avisos de la cuenta anterior (R276), el selector y Miembros no decían que la sesión había caducado (R277 y H242), y un fallo de red del chat tapaba después la caducidad (R278).
 - **Encontrado por Claude Code al buscar casos parecidos:** cambiar de tema y salir enseguida ponía Ajustes en lugar de la entrada; elegir familia con la sesión caducada guardaba esa familia sin nadie dentro; las novedades
   de una familia podían marcarse en otra al cambiar deprisa; y sincronizar que fallaba tras salir abría un aviso en la entrada.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 1 de esta tarea, sobre `6f6462f`:** Antigravity aprueba con reservas (H244 y H245). Codex pide cambios: durante el fundido al cambiar de familia, los botones de la pantalla anterior ya actuaban en la nueva (R279).
+  Se corrige, y también lo aplazable: comprobar la sesión y cambiar de familia es una sola operación (R280), el aviso del tema y el de actualizaciones no salen en la entrada (R281 y H244), las novedades en cola o de una
+  conexión anterior no se marcan en otra familia (R282), Miembros no se queda en «Cargando» si la sesión caduca (R283 y H245) y un fallo de red repetido no tapa la caducidad (R284).
+- **Encontrado por Claude Code al buscar casos parecidos:** si ya no se pertenece a la familia abierta, la aplicación cambiaba sola a otra aunque hubiera un formulario a medias, y al guardarlo iba a la familia nueva.
+- **Identificadores de los commits:** tres mensajes de esta rama, que no se había subido, tenían mal separadas las etiquetas `Task` y `Agent` y el validador los rechazaba. Se han rehecho solo esos mensajes y, por la cadena, los
+  identificadores siguientes; el código y los informes son los mismos. Los informes y este relevo citan los originales: `0b98032` es ahora `6c3df3d`; `7e51daa`, `be29732`; y `6f6462f`, `85d4ef2`. La rama local
+  `respaldo/escritorio-chats-etiquetas` guarda la historia original.
+- **Siguiente paso:** validar y pedir la ronda 2 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te

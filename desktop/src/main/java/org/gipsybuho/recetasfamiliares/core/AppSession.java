@@ -123,6 +123,16 @@ public class AppSession {
         return true;
     }
 
+    /** Cambia de familia, salvo que ya haya salido quien lo pidió. */
+    public synchronized boolean switchFamily(Scope scope, String familyId, FamilyRole role) {
+        if (!isCurrent(scope)) {
+            return false;
+        }
+        setFamilyId(familyId);
+        setFamilyRole(role);
+        return true;
+    }
+
     /** Guarda quién es la persona, salvo que ya haya salido. */
     public synchronized void setProfile(Scope scope, String userId, String displayName, String email, String avatarUrl) {
         if (isCurrent(scope)) {

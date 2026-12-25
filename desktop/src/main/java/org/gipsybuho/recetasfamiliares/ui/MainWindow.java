@@ -26,8 +26,10 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.transform.Shear;
+import javafx.stage.Modality;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
@@ -176,6 +178,7 @@ public class MainWindow {
             statusBar.setText("");
         }
         Object mine = visit;
+        AppSession.Scope scope = context.getSession().scope();
         Consumer<String> status = text -> { // lo que acaba tras salir no se le cuenta a la persona siguiente
             if (visit == mine) {
                 setStatus(text);
@@ -201,11 +204,11 @@ public class MainWindow {
         // El ping de inbox llega en hilo de OkHttp (ver ChatSocket): marshalizar al
         // hilo de JavaFX antes de tocar la sidebar, igual que chatView.setUnreadListener.
         context.getChatRepository().setInboxListener(
-                unread -> Platform.runLater(() -> updatePrivateChatBadge(unread)));
+                unread -> runIfStill(scope, () -> updatePrivateChatBadge(unread)));
         // El ping de actividad llega en hilo de OkHttp (ver ChatSocket): marshalizar al
         // hilo de JavaFX antes de tocar la sidebar, igual que los listeners anteriores.
         context.getChatRepository().setActivityListener(
-                sections -> Platform.runLater(() -> updateActivityBadges(sections)));
+                sections -> runIfStill(scope, () -> updateActivityBadges(sections)));
         profileView = new ProfileView(context, stage, this::refreshUserCard, status,
                 () -> showLoginFrom(mine));
         settingsList = null;
@@ -239,11 +242,7 @@ public class MainWindow {
                 if (activity.recipe()) unseen.add("RECIPE");
                 if (activity.note()) unseen.add("NOTE");
                 if (activity.stock()) unseen.add("STOCK");
-                Platform.runLater(() -> {
-                    if (scope.equals(context.getSession().scope())) { // si no, los botones son ya de otra familia
-                        updateActivityBadges(unseen);
-                    }
-                });
+                runIfStill(scope, () -> updateActivityBadges(unseen));
             } catch (ApiException ignored) {
                 // Sin bloquear el arranque de la ventana si esta llamada falla; el
                 // WebSocket de actividad (setActivityListener) sigue activo igualmente.
@@ -449,12 +448,16 @@ public class MainWindow {
                         selector.setDisable(true);
                         return;
                     }
-                    updatingFamilySelector = true;
-                    selector.getItems().setAll(choices);
                     FamilyChoice active = choices.stream()
                             .filter(choice -> Objects.equals(choice.id(), activeFamilyId))
                             .findFirst()
                             .orElse(choices.isEmpty() ? null : choices.get(0));
+                    boolean changes = active != null && !Objects.equals(active.id(), context.getSession().getFamilyId());
+                    if (changes && afterDialog(this::reloadFamilyChoices)) {
+                        return;
+                    }
+                    updatingFamilySelector = true;
+                    selector.getItems().setAll(choices);
                     if (active != null) {
                         selector.getSelectionModel().select(active);
                         status.setText(roleText(active.role()));
@@ -464,7 +467,7 @@ public class MainWindow {
                     selector.setDisable(choices.size() < 2);
                     updatingFamilySelector = false;
 
-                    if (active != null && !Objects.equals(active.id(), context.getSession().getFamilyId())) {
+                    if (changes) {
                         switchActiveFamily(active);
                     }
                 });
@@ -474,11 +477,26 @@ public class MainWindow {
                     if (!context.getSession().isLoggedIn()) {
                         selector.setPromptText("Sin sesión");
                     }
-                    status.setText("No se han podido cargar tus familias. " + UserText.error(ex));
+                    status.setText("No se han podido cargar tus familias. " + UserText.error(ex, context.getSession().isLoggedIn()));
                     selector.setDisable(true);
                 });
             }
         });
+    }
+
+    /** Lo que se escribe en un diálogo es para la familia de antes: si hay uno abierto, el cambio espera a que se cierre. */
+    private boolean afterDialog(Runnable change) {
+        for (Window window : Window.getWindows()) {
+            if (window instanceof Stage dialog && dialog.getModality() != Modality.NONE && dialog.isShowing()) {
+                dialog.showingProperty().addListener((obs, old, showing) -> {
+                    if (!showing) {
+                        Platform.runLater(change);
+                    }
+                });
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Recarga el selector de familias del sidebar (p.ej. tras crear una familia). */
@@ -489,13 +507,14 @@ public class MainWindow {
     }
 
     private void switchActiveFamily(FamilyChoice selected) {
-        if (selected == null || Objects.equals(selected.id(), context.getSession().getFamilyId())) return;
-        if (!context.getSession().isLoggedIn()) {
+        AppSession.Scope scope = context.getSession().scope();
+        if (selected == null || Objects.equals(selected.id(), scope.familyId())) return;
+        if (!context.switchActiveFamily(scope, selected.id(), parseFamilyRole(selected.role()))) {
             setStatus(UserText.SESSION_OVER);
             return;
         }
-        closeViews(); // antes de cambiar: después pedirían lo suyo a la otra familia
-        context.switchActiveFamily(selected.id(), parseFamilyRole(selected.role()));
+        // Sin fundido: mientras se siguiera viendo, lo que se pulsara en la pantalla anterior iría a la otra familia.
+        root.setCenter(null);
         showMain();
         triggerInitialSync();
         setStatus("Familia activa: " + selected.name());
@@ -722,6 +741,15 @@ public class MainWindow {
         }
     }
 
+    /** Lo que se deja en cola para la ventana puede ejecutarse cuando ya es de otra familia o de otra persona. */
+    private void runIfStill(AppSession.Scope scope, Runnable change) {
+        Platform.runLater(() -> {
+            if (scope.equals(context.getSession().scope())) {
+                change.run();
+            }
+        });
+    }
+
     public void setStatus(String msg) {
         Object mine = visit;
         Platform.runLater(() -> {
@@ -738,24 +766,30 @@ public class MainWindow {
     /** onShown espera a que la pantalla esté puesta: si antes se va a otra, no se da por vista. */
     private void setCenterWithFade(Node nextNode, Runnable onShown) {
         Node prev = root.getCenter();
-        if (MotionPreferences.isReducedMotion() || prev == null) {
+        if (MotionPreferences.isReducedMotion()) {
             setCenterNow(nextNode);
             onShown.run();
             return;
         }
         stopCenterTransition();
+        if (prev == null) {
+            fadeIn(nextNode, onShown);
+            return;
+        }
         centerTransition = new FadeTransition(Duration.millis(180), prev);
         centerTransition.setFromValue(prev.getOpacity());
         centerTransition.setToValue(0.0);
-        centerTransition.setOnFinished(ev -> {
-            root.setCenter(nextNode);
-            onShown.run();
-            nextNode.setOpacity(0.0);
-            centerTransition = new FadeTransition(Duration.millis(180), nextNode);
-            centerTransition.setFromValue(0.0);
-            centerTransition.setToValue(1.0);
-            centerTransition.play();
-        });
+        centerTransition.setOnFinished(ev -> fadeIn(nextNode, onShown));
+        centerTransition.play();
+    }
+
+    private void fadeIn(Node node, Runnable onShown) {
+        root.setCenter(node);
+        onShown.run();
+        node.setOpacity(0.0);
+        centerTransition = new FadeTransition(Duration.millis(180), node);
+        centerTransition.setFromValue(0.0);
+        centerTransition.setToValue(1.0);
         centerTransition.play();
     }
 
@@ -1276,10 +1310,13 @@ public class MainWindow {
         fadeOut.setFromValue(1.0);
         fadeOut.setToValue(0.78);
         fadeOut.setInterpolator(Interpolator.EASE_OUT);
+        Object mine = visit;
         fadeOut.setOnFinished(e -> {
             ThemeManager.getInstance().applyTheme(theme, mode);
-            refreshSettingsView(focusControlId);
-            setStatus(status);
+            if (visit == mine) { // si no, se ha salido mientras cambiaba
+                refreshSettingsView(focusControlId);
+                setStatus(status);
+            }
         });
 
         FadeTransition fadeIn = new FadeTransition(Duration.millis(180), root);
@@ -1296,8 +1333,8 @@ public class MainWindow {
     }
 
     private void refreshSettingsView(String focusControlId) {
-        if (visit == null) {
-            return; // se ha salido mientras cambiaba el tema
+        if (!"settings".equals(activeView)) {
+            return; // se ha ido a otra pantalla mientras cambiaba el tema
         }
         HBox settingsView = buildSettingsView();
         setCenterNow(settingsView);
@@ -1497,9 +1534,12 @@ public class MainWindow {
         updateBtn.getStyleClass().add("action-button-secondary");
         updateBtn.setOnAction(e -> {
             updateBtn.setDisable(true);
+            Object mine = visit;
             UpdateNotificationService.checkNow(context, stage, message -> {
                 updateStatus.setText(message);
-                setStatus(message);
+                if (visit == mine) {
+                    setStatus(message);
+                }
                 if (!message.startsWith("Buscando")) {
                     updateBtn.setDisable(false);
                 }

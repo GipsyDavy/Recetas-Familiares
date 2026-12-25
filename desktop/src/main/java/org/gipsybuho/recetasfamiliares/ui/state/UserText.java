@@ -58,6 +58,11 @@ public final class UserText {
         }
     }
 
+    /** Lo mismo, pero si ya no hay sesión, sea cual sea el fallo, lo que hace falta es volver a entrar. */
+    public static String error(Throwable ex, boolean signedIn) {
+        return signedIn ? error(ex) : SESSION_OVER;
+    }
+
     /** Qué ha pasado y qué hacer. Va detrás de «No se ha podido…», que pone cada pantalla. */
     public static String error(Throwable ex) {
         if (ex instanceof IllegalArgumentException && !(ex instanceof NumberFormatException) && ex.getMessage() != null) return ex.getMessage();

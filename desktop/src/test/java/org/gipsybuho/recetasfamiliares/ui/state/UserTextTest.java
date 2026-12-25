@@ -46,6 +46,13 @@ class UserTextTest {
     }
 
     @Test
+    void withoutSessionOnlySigningInAgainHelps() {
+        java.io.IOException offline = new java.io.IOException("offline");
+        assertEquals(UserText.SESSION_OVER, UserText.error(offline, false));
+        assertEquals(UserText.error(offline), UserText.error(offline, true));
+    }
+
+    @Test
     void tooManyRequestsAsksToWait() {
         assertEquals("Demasiados intentos seguidos. Espera un momento y prueba de nuevo.",
                 UserText.error(new ApiException(429, "HTTP 429: {}")));

@@ -36,8 +36,12 @@ public class FamilyMembersView extends ScrollPane {
     private final Runnable onFamiliesChanged;
     private final Consumer<String> onMessageMember;
 
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
+
     public FamilyMembersView(AppContext context, Runnable onFamiliesChanged, Consumer<String> onMessageMember) {
         this.context = context;
+        this.scope = context.getSession().scope();
         this.onFamiliesChanged = onFamiliesChanged;
         this.onMessageMember = onMessageMember;
         build();
@@ -229,19 +233,22 @@ public class FamilyMembersView extends ScrollPane {
         refresh("");
     }
 
-    private String noFamily() {
-        return context.getSession().isLoggedIn() ? "Sin sesión de familia activa." : UserText.SESSION_OVER;
+    /** Por qué no se puede pedir nada, o null si se puede. */
+    private String obstacle() {
+        if (!context.getSession().isCurrent(scope)) return UserText.SESSION_OVER;
+        return scope.familyId() == null || scope.familyId().isBlank() ? "Sin sesión de familia activa." : null;
     }
 
     /** {@code done} es lo que se acaba de hacer: se deja a la vista junto al recuento. */
     private void refresh(String done) {
         statusLabel.setText("Cargando miembros...");
         table.getItems().clear();
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null || familyId.isBlank()) {
-            Platform.runLater(() -> statusLabel.setText(noFamily()));
+        String obstacle = obstacle();
+        if (obstacle != null) {
+            Platform.runLater(() -> statusLabel.setText(obstacle));
             return;
         }
+        String familyId = scope.familyId();
         Thread.ofVirtual().start(() -> {
             try {
                 // Load family name
@@ -249,8 +256,10 @@ public class FamilyMembersView extends ScrollPane {
                 // Load members
                 FamilyDtos.FamilyMemberResponse[] members = context.getFamilyRepository().loadMembers(familyId);
                 Platform.runLater(() -> {
-                    // Si entretanto se cambió de familia, esta lista ya no es la que se ve.
-                    if (!familyId.equals(context.getSession().getFamilyId())) return;
+                    if (!context.getSession().isCurrent(scope)) {
+                        statusLabel.setText(UserText.SESSION_OVER);
+                        return;
+                    }
                     familyLabel.setText(java.util.Arrays.stream(families)
                             .filter(family -> familyId.equals(family.id()) && family.name() != null)
                             .map(FamilyDtos.FamilyResponse::name)
@@ -268,19 +277,13 @@ public class FamilyMembersView extends ScrollPane {
                     statusLabel.setText((done.isEmpty() ? "" : done + "  ·  ") + UserText.count(members.length, "miembro", "miembros"));
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> {
-                    // Al caducar la sesión se vacía también la familia, y hay que decirlo.
-                    if (context.getSession().isLoggedIn() && !familyId.equals(context.getSession().getFamilyId())) return;
-                    statusLabel.setText("No se han podido cargar los miembros. " + UserText.error(ex));
-                });
+                Platform.runLater(() -> statusLabel.setText("No se han podido cargar los miembros. "
+                        + UserText.error(ex, context.getSession().isCurrent(scope))));
                 return;
             }
             try {
                 FamilyDtos.PresenceResponse presence = context.getFamilyRepository().loadPresence(familyId);
-                Platform.runLater(() -> {
-                    if (!familyId.equals(context.getSession().getFamilyId())) return;
-                    applyPresence(new java.util.HashSet<>(presence.onlineUserIds()));
-                });
+                Platform.runLater(() -> applyPresence(new java.util.HashSet<>(presence.onlineUserIds())));
             } catch (Exception ignored) {
                 // Quién está en línea es secundario: la lista ya se ve.
             }
@@ -298,7 +301,6 @@ public class FamilyMembersView extends ScrollPane {
     private void onChangeRole() {
         MemberRow selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) return;
-        AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
 
         ChoiceDialog<RoleOption> dialog = new ChoiceDialog<>(
                 "ADMIN".equalsIgnoreCase(selected.getRole()) ? RoleOption.MEMBER : RoleOption.ADMIN, List.of(RoleOption.ADMIN, RoleOption.MEMBER));
@@ -330,7 +332,6 @@ public class FamilyMembersView extends ScrollPane {
     }
 
     private void onCreateFamily() {
-        AppSession.Scope scope = context.getSession().scope();
         TextInputDialog dialog = new TextInputDialog();
         dialog.setTitle("Crear familia");
         dialog.setHeaderText("Crear una nueva familia");
@@ -372,9 +373,9 @@ public class FamilyMembersView extends ScrollPane {
         MemberRow selected = table.getSelectionModel().getSelectedItem();
         if (selected == null || !canManage(selected)) return;
 
-        AppSession.Scope scope = context.getSession().scope();
-        if (scope.familyId() == null || scope.familyId().isBlank()) {
-            statusLabel.setText(noFamily());
+        String obstacle = obstacle();
+        if (obstacle != null) {
+            statusLabel.setText(obstacle);
             return;
         }
 
@@ -497,9 +498,9 @@ public class FamilyMembersView extends ScrollPane {
     }
 
     private void onAddMember() {
-        AppSession.Scope scope = context.getSession().scope();
-        if (scope.familyId() == null || scope.familyId().isBlank()) {
-            statusLabel.setText(noFamily());
+        String obstacle = obstacle();
+        if (obstacle != null) {
+            statusLabel.setText(obstacle);
             return;
         }
 
@@ -627,7 +628,6 @@ public class FamilyMembersView extends ScrollPane {
     private void onRemoveMember() {
         MemberRow selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) return;
-        AppSession.Scope scope = context.getSession().scope(); // con el diálogo abierto puede cambiar
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Expulsar miembro");
