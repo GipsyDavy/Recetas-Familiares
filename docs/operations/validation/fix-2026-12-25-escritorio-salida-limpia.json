@@ -1,0 +1,56 @@
+{
+  "commit": "e0833cc73078b56cc383700e706d3cec5b0f60bc",
+  "ran_at": "2026-12-25T11:22:15.034Z",
+  "scope": {
+    "base_commit": "d50196c98be84b53c01c9659f37d1678677b2f44",
+    "owned_paths": [
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ApiClient.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppContext.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/ServerConfig.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/AuthRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/FamilyRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/UserRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/FamilyMembersView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/LoginView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/PrivateChatView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ProfileView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/UpdateNotificationService.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLog.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/UserText.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/ApiClientHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/AppSessionTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/AuthRepositoryTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/ServerConfigTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FamilyRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FavoriteRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/NoteRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/PrivateChatRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/StockRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/UserRepositoryHttpTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/StylesTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLogTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/UserTextTest.java"
+    ],
+    "supersedes": [
+      "fix-2026-12-24-escritorio-chats-y-familia",
+      "fix-2026-12-25-escritorio-entrada-y-avisos"
+    ]
+  },
+  "runs": [
+    {
+      "profile": "desktop",
+      "command": "mvn -B -f desktop/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 11150
+    }
+  ]
+}

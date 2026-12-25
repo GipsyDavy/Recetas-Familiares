@@ -13,7 +13,9 @@ import javafx.scene.text.Text;
 import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.core.ServerConfig;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 public class LoginView extends ScrollPane {
 
@@ -224,6 +226,9 @@ public class LoginView extends ScrollPane {
     }
 
     private void doSubmit() {
+        if (loginButton.isDisabled()) {
+            return; // ya se está entrando: Intro en una casilla cambiaría el servidor con la respuesta de este en camino
+        }
         String displayName = displayNameField.getText().trim();
         String email    = emailField.getText().trim();
         String familyName = familyNameField.getText().trim();
@@ -241,12 +246,13 @@ public class LoginView extends ScrollPane {
             showError("La contraseña debe tener al menos 12 caracteres.");
             return;
         }
+        AppSession.Entry entry = context.getSession().startEntry(); // antes de cambiar el servidor
         if (!ServerConfig.hasSystemOverride()) {
             try {
                 ServerConfig.saveUserBaseUrl(serverUrlField.getText());
                 serverUrlField.setText(ServerConfig.getBaseUrl());
             } catch (IllegalArgumentException ex) {
-                showError("La dirección del servidor no es válida.");
+                showError(UserText.error(ex));
                 return;
             }
         }
@@ -258,35 +264,41 @@ public class LoginView extends ScrollPane {
 
         Thread.ofVirtual().start(() -> {
             try {
-                if (createAccount) {
-                    context.getAuthRepository().register(email, displayName, password, familyName);
-                } else {
-                    context.getAuthRepository().login(email, password);
-                }
-                context.getFamilyRepository().detectAndSaveRole();
+                AppSession.Scope who = createAccount
+                        ? context.getAuthRepository().register(entry, email, displayName, password, familyName)
+                        : context.getAuthRepository().login(entry, email, password);
+                context.getFamilyRepository().detectAndSaveRole(who);
                 // El login no devuelve el avatar (AuthUserResponse no lo incluye), asi
                 // que la barra lateral se quedaria con las iniciales hasta abrir el
                 // perfil. fetchMe lo guarda en la sesion; si falla, se sigue entrando.
                 try {
-                    context.getUserRepository().fetchMe();
+                    context.getUserRepository().fetchMe(who);
                 } catch (Exception ignored) {
                     // Sin conexion al perfil: iniciales. No es motivo para fallar el login.
                 }
-                Platform.runLater(onLoginSuccess);
-            } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    loginButton.setDisable(false);
-                    modeSwitchButton.setDisable(false);
-                    showError(errorMessage(ex, createAccount));
+                    if (context.getSession().isCurrent(who)) {
+                        onLoginSuccess.run();
+                    } else {
+                        letRetry(UserText.SESSION_OVER);
+                    }
                 });
+            } catch (Exception ex) {
+                Platform.runLater(() -> letRetry(errorMessage(ex, createAccount)));
             }
         });
     }
 
+    private void letRetry(String message) {
+        loginButton.setDisable(false);
+        modeSwitchButton.setDisable(false);
+        showError(message);
+    }
+
     private String errorMessage(Exception ex, boolean createAccount) {
         if (ex instanceof ApiException apiEx) {
-            if (apiEx.getHttpStatus() == 0) {
-                return "No se pudo conectar con el backend.";
+            if (apiEx.getHttpStatus() == 0 || apiEx.getHttpStatus() == 429) {
+                return UserText.error(ex);
             }
             if (apiEx.getHttpStatus() == 409) {
                 return "Ese correo ya está registrado.";

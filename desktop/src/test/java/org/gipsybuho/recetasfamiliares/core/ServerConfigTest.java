@@ -39,6 +39,17 @@ class ServerConfigTest {
         }
     }
 
+    /** Las preferencias no admiten más de 8192 caracteres y su aviso, en inglés, repite la dirección. */
+    @Test
+    void unaDireccionDemasiadoLargaSeExplicaSinRepetirla() {
+        String host = "a.".repeat(Preferences.MAX_VALUE_LENGTH / 2) + "example.test";
+
+        var ex = assertThrows(IllegalArgumentException.class, () -> config.saveBaseUrl("https://" + host));
+
+        assertEquals("La dirección del servidor es demasiado larga.", ex.getMessage());
+        assertEquals(ServerConfig.DEFAULT_API_BASE_URL, config.savedBaseUrl());
+    }
+
     @Test
     void defaultApuntaAProduccion() {
         assertEquals(ServerConfig.DEFAULT_API_BASE_URL, config.baseUrl());
@@ -65,6 +76,25 @@ class ServerConfigTest {
                 ServerConfig.normalizeAndValidate("http://10.0.2.2:8080"));
         assertThrows(IllegalArgumentException.class,
                 () -> ServerConfig.normalizeAndValidate("http://example.test/"));
+    }
+
+    /** Se enseñan tal cual al escribir la dirección. */
+    @Test
+    void explicaQueHayQueCorregirEnLaDireccion() {
+        assertRejected("", "Escribe la dirección del servidor.");
+        assertRejected("https://mi casa.test/", "La dirección del servidor no puede llevar espacios.");
+        assertRejected("https://[", "La dirección del servidor no es válida.");
+        assertRejected("ftp://example.test/", "La dirección del servidor debe empezar por https://");
+        assertRejected("https://user:pass@example.test/", "La dirección del servidor no puede llevar usuario ni contraseña.");
+        assertRejected("https:///", "Falta el nombre del servidor en la dirección.");
+        assertRejected("http://example.test/", "La dirección del servidor debe empezar por https://");
+        assertRejected("https://example.test/?a=1", "Escribe solo la dirección principal del servidor, sin nada detrás del nombre.");
+        assertRejected("https://example.test/api", "Escribe solo la dirección principal del servidor, sin nada detrás del nombre.");
+    }
+
+    private static void assertRejected(String url, String message) {
+        assertEquals(message, assertThrows(IllegalArgumentException.class,
+                () -> ServerConfig.normalizeAndValidate(url)).getMessage(), url);
     }
 
     @Test

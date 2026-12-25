@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
@@ -30,9 +31,13 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 import org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository;
+import org.gipsybuho.recetasfamiliares.ui.state.ChatLog;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -45,8 +50,10 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -60,6 +67,7 @@ public class PrivateChatView extends VBox {
     private static final DateTimeFormatter DAY_FORMAT = DateTimeFormatter.ofPattern("dd/MM");
     private static final DateTimeFormatter DAY_YEAR_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final double NEAR_BOTTOM_THRESHOLD = 0.95;
+    static final String CHOOSE = "Selecciona una conversación para leerla.";
     private static final ButtonType SAVE_BUTTON_TYPE =
             new ButtonType("Guardar", ButtonBar.ButtonData.OTHER);
 
@@ -77,24 +85,37 @@ public class PrivateChatView extends VBox {
     private final Button sendBtn = new Button("Enviar");
     private final Label charCounter = new Label();
 
-    private final List<PrivateChatDtos.PrivateMessage> messages = new ArrayList<>();
+    private final ChatLog<PrivateChatDtos.PrivateMessage> log = ChatLog.privateChat();
 
     private String conversationId;
-    private boolean loading = false;
     private boolean sending = false;
     private boolean hasMoreOlder = false;
     private String nextBefore = null;
     private String myUserId;
+    private final PauseTransition retry = new PauseTransition(Duration.seconds(10));
+    private boolean open = false;
+    private boolean closed = false; // esta vista ya no se usa: la sustituye otra
+    /** Lo que se estaba escribiendo a cada persona: al cambiar de conversación no puede acabar en otra. */
+    private final Map<String, Draft> drafts = new HashMap<>();
+    /** Cambia con cada letra: solo se quita lo enviado si nadie ha escrito desde entonces. */
+    private Object draft = new Object();
+
+    private record Draft(String text, Object id) {}
+
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
 
     public PrivateChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
+        this.scope = context.getSession().scope();
         this.onStatus = onStatus;
         this.myUserId = context.getSession().getUserId();
         build();
-        showEmpty();
+        showEmpty(CHOOSE);
     }
 
     private void build() {
+        retry.setOnFinished(e -> loadInitialHistory());
         getStyleClass().add("chat-view");
         setPadding(new Insets(24));
         setSpacing(0);
@@ -109,7 +130,7 @@ public class PrivateChatView extends VBox {
         menu.getStyleClass().add("action-button-secondary");
         MenuItem exportItem = new MenuItem("Exportar chat");
         exportItem.setOnAction(e -> exportChat());
-        MenuItem clearItem = new MenuItem("Borrar chat para mi");
+        MenuItem clearItem = new MenuItem("Borrar chat para mí");
         clearItem.setOnAction(e -> confirmClear());
         menu.getItems().addAll(exportItem, clearItem);
 
@@ -144,7 +165,10 @@ public class PrivateChatView extends VBox {
         input.getStyleClass().add("chat-input");
         HBox.setHgrow(input, Priority.ALWAYS);
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::handleInputKey);
-        input.textProperty().addListener((obs, old, val) -> updateCharCounter(val));
+        input.textProperty().addListener((obs, old, val) -> {
+            draft = new Object();
+            updateCharCounter(val);
+        });
 
         attachBtn.getStyleClass().add("action-button-secondary");
         attachBtn.setOnAction(e -> chooseAndSendImage());
@@ -167,7 +191,7 @@ public class PrivateChatView extends VBox {
     }
 
     private Label buildEmptyState() {
-        Label label = new Label("Escribe el primer mensaje para empezar la conversacion.");
+        Label label = new Label();
         label.getStyleClass().add("chat-empty");
         label.setWrapText(true);
         label.setMaxWidth(420);
@@ -178,11 +202,16 @@ public class PrivateChatView extends VBox {
 
     // ── Ciclo de vida (invocado desde ConversationsView) ───────────────────────
 
-    public void showEmpty() {
-        this.conversationId = null;
-        headerLabel.setText("Selecciona una conversacion");
+    /** Sin conversación: el panel dice por qué y no deja escribir. */
+    public void showEmpty(String reason) {
+        retry.stop();
+        changeConversation(null);
+        headerLabel.setText("Chat privado");
+        emptyState.setText(reason);
         statusLabel.setText("");
-        messages.clear();
+        log.clear();
+        hasMoreOlder = false;
+        updateLoadOlderBtn();
         renderMessages();
         setDisableComposer(true);
     }
@@ -199,19 +228,27 @@ public class PrivateChatView extends VBox {
         }
         context.getChatRepository().setActiveConversation(conversation.conversationId());
 
-        this.conversationId = conversation.conversationId();
+        changeConversation(conversation.conversationId());
+        emptyState.setText("Escribe el primer mensaje para empezar la conversación.");
+        open = true;
         headerLabel.setText(conversation.otherUserDisplayName() != null
-                ? conversation.otherUserDisplayName() : "Conversacion");
+                ? conversation.otherUserDisplayName() : "Conversación");
         statusLabel.setText("");
-        messages.clear();
+        log.clear();
         hasMoreOlder = false;
         nextBefore = null;
+        updateLoadOlderBtn();
         setDisableComposer(false);
         loadInitialHistory();
+        renderMessages(); // que no sigan a la vista los mensajes de la anterior
     }
 
     /** Se llama al cerrar Conversaciones o cambiar de familia: libera el socket compartido. */
     public void close() {
+        open = false;
+        log.stopLoading(); // la respuesta que falte ya no pide nada más
+        updateLoadOlderBtn();
+        retry.stop();
         var socket = context.getChatRepository().activeSocket();
         if (socket != null) {
             socket.unsubscribeConversation();
@@ -220,87 +257,125 @@ public class PrivateChatView extends VBox {
         context.getChatRepository().setConversationMessageListener(null);
     }
 
+    /** Se cambia de cuenta, de familia o de servidor: no queda nada de lo que había a la vista ni a medias. */
+    public void shutdown() {
+        closed = true;
+        showEmpty(CHOOSE);
+        drafts.clear();
+    }
+
+    private void changeConversation(String next) {
+        if (Objects.equals(conversationId, next)) {
+            return;
+        }
+        if (conversationId != null) {
+            drafts.put(conversationId, new Draft(input.getText(), draft));
+        }
+        conversationId = next;
+        Draft saved = drafts.get(next);
+        input.setText(saved == null ? "" : saved.text());
+        draft = saved == null ? new Object() : saved.id();
+    }
+
+    /** Lo enviado ya no es un borrador, tampoco si entretanto se ha pasado a otra conversación. */
+    private void clearDraft(String targetConversation, Object sent) {
+        if (!targetConversation.equals(conversationId)) {
+            drafts.computeIfPresent(targetConversation, (id, draft) -> draft.id() == sent ? null : draft);
+        } else if (draft == sent) {
+            input.clear();
+        }
+    }
+
     private void setDisableComposer(boolean disable) {
         input.setDisable(disable);
-        attachBtn.setDisable(disable);
-        sendBtn.setDisable(disable);
+        attachBtn.setDisable(disable || sending);
+        sendBtn.setDisable(disable || sending);
     }
 
     // ── Carga de historial ─────────────────────────────────────────────────────
 
     private void loadInitialHistory() {
-        if (loading || conversationId == null) {
+        Object asked = conversationId == null || !open ? null : log.startLoading();
+        if (asked == null) {
             return;
         }
         String targetConversation = conversationId;
-        loading = true;
+        retry.stop();
         statusLabel.setText("Cargando...");
         Thread.ofVirtual().start(() -> {
             try {
                 PrivateChatDtos.PrivateMessageHistory page =
-                        privateChatRepository().loadHistory(targetConversation, null, PrivateChatRepository.PAGE_SIZE);
+                        privateChatRepository().loadHistory(scope, targetConversation, null, PrivateChatRepository.PAGE_SIZE);
                 Platform.runLater(() -> {
-                    loading = false;
-                    if (!targetConversation.equals(conversationId)) {
+                    boolean follow = !log.isLoaded() || scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
+                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), page.hasMore())) {
                         return;
-                    }
-                    messages.clear();
-                    List<PrivateChatDtos.PrivateMessage> items = page.items() != null ? page.items() : List.of();
-                    for (int i = items.size() - 1; i >= 0; i--) {
-                        upsertAscending(items.get(i));
                     }
                     hasMoreOlder = page.hasMore();
                     nextBefore = page.nextBefore();
                     updateLoadOlderBtn();
                     renderMessages();
                     statusLabel.setText("");
-                    scrollToBottom();
+                    if (follow) {
+                        scrollToBottom();
+                    }
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    loading = false;
-                    statusLabel.setText("Error al cargar el chat");
-                    onStatus.accept("No se pudo cargar la conversacion: " + ex.getMessage());
+                    if (!log.failLoading(asked)) {
+                        return;
+                    }
+                    statusLabel.setText("No se ha podido cargar el chat");
+                    String reason = UserText.error(ex, context.getSession().isLoggedIn());
+                    if (log.isNewFailure(reason)) {
+                        onStatus.accept("No se ha podido cargar la conversación. " + reason);
+                    }
+                    if (open && context.getSession().isLoggedIn()) {
+                        retry.playFromStart();
+                    }
                 });
             }
         });
     }
 
+    /** Ha llegado algo que solo el servidor sabe si se ve. */
+    private void askIfNeeded() {
+        if (log.needsHistory()) {
+            loadInitialHistory();
+        }
+    }
+
     private void loadOlder() {
-        if (loading || !hasMoreOlder || nextBefore == null || conversationId == null) {
+        Object asked = !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoading();
+        if (asked == null) {
             return;
         }
         String targetConversation = conversationId;
-        loading = true;
         loadOlderBtn.setDisable(true);
         final String before = nextBefore;
         Thread.ofVirtual().start(() -> {
             try {
                 PrivateChatDtos.PrivateMessageHistory page =
-                        privateChatRepository().loadHistory(targetConversation, before, PrivateChatRepository.PAGE_SIZE);
+                        privateChatRepository().loadHistory(scope, targetConversation, before, PrivateChatRepository.PAGE_SIZE);
                 Platform.runLater(() -> {
-                    loading = false;
-                    loadOlderBtn.setDisable(false);
-                    if (!targetConversation.equals(conversationId)) {
+                    if (!log.finishLoading(asked, page.items() != null ? page.items() : List.of(), page.hasMore())) {
                         return;
                     }
-                    List<PrivateChatDtos.PrivateMessage> items = page.items() != null ? page.items() : List.of();
-                    boolean changed = false;
-                    for (int i = items.size() - 1; i >= 0; i--) {
-                        changed |= upsertAscending(items.get(i));
-                    }
+                    loadOlderBtn.setDisable(false);
                     hasMoreOlder = page.hasMore();
                     nextBefore = page.nextBefore();
                     updateLoadOlderBtn();
-                    if (changed) {
-                        renderMessages();
-                    }
+                    renderMessages();
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
-                    loading = false;
+                    if (!log.failLoading(asked)) {
+                        return;
+                    }
                     loadOlderBtn.setDisable(false);
-                    onStatus.accept("No se pudieron cargar mensajes anteriores.");
+                    onStatus.accept("No se han podido cargar los mensajes anteriores. " + UserText.error(ex));
                 });
             }
         });
@@ -313,35 +388,14 @@ public class PrivateChatView extends VBox {
             return;
         }
         boolean nearBottom = scrollPane.getVvalue() >= NEAR_BOTTOM_THRESHOLD;
-        if (upsertAscending(message)) {
+        if (log.receive(message)) {
             renderMessages();
             boolean mine = isMine(message);
             if (mine || nearBottom) {
                 scrollToBottom();
             }
         }
-    }
-
-    private boolean upsertAscending(PrivateChatDtos.PrivateMessage message) {
-        if (message == null || message.id() == null) {
-            return false;
-        }
-        for (int i = 0; i < messages.size(); i++) {
-            if (message.id().equals(messages.get(i).id())) {
-                messages.set(i, message);
-                sortMessages();
-                return true;
-            }
-        }
-        messages.add(message);
-        sortMessages();
-        return true;
-    }
-
-    private void sortMessages() {
-        messages.sort(Comparator
-                .comparing(PrivateChatDtos.PrivateMessage::createdAt, Comparator.nullsLast(String::compareTo))
-                .thenComparing(PrivateChatDtos.PrivateMessage::id, Comparator.nullsLast(String::compareTo)));
+        askIfNeeded();
     }
 
     // ── Envio ────────────────────────────────────────────────────────────────────
@@ -362,29 +416,32 @@ public class PrivateChatView extends VBox {
             return;
         }
         if (text.length() > PrivateChatRepository.MAX_BODY_LENGTH) {
-            onStatus.accept("El mensaje supera el limite de " + PrivateChatRepository.MAX_BODY_LENGTH + " caracteres.");
+            onStatus.accept("El mensaje supera el límite de " + PrivateChatRepository.MAX_BODY_LENGTH + " caracteres.");
             return;
         }
         String targetConversation = conversationId;
+        Object sent = draft;
+        Object history = log.history();
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage saved = privateChatRepository().send(targetConversation, text);
+                PrivateChatDtos.PrivateMessage saved = privateChatRepository().send(scope, targetConversation, text);
                 Platform.runLater(() -> {
                     setSending(false);
+                    clearDraft(targetConversation, sent);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
-                    input.clear();
-                    if (upsertAscending(saved)) {
+                    if (log.sent(history, saved)) {
                         renderMessages();
                         scrollToBottom();
                     }
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     setSending(false);
-                    onStatus.accept("No se pudo enviar el mensaje: " + ex.getMessage());
+                    onStatus.accept("No se ha podido enviar el mensaje. " + UserText.sendError(ex));
                 });
             }
         });
@@ -396,37 +453,40 @@ public class PrivateChatView extends VBox {
         }
         String caption = input.getText() == null ? "" : input.getText().trim();
         if (caption.length() > PrivateChatRepository.MAX_BODY_LENGTH) {
-            onStatus.accept("El mensaje supera el limite de " + PrivateChatRepository.MAX_BODY_LENGTH + " caracteres.");
+            onStatus.accept("El mensaje supera el límite de " + PrivateChatRepository.MAX_BODY_LENGTH + " caracteres.");
             return;
         }
+        String targetConversation = conversationId; // con el diálogo abierto puede cerrarse
+        Object sent = draft;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Enviar imagen");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
-                "Imagenes (JPG, PNG, WebP)", "*.jpg", "*.jpeg", "*.png", "*.webp"));
+                "Imágenes (JPG, PNG, WebP)", "*.jpg", "*.jpeg", "*.png", "*.webp"));
         File file = chooser.showOpenDialog(getScene().getWindow());
-        if (file == null) {
+        if (file == null || closed) {
             return;
         }
-        String targetConversation = conversationId;
+        Object history = log.history();
         setSending(true);
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage saved = privateChatRepository().sendImage(targetConversation, caption, file);
+                PrivateChatDtos.PrivateMessage saved = privateChatRepository().sendImage(scope, targetConversation, caption, file);
                 Platform.runLater(() -> {
                     setSending(false);
+                    clearDraft(targetConversation, sent);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
-                    input.clear();
-                    if (upsertAscending(saved)) {
+                    if (log.sent(history, saved)) {
                         renderMessages();
                         scrollToBottom();
                     }
+                    askIfNeeded();
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     setSending(false);
-                    onStatus.accept("No pudimos enviar tu imagen. Comprueba que sea una foto valida e intentalo de nuevo.");
+                    onStatus.accept("No se ha podido enviar la imagen. " + UserText.imageError(ex));
                 });
             }
         });
@@ -478,17 +538,19 @@ public class PrivateChatView extends VBox {
         Thread.ofVirtual().start(() -> {
             try {
                 PrivateChatDtos.PrivateMessage updated =
-                        privateChatRepository().edit(targetConversation, message.id(), body);
+                        privateChatRepository().edit(scope, targetConversation, message.id(), body);
                 Platform.runLater(() -> {
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
-                    upsertAscending(updated);
-                    renderMessages();
+                    if (log.receive(updated)) {
+                        renderMessages();
+                    }
+                    askIfNeeded();
                     onStatus.accept("Mensaje editado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo editar el mensaje."));
+                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex)));
             }
         });
     }
@@ -500,7 +562,7 @@ public class PrivateChatView extends VBox {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Eliminar mensaje");
         confirm.setHeaderText("¿Eliminar este mensaje?");
-        confirm.setContentText("Se mostrara como mensaje eliminado.");
+        confirm.setContentText("Se mostrará como mensaje eliminado.");
         confirm.getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
         DialogStyler.apply(confirm);
         confirm.showAndWait().ifPresent(type -> {
@@ -518,17 +580,19 @@ public class PrivateChatView extends VBox {
         String targetConversation = conversationId;
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessage updated = privateChatRepository().delete(targetConversation, message.id());
+                PrivateChatDtos.PrivateMessage updated = privateChatRepository().delete(scope, targetConversation, message.id());
                 Platform.runLater(() -> {
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
-                    upsertAscending(updated);
-                    renderMessages();
+                    if (log.receive(updated)) {
+                        renderMessages();
+                    }
+                    askIfNeeded();
                     onStatus.accept("Mensaje eliminado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo eliminar el mensaje."));
+                Platform.runLater(() -> onStatus.accept("No se ha podido eliminar el mensaje. " + UserText.messageError(ex)));
             }
         });
     }
@@ -539,27 +603,30 @@ public class PrivateChatView extends VBox {
         if (conversationId == null) {
             return;
         }
-        onStatus.accept("Exportando conversacion...");
+        onStatus.accept("Exportando conversación...");
         String targetConversation = conversationId;
         Thread.ofVirtual().start(() -> {
             try {
-                PrivateChatDtos.PrivateMessageExport export = privateChatRepository().export(targetConversation);
+                PrivateChatDtos.PrivateMessageExport export = privateChatRepository().export(scope, targetConversation);
                 String text = buildExportText(export);
                 Platform.runLater(() -> {
+                    if (closed) {
+                        return; // ya puede haber otra persona delante
+                    }
                     ClipboardContent content = new ClipboardContent();
                     content.putString(text);
                     Clipboard.getSystemClipboard().setContent(content);
-                    onStatus.accept("Conversacion copiada al portapapeles ("
-                            + export.totalMessages() + " mensajes).");
+                    onStatus.accept("Conversación copiada al portapapeles ("
+                            + UserText.count(export.totalMessages(), "mensaje", "mensajes") + ").");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo exportar: " + ex.getMessage()));
+                Platform.runLater(() -> onStatus.accept("No se ha podido exportar la conversación. " + UserText.error(ex)));
             }
         });
     }
 
     private String buildExportText(PrivateChatDtos.PrivateMessageExport export) {
-        StringBuilder builder = new StringBuilder("Conversacion privada - export\n\n");
+        StringBuilder builder = new StringBuilder("Conversación privada\n\n");
         if (export.messages() != null) {
             for (PrivateChatDtos.PrivateMessage message : export.messages()) {
                 List<PrivateChatDtos.PrivateAttachment> attachments = message.attachmentsOrEmpty();
@@ -571,11 +638,7 @@ public class PrivateChatView extends VBox {
                     if (!body.isBlank()) {
                         builder.append(' ');
                     }
-                    builder.append('[').append(attachments.size()).append(" imagen");
-                    if (attachments.size() != 1) {
-                        builder.append("es");
-                    }
-                    builder.append(']');
+                    builder.append('[').append(UserText.count(attachments.size(), "imagen", "imágenes")).append(']');
                 }
                 builder.append('\n');
             }
@@ -589,9 +652,9 @@ public class PrivateChatView extends VBox {
         }
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Borrar chat para ti");
-        confirm.setHeaderText("¿Borrar tu historial de esta conversacion?");
-        confirm.setContentText("Se ocultara tu historial. El otro participante conserva el suyo. "
-                + "Esta accion no se puede deshacer.");
+        confirm.setHeaderText("¿Borrar tu historial de esta conversación?");
+        confirm.setContentText("Se ocultará tu historial. El otro participante conserva el suyo. "
+                + "Esta acción no se puede deshacer.");
         confirm.getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
         DialogStyler.apply(confirm);
         confirm.showAndWait().ifPresent(type -> {
@@ -602,24 +665,28 @@ public class PrivateChatView extends VBox {
     }
 
     private void doClear() {
+        if (conversationId == null) {
+            return;
+        }
         String targetConversation = conversationId;
-        onStatus.accept("Borrando conversacion...");
+        onStatus.accept("Borrando conversación...");
         Thread.ofVirtual().start(() -> {
             try {
-                privateChatRepository().clear(targetConversation);
+                privateChatRepository().clear(scope, targetConversation);
                 Platform.runLater(() -> {
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
-                    messages.clear();
+                    log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;
                     updateLoadOlderBtn();
+                    loadInitialHistory(); // puede haber mensajes posteriores al borrado
                     renderMessages();
-                    onStatus.accept("Conversacion borrada para ti.");
+                    onStatus.accept("Conversación borrada para ti.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se pudo borrar: " + ex.getMessage()));
+                Platform.runLater(() -> onStatus.accept("No se ha podido borrar la conversación. " + UserText.error(ex)));
             }
         });
     }
@@ -628,11 +695,13 @@ public class PrivateChatView extends VBox {
 
     private void renderMessages() {
         messagesBox.getChildren().clear();
-        if (messages.isEmpty()) {
-            messagesBox.getChildren().add(emptyState);
+        if (log.messages().isEmpty()) {
+            if (conversationId == null || log.isLoaded()) { // aún no se sabe si está vacía
+                messagesBox.getChildren().add(emptyState);
+            }
             return;
         }
-        for (PrivateChatDtos.PrivateMessage message : messages) {
+        for (PrivateChatDtos.PrivateMessage message : log.messages()) {
             messagesBox.getChildren().add(buildBubbleRow(message));
         }
     }
@@ -765,7 +834,7 @@ public class PrivateChatView extends VBox {
         if (getScene() != null) {
             dialog.initOwner(getScene().getWindow());
         }
-        dialog.setTitle("Imagen de la conversacion");
+        dialog.setTitle("Imagen de la conversación");
         dialog.getDialogPane().getButtonTypes().addAll(SAVE_BUTTON_TYPE, ButtonType.CLOSE);
 
         StackPane content = new StackPane();
@@ -822,7 +891,7 @@ public class PrivateChatView extends VBox {
     }
 
     private Label viewerErrorLabel() {
-        Label label = new Label("No se pudo cargar la imagen");
+        Label label = new Label("No se ha podido cargar la imagen");
         label.getStyleClass().add("chat-attachment-placeholder");
         return label;
     }
@@ -844,7 +913,7 @@ public class PrivateChatView extends VBox {
                 Files.write(target.toPath(), bytes);
                 Platform.runLater(() -> onStatus.accept("Imagen guardada en " + target.getName()));
             } catch (IOException ex) {
-                Platform.runLater(() -> onStatus.accept("No pudimos guardar la imagen."));
+                Platform.runLater(() -> onStatus.accept("No se ha podido guardar la imagen."));
             }
         });
     }
@@ -878,12 +947,13 @@ public class PrivateChatView extends VBox {
     private void updateLoadOlderBtn() {
         loadOlderBtn.setVisible(hasMoreOlder);
         loadOlderBtn.setManaged(hasMoreOlder);
+        loadOlderBtn.setDisable(false);
     }
 
     private void setSending(boolean isSending) {
         this.sending = isSending;
-        sendBtn.setDisable(isSending);
-        attachBtn.setDisable(isSending);
+        sendBtn.setDisable(isSending || conversationId == null);
+        attachBtn.setDisable(isSending || conversationId == null);
     }
 
     private void updateCharCounter(String value) {

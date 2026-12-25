@@ -11,7 +11,9 @@ import javafx.scene.text.Text;
 import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.core.FamilyRole;
+import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.util.List;
 import java.util.Optional;
@@ -30,11 +32,16 @@ public class FamilyMembersView extends ScrollPane {
     private final Button changeRoleBtn = new Button("Cambiar rol");
     private final Button removeBtn     = new Button("Expulsar");
     private final Button createFamilyBtn = new Button("Crear familia");
+    private final FlowPane toolbar = new FlowPane(8, 8);
     private final Runnable onFamiliesChanged;
     private final Consumer<String> onMessageMember;
 
+    /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
+    private final AppSession.Scope scope;
+
     public FamilyMembersView(AppContext context, Runnable onFamiliesChanged, Consumer<String> onMessageMember) {
         this.context = context;
+        this.scope = context.getSession().scope();
         this.onFamiliesChanged = onFamiliesChanged;
         this.onMessageMember = onMessageMember;
         build();
@@ -105,12 +112,9 @@ public class FamilyMembersView extends ScrollPane {
         createFamilyBtn.setOnAction(e -> onCreateFamily());
         Tooltip.install(createFamilyBtn, new Tooltip("Crear una nueva familia; serás su propietario"));
 
-        FlowPane toolbar = new FlowPane(8, 8, addBtn, editBtn, changeRoleBtn, removeBtn, createFamilyBtn);
+        toolbar.getChildren().addAll(addBtn, editBtn, changeRoleBtn, removeBtn, createFamilyBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
-
-        boolean isAdmin = context.getSession().isAdmin();
-        toolbar.setVisible(isAdmin);
-        toolbar.setManaged(isAdmin);
+        showRole();
 
         // Update button states when selection changes
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) ->
@@ -169,7 +173,7 @@ public class FamilyMembersView extends ScrollPane {
         TableColumn<MemberRow, MemberRow> messageCol = new TableColumn<>("");
         messageCol.setCellValueFactory(data -> new javafx.beans.property.SimpleObjectProperty<>(data.getValue()));
         messageCol.setCellFactory(col -> new TableCell<>() {
-            private final Button messageBtn = new Button("✉");
+            private final Button messageBtn = new Button("Mensaje");
 
             {
                 messageBtn.getStyleClass().add("action-button-secondary");
@@ -185,13 +189,15 @@ public class FamilyMembersView extends ScrollPane {
             @Override
             protected void updateItem(MemberRow row, boolean empty) {
                 super.updateItem(row, empty);
-                setGraphic(empty || row == null || row.isSelf() ? null : messageBtn);
+                boolean none = empty || row == null || row.isSelf();
+                messageBtn.setAccessibleText(none ? null : "Enviar mensaje privado a " + row.getDisplayName());
+                setGraphic(none ? null : messageBtn);
             }
         });
         messageCol.setSortable(false);
         messageCol.setResizable(false);
-        messageCol.setMinWidth(40);
-        messageCol.setMaxWidth(40);
+        messageCol.setMinWidth(150); // cabe «Mensaje» con la letra más grande
+        messageCol.setMaxWidth(150);
 
         TableColumn<MemberRow, String> nameCol = new TableColumn<>("Nombre");
         nameCol.setCellValueFactory(new PropertyValueFactory<>("displayName"));
@@ -213,14 +219,36 @@ public class FamilyMembersView extends ScrollPane {
         return tv;
     }
 
+    /** Solo quien administra la familia ve los botones para gestionarla. */
+    public void showRole() {
+        boolean isAdmin = context.getSession().isAdmin();
+        toolbar.setVisible(isAdmin);
+        toolbar.setManaged(isAdmin);
+        FamilyRole role = context.getSession().getFamilyRole();
+        roleLabel.setText(role != null ? role.displayName() : "—");
+        updateButtonStates(table.getSelectionModel().getSelectedItem());
+    }
+
     public void refresh() {
+        refresh("");
+    }
+
+    /** Por qué no se puede pedir nada, o null si se puede. */
+    private String obstacle() {
+        if (!context.getSession().isCurrent(scope)) return UserText.SESSION_OVER;
+        return scope.familyId() == null || scope.familyId().isBlank() ? "Sin sesión de familia activa." : null;
+    }
+
+    /** {@code done} es lo que se acaba de hacer: se deja a la vista junto al recuento. */
+    private void refresh(String done) {
         statusLabel.setText("Cargando miembros...");
         table.getItems().clear();
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null || familyId.isBlank()) {
-            Platform.runLater(() -> statusLabel.setText("Sin sesión de familia activa."));
+        String obstacle = obstacle();
+        if (obstacle != null) {
+            Platform.runLater(() -> statusLabel.setText(obstacle));
             return;
         }
+        String familyId = scope.familyId();
         Thread.ofVirtual().start(() -> {
             try {
                 // Load family name
@@ -228,11 +256,15 @@ public class FamilyMembersView extends ScrollPane {
                 // Load members
                 FamilyDtos.FamilyMemberResponse[] members = context.getFamilyRepository().loadMembers(familyId);
                 Platform.runLater(() -> {
-                    if (families.length > 0) {
-                        familyLabel.setText(families[0].name() != null ? families[0].name() : "—");
+                    if (!context.getSession().isCurrent(scope)) {
+                        statusLabel.setText(UserText.SESSION_OVER);
+                        return;
                     }
-                    FamilyRole myRole = context.getSession().getFamilyRole();
-                    roleLabel.setText(myRole != null ? myRole.displayName() : "—");
+                    familyLabel.setText(java.util.Arrays.stream(families)
+                            .filter(family -> familyId.equals(family.id()) && family.name() != null)
+                            .map(FamilyDtos.FamilyResponse::name)
+                            .findFirst().orElse("—"));
+                    showRole();
 
                     table.getItems().clear();
                     String myEmail = context.getSession().getEmail();
@@ -242,12 +274,18 @@ public class FamilyMembersView extends ScrollPane {
                                 m.userId(), m.displayName(), m.email(), m.role(), isSelf));
                     }
                     applyPresence(context.getChatRepository().lastOnlineUserIds());
-                    statusLabel.setText(members.length + " miembro(s)");
+                    statusLabel.setText((done.isEmpty() ? "" : done + "  ·  ") + UserText.count(members.length, "miembro", "miembros"));
                 });
+            } catch (Exception ex) {
+                Platform.runLater(() -> statusLabel.setText("No se han podido cargar los miembros. "
+                        + UserText.error(ex, context.getSession().isCurrent(scope))));
+                return;
+            }
+            try {
                 FamilyDtos.PresenceResponse presence = context.getFamilyRepository().loadPresence(familyId);
                 Platform.runLater(() -> applyPresence(new java.util.HashSet<>(presence.onlineUserIds())));
-            } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Error al cargar: " + ex.getMessage()));
+            } catch (Exception ignored) {
+                // Quién está en línea es secundario: la lista ya se ve.
             }
         });
     }
@@ -264,28 +302,30 @@ public class FamilyMembersView extends ScrollPane {
         MemberRow selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) return;
 
-        ChoiceDialog<String> dialog = new ChoiceDialog<>("ADMIN", List.of("ADMIN", "MEMBER"));
+        ChoiceDialog<RoleOption> dialog = new ChoiceDialog<>(
+                "ADMIN".equalsIgnoreCase(selected.getRole()) ? RoleOption.MEMBER : RoleOption.ADMIN, List.of(RoleOption.ADMIN, RoleOption.MEMBER));
         dialog.setTitle("Cambiar rol");
         dialog.setHeaderText("Cambiar rol de " + selected.getDisplayName());
-        dialog.setContentText("Nuevo rol:");
+        dialog.setContentText("Un administrador puede gestionar a los miembros.\nNuevo rol:");
         DialogStyler.apply(dialog);
 
-        Optional<String> result = dialog.showAndWait();
+        Optional<RoleOption> result = dialog.showAndWait();
         result.ifPresent(newRole -> {
-            String familyId = context.getSession().getFamilyId();
             statusLabel.setText("Cambiando rol...");
             editBtn.setDisable(true);
             changeRoleBtn.setDisable(true);
             removeBtn.setDisable(true);
             Thread.ofVirtual().start(() -> {
                 try {
-                    context.getFamilyRepository().updateMemberRole(familyId, selected.getUserId(), newRole);
+                    context.getFamilyRepository().updateMemberRole(scope, selected.getUserId(), newRole.name());
                     Platform.runLater(() -> {
-                        statusLabel.setText("Rol actualizado correctamente.");
-                        refresh();
+                        refresh("Rol actualizado.");
                     });
-                } catch (ApiException ex) {
-                    Platform.runLater(() -> statusLabel.setText("Error: " + ex.getMessage()));
+                } catch (Exception ex) {
+                    Platform.runLater(() -> {
+                        statusLabel.setText("No se ha podido cambiar el rol. " + UserText.memberError(ex));
+                        updateButtonStates(table.getSelectionModel().getSelectedItem());
+                    });
                 }
             });
         });
@@ -304,33 +344,28 @@ public class FamilyMembersView extends ScrollPane {
             createFamilyBtn.setDisable(true);
             Thread.ofVirtual().start(() -> {
                 try {
-                    FamilyDtos.FamilyResponse created = context.getFamilyRepository().createFamily(name);
+                    FamilyDtos.FamilyResponse created = context.getFamilyRepository().createFamily(scope, name);
                     Platform.runLater(() -> {
                         createFamilyBtn.setDisable(false);
                         statusLabel.setText("Familia creada: " + created.name()
                                 + ". Cámbiala desde el selector del menú lateral.");
                         if (onFamiliesChanged != null) onFamiliesChanged.run();
                     });
-                } catch (ApiException ex) {
-                    Platform.runLater(() -> {
-                        createFamilyBtn.setDisable(false);
-                        statusLabel.setText(createFamilyErrorMessage(ex));
-                    });
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
                         createFamilyBtn.setDisable(false);
-                        statusLabel.setText("No se pudo crear la familia.");
+                        statusLabel.setText(createFamilyErrorMessage(ex));
                     });
                 }
             });
         });
     }
 
-    private String createFamilyErrorMessage(ApiException ex) {
-        return switch (ex.getHttpStatus()) {
+    private String createFamilyErrorMessage(Exception ex) {
+        return switch (ex instanceof ApiException api ? api.getHttpStatus() : -1) {
             case 403 -> "Necesitas ser propietario o administrador para crear familias.";
-            case 400 -> "No se pudo crear: revisa el nombre o has alcanzado el límite de familias.";
-            default -> "No se pudo crear la familia.";
+            case 400 -> "No se ha podido crear: revisa el nombre o has alcanzado el límite de familias.";
+            default -> "No se ha podido crear la familia. " + UserText.error(ex);
         };
     }
 
@@ -338,9 +373,9 @@ public class FamilyMembersView extends ScrollPane {
         MemberRow selected = table.getSelectionModel().getSelectedItem();
         if (selected == null || !canManage(selected)) return;
 
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null || familyId.isBlank()) {
-            statusLabel.setText("Sin sesión de familia activa.");
+        String obstacle = obstacle();
+        if (obstacle != null) {
+            statusLabel.setText(obstacle);
             return;
         }
 
@@ -385,7 +420,7 @@ public class FamilyMembersView extends ScrollPane {
         grid.setVgap(10);
         grid.add(metaKey("Nombre:"), 0, 0);
         grid.add(nameField, 1, 0);
-        grid.add(metaKey("Email:"), 0, 1);
+        grid.add(metaKey("Correo:"), 0, 1);
         grid.add(emailField, 1, 1);
         grid.add(metaKey("Contraseña:"), 0, 2);
         grid.add(passwordActionBox, 1, 2);
@@ -438,19 +473,23 @@ public class FamilyMembersView extends ScrollPane {
             Thread.ofVirtual().start(() -> {
                 try {
                     context.getFamilyRepository().updateMember(
-                            familyId,
+                            scope,
                             selected.getUserId(),
                             form.displayName(),
                             form.email(),
                             form.passwordAction(),
                             form.temporaryPassword());
                     Platform.runLater(() -> {
-                        statusLabel.setText("Miembro actualizado correctamente.");
-                        refresh();
+                        refresh("Datos guardados.");
                     });
-                } catch (ApiException ex) {
+                } catch (Exception ex) {
+                    boolean changesEmail = !form.email().equalsIgnoreCase(selected.getEmail());
                     Platform.runLater(() -> {
-                        statusLabel.setText("Error: " + ex.getMessage());
+                        statusLabel.setText("No se han podido guardar los datos. "
+                                + (PasswordActionOption.SEND_RESET.apiValue().equals(form.passwordAction())
+                                ? UserText.resetEmailError(ex, changesEmail)
+                                : UserText.editMemberError(ex, changesEmail
+                                        || PasswordActionOption.SET_TEMPORARY.apiValue().equals(form.passwordAction()))));
                         updateButtonStates(table.getSelectionModel().getSelectedItem());
                     });
                 }
@@ -459,9 +498,9 @@ public class FamilyMembersView extends ScrollPane {
     }
 
     private void onAddMember() {
-        String familyId = context.getSession().getFamilyId();
-        if (familyId == null || familyId.isBlank()) {
-            statusLabel.setText("Sin sesión de familia activa.");
+        String obstacle = obstacle();
+        if (obstacle != null) {
+            statusLabel.setText(obstacle);
             return;
         }
 
@@ -484,9 +523,9 @@ public class FamilyMembersView extends ScrollPane {
         passwordField.setPromptText("Contraseña temporal");
         passwordField.setMaxWidth(Double.MAX_VALUE);
 
-        ChoiceBox<String> roleBox = new ChoiceBox<>();
-        roleBox.getItems().addAll("MEMBER", "ADMIN");
-        roleBox.setValue("MEMBER");
+        ChoiceBox<RoleOption> roleBox = new ChoiceBox<>();
+        roleBox.getItems().addAll(RoleOption.MEMBER, RoleOption.ADMIN);
+        roleBox.setValue(RoleOption.MEMBER);
         roleBox.setMaxWidth(Double.MAX_VALUE);
 
         Label error = new Label();
@@ -498,7 +537,7 @@ public class FamilyMembersView extends ScrollPane {
         GridPane grid = new GridPane();
         grid.setHgap(12);
         grid.setVgap(10);
-        grid.add(metaKey("Email:"), 0, 0);
+        grid.add(metaKey("Correo:"), 0, 0);
         grid.add(emailField, 1, 0);
         grid.add(metaKey("Nombre:"), 0, 1);
         grid.add(nameField, 1, 1);
@@ -519,7 +558,7 @@ public class FamilyMembersView extends ScrollPane {
         Button addButton = (Button) dialog.getDialogPane().lookupButton(addType);
         addButton.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
             String message = inviteValidationMessage(
-                    emailField.getText(), nameField.getText(), passwordField.getText(), roleBox.getValue());
+                    emailField.getText(), nameField.getText(), passwordField.getText());
             if (message != null) {
                 error.setText(message);
                 error.setVisible(true);
@@ -534,7 +573,7 @@ public class FamilyMembersView extends ScrollPane {
                     emailField.getText().trim(),
                     nameField.getText().trim(),
                     passwordField.getText(),
-                    roleBox.getValue()
+                    roleBox.getValue().name()
             );
         });
 
@@ -544,34 +583,30 @@ public class FamilyMembersView extends ScrollPane {
             Thread.ofVirtual().start(() -> {
                 try {
                     context.getFamilyRepository().inviteMember(
-                            familyId, form.email(), form.displayName(), form.password(), form.role());
+                            scope, form.email(), form.displayName(), form.password(), form.role());
                     Platform.runLater(() -> {
                         addBtn.setDisable(false);
-                        statusLabel.setText("Miembro añadido correctamente.");
-                        refresh();
+                        refresh("Miembro añadido.");
                     });
-                } catch (ApiException ex) {
+                } catch (Exception ex) {
                     Platform.runLater(() -> {
                         addBtn.setDisable(false);
-                        statusLabel.setText("Error: " + ex.getMessage());
+                        statusLabel.setText("No se ha podido añadir. " + UserText.memberError(ex));
                     });
                 }
             });
         });
     }
 
-    private String inviteValidationMessage(String email, String displayName, String password, String role) {
+    private String inviteValidationMessage(String email, String displayName, String password) {
         if (email == null || email.isBlank() || !email.contains("@")) {
-            return "Introduce un email válido.";
+            return "Introduce un correo válido.";
         }
         if (displayName == null || displayName.isBlank()) {
             return "Introduce el nombre del nuevo miembro.";
         }
         if (password == null || password.length() < 12) {
             return "La contraseña debe tener al menos 12 caracteres.";
-        }
-        if (!"MEMBER".equals(role) && !"ADMIN".equals(role)) {
-            return "Selecciona un rol válido.";
         }
         return null;
     }
@@ -581,7 +616,7 @@ public class FamilyMembersView extends ScrollPane {
             return "Introduce el nombre del miembro.";
         }
         if (email == null || email.isBlank() || !email.contains("@")) {
-            return "Introduce un email válido.";
+            return "Introduce un correo válido.";
         }
         if (passwordAction == PasswordActionOption.SET_TEMPORARY
                 && (temporaryPassword == null || temporaryPassword.length() < 12)) {
@@ -597,25 +632,26 @@ public class FamilyMembersView extends ScrollPane {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Expulsar miembro");
         confirm.setHeaderText("¿Expulsar a " + selected.getDisplayName() + " de la familia?");
-        confirm.setContentText("Esta acción no se puede deshacer.");
+        confirm.setContentText("Dejará de ver esta familia. Su cuenta no se borra y podrás volver a añadir a esta persona.");
         DialogStyler.apply(confirm);
 
         Optional<ButtonType> result = confirm.showAndWait();
         if (result.isPresent() && result.get() == ButtonType.OK) {
-            String familyId = context.getSession().getFamilyId();
-            statusLabel.setText("Eliminando miembro...");
+            statusLabel.setText("Expulsando...");
             editBtn.setDisable(true);
             changeRoleBtn.setDisable(true);
             removeBtn.setDisable(true);
             Thread.ofVirtual().start(() -> {
                 try {
-                    context.getFamilyRepository().removeMember(familyId, selected.getUserId());
+                    context.getFamilyRepository().removeMember(scope, selected.getUserId());
                     Platform.runLater(() -> {
-                        statusLabel.setText("Miembro eliminado.");
-                        refresh();
+                        refresh(selected.getDisplayName() + " ya no está en la familia.");
                     });
-                } catch (ApiException ex) {
-                    Platform.runLater(() -> statusLabel.setText("Error: " + ex.getMessage()));
+                } catch (Exception ex) {
+                    Platform.runLater(() -> {
+                        statusLabel.setText("No se ha podido expulsar. " + UserText.memberError(ex));
+                        updateButtonStates(table.getSelectionModel().getSelectedItem());
+                    });
                 }
             });
         }
@@ -652,9 +688,19 @@ public class FamilyMembersView extends ScrollPane {
 
     private record EditForm(String displayName, String email, String passwordAction, String temporaryPassword) {}
 
+    /** Los que se pueden asignar. El nombre es el que espera el servidor. */
+    private enum RoleOption {
+        MEMBER, ADMIN;
+
+        @Override
+        public String toString() {
+            return FamilyRole.valueOf(name()).displayName();
+        }
+    }
+
     private enum PasswordActionOption {
         NONE(null, "No cambiar"),
-        SEND_RESET("SEND_RESET", "Enviar email de recuperación"),
+        SEND_RESET("SEND_RESET", "Enviar correo de recuperación"),
         SET_TEMPORARY("SET_TEMPORARY", "Definir temporal");
 
         private final String apiValue;

@@ -49,7 +49,7 @@ public final class AppContext {
         favoriteRepository = new FavoriteRepository(apiClient, session);
         noteRepository = new NoteRepository(apiClient, session);
         chatRepository = new ChatRepository(apiClient, session);
-        privateChatRepository = new PrivateChatRepository(apiClient, session);
+        privateChatRepository = new PrivateChatRepository(apiClient);
         syncRepository = new SyncRepository(apiClient, session, recipeRepository, stockRepository,
                 menuRepository, shoppingListRepository, favoriteRepository, noteRepository);
     }
@@ -75,10 +75,13 @@ public final class AppContext {
     public ChatRepository getChatRepository() { return chatRepository; }
     public PrivateChatRepository getPrivateChatRepository() { return privateChatRepository; }
 
-    public void switchActiveFamily(String familyId, FamilyRole role) {
-        session.setFamilyId(familyId);
-        session.setFamilyRole(role);
+    /** false si entretanto ha salido quien lo pidió: no cambia nada. */
+    public boolean switchActiveFamily(AppSession.Scope scope, String familyId, FamilyRole role) {
+        if (!session.switchFamily(scope, familyId, role)) {
+            return false;
+        }
         clearFamilyScopedCaches();
+        return true;
     }
 
     public void clearFamilyScopedCaches() {

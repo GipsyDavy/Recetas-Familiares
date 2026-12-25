@@ -626,7 +626,7 @@ public class RecipeDetailView extends StackPane {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Añadir foto");
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Imágenes", "*.jpg", "*.jpeg", "*.png")
+                new FileChooser.ExtensionFilter("Imágenes (JPG, PNG, WebP)", "*.jpg", "*.jpeg", "*.png", "*.webp")
         );
         File file = chooser.showOpenDialog(getScene().getWindow());
         if (file == null) return;
@@ -646,7 +646,7 @@ public class RecipeDetailView extends StackPane {
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     addPhotoItem.setDisable(false);
-                    photosStatusLabel.setText("No se ha podido subir la foto. " + UserText.error(ex));
+                    photosStatusLabel.setText("No se ha podido subir la foto. " + UserText.imageError(ex));
                 });
             }
         });
@@ -909,6 +909,11 @@ public class RecipeDetailView extends StackPane {
         });
     }
 
+    /** Lo que se pidió de una receta no abre nada si ya se ha salido, cambiado de pantalla o abierto otra. */
+    private boolean stillShows(RecipeDtos.RecipeDto recipe) {
+        return getScene() != null && currentRecipe != null && recipe.id().equals(currentRecipe.id());
+    }
+
     // ── Edit ──────────────────────────────────────────────────────────────────
 
     private void openEditForm() {
@@ -921,7 +926,7 @@ public class RecipeDetailView extends StackPane {
                 var ingredients = context.getRecipeRepository().loadIngredients(recipe.id());
                 var steps = context.getRecipeRepository().loadSteps(recipe.id());
                 Platform.runLater(() -> {
-                    if (currentRecipe == null || !recipe.id().equals(currentRecipe.id())) return;
+                    if (!stillShows(recipe)) return;
                     say(null);
                     var dialog = RecipeFormDialog.forEdit(
                             getScene().getWindow(), context,
@@ -1030,9 +1035,10 @@ public class RecipeDetailView extends StackPane {
 
     private void openCopyToFamilyDialog() {
         if (currentRecipe == null) return;
+        RecipeDtos.RecipeDto recipe = currentRecipe;
         copyFamilyItem.setDisable(true);
         say("Cargando familias...");
-        String sourceFamilyId = familyId(currentRecipe);
+        String sourceFamilyId = familyId(recipe);
 
         Thread.ofVirtual().start(() -> {
             try {
@@ -1042,7 +1048,7 @@ public class RecipeDetailView extends StackPane {
                         .filter(family -> isWritableRole(family.role()))
                         .map(family -> new FamilyTarget(family.id(), family.name(), family.role()))
                         .toList();
-                Platform.runLater(() -> showCopyToFamilyDialog(targets));
+                Platform.runLater(() -> showCopyToFamilyDialog(recipe, targets));
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     copyFamilyItem.setDisable(false);
@@ -1052,8 +1058,9 @@ public class RecipeDetailView extends StackPane {
         });
     }
 
-    private void showCopyToFamilyDialog(List<FamilyTarget> targets) {
+    private void showCopyToFamilyDialog(RecipeDtos.RecipeDto recipe, List<FamilyTarget> targets) {
         copyFamilyItem.setDisable(false);
+        if (!stillShows(recipe)) return;
         if (targets.isEmpty()) {
             say("No hay otra familia donde puedas crear recetas.");
             return;
@@ -1072,19 +1079,18 @@ public class RecipeDetailView extends StackPane {
 
         Dialog<FamilyTarget> dialog = new Dialog<>();
         dialog.setTitle("Copiar receta a otra familia");
-        dialog.setHeaderText(currentRecipe.title());
+        dialog.setHeaderText(recipe.title());
+        dialog.initOwner(getScene().getWindow());
         dialog.getDialogPane().setContent(content);
         dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
         DialogStyler.apply(dialog);
         dialog.setResultConverter(button -> button == ButtonType.OK
                 ? targetBox.getSelectionModel().getSelectedItem()
                 : null);
-        dialog.showAndWait().ifPresent(this::copyRecipeToFamily);
+        dialog.showAndWait().ifPresent(target -> copyRecipeToFamily(recipe, target));
     }
 
-    private void copyRecipeToFamily(FamilyTarget target) {
-        if (currentRecipe == null || target == null) return;
-        RecipeDtos.RecipeDto recipe = currentRecipe;
+    private void copyRecipeToFamily(RecipeDtos.RecipeDto recipe, FamilyTarget target) {
         copyFamilyItem.setDisable(true);
         say("Copiando receta...");
         Thread.ofVirtual().start(() -> {
@@ -1266,6 +1272,7 @@ public class RecipeDetailView extends StackPane {
     private String contentType(File file) {
         String name = file.getName().toLowerCase();
         if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".webp")) return "image/webp";
         if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
         return "application/octet-stream";
     }

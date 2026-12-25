@@ -119,12 +119,10 @@ class StylesTest {
     /** Los mensajes de las excepciones son técnicos y en inglés: se traducen con UserText.error. */
     @Test
     void screensDoNotShowExceptionMessages() throws IOException {
-        // Los chats y los miembros son otro sprint, el 4.2.
-        Set<String> pending = Set.of("ChatView.java", "PrivateChatView.java", "FamilyMembersView.java");
         List<String> shown = new ArrayList<>();
         for (Path source : files(SOURCES.resolve("org/gipsybuho/recetasfamiliares/ui"), ".java")) {
             String name = source.getFileName().toString();
-            if (name.equals("UserText.java") || pending.contains(name)) continue;
+            if (name.equals("UserText.java")) continue;
             List<String> lines = Files.readAllLines(source);
             for (int i = 0; i < lines.size(); i++) {
                 if (lines.get(i).contains(".getMessage()")) shown.add(name + ":" + (i + 1));

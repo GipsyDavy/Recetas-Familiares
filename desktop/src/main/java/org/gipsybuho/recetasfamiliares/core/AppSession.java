@@ -1,5 +1,8 @@
 package org.gipsybuho.recetasfamiliares.core;
 
+import org.gipsybuho.recetasfamiliares.api.ApiException;
+
+import java.util.Objects;
 import java.util.prefs.Preferences;
 
 /**
@@ -24,17 +27,35 @@ public class AppSession {
     private static final String KEY_FAMILY_ROLE  = "familyRole";
     private static final String KEY_AVATAR_URL   = "avatarUrl";
 
-    private final Preferences prefs;
+    /** Con qué cuenta y familia se empezó algo: si tarda, no puede acabar en las de después. */
+    public record Scope(Object login, String familyId) {
+        public String requireFamily() {
+            if (login == null) { // al caducar la sesión se vacía también la familia
+                throw new ApiException(401, "Se ha cerrado la sesión");
+            }
+            if (familyId == null || familyId.isBlank()) {
+                throw new IllegalStateException("No hay familia en la sesión");
+            }
+            return familyId;
+        }
+    }
 
-    private String accessToken;
-    private String refreshToken;
-    private String userId;
-    private String familyId;
-    private String lastSyncTime;
-    private String displayName;
-    private String email;
-    private FamilyRole familyRole;
-    private String avatarUrl;
+    private final Preferences prefs;
+    /** Quién está dentro: uno nuevo cada vez que se entra, y null si no hay nadie. */
+    private Object login;
+    /** El último intento de entrar, hasta que llega su respuesta. */
+    private Entry entry;
+
+    // Se leen desde varios hilos; para usar juntos la cuenta y su token, scope() y accessTokenOf()
+    private volatile String accessToken;
+    private volatile String refreshToken;
+    private volatile String userId;
+    private volatile String familyId;
+    private volatile String lastSyncTime;
+    private volatile String displayName;
+    private volatile String email;
+    private volatile FamilyRole familyRole;
+    private volatile String avatarUrl;
 
     public AppSession() {
         this(Preferences.userRoot().node(PREF_NODE));
@@ -53,6 +74,7 @@ public class AppSession {
         String roleStr    = prefs.get(KEY_FAMILY_ROLE,   null);
         this.familyRole   = parseFamilyRole(roleStr);
         this.lastSyncTime = readLastSyncTime(this.familyId, true);
+        this.login        = isLoggedIn() ? new Object() : null;
     }
 
     public boolean isLoggedIn() {
@@ -74,9 +96,109 @@ public class AppSession {
         return familyRole != null && familyRole.isAdminOrAbove();
     }
 
-    public void setTokens(String accessToken, String refreshToken) {
+    public synchronized Scope scope() {
+        return new Scope(login, familyId);
+    }
+
+    /** Si sigue dentro la misma persona, aunque haya cambiado de familia. Lo empezado sin nadie dentro no es de nadie. */
+    public synchronized boolean isCurrent(Scope scope) {
+        return login != null && scope.login() == login;
+    }
+
+    /** Null si ya ha salido la persona que empezó. */
+    public synchronized String accessTokenOf(Scope scope) {
+        return isCurrent(scope) ? accessToken : null;
+    }
+
+    public synchronized String refreshTokenOf(Scope scope) {
+        return isCurrent(scope) ? refreshToken : null;
+    }
+
+    /** Renueva los tokens, salvo que ya haya salido. */
+    public synchronized boolean renewTokens(Scope scope, String accessToken, String refreshToken) {
+        if (!isCurrent(scope)) {
+            return false;
+        }
+        setTokens(accessToken, refreshToken);
+        return true;
+    }
+
+    /** Cambia de familia, salvo que ya haya salido quien lo pidió. */
+    public synchronized boolean switchFamily(Scope scope, String familyId, FamilyRole role) {
+        if (!isCurrent(scope)) {
+            return false;
+        }
+        setFamilyId(familyId);
+        setFamilyRole(role);
+        return true;
+    }
+
+    /** Guarda quién es la persona, salvo que ya haya salido. */
+    public synchronized void setProfile(Scope scope, String userId, String displayName, String email, String avatarUrl) {
+        if (isCurrent(scope)) {
+            setUserId(userId);
+            setUserInfo(displayName, email);
+            setAvatarUrl(avatarUrl);
+        }
+    }
+
+    /** Guarda el rol que ha dado el servidor, salvo que ya haya salido o cambiado de familia. */
+    public synchronized void setDetectedRole(Scope scope, String familyId, FamilyRole role) {
+        if (isCurrent(scope) && Objects.equals(scope.familyId(), this.familyId)) {
+            if (!Objects.equals(familyId, this.familyId)) {
+                setFamilyId(familyId);
+            }
+            setFamilyRole(role);
+        }
+    }
+
+    /** Sin saber el rol, el que menos permite. */
+    public synchronized void setRoleIfUnknown(Scope scope) {
+        if (isCurrent(scope) && familyRole == null) {
+            setFamilyRole(FamilyRole.MEMBER);
+        }
+    }
+
+    /** Cierra la sesión, salvo que ya sea la de otra persona. */
+    public synchronized void clear(Scope scope) {
+        if (isCurrent(scope)) {
+            clear();
+        }
+    }
+
+    /** Un intento de entrar. */
+    public static final class Entry {
+        private Entry() {
+        }
+    }
+
+    /** Alguien va a entrar. Hay que pedirlo antes de elegir el servidor: cierra lo que hubiera y anula el intento anterior. */
+    public synchronized Entry startEntry() {
+        clear();
+        entry = new Entry();
+        return entry;
+    }
+
+    /**
+     * Entra alguien: no hereda nada de quien estuviera antes, ni lo que aquel dejara a medias. Null, sin tocar nada, si ese
+     * intento se ha sustituido por otro: su servidor puede no ser ya el elegido.
+     */
+    public synchronized Scope open(Entry attempt, String accessToken, String refreshToken, String familyId) {
+        if (attempt == null || attempt != entry) {
+            return null;
+        }
+        clear();
+        setTokens(accessToken, refreshToken);
+        setFamilyId(familyId);
+        return scope();
+    }
+
+    public synchronized void setTokens(String accessToken, String refreshToken) {
         this.accessToken  = accessToken;
         this.refreshToken = refreshToken;
+        if (login == null && isLoggedIn()) {
+            login = new Object();
+        }
         persistToken(KEY_ACCESS,  accessToken);
         persistToken(KEY_REFRESH, refreshToken);
     }
@@ -115,20 +237,20 @@ public class AppSession {
         return plain;
     }
 
-    public void setUserId(String userId) {
+    public synchronized void setUserId(String userId) {
         this.userId = userId;
         if (userId != null) prefs.put(KEY_USER_ID, userId);
         else prefs.remove(KEY_USER_ID);
     }
 
-    public void setFamilyId(String familyId) {
+    public synchronized void setFamilyId(String familyId) {
         this.familyId = familyId;
         if (familyId != null) prefs.put(KEY_FAMILY_ID, familyId);
         else prefs.remove(KEY_FAMILY_ID);
         this.lastSyncTime = readLastSyncTime(familyId, false);
     }
 
-    public void setLastSyncTime(String lastSyncTime) {
+    public synchronized void setLastSyncTime(String lastSyncTime) {
         this.lastSyncTime = lastSyncTime;
         String key = lastSyncKeyForFamily(familyId);
         if (key == null) {
@@ -140,26 +262,28 @@ public class AppSession {
         else prefs.remove(key);
     }
 
-    public void setUserInfo(String displayName, String email) {
+    public synchronized void setUserInfo(String displayName, String email) {
         this.displayName = displayName;
         this.email       = email;
         if (displayName != null) prefs.put(KEY_DISPLAY_NAME, displayName); else prefs.remove(KEY_DISPLAY_NAME);
         if (email       != null) prefs.put(KEY_EMAIL,        email);       else prefs.remove(KEY_EMAIL);
     }
 
-    public void setFamilyRole(FamilyRole role) {
+    public synchronized void setFamilyRole(FamilyRole role) {
         this.familyRole = role;
         if (role != null) prefs.put(KEY_FAMILY_ROLE, role.name());
         else prefs.remove(KEY_FAMILY_ROLE);
     }
 
-    public void setAvatarUrl(String avatarUrl) {
+    public synchronized void setAvatarUrl(String avatarUrl) {
         this.avatarUrl = avatarUrl;
         if (avatarUrl != null) prefs.put(KEY_AVATAR_URL, avatarUrl);
         else prefs.remove(KEY_AVATAR_URL);
     }
 
-    public void clear() {
+    public synchronized void clear() {
+        login        = null;
+        entry        = null;
         accessToken  = null;
         refreshToken = null;
         userId       = null;

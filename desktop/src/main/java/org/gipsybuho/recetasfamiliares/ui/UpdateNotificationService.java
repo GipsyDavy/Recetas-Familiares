@@ -2,6 +2,7 @@ package org.gipsybuho.recetasfamiliares.ui;
 
 import java.awt.Desktop;
 import java.net.URI;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.prefs.Preferences;
 
@@ -69,9 +70,10 @@ public final class UpdateNotificationService {
      * automatico, ignora la version descartada —si la pide a mano, la quiere ver—
      * y siempre responde algo, aunque sea "ya estás al día".
      *
+     * @param wanted si quien lo pidió sigue ahí; si no, ni se responde ni se abre el aviso
      * @param report recibe el mensaje para la barra de estado, en el hilo de JavaFX
      */
-    public static void checkNow(AppContext context, Stage owner, Consumer<String> report) {
+    public static void checkNow(AppContext context, Stage owner, BooleanSupplier wanted, Consumer<String> report) {
         report.accept("Buscando actualizaciones...");
         Thread.ofVirtual().start(() -> {
             AppVersionDtos.PlatformRelease desktop;
@@ -80,18 +82,26 @@ public final class UpdateNotificationService {
                         .getPublic(ENDPOINT_PATH, AppVersionDtos.AppVersionResponse.class);
                 desktop = response == null ? null : response.desktop();
             } catch (Exception sinRed) {
-                Platform.runLater(() -> report.accept(
+                answer(wanted, () -> report.accept(
                         "No se pudo comprobar si hay actualizaciones. Revisa tu conexión."));
                 return;
             }
             if (UpdateCheck.shouldNotify(desktop, AppVersion.current(), "")) {
-                Platform.runLater(() -> {
+                answer(wanted, () -> {
                     report.accept("Hay una versión nueva: " + desktop.latestVersion());
                     show(desktop, owner);
                 });
             } else {
-                Platform.runLater(() -> report.accept(
+                answer(wanted, () -> report.accept(
                         "Ya tienes la última versión (" + AppVersion.current() + ")."));
+            }
+        });
+    }
+
+    private static void answer(BooleanSupplier wanted, Runnable answer) {
+        Platform.runLater(() -> {
+            if (wanted.getAsBoolean()) {
+                answer.run();
             }
         });
     }

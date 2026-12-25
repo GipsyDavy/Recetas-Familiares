@@ -36,6 +36,15 @@ public final class ServerConfig {
                 && !System.getProperty(SYSTEM_PROPERTY).isBlank();
     }
 
+    /** La dirección tal como se guardaría. */
+    public static String checkUserBaseUrl(String rawBaseUrl) {
+        String baseUrl = normalizeAndValidate(rawBaseUrl);
+        if (baseUrl.length() > Preferences.MAX_VALUE_LENGTH) {
+            throw new IllegalArgumentException("La dirección del servidor es demasiado larga.");
+        }
+        return baseUrl;
+    }
+
     public static void saveUserBaseUrl(String rawBaseUrl) {
         DEFAULT_INSTANCE.saveBaseUrl(rawBaseUrl);
     }
@@ -46,46 +55,46 @@ public final class ServerConfig {
 
     public static String normalizeAndValidate(String rawBaseUrl) {
         if (rawBaseUrl == null || rawBaseUrl.isBlank()) {
-            throw new IllegalArgumentException("Introduce la URL del servidor.");
+            throw new IllegalArgumentException("Escribe la dirección del servidor.");
         }
         if (rawBaseUrl.chars().anyMatch(Character::isWhitespace)) {
-            throw new IllegalArgumentException("La URL del servidor no puede contener espacios.");
+            throw new IllegalArgumentException("La dirección del servidor no puede llevar espacios.");
         }
 
         URI uri;
         try {
             uri = new URI(rawBaseUrl);
         } catch (URISyntaxException ex) {
-            throw new IllegalArgumentException("La URL del servidor no es valida.");
+            throw new IllegalArgumentException("La dirección del servidor no es válida.");
         }
 
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : null;
         if (!"https".equals(scheme) && !"http".equals(scheme)) {
-            throw new IllegalArgumentException("La URL del servidor debe usar https.");
+            throw new IllegalArgumentException("La dirección del servidor debe empezar por https://");
         }
         if (uri.getRawUserInfo() != null) {
-            throw new IllegalArgumentException("La URL del servidor no puede incluir usuario o contraseña.");
+            throw new IllegalArgumentException("La dirección del servidor no puede llevar usuario ni contraseña.");
         }
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
-            throw new IllegalArgumentException("La URL del servidor debe incluir host.");
+            throw new IllegalArgumentException("Falta el nombre del servidor en la dirección.");
         }
         String normalizedHost = host.toLowerCase(Locale.ROOT);
         if ("http".equals(scheme) && !HTTP_DEV_HOSTS.contains(normalizedHost)) {
-            throw new IllegalArgumentException("http solo esta permitido para hosts de desarrollo.");
+            throw new IllegalArgumentException("La dirección del servidor debe empezar por https://");
         }
         if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("La URL del servidor no puede incluir query ni fragmento.");
+            throw new IllegalArgumentException("Escribe solo la dirección principal del servidor, sin nada detrás del nombre.");
         }
         String path = uri.getRawPath();
         if (path != null && !path.isBlank() && !"/".equals(path)) {
-            throw new IllegalArgumentException("La URL del servidor debe apuntar al origen, sin ruta adicional.");
+            throw new IllegalArgumentException("Escribe solo la dirección principal del servidor, sin nada detrás del nombre.");
         }
 
         try {
             return new URI(scheme, null, normalizedHost, uri.getPort(), "/", null, null).toString();
         } catch (URISyntaxException ex) {
-            throw new IllegalArgumentException("La URL del servidor no es valida.");
+            throw new IllegalArgumentException("La dirección del servidor no es válida.");
         }
     }
 
@@ -110,7 +119,7 @@ public final class ServerConfig {
     }
 
     void saveBaseUrl(String rawBaseUrl) {
-        preferences.put(PREF_KEY, normalizeAndValidate(rawBaseUrl));
+        preferences.put(PREF_KEY, checkUserBaseUrl(rawBaseUrl));
     }
 
     void resetBaseUrl() {

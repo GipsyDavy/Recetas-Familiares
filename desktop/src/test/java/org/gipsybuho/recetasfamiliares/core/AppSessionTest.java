@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.core;
 
+import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import java.util.prefs.Preferences;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppSessionTest {
@@ -80,6 +82,61 @@ class AppSessionTest {
         assertFalse(session.isAdmin());
     }
 
+    /** Lo que se empieza sin nadie dentro no es de nadie: si no, valdría para quien entre después. */
+    @Test
+    void loEmpezadoSinSesionNoValeParaQuienEntraDespues() {
+        AppSession session = new AppSession(prefs);
+        AppSession.Scope beforeAnyone = session.scope();
+        assertFalse(session.isCurrent(beforeAnyone));
+        session.setTokens("token-ana", "refresh-ana");
+        AppSession.Scope ana = session.scope();
+        session.clear();
+        AppSession.Scope between = session.scope();
+        session.setTokens("token-berta", "refresh-berta");
+
+        for (AppSession.Scope old : new AppSession.Scope[]{beforeAnyone, ana, between}) {
+            assertFalse(session.isCurrent(old));
+            assertNull(session.accessTokenOf(old));
+            assertNull(session.refreshTokenOf(old));
+            session.clear(old);
+        }
+        assertEquals("token-berta", session.getAccessToken());
+    }
+
+    @Test
+    void renovarOVolverAAbrirLaAplicacionNoEsEntrarDeNuevo() {
+        AppSession session = new AppSession(prefs);
+        session.setTokens("token-ana", "refresh-ana");
+        AppSession.Scope ana = session.scope();
+
+        assertTrue(session.renewTokens(ana, "token-ana-2", "refresh-ana-2"));
+        assertEquals("token-ana-2", session.accessTokenOf(ana));
+
+        AppSession reloaded = new AppSession(prefs);
+        assertEquals("token-ana-2", reloaded.accessTokenOf(reloaded.scope()));
+    }
+
+    @Test
+    void cambiarDeFamiliaSoloValeParaQuienLoPidio() {
+        AppSession session = new AppSession(prefs);
+        session.setTokens("token-ana", "refresh-ana");
+        session.setFamilyId("garcia");
+        AppSession.Scope ana = session.scope();
+
+        session.clear();
+        assertFalse(session.switchFamily(ana, "lopez", FamilyRole.OWNER));
+        assertNull(session.getFamilyId());
+
+        session.setTokens("token-berta", "refresh-berta");
+        session.setFamilyId("ruiz");
+        assertFalse(session.switchFamily(ana, "lopez", FamilyRole.OWNER));
+        assertEquals("ruiz", session.getFamilyId());
+
+        assertTrue(session.switchFamily(session.scope(), "lopez", FamilyRole.OWNER));
+        assertEquals("lopez", session.getFamilyId());
+        assertEquals(FamilyRole.OWNER, session.getFamilyRole());
+    }
+
     @Test
     void lastSyncTimeQuedaAisladoPorFamiliaActiva() {
         AppSession session = new AppSession(prefs);
@@ -137,5 +194,17 @@ class AppSessionTest {
         assertFalse(session.isLoggedIn());
         assertNull(session.getAccessToken());
         assertNull(prefs.get("accessToken", null));
+    }
+
+    /** Al caducar se vacía también la familia: el segundo intento tiene que decir lo mismo que el primero. */
+    @Test
+    void sinSesionLoQueFaltaEsEntrarYNoLaFamilia() {
+        AppSession session = new AppSession(prefs);
+        session.setTokens("access", "refresh");
+        assertThrows(IllegalStateException.class, () -> session.scope().requireFamily());
+
+        session.clear();
+        ApiException error = assertThrows(ApiException.class, () -> session.scope().requireFamily());
+        assertEquals(401, error.getHttpStatus());
     }
 }

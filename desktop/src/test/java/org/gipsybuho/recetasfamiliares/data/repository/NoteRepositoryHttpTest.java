@@ -24,6 +24,7 @@ class NoteRepositoryHttpTest {
             server.enqueue(json("{\"items\":[{\"id\":\"s2\",\"title\":\"Horno\"}],\"totalPages\":2}"));
             server.start();
             AppSession session = new AppSession(prefs);
+            session.setTokens("token", "refresh");
             NoteRepository repository = new NoteRepository(new ApiClient(session, server.url("/").toString()), session);
 
             assertEquals(List.of("s1", "s2"), repository.loadAll().stream().map(FamilyNoteDto::id).toList());

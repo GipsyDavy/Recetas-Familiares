@@ -5,6 +5,7 @@ import org.gipsybuho.recetasfamiliares.api.ApiException;
 import org.gipsybuho.recetasfamiliares.api.dto.UserDtos;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 
+/** Cada llamada lleva con qué cuenta se pidió: hay que tomarla antes de lanzar el hilo. */
 public class UserRepository {
 
     private final ApiClient api;
@@ -19,28 +20,24 @@ public class UserRepository {
      * Consulta el perfil propio y refresca la sesion. Sirve para rellenar el
      * userId en sesiones persistidas antes de que se guardara (chat familiar).
      */
-    public UserDtos.UserResponse fetchMe() throws ApiException {
-        UserDtos.UserResponse response = api.get("api/v1/users/me", UserDtos.UserResponse.class);
-        session.setUserInfo(response.displayName(), response.email());
-        session.setAvatarUrl(response.avatarUrl());
-        session.setUserId(response.id());
-        return response;
+    public UserDtos.UserResponse fetchMe(AppSession.Scope who) throws ApiException {
+        return remember(who, api.as(who).get("api/v1/users/me", UserDtos.UserResponse.class));
     }
 
-    public UserDtos.UserResponse updateDisplayName(String newName) throws ApiException {
-        UserDtos.UserResponse response = api.put("api/v1/users/me",
+    public UserDtos.UserResponse updateDisplayName(AppSession.Scope who, String newName) throws ApiException {
+        return remember(who, api.as(who).put("api/v1/users/me",
                 new UserDtos.UpdateDisplayNameRequest(newName.trim()),
-                UserDtos.UserResponse.class);
-        session.setUserInfo(response.displayName(), response.email());
-        session.setAvatarUrl(response.avatarUrl());
-        return response;
+                UserDtos.UserResponse.class));
     }
 
-    public UserDtos.UserResponse uploadAvatar(java.io.File file) throws ApiException {
-        UserDtos.UserResponse response = api.postMultipart(
-                "api/v1/users/me/avatar", file, "file", UserDtos.UserResponse.class);
-        session.setUserInfo(response.displayName(), response.email());
-        session.setAvatarUrl(response.avatarUrl());
-        return response;
+    public UserDtos.UserResponse uploadAvatar(AppSession.Scope who, java.io.File file) throws ApiException {
+        return remember(who, api.as(who).postMultipart(
+                "api/v1/users/me/avatar", file, "file", UserDtos.UserResponse.class));
+    }
+
+    /** Si entretanto ha salido, la respuesta ya no cambia la sesión: puede ser la de otra persona. */
+    private UserDtos.UserResponse remember(AppSession.Scope who, UserDtos.UserResponse me) {
+        session.setProfile(who, me.id(), me.displayName(), me.email(), me.avatarUrl());
+        return me;
     }
 }

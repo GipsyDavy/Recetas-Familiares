@@ -150,10 +150,10 @@ public class RecipeRepository {
     /** Copia atomica en backend: cabecera, ingredientes, pasos y fotos (POST /copy). */
     public RecipeDtos.RecipeDto copyToFamily(RecipeDtos.RecipeDto source, String targetFamilyId) throws ApiException {
         if (source == null) {
-            throw new IllegalArgumentException("Receta no valida");
+            throw new IllegalArgumentException("Receta no válida");
         }
         if (targetFamilyId == null || targetFamilyId.isBlank()) {
-            throw new IllegalArgumentException("Familia destino no valida");
+            throw new IllegalArgumentException("Familia de destino no válida");
         }
         String sourceFamilyId = source.familyId() != null && !source.familyId().isBlank()
                 ? source.familyId()
@@ -164,9 +164,7 @@ public class RecipeRepository {
 
     public List<RecipeDtos.RecipePhotoResponse> loadPhotos(String familyId, String recipeId) throws Exception {
         String path = "api/v1/families/" + familyId + "/recipes/" + recipeId + "/photos";
-        Request request = new Request.Builder()
-                .url(api.getBaseUrl() + path)
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = api.authorized(path)
                 .get()
                 .build();
 
@@ -198,9 +196,7 @@ public class RecipeRepository {
             multipart.addFormDataPart("caption", caption);
         }
 
-        Request request = new Request.Builder()
-                .url(api.getBaseUrl() + path)
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = api.authorized(path)
                 .post(multipart.build())
                 .build();
 
@@ -217,9 +213,7 @@ public class RecipeRepository {
 
     public void deletePhoto(String familyId, String recipeId, String photoId) throws Exception {
         String path = "api/v1/families/" + familyId + "/recipes/" + recipeId + "/photos/" + photoId;
-        Request request = new Request.Builder()
-                .url(api.getBaseUrl() + path)
-                .header("Authorization", "Bearer " + session.getAccessToken())
+        Request request = api.authorized(path)
                 .delete()
                 .build();
 
