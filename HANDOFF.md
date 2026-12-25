@@ -53,10 +53,14 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
   suplente posible: Claude Code es quien implementa y Antigravity ya tiene la otra plaza. Reservas, las dos para el sprint 5, o antes si hiciera falta una ronda 2:
   - **H260 (Baja, anterior a esta tarea):** con una nota a medio escribir y las animaciones activas, abrir otra desde la búsqueda falla en `NotesView.leaveSheet`, porque la pantalla aún no está puesta. No se pierde lo escrito.
   - **H261 (Baja):** dos frases de `DESIGN.md`: la letra se elige en «Perfil > Apariencia», y la ficha elegida de una lista va con borde en tinta.
-- **Siguiente paso:** ronda 1 de Codex, con el encargo de `.superpowers/revision-62`, sin tocar el código. Con su dictamen favorable, abrir la PR y fusionar con la CI en verde.
+  Las dos ya están corregidas en `prep/compra-escritorio` (`c3f2420`, worktree `C:\tmp\w5`), encima de esta rama.
+- **Punto de corte, 2026-12-25 a las 17:00.** Sesión cerrada a la espera de Codex. No hay procesos ni avisos en marcha, y no queda nada sin guardar en ningún worktree. Esta rama no se ha subido.
+- **Siguiente paso:** ronda 1 de Codex, con `.superpowers/revision-62/encargo-codex.md`, sin tocar el código. Si aprueba: registrar el dictamen, pasar a `APROBADA`, `--gate` y `--authorship` en verde, subir, abrir la PR y fusionar con la CI en verde. Si pide
+  cambios: corregir junto con H260 y H261 y pedir la ronda 2 a los dos. Después, las pantallas de Android en Pizarra (`C:\tmp\w7`, `prep/pizarra-android`, `63d8416`).
+- **Relevo completo, para cualquier agente** (órdenes exactas, los sprints que quedan con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
   utorizo a que tomes la decision mas optima y que de calidad al proyecto». En ese caso Claude Code elige entre una sucesora H y aceptar el riesgo, y lo
   deja por escrito. También autorizó ordenar las carpetas de trabajo. Firmar sigue siendo suyo.
-  La reconfirmó el 2026-12-25. El 2026-12-24 decidió «Espera al 26»: no se despliega el servidor nuevo ni se generan versiones hasta que todo lo nuevo esté revisado.
+  La reconfirmó el 2026-12-25, y otra vez al cerrar la sesión: al reanudar siguen las mismas, hasta que diga lo contrario. El 2026-12-24 decidió «Espera al 26»: no se despliega el servidor nuevo ni se generan versiones hasta que todo lo nuevo esté revisado.
