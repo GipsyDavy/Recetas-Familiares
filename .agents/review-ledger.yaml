@@ -1190,7 +1190,7 @@ tasks:
     base_commit: "fad0ffb2497fe4654151185f3416f1b2949554a3"
     validated_commit: "e435823ae5be45f6e1c431d57ba2bc5e529a546f"
     evidence_sha256: "2f32c86d3e483b3d93076c0f870b71dad69ac1ae8c58c0fea7104db381d3600d"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/HelpContent.java"
@@ -1225,11 +1225,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Navegación entre apartados, pestañas y búsqueda; chats, privados y miembros; que no se pierda ningún aislamiento entre personas y familias del 4.2 al salir, entrar o cambiar de familia; y R267 a R270, R289, R294 y R297"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "e435823ae5be45f6e1c431d57ba2bc5e529a546f"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3, la última, dada como APROBADA_CON_RESERVAS (su informe está en codex.md). Después, el validador encontró tres documentos cambiados fuera del alcance registrado (CONTINUAR.md, DESIGN.md y docs/roadmap.md). Corregir el alcance cambia la evidencia y exige otra revisión, y no quedan rondas. Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: que se encuentre todo con cinco apartados, textos que ve la familia, accesibilidad, fidelidad a DESIGN.md, aislamiento entre personas y familias, y coherencia con el relevo"
         status: "REVISADA"
