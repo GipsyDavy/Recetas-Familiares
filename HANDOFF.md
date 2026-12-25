@@ -21,7 +21,7 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
 - **Hallazgos aplazados a esta tarea, corregidos:** lo ya visto no vuelve a contar al vaciar un chat (R267), cambiar de tema no tapa otra pantalla ni la búsqueda (R268), un aviso no adelanta el reintento de una carga (R269), una
   conversación oculta no se pinta (R270), crear una familia y salir no recarga las de quien entra (R294) y una recarga de familias que falla no inutiliza el botón de cambiar (R297).
 - **Mensajes privados de otra familia (R289):** el contador sumaba los de todas las familias de la persona. El aviso del servidor no dice de qué familia es la conversación, así que se comprueba con la lista de conversaciones de la familia
-  abierta, y cada una se pregunta como mucho una vez. Si no se puede saber porque falla la red, se cuenta: mejor avisar de más. No cambia el servidor.
+  abierta (`PrivateUnread`), y las ya conocidas no se vuelven a preguntar. Si no se puede saber porque falla la red, se cuenta: mejor avisar de más. No cambia el servidor.
 - **Validado sobre `PENDIENTE`:** sin validar.
 - **Al sprint 6.2:** al salir, el escritorio no manda el token de renovación que exige el servidor, así que allí no se anula (R295, Alta), y cerrar la ventana durante «Cerrando sesión…» conserva la sesión (R296, Media). Ya era así en la
   versión publicada, y el 6.2 es la tarea que cambia el servidor.
@@ -34,4 +34,5 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
   que ha vuelto se puede corregir, encargar revisiones, subir, fusionar, publicar y desplegar sin preguntar. Añadió: «cuando los revisores agotan sus rondas sin acuerdo, te
   utorizo a que tomes la decision mas optima y que de calidad al proyecto». En ese caso Claude Code elige entre una sucesora H y aceptar el riesgo, y lo
-  deja por escrito. También autorizó ordenar las carpetas de trabajo. Firmar sigue siendo suyo, y no se compilan la 1.6.0 ni la 1.7.0.
+  deja por escrito. También autorizó ordenar las carpetas de trabajo. Firmar sigue siendo suyo.
+  La reconfirmó el 2026-12-25. El 2026-12-24 decidió «Espera al 26»: no se despliega el servidor nuevo ni se generan versiones hasta que todo lo nuevo esté revisado.

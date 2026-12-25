@@ -14,9 +14,13 @@ import javafx.scene.layout.VBox;
 import org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
+import org.gipsybuho.recetasfamiliares.ui.state.PrivateUnread;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntConsumer;
 
 /**
  * Conversaciones privadas: con quién se habla, a la izquierda; a la derecha, los mensajes de la elegida
@@ -32,7 +36,8 @@ public class ConversationsView extends HBox {
     private final Button refreshBtn =
             Pizarra.iconButton(Pizarra.Icon.REFRESH, "Actualizar las conversaciones", this::refresh);
 
-    private Map<String, Integer> unreadByConversation = Map.of();
+    private final PrivateUnread privateUnread = new PrivateUnread();
+    private IntConsumer onUnread = total -> {};
     private boolean shown = false;
     private Object opening;
     private Object listAsked;
@@ -185,10 +190,37 @@ public class ConversationsView extends HBox {
         }
     }
 
-    /** Actualiza los contadores de no-leidos mostrados en cada fila (badge de la sidebar por conversacion). */
+    /** Recibe cuántos mensajes hay sin leer en las conversaciones de esta familia. */
+    public void setUnreadListener(IntConsumer listener) {
+        onUnread = listener;
+    }
+
+    /** Sin leer de todas las familias de la persona, por conversación. Las que no se conozcan se buscan en la lista de esta. */
     public void updateUnread(Map<String, Integer> unreadByConversation) {
-        this.unreadByConversation = unreadByConversation;
+        Set<String> unknown = privateUnread.update(unreadByConversation);
         listView.refresh();
+        if (unknown.isEmpty()) {
+            announceUnread();
+            return;
+        }
+        Thread.ofVirtual().start(() -> {
+            try {
+                var conversations = context.getPrivateChatRepository().listConversations(scope);
+                Platform.runLater(() -> {
+                    privateUnread.listed(unknown, Arrays.stream(conversations)
+                            .map(PrivateChatDtos.PrivateConversation::conversationId).toList());
+                    announceUnread();
+                });
+            } catch (Exception ex) {
+                Platform.runLater(this::announceUnread); // sin saber de quién es, mejor avisar de más
+            }
+        });
+    }
+
+    private void announceUnread() {
+        if (scope.equals(context.getSession().scope())) { // si no, el menú es ya de otra familia o de otra persona
+            onUnread.accept(privateUnread.total());
+        }
     }
 
     /** Se llama al salir de esta pantalla: cierra la conversación abierta, y lo que falte por llegar no la reabre. */
@@ -236,8 +268,8 @@ public class ConversationsView extends HBox {
             }
             HBox card = new HBox(12, Pizarra.face(who, 44), writing);
             card.setAlignment(Pos.CENTER_LEFT);
-            Integer unread = unreadByConversation.get(conversation.conversationId());
-            if (unread != null && unread > 0) {
+            int unread = privateUnread.of(conversation.conversationId());
+            if (unread > 0) {
                 Label mark = new Label(unread > 9 ? "9+" : String.valueOf(unread));
                 mark.getStyleClass().add("paper-mark");
                 mark.setMinWidth(Region.USE_PREF_SIZE);

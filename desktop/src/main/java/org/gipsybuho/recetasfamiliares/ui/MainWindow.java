@@ -216,10 +216,11 @@ public class MainWindow {
         // sidebar de mensajes nuevos aunque el chat no este abierto.
         chatView.startRealtime();
         conversationsView = new ConversationsView(context, this::triggerSync);
+        conversationsView.setUnreadListener(this::updatePrivateChatBadge);
         // El ping de inbox llega en hilo de OkHttp (ver ChatSocket): marshalizar al
         // hilo de JavaFX antes de tocar la sidebar, igual que chatView.setUnreadListener.
         context.getChatRepository().setInboxListener(
-                unread -> runIfStill(scope, () -> updatePrivateChatBadge(unread)));
+                unread -> runIfStill(scope, () -> conversationsView.updateUnread(unread)));
         // El ping de actividad llega en hilo de OkHttp (ver ChatSocket): marshalizar al
         // hilo de JavaFX antes de tocar la sidebar, igual que los listeners anteriores.
         context.getChatRepository().setActivityListener(
@@ -653,12 +654,9 @@ public class MainWindow {
         showUnseen();
     }
 
-    /** Mensajes sin leer de los chats privados, por conversación. */
-    private void updatePrivateChatBadge(Map<String, Integer> unreadByConversation) {
-        if (conversationsView != null) {
-            conversationsView.updateUnread(unreadByConversation);
-        }
-        unseen.setMessages("conversations", unreadByConversation.values().stream().mapToInt(Integer::intValue).sum());
+    /** Mensajes sin leer de los chats privados. */
+    private void updatePrivateChatBadge(int unread) {
+        unseen.setMessages("conversations", unread);
         showUnseen();
     }
 

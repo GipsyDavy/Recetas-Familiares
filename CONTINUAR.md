@@ -7565,11 +7565,11 @@ DESPUES del `204`, en un comando aparte.
   crudo; y la bienvenida decía que la lista de la compra se genera sola, que llega con el sprint 5.
 - Sin tocar: verificar el correo, eliminar la cuenta y subir fotos funcionan igual. Queda la pantalla de entrada, que va con los cinco apartados (8.0a, nivel H).
 
-## 2026-12-24 - Pizarra en el escritorio: menú de cinco apartados, chats y miembros (8.0a y 9.3)
+## 2026-12-25 - Pizarra en el escritorio: menú de cinco apartados, chats y miembros (8.0a y 9.3)
 
 - Nivel H, solo escritorio, sobre el 4.2. El menú lateral pasa de catorce entradas a Recetas, Planificar, Despensa, Familia y Perfil. Inicio desaparece: su sitio lo ocupa «Hoy». «Salir» se quita,
   y Ayuda, Ajustes y Cerrar sesión pasan a Perfil. La pantalla de entrada también va en pizarra.
 - Chats en papel y pizarra, con rótulo por día. Miembros pasa de tabla a fichas; a la derecha, la hoja de la persona o la pizarra de la familia. El mensaje privado se envía desde esa hoja.
-- Corrige los aplazables de Codex en el 4.2 (R267 a R270) y que un cambio de rol o de tema tapara la búsqueda.
-- Validado en local: 304 pruebas, 0 fallos, 1 omitida; 285 recorridos con la ventana real contra un servidor simulado; 31 de 31 errores a propósito detectados; escaneo sin bloqueantes; capturas en claro, oscuro, Bosque y ventana mínima.
-  Sin probar con el servidor real ni en el instalador.
+- Corrige los aplazables de Codex en el 4.2 (R267 a R270, R294 y R297) y que un cambio de rol o de tema tapara la búsqueda.
+- El número de mensajes privados sin leer es solo de la familia abierta; antes sumaba los de las demás familias de la misma persona (R289). No cambia el servidor.
+- La validación está en el [relevo](HANDOFF.md). Sin probar con el servidor real ni en el instalador.
