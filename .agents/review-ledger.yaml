@@ -1380,10 +1380,12 @@ tasks:
     name: "Android en Pizarra: lo que se apunta desde una receta se queda en su familia aunque cambie mientras se escribe, y nada se da por visto sin abrirlo; con todo lo de feat-2026-12-25-pizarra-android"
     risk: "H"
     subsystem: "android"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
-    blockers_open: 2
+    validated_commit: "5a5f8a64a3b96e038aef15692bb8083e4205a6bf"
+    evidence_sha256: "52110bbad7c9dad1b00398876ed13c962d0d959d5a30a7c4ad4297e610eacecd"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
