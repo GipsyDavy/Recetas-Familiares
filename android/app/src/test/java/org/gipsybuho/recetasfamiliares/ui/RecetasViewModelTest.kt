@@ -300,6 +300,27 @@ class RecetasViewModelTest {
     private fun news(json: String) =
         com.google.gson.Gson().fromJson(json, org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto::class.java)
 
+    @Test
+    fun `lo que se abre mientras se pregunta no se vuelve a encender`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        val second = kotlinx.coroutines.CompletableDeferred<org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto>()
+        var first = true
+        coEvery { live.members.familyActivity() } coAnswers { if (first) news("""{"note":true}""").also { first = false } else second.await() }
+        val viewModel = buildViewModel()
+        viewModel.loadFamilyActivity()
+        runCurrent()
+        assertEquals(setOf("NOTE"), viewModel.sectionsWithUnseenActivity.value)
+        viewModel.loadFamilyActivity()
+        runCurrent()
+
+        viewModel.markSectionSeen("NOTE")
+        second.complete(news("""{"note":true}""")) // el servidor contestó antes de saber que se había abierto
+        advanceUntilIdle()
+
+        assertEquals(emptySet<String>(), viewModel.sectionsWithUnseenActivity.value)
+        coVerify(exactly = 1) { live.members.markSectionSeen("NOTE") }
+    }
+
     /** El servidor da por visto todo lo que haya al decírselo: decirlo por una pregunta antigua taparía lo publicado entretanto. */
     @Test
     fun `abrir sin aviso a la vista no confirma despues lo que nadie ha visto`() = runTest(mainDispatcherRule.dispatcher) {
