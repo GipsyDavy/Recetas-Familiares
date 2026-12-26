@@ -49,14 +49,14 @@ La tarea anterior, `fix-2026-12-25-escritorio-salida-limpia`, está en `main` (P
     Como consecuencia, una nota abierta desde la búsqueda con la pantalla sin estrenar no se cierra al llegar la lista (`NotesView.refresh`).
   - **H259 (Baja), no ocurre:** con el desplegable de familias abierto, JavaFX lo cierra al poner otro menú y al salir. Comprobado con la ventana real; no se cambia el código.
   - **R310 (Baja), corregida:** `todo.sh`, el lanzador de los recorridos, falla si uno acaba mal, a medias o con menos comprobaciones de las previstas. No está en el repositorio.
-- **Ronda 1, sobre `9b4afd3`:** aprobada con reservas por [Antigravity](docs/operations/validation/feat-2026-12-25-menu-escritorio-completo/antigravity.md). Codex no ha podido revisar: sin cuota hasta el 2026-12-27 a las 6:22, según su propio aviso. Su plaza sigue pendiente, en la ronda 1. No hay
-  suplente posible: Claude Code es quien implementa y Antigravity ya tiene la otra plaza. Reservas, las dos para el sprint 5, o antes si hiciera falta una ronda 2:
+- **Ronda 1, sobre `9b4afd3`:** aprobada con reservas por [Codex](docs/operations/validation/feat-2026-12-25-menu-escritorio-completo/codex.md) y por [Antigravity](docs/operations/validation/feat-2026-12-25-menu-escritorio-completo/antigravity.md). Ningún bloqueante. Las reservas van al sprint 5, el siguiente que toca el escritorio:
+  - **R311 (Media, anterior a esta tarea):** en Notas y Despensa, una respuesta antigua que llega después de otra más nueva la sustituye, y en Notas puede cerrar la nota abierta. No se pierde nada guardado. Hay que numerar las consultas, como ya hace Recetas.
+  - **R312 (Media):** la novedad se da por vista aunque falle la carga de la lista; al entrar directamente en Recetas puede pasar más a menudo. Hay que devolver el aviso si la primera carga falla.
+  - **R313 (Baja):** `Cuenta10` abre los resultados de la búsqueda sin escribir en ella ni pulsar la fila. Falta un recorrido que lo haga.
   - **H260 (Baja, anterior a esta tarea):** con una nota a medio escribir y las animaciones activas, abrir otra desde la búsqueda falla en `NotesView.leaveSheet`, porque la pantalla aún no está puesta. No se pierde lo escrito.
   - **H261 (Baja):** dos frases de `DESIGN.md`: la letra se elige en «Perfil > Apariencia», y la ficha elegida de una lista va con borde en tinta.
-  Las dos ya están corregidas en `prep/compra-escritorio` (`c3f2420`, worktree `C:\tmp\w5`), encima de esta rama.
-- **Punto de corte, 2026-12-25 a las 17:00.** Sesión cerrada a la espera de Codex. No hay procesos ni avisos en marcha, y no queda nada sin guardar en ningún worktree. Esta rama no se ha subido.
-- **Siguiente paso:** ronda 1 de Codex, con `.superpowers/revision-62/encargo-codex.md`, sin tocar el código. Si aprueba: registrar el dictamen, pasar a `APROBADA`, `--gate` y `--authorship` en verde, subir, abrir la PR y fusionar con la CI en verde. Si pide
-  cambios: corregir junto con H260 y H261 y pedir la ronda 2 a los dos. Después, las pantallas de Android en Pizarra (`C:\tmp\w7`, `prep/pizarra-android`, `63d8416`).
+  H260 y H261 ya están corregidas en `prep/compra-escritorio` (`c3f2420`, worktree `C:\tmp\w5`), encima de esta rama.
+- **Siguiente paso:** fusionar la PR con la CI en verde. No despliega nada. Después, las pantallas de Android en Pizarra (`C:\tmp\w7`, `prep/pizarra-android`, `63d8416`).
 - **Relevo completo, para cualquier agente** (órdenes exactas, los sprints que quedan con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

@@ -1245,7 +1245,7 @@ tasks:
     name: "Escritorio en Pizarra: menú lateral de cinco apartados, entrada, chats, privados y miembros; lo que llega mientras una pantalla aparece está en ella; con todo lo de feat-2026-12-25-menu-chats-escritorio y el alcance completo"
     risk: "H"
     subsystem: "escritorio"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "fad0ffb2497fe4654151185f3416f1b2949554a3"
     validated_commit: "9b4afd359926a2a33d7e23d2dd8aff4194effc10"
