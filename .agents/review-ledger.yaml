@@ -1310,7 +1310,7 @@ tasks:
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
     validated_commit: "5f246b297984db2422d656b56f6771b8d3604bc4"
     evidence_sha256: "01f695b8e6a016bf5933fe6bd983e64b85aa6b62a871c26ffb07c53e1c7085f5"
-    blockers_open: 0
+    blockers_open: 4
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
