@@ -1363,8 +1363,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Navegación entre apartados, chats compartidos en una sola hoja, avisos de privados y novedades, «+ Lista», modo cocina, y que nada de otra familia o cuenta se vea, cuente o reciba lo escrito; pruebas"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 3
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "e7d2e401bfa7b35bdd6d369d94e03dce6314b8ca"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: fidelidad a la maqueta y a DESIGN.md, textos que ve la familia, accesibilidad, letra grande, claro y oscuro, y coherencia con el escritorio"

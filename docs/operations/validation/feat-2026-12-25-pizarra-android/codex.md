@@ -1,247 +1,236 @@
-Commit: 5f246b297984db2422d656b56f6771b8d3604bc4
-Evidencia-SHA256: 01f695b8e6a016bf5933fe6bd983e64b85aa6b62a871c26ffb07c53e1c7085f5
+Commit: e7d2e401bfa7b35bdd6d369d94e03dce6314b8ca
+Evidencia-SHA256: 448692cdbe5773fcb8174b04db0155e24a96d1c079f111159cc6ddd5dc1ab3e7
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Ronda 2 de 3.** Impiden aprobar R319, R320, R321 y R322. R323 es anterior a esta tarea y puede tratarse por separado.
+**Ronda 3 de 3.** Impiden aprobar R324 y R325. Ambos presentan secuencias concretas que las pruebas aportadas no cubren. R326 es anterior a la tarea y puede tratarse por separado.
 
-Las correcciones resuelven los escenarios concretos de la primera ronda. Quedan variantes de concurrencia que las pruebas aportadas no contemplan.
-
-## Estado de los hallazgos anteriores
+## 1. Estado de los hallazgos de la ronda 2
 
 | Hallazgo | Dictamen |
 |---|---|
-| R314 | Parcialmente corregido. Quedan R319 y R320. |
-| R315 | Parcialmente corregido. Queda R321. |
-| R316 | Corregido el caso de respuestas invertidas. Queda R322. |
-| R317 | Cerrado. Se recupera el acceso a la eliminación de la última foto. |
-| R318 | Cerrado para la carga inicial y la despensa vacía. La reutilización entre familias queda en R320. |
+| R319 | **Cerrado.** El aviso visible y el que espera turno se cancelan al cambiar de familia. El flujo no reproduce mensajes a suscriptores posteriores. |
+| R320 | **Cerrado.** `Household` identifica la familia consultada y el detalle descarta los resultados de otra familia. |
+| R321 | **Parcialmente corregido.** Se resuelven la espera de la transacción, la pérdida de permisos durante esa espera y la creación de listas vacías. Queda R324. |
+| R322 | **Cerrado el escenario concreto de doble pulsación.** `toldAt` impide la confirmación redundante de aquella consulta. Queda otra modalidad de confirmación tardía en R325. |
+| R323 | **Cerrado para el escenario solicitado.** La incorporación del resultado del guardado comprueba familia, cuenta y receta. |
 
-## Hallazgos
+## 2. Hallazgos
 
-### R319 — Alta — Un aviso de compra puede mostrarse después de cambiar de familia
+### R324 — Alta — La creación de una lista puede adoptar una familia distinta de la que superó la autorización
 
-**Introducido por esta tarea.** El mecanismo general de avisos ya existía. Los mensajes con el ingrediente y el nombre de la lista proceden de la nueva función.
+**Introducido por esta tarea. Impide aprobar.**
 
-- `RecetasViewModel.kt:227-228,956,968-969`
-- `RecetasApp.kt:428-437,456-466`
+- `RecetasViewModel.kt:955-961,974-978`
+- `Repositories.kt:133-135,1599-1607,1643-1655,1663-1670`
+- `SessionStore.kt:93-100`
+- `RecetasViewModel.kt:520-526`
 
-La comprobación de identidad se realiza antes de emitir el mensaje. El mensaje es un `String` sin información sobre su procedencia y el receptor permanece activo al cambiar de familia.
+La nueva transacción empieza comprobando `allowed()`. Sin embargo, cuando no existe una lista abierta, `createList()` obtiene nuevamente el propietario de `sessionStore.formOwner()` después de esa comprobación.
 
-Además, `showSnackbar()` suspende mientras espera su turno. El propio código permite que otro aviso permanezca indefinidamente en pantalla.
-
-**Escenario concreto**
-
-1. En la familia A hay un aviso de actualización con duración indefinida.
-2. Se pulsa «+ Lista» y la incorporación termina correctamente en A.
-3. El receptor recoge el mensaje «Harina, en la lista «Compra de A»» y queda esperando para mostrarlo.
-4. La persona cambia a B.
-5. Se descarta el aviso de actualización.
-6. El mensaje pendiente de A puede aparecer en B.
-
-El mismo problema afecta a los mensajes de duplicados. No hace falta que falle la comprobación `sameOwner()`.
-
-**Propuesta mínima**
-
-Vincular la presentación de los avisos de compra a la identidad de origen y cancelar los que estén esperando o mostrándose cuando cambie. La solución más pequeña, si se quiere conservar el canal actual, es eliminar los nombres familiares de esos mensajes y evitar que una confirmación pendiente sobreviva al cambio de familia.
-
-Añadir una prueba que mantenga ocupado el `SnackbarHostState`, incorpore un ingrediente, cambie de familia y libere el aviso anterior.
-
-**Impide aprobar.** Existe una secuencia concreta de presentación de información de A en B.
-
-### R320 — Alta — El detalle puede interpretar la despensa y la lista almacenadas de otra familia
-
-**Introducido por esta tarea.**
-
-- `RecetasViewModel.kt:146-148,925-928`
-- `RecipeDetailScreen.kt:185-190,254-269,512-519`
-- `RecipeKitchen.kt:41-49`
-
-Los nuevos estados `pantry` y `openListNames` utilizan `stateIn` con `SharingStarted.WhileSubscribed(5_000)`. Conservan su último valor cuando termina la suscripción. El valor retenido carece de una identidad de familia que el detalle compruebe antes de utilizarlo.
-
-La condición `here` demuestra que la receta pertenece a la familia activa. No demuestra que la despensa y los nombres de productos recibidos pertenezcan también a ella.
+La transacción de Room protege las operaciones de base de datos. El cambio de familia se realiza mediante preferencias y flujos independientes de esa transacción.
 
 **Escenario concreto**
 
-1. Se abre una receta de A. La despensa contiene harina y la lista contiene azúcar.
-2. Se sale del detalle y transcurren más de cinco segundos sin suscriptores de esos dos estados.
-3. Se cambia a B.
-4. Se abre una receta de B que también lleva harina y azúcar.
-5. Antes de que terminen las consultas de B, el detalle puede recibir los valores retenidos de A.
-6. Puede presentar la harina como disponible o el azúcar como «En la lista», dejando deshabilitada la incorporación.
+1. Una persona administra A y B. En A no hay ninguna lista abierta.
+2. Pulsa «+ Lista» para incorporar un ingrediente de una receta de A.
+3. La consulta termina y `addToListOrNew(null, …)` obtiene la transacción.
+4. `allowed()` comprueba correctamente A, la cuenta y el permiso.
+5. Antes de que `createList()` capture el propietario, el hilo principal cambia la familia activa a B. También puede producirse mediante la actualización automática de familias.
+6. `createList()` captura B. Su segunda comprobación compara B con B y permite crear la lista.
+7. `addItem()` obtiene también B. La lista recién creada pertenece a B, por lo que supera `liveList()`.
+8. La transacción confirma conjuntamente la lista y el ingrediente de A en B.
+9. `say()` descarta la confirmación porque ya no está activa A. La escritura, sin embargo, ya se ha realizado.
 
-El estado `null` añadido para R318 únicamente garantiza el estado inicial del flujo. Tras haber recibido datos, no vuelve automáticamente a `null` al cambiar de familia.
+No hace falta que haya un punto de suspensión explícito entre las líneas 1666 y 1667. La transacción y la modificación de las preferencias pueden ejecutarse en hilos distintos.
 
-El repositorio sí filtra sus consultas por familia. No he encontrado en este escenario una escritura directa del ingrediente de A en B.
+El caso de una lista existente tiene una protección adicional porque su identificador ya pertenece a la familia original. El caso especialmente problemático es la creación de una lista nueva.
 
 **Propuesta mínima**
 
-Asociar los resultados de despensa y lista a la familia consultada y consumirlos únicamente si coincide con la de la receta y la activa. Mientras no coincidan, representar la carga pendiente.
+- Pasar a `addToListOrNew()` el propietario esperado, capturado al iniciar la operación.
+- Crear la lista utilizando exclusivamente la familia de ese propietario.
+- Comprobar la lista existente y escribir el producto contra esa misma familia.
+- Revalidar propietario y permiso antes de confirmar la transacción, provocando su reversión si han cambiado.
 
-Añadir una prueba con suscripción en A, retirada de suscriptores, avance del reloj, cambio a B y primera emisión de B deliberadamente retenida.
+La corrección debe impedir que una lectura posterior de la sesión determine un destino diferente.
 
-**Impide aprobar.** El aislamiento debe alcanzar también a la información que se presenta y a los controles que se habilitan.
+Añadir una prueba determinista con Room que cambie A por B después de superar la primera autorización y antes de capturar el propietario de la nueva lista. Comprobar las filas pendientes de **ambas familias**.
 
-### R321 — Alta — La pérdida de permisos durante la escritura todavía permite guardar localmente
+**Evidencia insuficiente actualmente**
 
-**Ruta nueva sobre un repositorio anterior.**
+`ConcurrentEditSyncTest.kt:745-760` demuestra que se consulta el permiso después de obtener la transacción. No modifica la sesión después de superar esa consulta.
 
-- `RecetasViewModel.kt:941-945,954-969`
-- `Repositories.kt:1599-1607,1643-1655,1720-1721`
-- `RecetasViewModelTest.kt:917-926`
+`ConcurrentEditSyncTest.kt:762-773` demuestra la reversión de una lista nueva cuando falla el producto y el funcionamiento normal de los dos caminos. Tampoco cambia el propietario durante la transacción.
 
-La comprobación de permisos añadida protege la espera durante la consulta de listas y productos. Después de superarla, `createList()` y `addItem()` son operaciones suspendibles que pueden esperar a que Room les conceda una transacción.
+La atomicidad conseguida es correcta. Falta asegurar que el destino de las dos escrituras coincide con el propietario autorizado originalmente.
 
-`createList()` comprueba el propietario dentro de la transacción, pero no su rol. `addItem()` comprueba la pertenencia de la lista a la familia capturada, pero tampoco vuelve a comprobar el rol.
+### R325 — Alta — Una primera confirmación tardía puede dar por vista una novedad posterior a la apertura
 
-Además, después de `addItem()` el mensaje de éxito comprueba `sameOwner()`, que no incluye los permisos.
+**Introducido por esta tarea. Impide aprobar.**
+
+- `RecetasViewModel.kt:1421-1443,1454-1468`
+- `RecetasApp.kt:135,594-599`
+- `ProfileScreen.kt:352-359`
+- `RecetasViewModelTest.kt:279-297,338-356`
+- `FamilyActivityService.java:90-93`
+- `UserSectionLastSeenRepository.java:35-47`
+
+`toldAt` resuelve la repetición de una confirmación ya enviada. Sin embargo, sigue existiendo una confirmación diferida cuando la persona abrió una sección sin indicador visible y posteriormente llega una respuesta antigua con novedades.
+
+El servidor confirma hasta el último cambio disponible cuando ejecuta `markLatestSeen()`. La petición de confirmación no contiene la versión de la actividad que originó la consulta.
 
 **Escenario concreto**
 
-1. Una persona con rol `ADMIN` pulsa «+ Lista».
-2. La consulta termina y `allowed()` devuelve `true`.
-3. `addItem()` queda esperando una transacción de Room.
-4. Una actualización de familias cambia su rol a `MEMBER`.
-5. La transacción continúa. La lista sigue perteneciendo a la misma familia y se inserta el producto.
-6. `sameOwner()` continúa siendo verdadero. Puede mostrarse la confirmación de éxito.
-7. El servidor puede rechazar posteriormente la sincronización.
+1. En Perfil se solicita la actividad familiar. El servidor obtiene `NOTE=true` por una nota anterior. La respuesta se retrasa.
+2. El teléfono todavía no muestra el indicador de notas.
+3. La persona abre Familia. `markSectionSeen("NOTE")` registra la apertura en `openedUntold`, sin enviar confirmación.
+4. La persona abandona Familia y vuelve a Recetas.
+5. Otro miembro publica una nota nueva. Su aviso en tiempo real no llega al teléfono.
+6. Llega la respuesta retrasada del paso 1.
+7. Se cumple la condición de `RecetasViewModel.kt:1439` porque la apertura es posterior a la consulta y todavía no se había enviado ninguna confirmación.
+8. `tellSectionSeen("NOTE")` llama al servidor.
+9. `markLatestSeen()` registra como vista también la nota del paso 5, publicada después de abandonar Familia.
 
-Cuando se necesita crear una lista, existe también la posibilidad de dejar una lista vacía creada después de perder los permisos.
+La siguiente consulta puede devolver `NOTE=false`. La segunda nota sigue almacenada, pero se ha perdido su indicador de novedad sin que nadie la haya abierto.
 
-La prueba actual introduce el cambio de rol durante `itemsFor()`, antes de la comprobación nueva. No alcanza esta segunda ventana.
+La diferencia respecto a R322 es que **aquí basta una pulsación y una única confirmación**. No interviene ninguna confirmación redundante.
+
+**Comprobación de la condición**
+
+| Estado | Valor posible |
+|---|---:|
+| `asked` | 1 |
+| `activityChangedAt["NOTE"]` | 2 |
+| `openedUntold["NOTE"]` | 2 |
+| `toldAt["NOTE"] ?: 0` | 0 |
+| `news` | `true` |
+
+Con estos valores se ejecuta la confirmación de la línea 1441. La publicación posterior que no produjo un aviso local no modifica ninguno de esos valores.
 
 **Propuesta mínima**
 
-Comprobar el propietario esperado y el permiso vigente dentro de la transacción de escritura, inmediatamente antes de modificar los datos. Aplicarlo tanto a la creación como a la incorporación. Evitar la confirmación de éxito si se ha perdido el permiso.
+Dentro del contrato actual, evitar que una respuesta atrasada provoque por sí sola una escritura de lectura en el servidor cuando la sección ya se abandonó.
 
-Añadir una prueba con la entrada en la transacción bloqueada hasta después de cambiar el rol.
+La alternativa conservadora consiste en mantener pendiente la novedad y confirmarla en una apertura efectiva posterior. Puede reaparecer un indicador de algo ya consultado, pero se evita silenciar una publicación posterior que el dispositivo desconoce.
 
-No he identificado una evasión de la autorización del servidor.
+Si se quiere conservar la confirmación diferida con garantías completas, hará falta identificar la actividad concreta que se confirma. Eso corresponde a otro alcance contractual.
 
-**Impide aprobar.** Persiste una variante de la escritura local no autorizada que motivó R315.
+Añadir una regresión con respuesta retenida, apertura sin indicador, salida de la sección y publicación posterior sin aviso en tiempo real. Debe comprobarse que la respuesta antigua no confirma esa publicación.
 
-### R322 — Alta — Una segunda pulsación puede reactivar una confirmación de lectura ya enviada
+**Origen**
 
-**Introducido por esta tarea.** La corrección de la ronda 2 elimina el caso original de R316, pero queda una variante.
+En `53ca3d3`, `markSectionSeen()` retornaba cuando la sección no tenía indicador y `applyActivitySnapshot()` únicamente sustituía el conjunto local de novedades. La escritura diferida desde una respuesta se introduce en esta tarea.
 
-- `RecetasViewModel.kt:1417-1426,1438-1451`
-- `RecetasApp.kt:585-594`
-- `RecetasViewModelTest.kt:321-338`
-- `FamilyActivityService.java:91-93`
-- `UserSectionLastSeenRepository.java:37-44`
+La falta de recepción del aviso puede pertenecer al trabajo posterior de reconexión. La decisión de confirmar automáticamente desde una respuesta anterior pertenece al código revisado.
 
-`openedUntold` vuelve a registrar una apertura cuando se pulsa una sección cuyo indicador ya está apagado. No conserva la información de que una apertura anterior ya confirmó las novedades correspondientes a una consulta pendiente.
+### R326 — Media — La barra inferior permite confirmar una sección mientras continúa visible la búsqueda global
+
+**Anterior a esta tarea. Aplazable.**
+
+- `RecetasApp.kt:513-534,590-599,638-653`
+- `RecetasViewModel.kt:1454-1468`
+
+Con una búsqueda global de dos o más caracteres, el contenido principal continúa mostrando `GlobalSearchScreen`. La barra inferior permanece disponible y su pulsación modifica `tab` y ejecuta `markSectionSeen()` sin cerrar la búsqueda.
 
 **Escenario concreto**
 
-1. Hay novedades de notas visibles.
-2. Se solicita una consulta de actividad que obtiene `NOTE=true`. Su respuesta se retrasa.
-3. Se pulsa Familia. El indicador se apaga y se envía la primera confirmación.
-4. Se vuelve a pulsar Familia sin novedades visibles. Ahora `openedUntold["NOTE"]` recibe un valor posterior al de la consulta.
-5. Se publica una nueva nota cuyo aviso en tiempo real no llega al móvil.
-6. Llega la respuesta retrasada del paso 2.
-7. `applyActivitySnapshot()` encuentra `news=true` y una apertura posterior pendiente. Envía una segunda confirmación.
-8. `markLatestSeen` puede confirmar también la nota publicada en el paso 5, que nadie ha abierto.
+1. Hay novedades de notas.
+2. La persona abre la búsqueda global y escribe un término de dos o más caracteres que no devuelve esas notas.
+3. Pulsa Familia en la barra inferior.
+4. Se confirma la lectura de `NOTE`.
+5. La búsqueda continúa visible. Las notas de Familia todavía no se han presentado.
+6. La persona puede pulsar otra sección y cerrar la búsqueda sin haber visto las notas.
 
-La nueva protección `activityAnsweredAt` no interviene en esta secuencia, porque solo hay una consulta pendiente.
-
-La prueba «lo que ya se dijo que se ha visto no se repite» comprueba una sola pulsación. Con una segunda pulsación antes de completar la respuesta atrasada falta la protección.
+He comprobado que el commit base ya permitía este recorrido mediante la pestaña Notas. La tarea amplía el acceso a la búsqueda y reorganiza las pestañas, pero el defecto de navegación ya existía.
 
 **Propuesta mínima**
 
-Conservar por sección el orden de la última confirmación enviada. Una respuesta solicitada antes de esa confirmación no debe provocar otra escritura, aunque posteriormente se vuelva a pulsar la sección sin novedades visibles.
+Cerrar la búsqueda al seleccionar una pestaña inferior y vincular la confirmación a la presentación efectiva de su contenido.
 
-Añadir la segunda pulsación a una prueba equivalente a la existente y exigir exactamente una llamada a `markSectionSeen("NOTE")`.
+Añadir una prueba de navegación con búsqueda activa que compruebe tanto la pantalla resultante como la llamada de confirmación.
 
-La solución no requiere modificar el contrato del servidor.
+**No lo considero motivo independiente para rechazar esta ronda.**
 
-**Impide aprobar.** Todavía puede perderse una novedad por una confirmación redundante originada en una respuesta anterior.
+## 3. Dictamen sobre las pruebas nuevas
 
-### R323 — Media — Una valoración guardada con retraso puede aparecer en otra receta
-
-**Anterior a esta tarea. Aplazable.** Es una limitación del alcance de la corrección de H270.
-
-- `RecetasViewModel.kt:1225-1254`
-- `RecipeDetailScreen.kt:184,293-296`
-- `RecipeScreens.kt:76-78,115-119`
-- `RecetasViewModelTest.kt:938-955`
-
-El nuevo `ratedRecipeId` protege las respuestas de `loadRatings()`. La respuesta de `submitRating()` sigue actualizando directamente la colección global de valoraciones.
-
-**Escenario concreto**
-
-1. Se envía una valoración de la receta A.
-2. Mientras se espera la respuesta, se abre la receta B.
-3. Se cargan correctamente las valoraciones de B.
-4. Termina el guardado de A y su resultado se incorpora a la colección que utiliza B.
-
-Si entre ambas operaciones cambia la familia, la limpieza de `_recipeRatings` tampoco evita que esa respuesta posterior vuelva a introducir el comentario anterior.
-
-**Propuesta mínima**
-
-Aplicar a la actualización posterior al guardado la comprobación de cuenta, familia y receta visible. Descartar la actualización de la colección cuando ya no corresponda.
-
-Añadir una prueba que retrase `create()` o `update()`, abra otra receta y complete después el guardado.
-
-He comprobado que la actualización incondicional de `submitRating()` ya existía en el commit base. La prueba nueva demuestra la corrección de las cargas cruzadas, sin cubrir los guardados pendientes.
-
-**No lo considero motivo independiente para rechazar esta ronda.** Conviene registrarlo expresamente como residuo de H270.
-
-## Valoración de las pruebas nuevas
-
-| Área | Qué demuestran | Qué queda sin demostrar |
+| Prueba | Qué demuestra | Límite |
 |---|---|---|
-| Identidad de compra | Rechazo de otra familia, cambio de cuenta durante la consulta y espera del turno | Presentación diferida del aviso y cambio durante la escritura |
-| Permisos | Rechazo de `MEMBER` y rol nulo, aceptación de `ADMIN` y `OWNER`, pérdida del rol durante la consulta | Pérdida del rol esperando la transacción |
-| Duplicados | Dos pulsaciones del mismo ingrediente generan una incorporación en el repositorio simulado | Concurrencia con otros escritores del repositorio |
-| Novedades | Descarte de respuestas superadas y ausencia de confirmación en el escenario original de R316 | Segunda apertura después de confirmar, con una consulta todavía pendiente |
-| Despensa | Diferencia entre carga inicial pendiente y despensa vacía | Reutilización del estado retenido de otra familia |
-| Fotografías | Transición de dos fotos a una y acceso a «Eliminar foto» | Ejecución efectiva del borrado desde esa prueba |
-| Transición de receta | Desaparición de la semántica durante la salida, cierre del menú y bloqueo táctil del modificador aislado | Interacción táctil completa sobre el detalle real durante la transición |
-| Accesibilidad | Estructura semántica, separación de controles y determinadas dimensiones con letra grande | Locución y navegación reales de TalkBack |
-| Valoraciones | Descarte de cargas correspondientes a otra receta | Respuestas tardías de guardado y eliminación |
+| `FamilyChangeScreenTest.kt:329-363` | Retirada del aviso de compra visible y del que espera detrás del aviso de actualización. | Utiliza un repositorio simulado. Es suficiente para R319. |
+| `RecetasViewModelTest.kt:970-994` | Conservación de la identidad de la familia tras retirar suscriptores durante seis segundos y retrasar la consulta siguiente. | Comprueba el estado del modelo. |
+| `RecipeDetailScreenTest.kt:167-188` | El detalle no interpreta la despensa retenida de otra familia ni ofrece la incorporación prematuramente. | Complementa correctamente la prueba anterior. |
+| `ConcurrentEditSyncTest.kt:745-760` | El permiso se consulta dentro de una transacción real de Room después de esperar otra escritura. | No cubre el cambio de propietario posterior a la autorización. |
+| `ConcurrentEditSyncTest.kt:762-773` | Reversión de la lista nueva sin producto y persistencia correcta con lista nueva y existente. | Mantiene constante la identidad de la sesión. |
+| `RecetasViewModelTest.kt:945-968` | Rechazo de escrituras simuladas cuando cambia el permiso o la familia durante la espera. | El doble de prueba ejecuta la autorización y la escritura simulada conjuntamente. |
+| `RecetasViewModelTest.kt:338-356` | Una segunda pulsación no repite la confirmación ante la respuesta pendiente. | Cubre R322. No representa R325. |
+| `RecetasViewModelTest.kt:279-297` | La respuesta retenida provoca una confirmación si se abrió la sección mientras se esperaba. | Precisamente admite la escritura que resulta problemática en R325. No representa actividad posterior en el servidor. |
+| `RecetasViewModelTest.kt:996-1026` | El resultado tardío de crear una valoración no contamina otra receta, familia o cuenta. | No ejercita directamente `update()`, aunque ambos caminos comparten la comprobación posterior. |
 
-`SpokenOnceTest.kt` recorre las propiedades semánticas mediante una función propia. Es evidencia útil contra duplicaciones en el árbol, pero no reproduce el comportamiento completo de TalkBack.
+Las dos pruebas nuevas de `ConcurrentEditSyncTest` utilizan efectivamente una base Room en memoria y `RoomTransactor`. La sesión está simulada. Es una distinción importante para interpretar su cobertura.
 
-`RecipeDetailScreenTest.kt:152-160` comprueba que la opción de eliminación existe. No pulsa «Eliminar foto» ni verifica la llamada al repositorio. La conexión con `onDelete()` sí está presente en el código revisado, por lo que considero cerrado R317.
+### H271, H272 y H273
 
-Las mutaciones refuerzan la evidencia de las condiciones cubiertas. No sustituyen las pruebas de las secuencias anteriores.
+- **H271:** la conversión mediante `dp.toSp()` y el interlineado en `em` son coherentes con el objetivo. `SpokenOnceTest.kt:91-122` comprueba la ausencia de desbordamiento de «Empezar» y la posición y altura del texto secundario. No demuestra por sí sola todas las combinaciones de tamaño, duración y dispositivo.
+- **H272:** las modificaciones eliminan las duplicaciones identificadas en la representación semántica. Queda pendiente la comprobación auditiva real con TalkBack.
+- **H273:** confirmado `targetSdk = 36` en `android/app/build.gradle.kts:27`. No mantengo la reserva basada en un supuesto `targetSdk < 35`.
 
-## Validación ejecutada
+No he identificado un nuevo bloqueo de accesibilidad o de acceso a funciones derivado de estas tres correcciones.
 
-- Revisión estática en solo lectura del rango solicitado y de las correcciones respecto de `de79490`.
-- Comprobación de que el commit posterior `0e348fe` únicamente modifica el registro, el relevo y la evidencia.
-- Verificación de la huella SHA-256 de `evidencia.json` y de su copia versionada. Ambas coinciden con la solicitada.
-- Comparación de los parches Android con Git. Coinciden las 11.091 líneas del rango completo y las 1.733 líneas de la corrección.
-- Comprobación de los 43 archivos Android del rango.
-- `git diff --check` sin incidencias observadas.
-- Recálculo de los resultados de las 50 clases de `tests.txt`. **578 pruebas, cero omitidas, cero fallos y cero errores.**
-- Revisión de `mutaciones/resultados.txt`. Constan 45 identificadores distintos detectados en las pasadas y el fallo posterior de la prueba específica de `d8`, coherente con los 46 casos declarados.
-- Revisión de `scan.txt`. Semgrep sin hallazgos y TruffleHog con tres URI de ejemplo no verificadas, sin bloqueantes.
-- Consulta de las tres colas con Node 24.24.0.
-- Revisión estática conforme a `owasp-security` de aislamiento, autorización y tratamiento de operaciones pendientes.
+## 4. Validación
 
-Los escenarios nuevos son conclusiones del análisis estático del flujo de ejecución. No los he reproducido instrumentalmente.
+### Ejecutada directamente
 
-## Validación no ejecutada
+- Lectura del relevo, registro, tabla de modelos y documentación operativa pertinente.
+- Consulta de las colas de los tres agentes con Node `v24.24.0`.
+- Comprobación de los identificadores completos de los commits base y revisado.
+- Verificación SHA-256 de `evidencia.json` y del archivo de evidencia registrado. Ambos coinciden con la huella solicitada.
+- Comparación del commit revisado con el árbol actual. El `HEAD` es `3fa9e76`, con cambios posteriores de coordinación y sin diferencias Android respecto a `e7d2e40`.
+- `git diff --check 53ca3d3 e7d2e40 -- android`, código de salida 0.
+- Revisión estática de las correcciones, sus dependencias directas, las pruebas y los escenarios de concurrencia.
+- Contraste con el código anterior para distinguir defectos introducidos y preexistentes.
+- Comprobación de la semántica del servidor de confirmación de actividad, exclusivamente para determinar el efecto de las llamadas Android.
+- Revisión de aislamiento y autorización conforme a `owasp-security`.
 
-- Gradle, Maven, compilación y repetición de pruebas o mutaciones.
-- Repetición independiente de Semgrep y TruffleHog.
-- Emulador, teléfono físico, TalkBack y Android 15 o posterior.
-- Validación completa de autoría y del gate de integración.
-- `owasp-compliance-checker`, no disponible en esta sesión. No declaro un cumplimiento automatizado.
+### Evidencia aportada por el implementador
 
-No he modificado archivos, realizado commits, actualizado la rama ni lanzado subagentes.
+| Evidencia | Resultado registrado |
+|---|---|
+| Android | 589 pruebas, 0 omitidas, 0 fallos o errores |
+| Ejecución registrada en `evidencia.json` | Código de salida 0 |
+| Semgrep | 0 hallazgos |
+| TruffleHog | 3 coincidencias no verificadas, 0 verificadas |
+| Mutaciones | 62 de 62 detectadas en el resultado final |
 
-## Cierre de ronda
+He comprobado los 62 registros de detección y la explicación de los dos casos que escaparon inicialmente. Las mutaciones `f1` a `f6` respaldan las correcciones concretas de esta ronda. No representan las secuencias de R324 y R325.
 
-Solicito corregir **R319–R322** y aportar las regresiones correspondientes antes de la tercera ronda. R323 puede quedar registrado para una tarea posterior, junto con los residuos anteriores ya identificados.
+### No ejecutada o no completada
 
-Mantengo fuera de este dictamen los cambios de escritorio, la reconexión, los formularios y las consultas anteriores sin numerar que no modifica esta tarea.
+- Gradle, Maven, compilación y repetición independiente de las pruebas, conforme al encargo.
+- Repetición de Semgrep, TruffleHog o las mutaciones.
+- Reproducción dinámica de R324 y R325. Son hallazgos de revisión estática con secuencias derivadas del código.
+- Teléfono real, emulador, TalkBack, Android 15 o posterior e inspección de guiones automáticos.
+- `validate-review-ledger.mjs --authorship` se intentó y terminó con `EPERM` al solicitar un directorio temporal `recetas-merge-tree-*`. No declaro validada la autoría completa.
+- `owasp-compliance-checker` no está disponible en esta sesión. No declaro un resultado de conformidad automática.
 
-**Revisión independiente pendiente según el registro consultado:** Google Antigravity, ronda 2, diseño, accesibilidad y coherencia visual.
+No he modificado archivos del proyecto, realizado commits ni lanzado subagentes.
+
+## 5. Decisión de cierre
+
+| Hallazgo | Origen | Decisión |
+|---|---|---|
+| R324 | Tarea actual | **Bloquea.** Posible escritura de un ingrediente en otra familia. |
+| R325 | Tarea actual | **Bloquea.** Posible pérdida definitiva del indicador de una novedad no abierta. |
+| R326 | Anterior a la tarea | Aplazable. |
+
+Los residuos ya identificados del escritorio, formularios, reconexión, chat y filtro de despensa mantienen su clasificación anterior. No los incorporo como bloqueantes adicionales.
+
+**Revisión independiente pendiente según el registro consultado:** Google Antigravity, ronda 3, diseño, accesibilidad y coherencia visual.
+
+Al haberse agotado la tercera ronda de Codex sin veredicto favorable, corresponde la escalada prevista en `AGENTS.md` §4. Recomiendo corregir R324 y R325 mediante una sucesora H. No recomiendo aceptar el riesgo de una escritura en otra familia.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
+
+**Dos bloqueantes. Una reserva aplazable. No recomiendo integrar este commit.**
