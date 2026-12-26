@@ -51,7 +51,7 @@ class SyncRepositoryTest {
 
     private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
 
     private val recipeDao = mockk<RecipeDao>()
     private val ingredientDao = mockk<RecipeIngredientDao>()

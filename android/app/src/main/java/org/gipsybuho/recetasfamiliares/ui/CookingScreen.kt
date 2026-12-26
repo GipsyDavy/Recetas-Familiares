@@ -168,7 +168,7 @@ internal fun CookingScreen(
     val board = LocalBoardColors.current
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val next: @Composable () -> Unit = {
-        AnimatedContent(if (showHint) "" else steps.getOrNull(index + 1)?.instruction, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) }, label = "next") { NextStep(it) }
+        AnimatedContent(if (showHint && steps.isNotEmpty()) "" else steps.getOrNull(index + 1)?.instruction, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) }, label = "next") { NextStep(it) }
     }
     val buttons: @Composable () -> Unit = {
         CookButtons(index, steps.size, onPrevious = { go(index - 1) }, onNext = { if (finished || steps.isEmpty()) onExit() else go(index + 1) })

@@ -50,7 +50,7 @@ class DiscardedChangeTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
 

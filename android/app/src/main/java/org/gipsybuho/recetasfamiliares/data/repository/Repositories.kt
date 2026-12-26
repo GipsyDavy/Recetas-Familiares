@@ -34,6 +34,7 @@ import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.SyncRow
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
@@ -441,12 +442,9 @@ class AuthRepository(
             clearLocalData()
             sessionStore.pendingWipe = false
         }
-        sessionStore.cacheServer  = server
-        sessionStore.accessToken  = response.accessToken
-        sessionStore.refreshToken = response.refreshToken
-        sessionStore.userId       = response.user.id
-        sessionStore.displayName  = response.user.displayName
-        sessionStore.email        = response.user.email
+        sessionStore.open(
+            server, response.accessToken, response.refreshToken, response.user.id, response.user.displayName, response.user.email
+        )
         try {
             val families = api.families()
             val active = families.firstOrNull { it.id == response.family.id }
@@ -575,11 +573,11 @@ class FamilyMemberRepository(
         familyId: String,
         context: android.content.Context,
         uri: android.net.Uri
-    ): FamilyDto {
+    ): FamilyDto = sessionStore.asOneSession {
         val bytes = compressAvatarImage(context, uri)
         val body = bytes.toRequestBody("image/jpeg".toMediaType())
         val part = okhttp3.MultipartBody.Part.createFormData("file", "family-avatar.jpg", body)
-        return api.uploadFamilyAvatar(familyId, part)
+        api.uploadFamilyAvatar(familyId, part)
     }
 }
 
@@ -835,6 +833,15 @@ class SyncRepository(
     /** El worker y «Actualizar» comparten instancia: dos push con la misma cola se pisarían los ACK. */
     private val syncMutex = Mutex()
 
+    /** Una sincronización a la vez, y toda con la sesión con la que empieza. */
+    private suspend fun syncing(block: suspend (familyId: String, session: SyncSession) -> Unit) = syncMutex.withLock {
+        sessionStore.asOneSession {
+            val session = currentSession() ?: return@asOneSession
+            val familyId = sessionStore.familyId ?: return@asOneSession
+            block(familyId, session)
+        }
+    }
+
     /**
      * Quién sincroniza y sobre qué contenido de Room. No basta con la persona: cerrar la sesión vacía Room, y si
      * vuelve a entrar con la misma cuenta, una respuesta anterior tomaría por borrado todo lo que ya no está.
@@ -858,11 +865,7 @@ class SyncRepository(
     private fun acceptsAcks(session: SyncSession): Boolean =
         sessionStore.cacheGeneration == session.cacheGeneration && sessionStore.userId.let { it == null || it == session.userId }
 
-    suspend fun pullOnce() = syncMutex.withLock {
-        val session = currentSession() ?: return@withLock
-        val familyId = sessionStore.familyId ?: return@withLock
-        pullOnce(familyId, session, protectPending = true)
-    }
+    suspend fun pullOnce() = syncing { familyId, session -> pullOnce(familyId, session, protectPending = true) }
 
     /** Opera SIEMPRE sobre la familia capturada por el llamador: si el usuario
      *  cambia de familia con un sync en vuelo, ni el cursor ni el pull sin
@@ -1148,11 +1151,7 @@ class SyncRepository(
         return lists.conflict || items.conflict
     }
 
-    suspend fun pushThenPull() = syncMutex.withLock {
-        val session = currentSession() ?: return@withLock
-        val familyId = sessionStore.familyId ?: return@withLock
-        pushThenPullLocked(familyId, session)
-    }
+    suspend fun pushThenPull() = syncing { familyId, session -> pushThenPullLocked(familyId, session) }
 
     /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
     suspend fun hasPending(): Boolean {

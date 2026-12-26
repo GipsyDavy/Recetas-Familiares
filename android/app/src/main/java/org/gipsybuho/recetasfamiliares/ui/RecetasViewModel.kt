@@ -45,6 +45,7 @@ import org.gipsybuho.recetasfamiliares.core.SoundLevel
 import org.gipsybuho.recetasfamiliares.core.SoundPlayer
 import org.gipsybuho.recetasfamiliares.data.local.PendingRow
 import org.gipsybuho.recetasfamiliares.data.remote.ChatSocket
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatMessageDto
 import org.gipsybuho.recetasfamiliares.data.repository.CHAT_MAX_BODY_LENGTH
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
@@ -407,33 +408,30 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             onError(ex.message ?: "URL de servidor no valida")
             return false
         }
-        val before = container.serverUrlStore.baseUrl
-        container.serverUrlStore.baseUrl = normalized
-        _serverBaseUrl.value = normalized
-        if (before != normalized && _isLoggedIn.value) {
-            container.sessionStore.clear()
-            wipeLocalCaches()
-            sessionEnded()
-        } else if (before != normalized && container.sessionStore.cacheServer == null) {
-            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
-            container.sessionStore.cacheServer = before
-        }
+        useServer(normalized) { container.serverUrlStore.baseUrl = normalized }
         return true
     }
 
-    fun resetServerBaseUrl() {
+    private fun useServer(url: String, save: () -> Unit) {
         val before = container.serverUrlStore.baseUrl
-        container.serverUrlStore.reset()
-        val after = container.serverUrlStore.baseUrl
-        _serverBaseUrl.value = after
-        if (before != after && _isLoggedIn.value) {
-            container.sessionStore.clear()
+        if (before == url) {
+            save()
+            return
+        }
+        container.sessionStore.clear() // antes de cambiarlo: el token de esta sesión no puede salir hacia el servidor nuevo
+        save()
+        _serverBaseUrl.value = url
+        if (_isLoggedIn.value) {
             wipeLocalCaches()
             sessionEnded()
-        } else if (before != after && container.sessionStore.cacheServer == null) {
+        } else if (container.sessionStore.cacheServer == null) {
             // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
             container.sessionStore.cacheServer = before
         }
+    }
+
+    fun resetServerBaseUrl() {
+        useServer(ServerUrlConfig.DEFAULT_API_BASE_URL) { container.serverUrlStore.reset() }
     }
 
     private fun clearFamilyScopedState() {
@@ -571,10 +569,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     // En lo que sigue, familyId es la familia que veía la persona al pedirlo.
 
     fun uploadFamilyAvatar(familyId: String, context: Context, uri: Uri) {
+        val account = account()
         viewModelScope.launch {
-            runCatching {
+            val result = runCatching {
                 withContext(Dispatchers.IO) { container.familyMemberRepository.uploadFamilyAvatar(familyId, context, uri) }
-            }.onSuccess {
+            }
+            if (account() != account) return@launch
+            result.onSuccess {
                 if (isActive(familyId)) _familyInfo.value = it
                 _userMessage.emit("Imagen del grupo actualizada")
             }.onFailure {
@@ -710,13 +711,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun uploadAvatar(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val account = account()
+        viewModelScope.launch {
             runCatching {
-                val response = container.userRepository.uploadAvatar(uri, context)
+                val response = withContext(Dispatchers.IO) { container.userRepository.uploadAvatar(uri, context) }
+                if (account() != account) return@launch
                 _avatarUrl.value = response.avatarUrl
                 _userMessage.emit("Foto de perfil actualizada")
             }.onFailure {
-                _userMessage.emit("Error al subir la foto")
+                if (account() == account) _userMessage.emit("Error al subir la foto")
             }
         }
     }
@@ -1214,12 +1217,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun launchUploadPhoto(context: Context, recipeId: String, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val account = account()
+        viewModelScope.launch {
             runCatching {
-                val (bytes, contentType) = compressImage(context, uri)
-                container.recipePhotoRepository.upload(recipeId, bytes, contentType, null)
-            }.onSuccess { _userMessage.emit("Foto añadida") }
-             .onFailure { _userMessage.emit("Error al subir la foto") }
+                asOneSession {
+                    val (bytes, contentType) = compressImage(context, uri)
+                    container.recipePhotoRepository.upload(recipeId, bytes, contentType, null)
+                }
+            }.onSuccess { if (account() == account) _userMessage.emit("Foto añadida") }
+             .onFailure { if (account() == account) _userMessage.emit("Error al subir la foto") }
         }
     }
 
@@ -1684,7 +1690,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
+                asOneSession {
                     val image = compressImage(context, uri)
                     container.privateChatRepository.sendImages(chat.familyId, chat.conversationId, text, listOf(image))
                 }
@@ -1692,7 +1698,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 showPrivate(chat, msg)
                 onSent()
             }.onFailure {
-                _userMessage.emit("No se pudo enviar la imagen")
+                if (account() == chat.account) _userMessage.emit("No se pudo enviar la imagen")
             }
         }
     }
@@ -1872,7 +1878,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
+                asOneSession {
                     val image = compressImage(context, uri)
                     container.chatRepository.sendImages(chat.familyId, text, listOf(image))
                 }
@@ -1880,7 +1886,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 showInChat(chat, msg)
                 onSent()
             }.onFailure {
-                _userMessage.emit("No se pudo enviar la imagen")
+                if (account() == chat.account) _userMessage.emit("No se pudo enviar la imagen")
             }
         }
     }
@@ -2072,6 +2078,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         closePrivateChat()
         super.onCleared()
     }
+
+    /** Preparar una foto tarda: si la sesión termina entretanto, no se sube con la de otra persona. */
+    private suspend fun <T> asOneSession(block: suspend () -> T): T =
+        container.sessionStore.asOneSession { withContext(Dispatchers.IO) { block() } }
 
     private fun compressImage(context: Context, uri: Uri): Pair<ByteArray, String> {
         val maxDim = 1080

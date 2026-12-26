@@ -54,7 +54,7 @@ class SyncRepositoryE2eTest {
 
     private val api = mockk<RecetasApi>()
     private val database = mockk<RecetasDatabase>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private lateinit var store: InMemorySyncStore
     private lateinit var repository: SyncRepository
 

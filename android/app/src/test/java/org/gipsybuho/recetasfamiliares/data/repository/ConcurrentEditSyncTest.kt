@@ -54,7 +54,7 @@ import org.robolectric.RobolectricTestRunner
 class ConcurrentEditSyncTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
     private lateinit var stock: StockRepository

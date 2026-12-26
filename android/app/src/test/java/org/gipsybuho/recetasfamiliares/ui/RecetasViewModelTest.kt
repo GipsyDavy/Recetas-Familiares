@@ -530,6 +530,27 @@ class RecetasViewModelTest {
         assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
     }
 
+    /** Primero se cierra la sesión: su token no puede salir hacia el servidor nuevo. */
+    @Test
+    fun `elegir otro servidor cierra la sesion antes de cambiar de direccion`() = runTest(mainDispatcherRule.dispatcher) {
+        val home = "https://casa.example.test/"
+        for (choose in listOf<(RecetasViewModel) -> Unit>({ it.saveServerBaseUrl("https://otro.example.test") {} }, { it.resetServerBaseUrl() })) {
+            val steps = mutableListOf<String>()
+            val viewModel = buildViewModel()
+            every { container.serverUrlStore.baseUrl } returns home
+            every { container.serverUrlStore.baseUrl = any() } answers { steps += "dirección" }
+            every { container.serverUrlStore.reset() } answers { steps += "dirección" }
+            every { sessionStore.clear() } answers { steps += "sesión" }
+
+            viewModel.saveServerBaseUrl(home) {}
+            assertEquals("con el mismo no se cierra", listOf("dirección"), steps)
+            choose(viewModel)
+
+            assertEquals(listOf("dirección", "sesión", "dirección"), steps)
+            assertFalse(viewModel.isLoggedIn.value)
+        }
+    }
+
     private fun conversation(id: String) = com.google.gson.Gson().fromJson(
         """{"conversationId":"$id","otherUserId":"otra","otherUserDisplayName":"Otra"}""",
         org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto::class.java

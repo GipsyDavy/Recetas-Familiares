@@ -39,13 +39,49 @@ class SessionStore(context: Context) {
         }
     }
 
-    var accessToken: String?
+    val accessToken: String?
         get() = preferences.getString("access_token", null)
-        set(value) = preferences.edit { putString("access_token", value) }
 
-    var refreshToken: String?
+    val refreshToken: String?
         get() = preferences.getString("refresh_token", null)
-        set(value) = preferences.edit { putString("refresh_token", value) }
+
+    /**
+     * Cambia cada vez que se entra o termina la sesión, aunque sea la misma persona; null sin sesión. Lo que se pide en una
+     * no vale en otra: ver RequestSession.
+     */
+    @Volatile
+    var session: Any? = if (accessToken.isNullOrBlank()) null else Any()
+        private set
+
+    /** El token de acceso y el de renovación, o null si [session] ya terminó. */
+    @Synchronized
+    fun tokensOf(session: Any): Pair<String, String?>? =
+        if (this.session === session) accessToken?.let { it to refreshToken } else null
+
+    /** Abre la sesión de quien acaba de entrar en [server], de golpe: nadie ve los datos de una persona con el token de otra. */
+    @Synchronized
+    fun open(server: String, accessToken: String, refreshToken: String, userId: String, displayName: String?, email: String?): Any {
+        preferences.edit {
+            putString("cache_server", server)
+            putString("access_token", accessToken)
+            putString("refresh_token", refreshToken)
+            putString("user_id", userId)
+            putString("display_name", displayName)
+            putString("email", email)
+        }
+        return Any().also { session = it }
+    }
+
+    /** Devuelve false si [session] ya terminó: esos tokens no son de quien está ahora. */
+    @Synchronized
+    fun renew(session: Any?, accessToken: String, refreshToken: String): Boolean {
+        if (session == null || this.session !== session) return false
+        preferences.edit {
+            putString("access_token", accessToken)
+            putString("refresh_token", refreshToken)
+        }
+        return true
+    }
 
     var familyId: String?
         get() = preferences.getString("family_id", null)
@@ -54,17 +90,15 @@ class SessionStore(context: Context) {
             _familyId.value = value
         }
 
-    var userId: String?
+    val userId: String?
         get() = preferences.getString("user_id", null)
-        set(value) = preferences.edit { putString("user_id", value) }
 
     var displayName: String?
         get() = preferences.getString("display_name", null)
         set(value) = preferences.edit { putString("display_name", value) }
 
-    var email: String?
+    val email: String?
         get() = preferences.getString("email", null)
-        set(value) = preferences.edit { putString("email", value) }
 
     var avatarUrl: String?
         get() = preferences.getString("avatar_url", null)
@@ -132,8 +166,15 @@ class SessionStore(context: Context) {
         cacheGeneration++
     }
 
+    /** Cierra [session], salvo que ya haya terminado: la abierta ahora puede ser de otra persona. */
+    @Synchronized
+    fun clear(session: Any) {
+        if (this.session === session) clear()
+    }
+
     @Synchronized
     fun clear() {
+        session = null
         val lastUser = lastKnownUserId
         val wipePending = pendingWipe
         val server = cacheServer
@@ -148,4 +189,9 @@ class SessionStore(context: Context) {
     }
 
     private fun lastSyncKey(familyId: String): String = "last_sync_time_$familyId"
+}
+
+/** Ejecuta [block] solo si [session] sigue abierta, sin que pueda terminar a medias. Devuelve si lo hizo. */
+internal inline fun SessionStore.during(session: Any?, block: () -> Unit): Boolean = synchronized(this) {
+    (session != null && this.session === session).also { if (it) block() }
 }

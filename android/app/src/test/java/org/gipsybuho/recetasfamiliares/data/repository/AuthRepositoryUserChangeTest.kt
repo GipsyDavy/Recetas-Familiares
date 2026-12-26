@@ -73,8 +73,8 @@ class AuthRepositoryUserChangeTest {
         val events = mutableListOf<String>()
         every { sessionStore.lastKnownUserId } returns "user-anterior"
         every { sessionStore.invalidateCache() } answers { events += "invalidate" }
-        every { sessionStore.accessToken = any() } answers { events += "session" }
         stubLogin("user-nuevo")
+        every { sessionStore.open(any(), any(), any(), any(), any(), any()) } answers { events += "session"; Any() }
         val repo = AuthRepository(api, sessionStore) { events += "wipe" }
 
         repo.login("u@example.com", "password", SERVER)
@@ -91,7 +91,7 @@ class AuthRepositoryUserChangeTest {
         val result = runCatching { repo.login("u@example.com", "password", SERVER) }
 
         assertTrue(result.isFailure)
-        verify(exactly = 0) { sessionStore.accessToken = any() }
+        verify(exactly = 0) { sessionStore.open(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

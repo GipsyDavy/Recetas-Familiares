@@ -202,6 +202,7 @@ class RecipeDetailScreenTest {
         open() // esta receta solo tiene ingredientes
         compose.onNodeWithContentDescription("Cocinar").performClick()
         compose.onNodeWithText("Esta receta aún no tiene pasos").assertExists()
+        compose.onNodeWithText("Desliza o usa las teclas de volumen para cambiar de paso").assertDoesNotExist()
     }
 
     @Test
