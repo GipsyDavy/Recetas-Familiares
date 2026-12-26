@@ -1289,7 +1289,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de R309: cuándo se piden los datos y cuándo se apaga una novedad, y qué pasa al abrir desde la búsqueda. Navegación, chats, privados y miembros; aislamiento entre personas y familias; y que el alcance registrado cubra todo lo cambiado"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "9b4afd359926a2a33d7e23d2dd8aff4194effc10"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: que se encuentre todo con cinco apartados, textos que ve la familia, accesibilidad, fidelidad a DESIGN.md, aislamiento entre personas y familias, y coherencia de los documentos y del relevo con el código"
