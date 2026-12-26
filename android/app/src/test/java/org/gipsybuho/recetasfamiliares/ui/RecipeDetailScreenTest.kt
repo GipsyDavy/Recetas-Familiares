@@ -1,9 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -206,7 +204,7 @@ class RecipeDetailScreenTest {
         compose.onNodeWithText("Eliminar foto").assertExists()
     }
 
-    /** Deja la receta a medio irse, que es cuando se ve pero ya es de otra familia. */
+    /** Antes de que dé tiempo a ninguna animación. */
     private fun changeFamilyHalfway() {
         compose.mainClock.autoAdvance = false
         family.value = "fam-b"
@@ -214,28 +212,11 @@ class RecipeDetailScreenTest {
     }
 
     @Test
-    fun alCambiarDeFamiliaLaRecetaQueSeVaYaNoAtiende() {
+    fun alCambiarDeFamiliaLaRecetaSeQuitaEnElActo() {
         open()
         changeFamilyHalfway()
 
         compose.onNode(checkbox and hasText("Harina", substring = true)).assertDoesNotExist()
-    }
-
-    /** Lo que se pone a la receta que se va. */
-    @Test
-    fun loQueNoAtiendeNiSeTocaNiSeLee() {
-        var touched = 0
-        var attends by mutableStateOf(true)
-        compose.setContent {
-            Box(if (attends) Modifier else Modifier.unattended()) { TextButton({ touched++ }) { Text("Tocar") } }
-        }
-        compose.onRoot().performTouchInput { click() }
-        compose.runOnIdle { assertEquals(1, touched) }
-
-        attends = false
-        compose.onNodeWithText("Tocar").assertDoesNotExist()
-        compose.onRoot().performTouchInput { click() }
-        compose.runOnIdle { assertEquals(1, touched) }
     }
 
     @Test

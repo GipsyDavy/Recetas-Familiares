@@ -92,8 +92,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -184,9 +182,6 @@ internal fun RecipeDetail(
     val ratings by viewModel.recipeRatings.collectAsState()
     val household by viewModel.household.collectAsState()
     val canShop by viewModel.isAdmin.collectAsState()
-    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
-    // Al cambiar de familia la receta tarda un instante en irse: mientras, ya no atiende
-    val here = recipe.familyId == activeFamilyId
     val home = household?.takeIf { it.familyId == recipe.familyId } // de otra familia es como sin leer
     var showMenu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -208,7 +203,7 @@ internal fun RecipeDetail(
     val pastPhoto by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 220.dp.toPx() } } }
     BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
 
-    Box(modifier.fillMaxSize().background(paper).then(if (here) Modifier else Modifier.unattended())) {
+    Box(modifier.fillMaxSize().background(paper)) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 116.dp)) {
             item(key = "portada") {
                 Box {
@@ -261,7 +256,7 @@ internal fun RecipeDetail(
             }
             items(ingredients, key = { "i" + it.id }) { ingredient ->
                 // Con la despensa vacía también se puede apuntar; sin cargar, aún no se sabe qué falta
-                val offered = here && canShop && home != null && pantry[ingredient.id] != PantryState.HOME
+                val offered = canShop && home != null && pantry[ingredient.id] != PantryState.HOME
                 IngredientLine(
                     ingredient, preparation, pantry[ingredient.id],
                     listed = ShoppingSuggestions.normalize(ingredient.name) in home?.listed.orEmpty(),
@@ -316,7 +311,7 @@ internal fun RecipeDetail(
             )
         }
     }
-    if (showMenu && here) {
+    if (showMenu) {
         RecipeMenu(
             recipe, ingredients, steps, viewModel, context,
             onAddPhoto = { photoPicker.launch("image/*") },
@@ -450,11 +445,6 @@ private fun Nothing(text: String) = Text(
     text, Modifier.padding(horizontal = SheetPadding, vertical = 8.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
 )
-
-/** Se ve, pero ni se toca ni la lee el lector de pantalla. */
-internal fun Modifier.unattended() = clearAndSetSemantics {}.pointerInput(Unit) {
-    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
-}
 
 /** Un ingrediente. Al tocarlo se tacha con tiza; el círculo dice si está en casa: continuo sí, discontinuo no. */
 @Composable
