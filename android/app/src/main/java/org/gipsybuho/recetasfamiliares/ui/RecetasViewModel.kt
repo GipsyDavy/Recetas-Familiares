@@ -972,8 +972,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     return@withLock
                 }
                 val listName = open?.name ?: defaultShoppingListName(LocalDate.now())
-                // El servidor guarda tres decimales, y al cambiar las raciones salen más
-                val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble() }
+                // El servidor guarda tres decimales, y al cambiar las raciones salen más. Lo que quedaría en cero va con el mínimo
+                val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble().coerceAtLeast(if (it > 0) 0.001 else 0.0) }
                 val saved = shoppingSaved { repository.addToListOrNew(familyId, open?.id, listName, name, rounded, unit, ::allowed) }
                 say(if (saved) "$name, en la lista «$listName»" else INVALID_SHOPPING_ITEM)
             }
@@ -1547,12 +1547,17 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Cambia cada vez que se pide o se abre un chat: la respuesta a una petición anterior ya no abre nada. */
+    private var chatVisit = 0
+
     /** Crea o recupera la conversacion con otro miembro. Llamado desde el boton Mensaje en Miembros. */
     fun createOrGetConversation(familyId: String, otherUserId: String, onResult: (PrivateConversationDto) -> Unit) {
         val account = account()
+        val visit = ++chatVisit
         viewModelScope.launch {
             val result = runCatching { container.privateChatRepository.createOrGetConversation(familyId, otherUserId) }
             if (!isActive(familyId) || account() != account) return@launch // ya se ve otra familia: abrirla ahí confundiría
+            if (visit != chatVisit) return@launch // después se ha ido a otro chat: abrir este cambiaría a quién se escribe
             result
                 .onSuccess { conversation ->
                     loadConversations()
@@ -1571,6 +1576,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     /** Abre una conversacion: conexion propia y efimera (a diferencia del chat familiar, sin polling de respaldo). */
     fun openPrivateChat(conversationId: String) {
         closePrivateChat()
+        chatVisit++
         val chat = OpenPrivateChat(container.sessionStore.familyId ?: return, conversationId, account())
         privateChat = chat
         markConversationRead(conversationId)
@@ -1640,8 +1646,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun sendPrivateMessage(body: String, onSent: () -> Unit = {}) {
-        val chat = privateChat ?: return
+    /** Lo que se decide en una conversación no se aplica a otra que se haya abierto después. */
+    private fun privateChatIn(conversationId: String) = privateChat?.takeIf { it.conversationId == conversationId }
+
+    fun sendPrivateMessage(conversationId: String, body: String, onSent: () -> Unit = {}) {
+        val chat = privateChatIn(conversationId) ?: return
         val text = body.trim()
         if (text.isEmpty()) return
         if (!_privateChatConnected.value) {
@@ -1662,8 +1671,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun sendPrivateImage(context: Context, uri: Uri, caption: String, onSent: () -> Unit = {}) {
-        val chat = privateChat ?: return
+    fun sendPrivateImage(conversationId: String, context: Context, uri: Uri, caption: String, onSent: () -> Unit = {}) {
+        val chat = privateChatIn(conversationId) ?: return
         val text = caption.trim()
         if (!_privateChatConnected.value) {
             viewModelScope.launch { _userMessage.emit("Sin conexión en tiempo real") }
@@ -1721,8 +1730,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun clearPrivateChat() {
-        val chat = privateChat ?: return
+    fun clearPrivateChat(conversationId: String) {
+        val chat = privateChatIn(conversationId) ?: return
         viewModelScope.launch {
             runCatching { container.privateChatRepository.clear(chat.familyId, chat.conversationId) }
                 .onSuccess {
@@ -1779,6 +1788,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun openChat() {
         val chat = OpenFamilyChat(container.sessionStore.familyId ?: return, account())
         familyChat = chat
+        chatVisit++
         _chatUnread.value = 0
         loadRecentChat(chat)
         chatSocket = container.chatRepository.openRealtime(

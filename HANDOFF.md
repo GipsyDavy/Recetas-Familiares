@@ -17,7 +17,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
 - **Avisos (la misma regla que en el escritorio):** el aviso de un privado no dice de qué familia es la conversación. Se comprueba con la lista de esta familia; mientras se pregunta no cuenta, y si no se ha podido saber, sí. La respuesta
   de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto; si ya se ha aplicado otra posterior, no hace nada. Al servidor solo se le dice que algo se ha visto si se abre con el aviso a la vista; si la novedad se sabe después, el aviso se enciende y se apaga al volver a entrar. Una lista de conversaciones pedida antes no pisa a otra posterior.
 - **Al cambiar de familia:** la receta, el modo cocina, la nota, el producto, la hoja del menú y las preguntas de borrar o renombrar se cierran. Lo que se está escribiendo en un formulario se conserva, porque guarda la familia en la que se empezó.
-- **Validado sobre `70443cc`:** suite de Android en verde (597 pruebas), 73 de 73 errores a propósito detectados y escaneo sin bloqueantes. Mirado en el emulador (Android 13) el 24 de diciembre, antes de las revisiones; lo corregido desde entonces, solo con pruebas y dibujos. Sin probar en un teléfono real, con TalkBack ni en Android 15 o posterior.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Lo que no cubre:** «atrás» y girar en los formularios (3.1), generar la lista de la compra desde el menú (5) y la nota media en el listado, que la da el servidor receta a receta.
 - **Ronda 1, corregido:** R314 a R318 y H262 a H269. No se ha seguido: quitar el toque de oro de los dibujos de tiza (H268), porque está en la maqueta y en el escritorio; se ha corregido `DESIGN.md`.
   De H270 están las valoraciones de otra receta y abrir desde el menú con el filtro de la despensa puesto.
@@ -41,7 +41,14 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
   - **R328 (Media):** el formulario de notas se desplaza; con la letra grande no se llegaba a «Guardar».
   - **H277 y H278 (Bajas):** la pizarra de hoy se lee entera con la letra al doble, y borrar en un chat no vibra si la vibración está desactivada (esto último, sin prueba propia).
 - **Al 3.2 (formularios):** R329 (Media). Pasar de Compra a Menú y volver borra el producto que se estaba escribiendo y cierra la lista abierta.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 2** sobre `70443cc` ([Codex](docs/operations/validation/feat-2026-12-26-pizarra-android/codex.md) pide cambios, [Antigravity](docs/operations/validation/feat-2026-12-26-pizarra-android/antigravity.md) aprueba). Cierran R327, R328, H277 y H278. Corregido:
+  - **R330 (Alta, anterior a la tarea):** al pedir dos chats privados seguidos, la respuesta tardía del primero cambiaba de conversación con una pregunta de borrar o un borrador a medias, que se aplicaban a la otra persona. Ahora solo abre la última petición, cada conversación tiene su propia pantalla y enviar, mandar una foto y vaciar dicen a cuál se refieren. Si mientras tanto se ha ido a otro apartado, el chat no se abre encima.
+  - **R331 (Media, anterior):** guardar tarde un mensaje cerraba la edición de otro.
+  - **R332 (Media):** con menos raciones, una cantidad muy pequeña se apuntaba como cero; ahora va con el mínimo que guarda el servidor (0,001).
+  - **R333 y R334 (Bajas):** se puede volver a 100 raciones, y «Cocinar» sale también si la receta solo tiene ingredientes.
+  - De las pruebas: la del privado que se aclara tarde cambia ahora de familia de verdad.
+- **Límite de las pruebas:** a 411 dp, Robolectric no termina de colocar un diálogo con un campo de texto (tampoco uno de Material sin código nuestro). Editar un mensaje se prueba con la pantalla por defecto.
+- **Siguiente paso:** validar y pedir la ronda 3.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

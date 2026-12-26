@@ -709,8 +709,10 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                         Modifier.padding(padding),
                         onMessageMember = { familyId, member ->
                             viewModel.createOrGetConversation(familyId, member.userId) { conversation ->
-                                initialConversation = conversation
-                                conversationsOpen = true
+                                if (tab == MainTab.PROFILE) { // si no, taparía lo que se esté haciendo en otro apartado
+                                    initialConversation = conversation
+                                    conversationsOpen = true
+                                }
                             }
                         },
                         onOpenAppearance = { showThemePicker = true }

@@ -13,7 +13,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,6 +35,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -51,6 +54,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageHistoryDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -360,6 +364,7 @@ class FamilyChangeScreenTest {
         every { container.database.menuItemDao().observeMenuItems("fam-a") } returns
             flowOf(listOf(dish("fam-a", "LUNCH"), dish("fam-a", "DINNER").copy(recipeId = null, recipeTitle = "Flan de Ana")))
         every { container.database.menuItemDao().observeMenuItems("fam-b") } returns menuOfB
+        coEvery { api.familyStats(any()) } throws java.io.IOException("sin red") // Perfil cuenta entonces las recetas de aquí
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
         fun assertNothingOfAna(where: String) {
@@ -370,7 +375,7 @@ class FamilyChangeScreenTest {
         // Primero se comprueba que todo esto se vería
         compose.onAllNodesWithText("Lentejas de Ana", substring = true).assertCountEquals(2) // en la pizarra y su ficha
         for (seen in listOf("Flan de Ana", "Nata de Ana")) compose.onNodeWithText(seen, substring = true).assertExists()
-        for ((tab, seen) in listOf("Planificar" to "", "Compra" to "Compra de Ana", "Despensa" to "Nata de Ana", "Familia" to "Truco de Ana")) {
+        for ((tab, seen) in listOf("Planificar" to "", "Compra" to "Compra de Ana", "Despensa" to "Nata de Ana", "Familia" to "Truco de Ana", "Perfil" to "receta")) { // «1 receta»
             compose.onNodeWithText(tab).performClick()
             if (seen.isNotEmpty()) compose.onNodeWithText(seen).assertExists()
         }
@@ -388,6 +393,7 @@ class FamilyChangeScreenTest {
             compose.onNodeWithText(tab).performClick()
             compose.waitForIdle()
             if (tab == "Compra") compose.onNodeWithText("Sin listas de la compra").assertExists() // se ha llegado a la lista
+            if (tab == "Perfil") compose.onNodeWithText("receta").assertDoesNotExist()
             assertNothingOfAna(tab)
         }
 
@@ -414,6 +420,48 @@ class FamilyChangeScreenTest {
         repeat(3) { compose.mainClock.advanceTimeByFrame() }
 
         compose.onAllNodesWithText("Lentejas de Ana", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Un borrador, una foto a medio elegir o «¿Borrar?» son de la conversación en la que se empezaron. */
+    @Test
+    fun alCambiarDeConversacionNoPasaNadaDeLaAnterior() {
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val ana = PrivateConversationDto("c-1", "ana", "Ana", null, null, null)
+        var open by mutableStateOf(ana)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { ConversationsScreen(viewModel, open) {} }
+        compose.onNode(hasSetTextAction()).performTextInput("Solo para Ana")
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Borrar chat para mí").performClick()
+        compose.onNodeWithText("Borrar chat para ti").assertExists()
+
+        open = ana.copy(conversationId = "c-2", otherUserId = "luis", otherUserDisplayName = "Luis")
+
+        compose.onNodeWithText("Luis").assertExists()
+        compose.onNodeWithText("Borrar chat para ti").assertDoesNotExist()
+        compose.onNodeWithText("Solo para Ana").assertDoesNotExist()
+    }
+
+    @Test
+    fun unChatQueTardaEnAbrirseNoTapaOtroApartado() {
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val answers = List(2) { CompletableDeferred<PrivateConversationDto>() }
+        coEvery { container.privateChatRepository.createOrGetConversation("fam-a", "ana") } coAnswers { answers[0].await() } coAndThen { answers[1].await() }
+        val conversation = PrivateConversationDto("c-1", "ana", "Ana", null, null, null)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        fun ask() {
+            compose.onNodeWithText("Perfil").performClick()
+            compose.onNodeWithContentDescription("Enviar mensaje privado a Ana").performScrollTo().performClick()
+        }
+        ask()
+        compose.onNodeWithText("Despensa").performClick()
+        answers[0].complete(conversation)
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+
+        ask()
+        answers[1].complete(conversation)
+        compose.onNodeWithContentDescription("Cerrar conversación").assertExists()
     }
 
     /** Con la letra grande los chats ocupan dos filas y el formulario no cabía entero. */

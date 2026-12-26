@@ -299,7 +299,7 @@ internal fun RecipeDetail(
                 .background(Brush.verticalGradient(0f to paper.copy(alpha = 0f), 0.62f to paper))
         )
         HeroBar(recipe, viewModel, pastPhoto, onBack, onMenu = { showMenu = true }, Modifier.align(Alignment.TopCenter))
-        if (steps.isNotEmpty()) {
+        if (steps.isNotEmpty() || ingredients.isNotEmpty()) {
             ExtendedFloatingActionButton(
                 onClick = onCookingMode,
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 14.dp).height(58.dp),
@@ -397,7 +397,7 @@ private fun ServingsStepper(preparation: Preparation) {
     val written = preparation.written
     @Composable
     fun step(icon: ImageVector, description: String, to: Int) {
-        val enabled = to in 1..99
+        val enabled = to in 1..100
         IconButton(onClick = { preparation.servings = to }, enabled = enabled) {
             Box(Modifier.size(40.dp).border(1.5.dp, colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f), CircleShape), Alignment.Center) {
                 Icon(icon, contentDescription = description, Modifier.size(20.dp))

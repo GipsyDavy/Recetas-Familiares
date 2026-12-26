@@ -82,7 +82,7 @@ class RecetasViewModelTest {
         every { container.authRepository } returns authRepository
 
         every { sessionStore.familyIdFlow } returns familyIdFlow
-        every { sessionStore.familyId } returns familyIdFlow.value
+        every { sessionStore.familyId } answers { familyIdFlow.value }
         every { sessionStore.familyRoleFlow } returns MutableStateFlow("OWNER")
 
         every { database.recipePhotoDao() } returns photoDao
@@ -503,6 +503,7 @@ class RecetasViewModelTest {
         runCurrent()
 
         viewModel.stopChatBadge()
+        familyIdFlow.value = FAMILY_B
         viewModel.startChatBadge()
         answer.complete(listOf(conversation("aqui")))
         advanceUntilIdle()
@@ -869,6 +870,22 @@ class RecetasViewModelTest {
         coVerify(exactly = 1) { shopping.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { shopping.addToListOrNew(FAMILY_A, "l1", any(), "Mantequilla", 66.667, "g", any()) }
         assertEquals(listOf("Mantequilla, en la lista «Lista l1»", "pan ya está en la lista «Lista l1»"), messages)
+    }
+
+    /** Con menos raciones puede salir menos de lo que guarda el servidor: apuntar cero no diría nada. */
+    @Test
+    fun `una cantidad muy pequena no se apunta como cero`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("l1")))
+        every { shopping.itemsFor("l1") } returns flowOf(emptyList())
+        every { sessionStore.userId } returns "ana"
+        val viewModel = buildViewModel()
+
+        viewModel.addMissingToShopping(FAMILY_A, "Azafrán", 0.001 / 4, "kg")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.addToListOrNew(FAMILY_A, "l1", any(), "Azafrán", 0.001, "kg", any()) }
     }
 
     @Test

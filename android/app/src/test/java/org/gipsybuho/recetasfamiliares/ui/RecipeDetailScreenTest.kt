@@ -71,7 +71,7 @@ class RecipeDetailScreenTest {
         every { itemsFor(any()) } returns flowOf(emptyList())
         coEvery { addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } returns true
     }
-    private val recipe = RecipeEntity("r-1", "fam-a", "Bizcocho", null, 4, null, null, null, NOW, NOW, 1, false)
+    private var recipe = RecipeEntity("r-1", "fam-a", "Bizcocho", null, 4, null, null, null, NOW, NOW, 1, false)
 
     private fun stock(name: String) = StockItemEntity("s-$name", "fam-a", name, null, null, null, null, null, NOW, NOW, 1, false)
     private fun photo(id: String) = RecipePhotoEntity(id, "r-1", 1, "https://recetas.test/$id", null, null, null, null, NOW, NOW, 1, false)
@@ -183,6 +183,25 @@ class RecipeDetailScreenTest {
         compose.onNodeWithText("falta", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription(ADD_FLOUR).assertDoesNotExist()
         assertEquals("fam-b", viewModel.household.value?.familyId) // seguía siendo lo de la otra
+    }
+
+    @Test
+    fun desdeCienRacionesSePuedeVolverACien() {
+        recipe = recipe.copy(servings = 100)
+        open()
+        compose.onNodeWithContentDescription("Una ración más").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Una ración menos").performClick()
+        compose.onNodeWithContentDescription("99 raciones").assertExists()
+
+        compose.onNodeWithContentDescription("Una ración más").performClick()
+        compose.onNodeWithContentDescription("100 raciones").assertExists()
+    }
+
+    @Test
+    fun sinPasosTambienSePuedeCocinar() {
+        open() // esta receta solo tiene ingredientes
+        compose.onNodeWithContentDescription("Cocinar").performClick()
+        compose.onNodeWithText("Esta receta aún no tiene pasos").assertExists()
     }
 
     @Test

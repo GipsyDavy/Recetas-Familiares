@@ -275,7 +275,7 @@ internal fun ChatSheet(
                     items(rows, key = { it.line.id }) { row ->
                         Column(Modifier.animateItem().fillMaxWidth()) {
                             row.day?.let { DayTag(it, Modifier.align(Alignment.CenterHorizontally)) }
-                            MessageRow(row, onEdit = { editing = row.line }, onDelete = { deleting = row.line }, onPicture = { viewing = it })
+                            MessageRow(row, onEdit = { editing = row.line.copy() }, onDelete = { deleting = row.line }, onPicture = { viewing = it })
                         }
                     }
                 }
@@ -287,7 +287,8 @@ internal fun ChatSheet(
         ConfirmDialog("Borrar chat para ti", words.clear, "Borrar", onDismiss = { confirmClear = false }, onConfirm = calls.clear)
     }
     editing?.let { line ->
-        EditDialog(line, maxLength, onDismiss = { editing = null }) { text -> calls.edit(line.id, text) { editing = null } }
+        // Una respuesta tardía solo cierra la edición que la pidió: por eso cada una lleva su copia de la línea
+        EditDialog(line, maxLength, onDismiss = { editing = null }) { text -> calls.edit(line.id, text) { if (editing === line) editing = null } }
     }
     deleting?.let { line ->
         ConfirmDialog("Eliminar mensaje", words.delete, "Eliminar", onDismiss = { deleting = null }) { calls.delete(line.id) }

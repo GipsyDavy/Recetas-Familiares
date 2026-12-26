@@ -100,7 +100,7 @@ internal fun TodayBoard(
                 soon.take(2).forEach { item ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.SpaceBetween) {
                         Text(item.name, Modifier.weight(1f), style = type.bodyLarge.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(item.whenLabel, color = board.chalkMuted, style = type.bodyMedium)
+                        Text(item.whenLabel, Modifier.padding(start = 8.dp), color = board.chalkMuted, style = type.bodyMedium)
                     }
                 }
             }

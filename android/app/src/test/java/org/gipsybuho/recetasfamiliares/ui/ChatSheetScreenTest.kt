@@ -152,6 +152,31 @@ class ChatSheetScreenTest {
         compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
     }
 
+    // Con la pantalla ancha, Robolectric no termina de colocar un diálogo con un campo de texto, ni siquiera uno de Material sin más
+    @Test
+    fun guardarTardeNoCierraLaEdicionSiguiente() {
+        lines = listOf(line("1", "ana", "Hola"), line("2", "ana", "Pan"))
+        show()
+        fun edit(index: Int, from: String, to: String) {
+            compose.onAllNodesWithContentDescription("Opciones del mensaje")[index].performClick()
+            compose.onNodeWithText("Editar").performClick()
+            compose.onNode(hasSetTextAction() and hasText(from)).performTextReplacement(to)
+        }
+        edit(0, "Hola", "Buenas")
+        compose.onNodeWithText("Guardar").performClick()
+        val late = answer!!
+        compose.onNodeWithText("Cancelar").performClick()
+
+        edit(1, "Pan", "Pan y leche")
+        compose.runOnIdle { late() }
+        compose.onNodeWithText("Pan y leche").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+
+        edit(0, "Hola", "Buenos días") // el mismo mensaje, abierto otra vez
+        compose.runOnIdle { late() }
+        compose.onNodeWithText("Buenos días").assertExists()
+    }
+
     @Test
     fun eliminarYVaciarPreguntanAntes() {
         lines = listOf(line("1", "ana", "Hola"))

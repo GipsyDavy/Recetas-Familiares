@@ -17,10 +17,11 @@ fun PrivateChatScreen(viewModel: RecetasViewModel, conversation: PrivateConversa
     val loading by viewModel.privateChatLoading.collectAsState()
     val hasMoreOlder by viewModel.privateChatHasMoreOlder.collectAsState()
     val context = LocalContext.current
+    val id = conversation.conversationId
 
     // La conexión se abre al entrar en esta conversación y se cierra siempre al salir de ella
-    DisposableEffect(conversation.conversationId) {
-        viewModel.openPrivateChat(conversation.conversationId)
+    DisposableEffect(id) {
+        viewModel.openPrivateChat(id)
         onDispose { viewModel.closePrivateChat() }
     }
 
@@ -44,12 +45,12 @@ fun PrivateChatScreen(viewModel: RecetasViewModel, conversation: PrivateConversa
         maxLength = PRIVATE_CHAT_MAX_BODY_LENGTH,
         notices = viewModel.userMessage,
         calls = ChatCalls(
-            send = viewModel::sendPrivateMessage,
-            sendPicture = { uri, caption, onDone -> viewModel.sendPrivateImage(context, uri, caption, onDone) },
-            edit = { id, text, onDone -> message(id)?.let { viewModel.editPrivateMessage(it, text, onDone) } },
-            delete = { id -> message(id)?.let(viewModel::deletePrivateMessage) },
+            send = { text, onDone -> viewModel.sendPrivateMessage(id, text, onDone) },
+            sendPicture = { uri, caption, onDone -> viewModel.sendPrivateImage(id, context, uri, caption, onDone) },
+            edit = { messageId, text, onDone -> message(messageId)?.let { viewModel.editPrivateMessage(it, text, onDone) } },
+            delete = { messageId -> message(messageId)?.let(viewModel::deletePrivateMessage) },
             loadOlder = viewModel::loadOlderPrivateChat,
-            clear = viewModel::clearPrivateChat,
+            clear = { viewModel.clearPrivateChat(id) },
             export = viewModel::exportPrivateChat,
             savePicture = { viewModel.saveChatImageToGallery(context, it) }
         ),

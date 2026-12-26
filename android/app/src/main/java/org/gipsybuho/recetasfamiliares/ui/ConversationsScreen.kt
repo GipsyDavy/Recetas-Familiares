@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,11 +60,14 @@ fun ConversationsScreen(
 
     val current = selectedConversation
     if (current != null) {
-        PrivateChatScreen(
-            viewModel = viewModel,
-            conversation = current,
-            onClose = { selectedConversation = null }
-        )
+        // Cada conversación, su pantalla: ni lo escrito, ni una foto a medio elegir ni una pregunta de borrar pasan a otra
+        key(current.conversationId) {
+            PrivateChatScreen(
+                viewModel = viewModel,
+                conversation = current,
+                onClose = { selectedConversation = null }
+            )
+        }
         return
     }
 
