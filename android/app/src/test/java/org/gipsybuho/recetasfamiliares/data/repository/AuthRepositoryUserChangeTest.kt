@@ -4,15 +4,18 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthFamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthResponseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthUserDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 /**
  * Privacidad en dispositivos compartidos: si inicia sesion un usuario
@@ -29,6 +32,8 @@ class AuthRepositoryUserChangeTest {
 
     private fun stubLogin(userId: String) {
         every { sessionStore.cacheServer } returns SERVER
+        every { sessionStore.open(any(), any(), any(), any(), any(), any()) } returns "sesión"
+        every { sessionStore.session } returns "sesión"
         coEvery { api.login(any()) } returns AuthResponseDto(
             accessToken = "access",
             refreshToken = "refresh",
@@ -74,7 +79,7 @@ class AuthRepositoryUserChangeTest {
         every { sessionStore.lastKnownUserId } returns "user-anterior"
         every { sessionStore.invalidateCache() } answers { events += "invalidate" }
         stubLogin("user-nuevo")
-        every { sessionStore.open(any(), any(), any(), any(), any(), any()) } answers { events += "session"; Any() }
+        every { sessionStore.open(any(), any(), any(), any(), any(), any()) } answers { events += "session"; "sesión" }
         val repo = AuthRepository(api, sessionStore) { events += "wipe" }
 
         repo.login("u@example.com", "password", SERVER)
@@ -104,6 +109,31 @@ class AuthRepositoryUserChangeTest {
 
         assertEquals(1, wipes)
         verify { sessionStore.pendingWipe = false }
+    }
+
+    /** Elegir otro servidor cierra la sesión también mientras se está entrando. */
+    @Test
+    fun `si la sesion termina mientras se pregunta por la familia no se ha entrado`() = runTest {
+        for (families in listOf<() -> List<FamilyDto>>({ emptyList() }, { throw IOException("sin red") })) {
+            stubLogin("user-nuevo")
+            coEvery { api.families() } answers { every { sessionStore.session } returns null; families() }
+
+            val result = runCatching { repository.login("u@example.com", "password", SERVER) }
+
+            assertTrue(result.isFailure)
+            verify(exactly = 0) { sessionStore.setActiveFamily(any(), any()) }
+        }
+    }
+
+    @Test
+    fun `si se anula el acceso no quedan sus tokens`() = runTest {
+        stubLogin("user-nuevo")
+        coEvery { api.families() } throws CancellationException("otro toque en Entrar")
+
+        assertTrue(runCatching { repository.login("u@example.com", "password", SERVER) }.exceptionOrNull() is CancellationException)
+
+        verify { sessionStore.clear("sesión") }
+        verify(exactly = 0) { sessionStore.setActiveFamily(any(), any()) }
     }
 
     private companion object {

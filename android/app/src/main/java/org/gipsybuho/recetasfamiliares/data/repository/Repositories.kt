@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.core.during
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind
@@ -442,18 +443,19 @@ class AuthRepository(
             clearLocalData()
             sessionStore.pendingWipe = false
         }
-        sessionStore.open(
+        val session = sessionStore.open(
             server, response.accessToken, response.refreshToken, response.user.id, response.user.displayName, response.user.email
         )
-        try {
-            val families = api.families()
-            val active = families.firstOrNull { it.id == response.family.id }
-            sessionStore.setActiveFamily(response.family.id, active?.role)
+        val role = try {
+            api.families().firstOrNull { it.id == response.family.id }?.role
         } catch (e: CancellationException) {
+            sessionStore.clear(session) // anulado: no quedan sus tokens en el teléfono
             throw e
         } catch (_: Exception) {
-            sessionStore.setActiveFamily(response.family.id, null)
+            null
         }
+        // Mientras se preguntaba puede haber terminado: sin ella no se ha entrado
+        if (!sessionStore.during(session) { sessionStore.setActiveFamily(response.family.id, role) }) error("La sesión se ha cerrado. Vuelve a entrar.")
     }
 
     fun logout() {
@@ -573,11 +575,11 @@ class FamilyMemberRepository(
         familyId: String,
         context: android.content.Context,
         uri: android.net.Uri
-    ): FamilyDto = sessionStore.asOneSession {
+    ): FamilyDto {
         val bytes = compressAvatarImage(context, uri)
         val body = bytes.toRequestBody("image/jpeg".toMediaType())
         val part = okhttp3.MultipartBody.Part.createFormData("file", "family-avatar.jpg", body)
-        api.uploadFamilyAvatar(familyId, part)
+        return api.uploadFamilyAvatar(familyId, part)
     }
 }
 
@@ -1901,9 +1903,8 @@ class RecipePhotoRepository(
         database.recipePhotoDao().upsertAll(dtos.filter { !it.deleted }.map { it.toEntity() })
     }
 
-    suspend fun upload(recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {
-        val familyId = sessionStore.familyId ?: return
-        if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
+    suspend fun upload(familyId: String, recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {
+        checkNotNull(database.recipeDao().findByIdForFamily(recipeId, familyId)) { "La receta ya no está" }
         val requestFile = bytes.toRequestBody(contentType.toMediaType())
         val filePart = MultipartBody.Part.createFormData("file", "photo.jpg", requestFile)
         val captionPart = caption?.toRequestBody("text/plain".toMediaType())

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -249,8 +250,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _familyMessage = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val familyMessage: SharedFlow<String> = _familyMessage.asSharedFlow()
 
+    private var loginJob: Job? = null
+
     fun login(email: String, password: String, onError: (String) -> Unit) {
-        viewModelScope.launch {
+        val previous = loginJob
+        loginJob = viewModelScope.launch {
+            previous?.cancelAndJoin() // dos toques en «Entrar»: solo vale el último
             runCatching {
                 // Un wipe de logout aun en vuelo debe terminar antes de cargar
                 // la sesion nueva: si no, podria borrar datos recien sincronizados.
@@ -265,7 +270,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 _avatarUrl.value = container.sessionStore.avatarUrl
                 _isLoggedIn.value = true
                 refresh()
-            }.onFailure { onError(it.message ?: "No se pudo iniciar sesion") }
+            }.onFailure { if (it !is CancellationException) onError(it.message ?: "No se pudo iniciar sesion") }
         }
     }
 
@@ -418,10 +423,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             save()
             return
         }
+        val wasLoggedIn = _isLoggedIn.value // clear() ya avisa del cierre, y después sería siempre false
+        loginJob?.cancel() // quien estuviera entrando lo hacía en el servidor anterior
         container.sessionStore.clear() // antes de cambiarlo: el token de esta sesión no puede salir hacia el servidor nuevo
         save()
         _serverBaseUrl.value = url
-        if (_isLoggedIn.value) {
+        if (wasLoggedIn) {
             wipeLocalCaches()
             sessionEnded()
         } else if (container.sessionStore.cacheServer == null) {
@@ -572,7 +579,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         val account = account()
         viewModelScope.launch {
             val result = runCatching {
-                withContext(Dispatchers.IO) { container.familyMemberRepository.uploadFamilyAvatar(familyId, context, uri) }
+                asOneSession { container.familyMemberRepository.uploadFamilyAvatar(familyId, context, uri) }
             }
             if (account() != account) return@launch
             result.onSuccess {
@@ -714,7 +721,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         val account = account()
         viewModelScope.launch {
             runCatching {
-                val response = withContext(Dispatchers.IO) { container.userRepository.uploadAvatar(uri, context) }
+                val response = asOneSession { container.userRepository.uploadAvatar(uri, context) }
                 if (account() != account) return@launch
                 _avatarUrl.value = response.avatarUrl
                 _userMessage.emit("Foto de perfil actualizada")
@@ -1218,11 +1225,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun launchUploadPhoto(context: Context, recipeId: String, uri: Uri) {
         val account = account()
+        val familyId = container.sessionStore.familyId ?: return
         viewModelScope.launch {
             runCatching {
                 asOneSession {
                     val (bytes, contentType) = compressImage(context, uri)
-                    container.recipePhotoRepository.upload(recipeId, bytes, contentType, null)
+                    container.recipePhotoRepository.upload(familyId, recipeId, bytes, contentType, null)
                 }
             }.onSuccess { if (account() == account) _userMessage.emit("Foto añadida") }
              .onFailure { if (account() == account) _userMessage.emit("Error al subir la foto") }

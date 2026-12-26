@@ -11,19 +11,26 @@ import androidx.lifecycle.viewModelScope
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.clearMocks
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.spyk
 import io.mockk.unmockkAll
+import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -31,6 +38,7 @@ import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.ServerUrlStore
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository
@@ -39,6 +47,7 @@ import org.gipsybuho.recetasfamiliares.data.repository.UserRepository
 import org.gipsybuho.recetasfamiliares.ui.RecetasViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,6 +65,7 @@ import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** Dispositivo compartido: lo que se pidió con la sesión de una persona no sale, ni se repite, con la de otra. */
@@ -67,13 +77,14 @@ class RequestSessionTest {
     private lateinit var client: OkHttpClient
     private lateinit var calls: SessionCallFactory
     private val requests = CopyOnWriteArrayList<String>()
+    private val database = mockk<RecetasDatabase>(relaxed = true)
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     /** Qué responde el servidor a cada petición: la línea y su token. */
     private var answer: (path: String, token: String?) -> Pair<Int, String> = { _, _ -> 200 to "{}" }
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         mockkConstructor(MasterKey.Builder::class)
         every { anyConstructed<MasterKey.Builder>().setKeyScheme(any()) } answers { self as MasterKey.Builder }
         every { anyConstructed<MasterKey.Builder>().build() } returns mockk()
@@ -256,60 +267,176 @@ class RequestSessionTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // sin él no se decodifica ninguna imagen
     fun `la foto que prepara una persona no se sube con la cuenta de otra`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val provider = Robolectric.setupContentProvider(SlowPhotos::class.java, "fotos")
-        provider.file = File(context.cacheDir, "foto.png").apply {
-            outputStream().use { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-        val photo = Uri.parse("content://fotos/1")
-        answer = { path, _ -> 200 to if ("messages?" in path) """{"items":[],"hasMore":false}""" else "{}" }
-        val sends = mapOf<String, (RecetasViewModel) -> Unit>(
-            "privado" to { it.openPrivateChat("c-1"); it.sendPrivateImage("c-1", context, photo, "Mira") },
-            "familiar" to { it.openChat(); it.sendChatImage(context, photo, "Mira") },
-            "receta" to { it.launchUploadPhoto(context, "r-1", photo) },
-            "perfil" to { it.uploadAvatar(context, photo) },
-            "grupo" to { it.uploadFamilyAvatar("f", context, photo) }
+        val photos = photos()
+        answer = { path, _ -> 200 to if ("messages?" in path) """{"items":[],"hasMore":false}""" else """{"avatarUrl":"de-ana"}""" }
+        val sends = mapOf<String, Pair<(RecetasViewModel) -> Unit, (RecetasViewModel) -> Unit>>(
+            "privado" to Pair({ it.openPrivateChat("c-1") }, { it.sendPrivateImage("c-1", context, PHOTO, "Mira") }),
+            "familiar" to Pair({ it.openChat() }, { it.sendChatImage(context, PHOTO, "Mira") }),
+            "receta" to Pair({ }, { it.launchUploadPhoto(context, "r-1", PHOTO) }),
+            "perfil" to Pair({ }, { it.uploadAvatar(context, PHOTO) }),
+            "grupo" to Pair({ }, { it.uploadFamilyAvatar("f", context, PHOTO) })
         )
+        for ((name, steps) in sends) for (moment in listOf("nunca", "al abrir la foto", "antes de empezar")) withViewModel { viewModel, messages ->
+            val case = "$name, $moment"
+            val (prepare, send) = steps
+            val change = { store.clear(); logIn("luis"); store.setActiveFamily("f", "ADMIN"); store.avatarUrl = "de-luis" }
+            photos.whileOpening = { if (moment == "al abrir la foto") change() }
+            prepare(viewModel)
+            requests.clear()
+
+            val work = if (moment == "antes de empezar") withBusyIO { viewModel.started { send(viewModel) }.also { change() } }
+            else viewModel.started { send(viewModel) }
+            work.finish(case)
+
+            val uploads = requests.filter { it.startsWith("POST") }.map { it.substringAfterLast(" ") }
+            if (moment == "nunca") assertEquals(case, listOf("ana-1"), uploads)
+            else {
+                assertEquals(case, emptyList<String>(), uploads)
+                assertEquals("$case: a quien entra no se le dice nada", emptyList<String>(), messages)
+                assertEquals(case, "de-luis", store.avatarUrl)
+            }
+        }
+    }
+
+    /** Antes se daba por añadida sin haber salido. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `la foto de una receta va a su familia aunque se cambie y si no sale no se da por añadida`() {
+        val photos = photos()
+        answer = { _, _ -> 200 to """{"id":"p","recipeId":"r-1","position":0,"url":"u","createdAt":"","updatedAt":"","syncVersion":1,"deleted":false}""" }
+        for ((recipe, expected) in listOf("r-1" to "Foto añadida", "borrada" to "Error al subir la foto")) withViewModel { viewModel, messages ->
+            photos.whileOpening = { store.setActiveFamily("g", "ADMIN") }
+            requests.clear()
+
+            viewModel.started { viewModel.launchUploadPhoto(context, recipe, PHOTO) }.finish(recipe)
+
+            assertEquals(recipe, listOf(expected), messages)
+            assertEquals(if (recipe == "r-1") listOf("POST /api/v1/families/f/recipes/r-1/photos/upload ana-1") else emptyList(), requests)
+        }
+    }
+
+    /** Se puede elegir otro servidor mientras se entra: desde «¿Has olvidado tu contraseña?» o al volver a tocar «Entrar». */
+    @Test
+    fun `al cambiar de servidor el acceso a medias no llega a entrar`() {
+        for (held in listOf(LOGIN, FAMILIES)) for ((name, choose) in SERVER_CHANGES + NO_CHANGE) withViewModel(signedIn = false) { viewModel, _ ->
+            val case = "$held, $name"
+            val arrived = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            answer = { path, _ ->
+                if (path == held) { arrived.countDown(); release.await(10, TimeUnit.SECONDS) }
+                200 to if (path == LOGIN) tokens("ana-1") else "[]"
+            }
+            val errors = CopyOnWriteArrayList<String>()
+
+            val work = viewModel.started { viewModel.login("ana@example.test", "clave") { errors += it } }
+            assertTrue(case, arrived.await(10, TimeUnit.SECONDS))
+            choose(viewModel)
+            release.countDown()
+            work.finish(case)
+
+            val enters = name == "ninguno"
+            assertEquals(case, enters, viewModel.isLoggedIn.value)
+            assertEquals(case, if (enters) "ana-1" else null, store.accessToken)
+            assertEquals(case, if (enters) "f" else null, store.familyId)
+            assertEquals("$case: quien lo cambia no ha hecho nada mal", emptyList<String>(), errors)
+        }
+    }
+
+    @Test
+    fun `dos toques en entrar no abren dos sesiones`() = withViewModel(signedIn = false) { viewModel, _ ->
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val logins = AtomicInteger()
+        answer = { path, _ ->
+            if (path != LOGIN) 200 to "[]"
+            else if (logins.incrementAndGet() == 1) { arrived.countDown(); release.await(10, TimeUnit.SECONDS); 200 to tokens("primera") }
+            else 200 to tokens("segunda")
+        }
+        val errors = CopyOnWriteArrayList<String>()
+
+        val work = viewModel.started {
+            viewModel.login("ana@example.test", "clave") { errors += it }
+            assertTrue(arrived.await(10, TimeUnit.SECONDS))
+            viewModel.login("ana@example.test", "clave") { errors += it }
+        }
+        release.countDown()
+        work.finish("dos toques")
+
+        assertEquals(listOf("$FAMILIES segunda"), requests.filter { it.startsWith("$FAMILIES ") })
+        assertEquals("segunda", store.accessToken)
+        assertTrue(viewModel.isLoggedIn.value)
+        assertEquals(emptyList<String>(), errors)
+    }
+
+    /** Cerrar la sesión avisa en el acto a la pantalla: antes, al llegar al vaciado, ya no constaba que hubiera nada que vaciar. */
+    @Test
+    fun `al cambiar de servidor con la sesion abierta se vacia el telefono`() {
+        for ((name, choose) in SERVER_CHANGES) withViewModel { viewModel, _ ->
+            val generation = store.cacheGeneration
+            clearMocks(database, answers = false)
+
+            viewModel.started { choose(viewModel) }.finish(name)
+
+            verify(exactly = 1) { database.clearAllTables() }
+            assertEquals(name, generation + 1, store.cacheGeneration)
+            assertFalse(name, store.pendingWipe)
+            assertFalse(name, viewModel.isLoggedIn.value)
+            assertNull(name, store.accessToken)
+        }
+    }
+
+    /** Un ViewModel con la sesión, los repositorios y la red de verdad, y los avisos que da. */
+    private fun withViewModel(signedIn: Boolean = true, block: (RecetasViewModel, List<String>) -> Unit) {
         Dispatchers.setMain(Dispatchers.Unconfined)
         try {
-            for ((name, send) in sends) for (changes in listOf(false, true)) {
-                store.clear()
-                logIn("ana")
-                store.setActiveFamily("f", "ADMIN")
-                val viewModel = RecetasViewModel(container())
-                val messages = CopyOnWriteArrayList<String>()
-                viewModel.viewModelScope.launch { viewModel.userMessage.collect { messages += it } }
-                val opened = CountDownLatch(1)
-                provider.whileOpening = {
-                    if (changes) { store.clear(); logIn("luis"); store.setActiveFamily("f", "ADMIN") }
-                    opened.countDown()
-                }
-                requests.clear()
-
-                send(viewModel)
-
-                assertTrue(name, opened.await(10, TimeUnit.SECONDS))
-                val work = viewModel.viewModelScope.coroutineContext[Job]!!
-                fun uploads() = requests.filter { it.startsWith("POST") }
-                val end = System.nanoTime() + (if (changes) 1_000 else 10_000) * 1_000_000L
-                while (uploads().isEmpty() && System.nanoTime() < end) Thread.sleep(20)
-                if (changes) {
-                    assertEquals(name, emptyList<String>(), uploads())
-                    assertEquals("$name: a quien entra no se le dice nada", emptyList<String>(), messages.toList())
-                } else {
-                    assertEquals(name, listOf("ana-1"), uploads().map { it.substringAfterLast(" ") })
-                }
-                work.cancel()
-            }
+            store.clear()
+            if (signedIn) { logIn("ana"); store.setActiveFamily("f", "ADMIN") }
+            val viewModel = RecetasViewModel(container())
+            val messages = CopyOnWriteArrayList<String>()
+            viewModel.viewModelScope.launch { viewModel.userMessage.collect { messages += it } }
+            try { block(viewModel, messages) } finally { viewModel.viewModelScope.cancel() }
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    /** Los trabajos que empieza [action] y no han terminado al volver. */
+    private fun RecetasViewModel.started(action: () -> Unit): List<Job> {
+        val all = viewModelScope.coroutineContext[Job]!!
+        val before = all.children.toSet()
+        action()
+        return all.children.filter { it !in before }.toList()
+    }
+
+    /** Espera a que acaben del todo: mirar antes lo que ha salido no demuestra que no vaya a salir. */
+    private fun List<Job>.finish(case: String) = runBlocking {
+        assertNotNull("$case: no termina", withTimeoutOrNull(20_000) { joinAll() })
+    }
+
+    /** Con todos los hilos de IO ocupados: lo que pase a IO dentro de [block] no empieza hasta que termina. */
+    private fun <T> withBusyIO(block: () -> T): T {
+        val threads = maxOf(64, Runtime.getRuntime().availableProcessors())
+        val busy = CountDownLatch(threads)
+        val release = CountDownLatch(1)
+        val scope = CoroutineScope(Dispatchers.IO)
+        repeat(threads) { scope.launch { busy.countDown(); release.await(20, TimeUnit.SECONDS) } }
+        try {
+            assertTrue("hilos sin ocupar", busy.await(10, TimeUnit.SECONDS))
+            return block()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    private fun photos() = Robolectric.setupContentProvider(SlowPhotos::class.java, "fotos").apply {
+        file = File(this@RequestSessionTest.context.cacheDir, "foto.png").apply {
+            outputStream().use { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
     /** Lo de arriba, con las piezas como las monta la aplicación. */
     @Test
     fun `la aplicacion ata cada peticion a su sesion`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         ServerUrlStore(context).baseUrl = url()
         val app = AppContainer(context)
         try {
@@ -339,12 +466,15 @@ class RequestSessionTest {
             arg<(Boolean) -> Unit>(2)(true)
             mockk(relaxed = true)
         }
-        val database = mockk<RecetasDatabase>(relaxed = true)
+        coEvery { database.recipeDao().findByIdForFamily(any(), any()) } returns null
+        coEvery { database.recipeDao().findByIdForFamily("r-1", "f") } returns mockk()
         return mockk(relaxed = true) {
             every { sessionStore } returns store
             every { recipeRepository.recipes } returns emptyFlow()
             every { stockRepository.stockItems } returns emptyFlow()
-            every { authRepository.isLoggedIn } answers { store.session != null }
+            every { authRepository } returns AuthRepository(api, store) { }
+            every { database } returns this@RequestSessionTest.database
+            every { serverUrlStore.baseUrl } returns "https://casa.example.test/"
             every { chatRepository } returns chat
             every { privateChatRepository } returns PrivateChatRepository(api, ::url)
             every { recipePhotoRepository } returns RecipePhotoRepository(api, database, store)
@@ -389,11 +519,11 @@ class RequestSessionTest {
                 fun header(name: String) = headers.firstOrNull { line -> line.startsWith("$name: ", ignoreCase = true) }?.substringAfter(": ")
                 repeat(header("Content-Length")?.toInt() ?: 0) { input.read() }
                 val token = header("Authorization")?.removePrefix("Bearer ")
-                requests += (if (method == "POST" && !path.endsWith("/refresh")) "POST " else "") + "$path $token"
+                requests += (if (method == "POST" && "/auth/" !in path) "POST " else "") + "$path $token"
                 val (code, body) = answer(path, token)
-                if (code != CUT.first) it.getOutputStream().write(
-                    "HTTP/1.1 $code X\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray()
-                )
+                if (code != CUT.first) runCatching { // quien preguntó puede haber colgado
+                    it.getOutputStream().write("HTTP/1.1 $code X\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray())
+                }
             }
         }
     }
@@ -401,5 +531,13 @@ class RequestSessionTest {
     private companion object {
         /** El servidor cuelga sin contestar. */
         val CUT = 0 to ""
+        const val LOGIN = "/api/v1/auth/login"
+        const val FAMILIES = "/api/v1/families"
+        val PHOTO: Uri = Uri.parse("content://fotos/1")
+        val SERVER_CHANGES = listOf<Pair<String, (RecetasViewModel) -> Unit>>(
+            "elegir otro" to { it.saveServerBaseUrl("https://otro.example.test") { } },
+            "volver al de siempre" to { it.resetServerBaseUrl() }
+        )
+        val NO_CHANGE = Pair<String, (RecetasViewModel) -> Unit>("ninguno") { }
     }
 }

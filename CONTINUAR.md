@@ -7588,7 +7588,8 @@ DESPUES del `204`, en un comando aparte.
 - Al cambiar de familia, cada pantalla enseña solo lo de la que se acaba de abrir: antes, hasta que llegaban sus datos, seguían a la vista los de la anterior. El formulario de notas se desplaza, y la pizarra de hoy se lee entera con la letra al doble.
 - En los chats privados, abrir dos seguidos ya no puede acabar en el que no era, ni llevar de una persona a otra lo escrito, una foto o la pregunta de vaciar. Guardar tarde un mensaje no cierra la edición de otro.
 - Lo que una persona deja a medias no sale con la cuenta de otra. Una foto tarda en prepararse; si entretanto salía una y entraba otra de su familia, se enviaba a nombre de la segunda. Ahora cada petición queda atada a la sesión en la que se preparó, y si ha terminado no sale. También la sincronización (R10 y R335, adelantados del 6.2).
-- Quedarse sin red justo al renovar la sesión ya no obliga a volver a entrar, y al elegir otro servidor se cierra la sesión antes de cambiar la dirección.
+- Quedarse sin red justo al renovar la sesión ya no obliga a volver a entrar. Al elegir otro servidor se cierra la sesión antes de cambiar la dirección, se vacía el teléfono y se anula el acceso que estuviera a medias. Tocar «Entrar» dos veces no abre dos sesiones.
+- La foto de una receta va a la familia de la receta aunque se cambie mientras se prepara. Antes no se enviaba y aun así decía «Foto añadida».
 - «+ Lista» no apunta cantidades en cero, se puede volver a 100 raciones y se cocina también con una receta que solo tiene ingredientes.
 - La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
 - Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.

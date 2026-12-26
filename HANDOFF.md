@@ -17,7 +17,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
 - **Avisos (la misma regla que en el escritorio):** el aviso de un privado no dice de qué familia es la conversación. Se comprueba con la lista de esta familia; mientras se pregunta no cuenta, y si no se ha podido saber, sí. La respuesta
   de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto; si ya se ha aplicado otra posterior, no hace nada. Al servidor solo se le dice que algo se ha visto si se abre con el aviso a la vista; si la novedad se sabe después, el aviso se enciende y se apaga al volver a entrar. Una lista de conversaciones pedida antes no pisa a otra posterior.
 - **Al cambiar de familia:** la receta, el modo cocina, la nota, el producto, la hoja del menú y las preguntas de borrar o renombrar se cierran. Lo que se está escribiendo en un formulario se conserva, porque guarda la familia en la que se empezó.
-- **Validado sobre `6b45a32`:** suite oficial de Android, 625 pruebas y 0 fallos; 106 de 106 errores a propósito detectados; Semgrep y TruffleHog sin bloqueantes. Sin probar en un teléfono.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Lo que no cubre:** «atrás» y girar en los formularios (3.1), generar la lista de la compra desde el menú (5) y la nota media en el listado, que la da el servidor receta a receta.
 - **Ronda 1, corregido:** R314 a R318 y H262 a H269. No se ha seguido: quitar el toque de oro de los dibujos de tiza (H268), porque está en la maqueta y en el escritorio; se ha corregido `DESIGN.md`.
   De H270 están las valoraciones de otra receta y abrir desde el menú con el filtro de la despensa puesto.
@@ -56,7 +56,14 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
   - **Con ella vienen dos cambios más:** quedarse sin red justo al renovar ya no cierra la sesión, y al elegir otro servidor se cierra la sesión antes de cambiar la dirección.
   - **H279 (Baja):** en una receta sin pasos, el modo cocina ya no dice cómo cambiar de paso.
 - **Al 3.2, junto a R329:** R336 (Media, anterior), lo que se añade a un mensaje después de pulsar «Guardar» se pierde al llegar la respuesta; y R337 (Media, anterior), un chat privado que tarda en abrirse cierra un formulario abierto en Perfil.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 1 de esta tarea** sobre `6b45a32` ([Codex](docs/operations/validation/feat-2026-12-26-pizarra-android-sesion/codex.md) y [Antigravity](docs/operations/validation/feat-2026-12-26-pizarra-android-sesion/antigravity.md) piden cambios). Corregido:
+  - **R338 (Alta) y H281, el mismo fallo:** las fotos de perfil y de grupo fijaban la sesión después de pasar a otro hilo, y si tardaba en empezar podía ser ya la de otra persona. Ahora la fija el `ViewModel` al tocar, como en las otras tres, y solo ahí.
+  - **R339 (Alta):** al cambiar de servidor se anula el acceso que estuviera a medias. Si la sesión termina mientras se pregunta por la familia, no se ha entrado. Un segundo toque en «Entrar» anula el primero.
+  - **H280 (Alta, introducido en `6b45a32`):** al cambiar de servidor con la sesión abierta, cerrarla avisaba en el acto a la pantalla y ya no se vaciaba el teléfono. Se mira antes de cerrarla.
+  - **R341 (Media, anterior):** la foto de una receta va a su familia aunque se cambie mientras se prepara, y si no sale no se da por añadida.
+  - **R342 (Media):** la prueba de las cinco fotos espera a que termine el trabajo, no un segundo, y cambia de persona también antes de que empiece. Las del acceso y la del vaciado usan la sesión y la red de verdad.
+- **Al 6.2:** R340 (Media, anterior), guardar en el teléfono una imagen del chat puede pedirla con la cuenta de quien entre después; y H282 (Baja, anterior), el nombre del perfil que llega tarde, que ya estaba apuntado.
+- **Siguiente paso:** validar y pedir la ronda 2.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
