@@ -1,294 +1,280 @@
-Commit: 70443cc33b6b11f9395b962b225dbf992e9987d8
-Evidencia-SHA256: 174d0fce7792eb00077bbb4b53de0d3fcd7e417958226c88e938b96240ca684b
+Commit: 7bd4a326fb9ae66cbe411d5fffb411f59be8916d
+Evidencia-SHA256: 3d8e0ea7cd1fda3a815b4aac0aeaf7ff7db1a527eb5e0f90a8fb0e0fccf080d9
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Ronda 2 de 3.** R327 y R328 quedan cerrados en sus escenarios originales. El impedimento para aprobar es R330, por el riesgo de confirmar una operación sobre una conversación privada distinta de aquella en la que se inició. El mecanismo que permite el fallo es anterior a la tarea y permanece en la nueva implementación compartida del chat.
+**Ronda 3 de 3.** R330 a R334 quedan cerrados en sus escenarios originales. El impedimento para aprobar es R335, por la posibilidad de enviar una imagen y su texto con la identidad de otra cuenta. El mecanismo es anterior a la tarea y permanece en la ruta de envío modificada para resolver R330.
+
+R336 y R337 son aplazables.
 
 ## 1. Dictamen sobre las correcciones
 
 | Hallazgo | Dictamen |
 |---|---|
-| R327 | **Cerrado.** Las listas se filtran por familia antes de utilizarlas y la transición de la receta se reinicia al cambiar de familia. |
-| R328 | **Cerrado.** El formulario admite desplazamiento vertical y la prueba alcanza ambos botones con letra al doble. |
-| R329 | Sigue aplazado al sprint 3.2. No condiciono esta aprobación a resolverlo. |
-| H277 | Corrección coherente con el problema. La prueba comprueba la distribución del texto y el truncamiento en el caso representado. |
-| H278 | Corregido por inspección del código. Falta una prueba específica del ajuste de vibración. |
+| R330 | **Cerrado.** Se protege el orden de apertura, la composición de cada conversación y el destinatario de las acciones indicadas. |
+| R331 | **Cerrado en su escenario original.** Una respuesta anterior ya no cierra otra apertura del editor, incluso si corresponde al mismo mensaje. Queda una variante distinta en R336. |
+| R332 | **Cerrado.** Una cantidad positiva inferior a la resolución de almacenamiento se apunta con `0,001`. |
+| R333 | **Cerrado.** Se puede volver de 99 a 100 raciones. |
+| R334 | **Cerrado.** Una receta con ingredientes y sin pasos permite entrar en modo cocina. |
 
-### R327 — Aislamiento de las listas
+### R330 — Conversaciones privadas
 
-Referencias:
+Referencias de producción relativas a `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`.
 
-- `ui/SharedComposables.kt:36-39`
-- `ui/RecetasViewModel.kt:190`
-- `ui/RecetasApp.kt:411-423`
-- `ui/RecipeBookScreen.kt:90-105,141-146,204-213`
+- `ui/RecetasViewModel.kt:1550-1567,1577-1582,1650-1654,1674-1676,1733-1735,1788-1792`
+- `ui/ConversationsScreen.kt:52-71`
+- `ui/PrivateChatScreen.kt:20-26,47-54`
+- `ui/RecetasApp.kt:710-716`
 
-`collectOf` descarta las filas cuya familia no coincide con la activa, incluso cuando el flujo conserva los resultados anteriores. El acceso directo al flujo de sesión elimina la copia intermedia que podía retrasar la identificación de la familia.
+La numeración de peticiones mediante `chatVisit` cubre las respuestas en orden inverso. Abrir otro privado o el chat familiar invalida igualmente la petición anterior.
 
-La combinación de `remember(activeFamilyId)` y `key(activeFamilyId)` elimina la selección anterior y su transición de salida. En el recorrido revisado, la retirada de `here` y `unattended()` está justificada.
+`key(current.conversationId)` separa los estados interactivos de cada conversación. El borrador y la pregunta de vaciado dejan de sobrevivir al cambio de destinatario.
 
-Los mapas de portadas, favoritas e ingredientes se consultan mediante identificadores de recetas previamente filtradas. No he encontrado una vía nueva de exposición de la familia anterior mediante esos mapas.
+La comprobación adicional del identificador en el `ViewModel` evita que un callback de una conversación anterior envíe texto, inicie el envío de una foto o vacíe la conversación actualmente abierta.
 
-### R328 — Acceso a los controles de notas
+La condición de Perfil evita que una respuesta tardía tape otro apartado. Su alcance dentro del propio Perfil se analiza en R337.
 
-Referencias:
+### R331 — Edición de mensajes
 
-- `ui/NotesScreens.kt:269-293`
-- `ui/MainSections.kt:67-85`
-- `ui/FamilyChangeScreenTest.kt:419-434`
+En `ui/ChatSheet.kt:278,289-292`, la copia de la línea y la comparación por identidad distinguen dos aperturas del mismo mensaje.
 
-La incorporación de `verticalScroll` permite alcanzar los controles inferiores cuando las tarjetas de chat ocupan dos filas. La prueba distingue correctamente el formulario desplazable del anterior.
+El escenario solicitado en la ronda anterior queda resuelto. La respuesta de una edición cancelada no cierra otra edición posterior.
 
-No he identificado un nuevo bloqueante causado por las correcciones posteriores a `5a5f8a6`.
+### R332 a R334 — Recetas
+
+En `ui/RecetasViewModel.kt:974-978`, el redondeo conserva una cantidad positiva mínima. El ejemplo de `0,001 / 4` cumple el nuevo criterio.
+
+Existe una decisión funcional que conviene conservar documentada. En ese ejemplo se necesitan `0,00025 kg` y se apuntan `0,001 kg`. Se evita guardar cero a costa de aumentar la cantidad. Es coherente con la decisión comunicada para esta ronda.
+
+En `ui/RecipeDetailScreen.kt:302-312,397-406`, el límite coincide con las 100 raciones admitidas por `RecipeInput.kt:40` y el botón de cocina aparece cuando hay pasos o ingredientes.
+
+No he encontrado una regresión nueva provocada por estas tres correcciones.
 
 ## 2. Hallazgos del rango completo
 
-Las rutas de producción siguientes son relativas a `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`.
+### R335 — Alta — Una imagen privada puede enviarse con la identidad de la cuenta siguiente
 
-### R330 — Alta — Una respuesta tardía puede trasladar un borrador o una confirmación de borrado a otro chat privado
+**Impide aprobar. Mecanismo heredado que permanece en la ruta modificada de envío de imágenes.**
 
-**Impide aprobar. Mecanismo heredado y conservado en la reimplementación del chat.**
+Archivos Android:
 
-Archivos:
+- `ui/ChatSheet.kt:193-197`
+- `ui/PrivateChatScreen.kt:47-49`
+- `ui/RecetasViewModel.kt:251-258,271-289,1390-1395,1650,1674-1697,2076-2100`
+- `data/repository/PrivateChatRepository.kt:51-75`
+- `data/remote/AuthInterceptor.kt:15-23`
+- `core/AppContainer.kt:51-56`
 
-- `ui/ProfileScreen.kt:465,848-853`
-- `ui/RecetasApp.kt:503-509,710-715`
-- `ui/ConversationsScreen.kt:51-66`
-- `ui/PrivateChatScreen.kt:14-28,46-54`
-- `ui/ChatSheet.kt:180-196,246-248,286-288`
-- `ui/RecetasViewModel.kt:1551-1562,1572-1577,1665-1684,1724-1729`
+Dependencias del servidor consultadas para verificar la autoría:
+
+- `backend/src/main/java/org/gipsybuho/recetasfamiliares/dm/PrivateChatController.java:76-86`
+- `backend/src/main/java/org/gipsybuho/recetasfamiliares/dm/PrivateChatService.java:168-191,214-218`
 
 **Escenario concreto**
 
-1. En Perfil, la persona pulsa el botón de mensaje privado de un miembro A.
-2. La petición para crear o recuperar esa conversación tarda en contestar.
-3. Antes de recibir respuesta, pulsa el botón de otro miembro B.
-4. Contesta primero B. Se abre su conversación.
-5. La persona abre «Borrar chat para mí» y deja pendiente la confirmación.
-6. Contesta la petición anterior de A. La cuenta y la familia siguen siendo las mismas, por lo que supera las comprobaciones de `createOrGetConversation`.
-7. `initialConversation` cambia a A. `ConversationsScreen` actualiza la conversación seleccionada y el `DisposableEffect` de `PrivateChatScreen` cambia la conexión.
-8. `ChatSheet` permanece en la misma posición de composición. Su `confirmClear`, almacenado mediante `remember` sin identificador de conversación, continúa activo.
-9. Al confirmar, `clearPrivateChat()` obtiene el chat privado vigente, que ahora es A. Se oculta el historial de A aunque la confirmación se inició en B.
+1. Ana y Luis pertenecen a la misma familia y tienen una conversación privada entre ambos.
+2. Ana, desde un teléfono compartido, abre esa conversación, escribe un texto y elige una fotografía.
+3. El selector devuelve la URI. `sendPrivateImage()` comprueba correctamente la conversación abierta y la conexión.
+4. La lectura o decodificación de la imagen tarda. Por ejemplo, la URI corresponde a un proveedor de contenido que todavía debe recuperar la fotografía.
+5. Mientras continúa la operación en `Dispatchers.IO`, Ana cierra el chat y cierra su sesión.
+6. Luis inicia sesión en el mismo teléfono.
+7. Termina la compresión pendiente de Ana. La operación continúa y llama a `privateChatRepository.sendImages()` con la familia y la conversación originales.
+8. `AuthInterceptor` obtiene el token vigente, que ahora pertenece a Luis.
+9. Luis es participante legítimo de esa conversación. El servidor admite la solicitud y obtiene el autor de `authentication.getName()`.
 
-El diálogo no identifica al destinatario.
+El resultado posible es una imagen y un texto elegidos por Ana que quedan publicados **como si Luis los hubiera enviado**.
 
-Existe además una variante con el borrador y el selector de imágenes. El texto y el lanzador sobreviven al cambio de conversación. Si se devuelve una imagen cuando ya está conectada la conversación A, `sendPrivateImage()` toma la conversación vigente y puede enviar allí una imagen elegida desde B.
+No requiere que el servidor admita a una persona ajena a la conversación. Precisamente por eso el caso de los dos participantes legítimos es relevante.
 
 **Causa**
 
-Se protege la identidad de la cuenta y de la familia, pero no la intención de navegación entre dos conversaciones de la misma cuenta y familia.
+La nueva comprobación de `privateChatIn(conversationId)` se realiza antes de iniciar la preparación de la imagen.
 
-La numeración de `loadConversations()` ordena las respuestas de la bandeja. No ordena las peticiones de `createOrGetConversation()`.
+La operación de preparación y envío vive en `viewModelScope`. Cerrar el chat o terminar la sesión limpia el estado visible, pero no cancela esa operación pendiente.
 
-El `DisposableEffect` identifica correctamente la conexión, pero los estados interactivos de `ChatSheet` carecen de esa misma frontera.
+Después de `compressImage()` falta comprobar que la identidad que inició el envío sigue correspondiendo a la sesión que lo autorizará.
+
+`OpenPrivateChat` ya conserva la cuenta. Esa información se utiliza para decidir si se muestra una respuesta, pero no protege la autorización de este envío.
+
+La ruta familiar equivalente de `RecetasViewModel.kt:1862-1885` presenta el mismo mecanismo. En ese caso basta con que ambas cuentas pertenezcan a la familia correspondiente.
 
 **Distinción respecto a la base**
 
-He contrastado el comportamiento con `53ca3d3`. La implementación anterior ya conservaba el borrador y la confirmación mediante `remember` sin identificador de conversación, y admitía varias solicitudes de apertura pendientes.
+He contrastado `sendPrivateImage()` con `53ca3d3`. La preparación asíncrona y la llamada posterior al repositorio ya existían.
 
-No atribuyo a esta tarea el origen de la carrera. La considero relevante para su aprobación porque se ha sustituido la implementación de ambas pantallas de chat por `ChatSheet`, que vuelve a implementar esos estados y las conexiones con las acciones sensibles. El riesgo afecta directamente a la confidencialidad de los mensajes y al destinatario de una operación irreversible.
+La corrección de esta ronda protege el identificador de conversación al comenzar la acción. No introduce la carrera de cambio de cuenta, pero tampoco la cierra en la ruta que acaba de modificar.
+
+Lo considero dentro del ámbito solicitado porque afecta directamente al envío privado de imágenes protegido por R330 y al supuesto explícito de cambiar de cuenta con una operación a medias.
 
 **Propuesta mínima**
 
-1. Numerar las solicitudes de apertura de conversaciones privadas y descartar las respuestas que ya no correspondan a la última intención de navegación.
-2. Componer el contenido privado con `key(conversation.conversationId)` para que un cambio de interlocutor elimine el borrador, los diálogos y el estado visual anteriores.
-3. Vincular el resultado del selector de imágenes y la confirmación de vaciado a la conversación que los inició. Si ya no coincide, descartar la operación.
+1. Vincular la operación de preparación y envío a la sesión que la inició.
+2. Cancelar las operaciones pendientes de esa sesión al terminarla.
+3. Comprobar de nuevo la identidad después de preparar la imagen y antes de enviarla.
+4. Impedir que una solicitud pendiente pueda adquirir las credenciales de una sesión distinta al ejecutarse o reintentarse.
 
-**Prueba de regresión necesaria**
+La comprobación posterior a la compresión reduce la ventana principal. La vinculación de la autorización a la sesión original es necesaria para cubrir también una petición que todavía espera su ejecución en la capa HTTP.
 
-- Retener mediante respuestas controladas las aperturas de A y B.
-- Resolver primero B.
-- Abrir la confirmación de vaciado en B.
-- Resolver después A.
-- Verificar que nunca se llama a `clear` sobre A desde aquella confirmación.
-- Repetir con un borrador y con una imagen pendiente.
-- Comprobar que la navegación deliberada posterior a A sigue funcionando.
+Añadir una prueba determinista que suspenda la preparación de la fotografía, cambie entre los dos participantes de la misma conversación y libere después la preparación. Debe comprobar que no sale una petición autorizada como la segunda persona.
 
-Las pruebas de conversaciones actuales no cubren esta secuencia.
+No he reproducido experimentalmente esta secuencia. El hallazgo procede del recorrido estático completo desde el selector hasta la asignación del autor en el servidor.
 
-### R331 — Media — Una respuesta de edición anterior puede cerrar la edición de otro mensaje
+### R336 — Media — Guardar una edición puede perder lo escrito después dentro del mismo diálogo
 
 **Aplazable al sprint de formularios o al de chat. Comportamiento heredado.**
 
 Archivos:
 
-- `ui/ChatSheet.kt:182,289-291,520-540`
-- `ui/RecetasViewModel.kt:1691-1708,1878-1894`
+- `ui/ChatSheet.kt:289-292,521-540`
+- `ui/RecetasViewModel.kt:1700-1717,1888-1905`
 
 **Escenario concreto**
 
-1. Se edita el mensaje A y se pulsa Guardar.
-2. La respuesta tarda. El diálogo continúa visible y Cancelar sigue disponible.
-3. Se cancela el diálogo y se abre la edición del mensaje B.
-4. Se empieza a escribir en B.
-5. Llega la respuesta favorable de A.
-6. Su callback ejecuta `editing = null` y cierra el diálogo de B, perdiendo su borrador.
+1. Se abre un mensaje que contiene «Pan».
+2. Se escribe «Pan y leche» y se pulsa Guardar.
+3. La respuesta tarda.
+4. El campo continúa habilitado. Sin cancelar ni cerrar el diálogo, se añade «y huevos».
+5. Llega la respuesta favorable del primer guardado.
+6. La comparación `editing === line` es verdadera porque sigue siendo la misma apertura.
+7. Se cierra el diálogo y se pierde «y huevos».
 
-El mismo recorrido es posible en el chat familiar y en el privado.
+También se puede pulsar Guardar otra vez mientras sigue pendiente la primera petición. No existe una protección que ordene esos dos guardados dentro del editor.
 
-La protección del borrador de envío frente a respuestas tardías no se aplica al diálogo de edición.
+La corrección de R331 funciona para aperturas diferentes. Este recorrido conserva la misma apertura.
 
 **Propuesta mínima**
 
-Asignar una identidad a cada apertura del editor y permitir que el callback de guardado cierre únicamente esa apertura. Desactivar los envíos repetidos de la misma edición mientras está pendiente.
+Desactivar temporalmente el campo y el botón Guardar mientras se procesa la petición, recuperándolos si falla. Otra opción es conservar una versión del borrador y cerrar únicamente cuando siga coincidiendo con la versión enviada.
 
-Añadir una prueba que resuelva el guardado de A después de empezar a editar B y compruebe que B conserva el texto.
+Añadir una prueba que modifique el texto después de pulsar Guardar y antes de resolver el callback.
 
-### R332 — Media — Una cantidad positiva puede guardarse como cero al cambiar las raciones
+### R337 — Media — Una respuesta privada tardía puede descartar un formulario abierto dentro de Perfil
 
-**Introducido por la nueva función «+ Lista». Aplazable.**
+**Aplazable al sprint 3.2. Variante heredada que la nueva condición de navegación cubre parcialmente.**
 
 Archivos:
 
-- `data/repository/RecipeInput.kt:40,45-47,58`
-- `data/repository/Repositories.kt:118-121`
-- `ui/RecipeKitchen.kt:14-15,26-28`
-- `ui/RecipeDetailScreen.kt:133,263-264,465`
-- `ui/RecetasViewModel.kt:974-978`
+- `ui/RecetasApp.kt:503-510,707-718`
+- `ui/ProfileScreen.kt:110,175-183,421-429,668-699`
+- `ui/RecetasViewModel.kt:1554-1567`
 
 **Escenario concreto**
 
-1. Una receta válida para cuatro raciones contiene `0,001 kg` de un ingrediente.
-2. Se reduce a una ración.
-3. La cantidad calculada es `0,00025 kg`.
-4. El detalle conserva la indicación de cantidad positiva inferior a `0,01`.
-5. Al pulsar «+ Lista», el redondeo a tres decimales produce `0,000`.
-6. `validItemFields` admite cero. El producto puede quedar guardado con cantidad cero y se comunica que se ha añadido correctamente.
+1. Una persona administradora pulsa el botón de mensaje privado de un miembro.
+2. La petición tarda.
+3. Sin abandonar Perfil, abre «Crear familia».
+4. Empieza a escribir el nombre.
+5. Llega la respuesta de la conversación pendiente.
+6. `tab == MainTab.PROFILE` sigue siendo verdadero y se abre la conversación.
+7. `MainShell` deja de componer `ProfileScreen`. El diálogo y su nombre, almacenados mediante `remember`, se descartan.
+8. Al cerrar el chat, el formulario anterior ya no está.
 
-La precisión de tres decimales está justificada por el almacenamiento existente. Falta tratar expresamente las cantidades positivas inferiores a su resolución.
+El mismo principio afecta a otros editores locales de Perfil que permitan comenzar una interacción mientras queda pendiente la apertura del privado.
 
-**Propuesta mínima**
-
-Detectar el caso `quantity > 0 && rounded == 0.0` antes de guardar. Evitar la confirmación de una cantidad cero y comunicar que la cantidad requiere otra unidad o introducirse manualmente.
-
-Añadir un caso de prueba para `0,001 / 4`, además de los redondeos ordinarios ya cubiertos.
-
-### R333 — Baja — El selector de raciones no permite recuperar las 100 originales
-
-**Introducido por el nuevo detalle. Aplazable.**
-
-Archivos:
-
-- `data/repository/RecipeInput.kt:40`
-- `ui/RecipeDetailScreen.kt:394-402,423-431`
-
-**Escenario concreto**
-
-Una receta válida tiene 100 raciones. Al abrirla aparece 100. Se pulsa una vez «Una ración menos» y pasa a 99. La acción para volver a 100 queda deshabilitada porque el selector admite exclusivamente `1..99`.
-
-Para recuperar la preparación original hay que salir y volver a abrir la receta, perdiendo el estado temporal de preparación.
+No he identificado aquí un envío a un destinatario incorrecto. El impacto es la pérdida de un borrador.
 
 **Propuesta mínima**
 
-Alinear el intervalo del selector con el del formulario, `1..100`, y comprobar el recorrido `100 → 99 → 100`.
+Invalidar la apertura pendiente cuando se inicia otra interacción modal en Perfil, o mantener un identificador de la solicitud asociado a la interacción concreta de Miembros y comprobar que continúa vigente antes de navegar.
 
-### R334 — Baja — El modo cocina deja de ser accesible para recetas sin pasos
+Añadir una prueba equivalente a `unChatQueTardaEnAbrirseNoTapaOtroApartado`, manteniendo Perfil y abriendo un formulario antes de completar la respuesta.
 
-**Cambio funcional introducido por esta tarea. Aplazable.**
+## 3. Qué demuestran las pruebas nuevas
 
-Archivos:
-
-- `ui/RecipeDetailScreen.kt:302-312,582-594`
-- `ui/CookingScreen.kt:166,209,234,314-320`
-- `data/repository/RecipeInput.kt:50-53`
-
-En la base, una receta sin pasos permitía entrar en modo cocina. El nuevo detalle solo ofrece «Cocinar» cuando `steps.isNotEmpty()` y tampoco incluye esa acción en el menú.
-
-Las recetas sin pasos siguen siendo válidas. Además, `CookingScreen` conserva el tratamiento de la ausencia de pasos, la consulta de ingredientes y la pantalla encendida.
-
-**Escenario concreto**
-
-Una familia guarda una receta con ingredientes y cantidades, sin instrucciones. Antes podía abrirla en modo cocina y mantener la pantalla encendida. Ahora ese recorrido ha desaparecido.
-
-**Propuesta mínima**
-
-Recuperar la acción cuando existan ingredientes aunque falten pasos, o documentar expresamente la decisión de reservar el modo cocina para recetas con instrucciones.
-
-## 3. Qué demuestran las pruebas
-
-### Pruebas que respaldan las correcciones
+Las referencias de pruebas son relativas a `android/app/src/test/java/org/gipsybuho/recetasfamiliares/`.
 
 | Prueba | Valoración |
 |---|---|
-| `FamilyChangeScreenTest.kt:344-399` | Buena regresión de R327. Comprueba primero la presencia de datos de A, mantiene resultados anteriores durante el cambio y verifica la apertura posterior de una receta de B. |
-| `FamilyChangeScreenTest.kt:403-417` | Comprueba la retirada de la receta durante los primeros fotogramas, sin esperar al final de la transición. |
-| `RecipeDetailScreenTest.kt:207-230` | Comprueba que desaparecen el ingrediente interactivo y el menú de la receta anterior. |
-| `FamilyChangeScreenTest.kt:419-434` | Demuestra que Guardar y Cancelar son alcanzables mediante desplazamiento en la composición ensayada. |
-| `SpokenOnceTest.kt:128-145` | Comprueba los resultados de distribución del texto a escala doble, incluidos los puntos suspensivos. Es evidencia útil para H277. |
-| `RecetasViewModelTest.kt:479-493` | Demuestra que una respuesta antigua de la bandeja no sustituye a otra posterior. No prueba el orden de apertura de interlocutores. |
+| `ui/FamilyInViewTest.kt:344-380` | Comprueba respuestas inversas, una nueva petición intencionada, apertura de otro privado, apertura del familiar y cambio de usuario con la petición pendiente. Respalda R330. |
+| `ui/FamilyInViewTest.kt:382-398` | Comprueba que las acciones identificadas con una conversación distinta se rechazan. La comprobación de imagen ocurre antes de prepararla. No cubre R335. |
+| `ui/FamilyChangeScreenTest.kt:427-443` | Comprueba que desaparecen el borrador y la confirmación de vaciado al cambiar de conversación. No ejecuta un selector real de fotografías. |
+| `ui/FamilyChangeScreenTest.kt:446-465` | Demuestra que la respuesta pendiente no tapa Despensa y que una solicitud posterior desde Perfil sí abre el chat. No cubre R337. |
+| `ui/ChatSheetScreenTest.kt:157-178` | Comprueba una edición distinta y una nueva apertura del mismo mensaje frente a una respuesta anterior. Respalda R331. No modifica el borrador dentro de la misma apertura pendiente. |
+| `ui/RecetasViewModelTest.kt:896-908` | Verifica que `0,001 / 4` se entrega al repositorio como `0,001`. Respalda R332 en el límite entre el `ViewModel` y el repositorio. |
+| `ui/RecipeDetailScreenTest.kt:189-198` | Comprueba el recorrido 100 → 99 → 100. Respalda R333. |
+| `ui/RecipeDetailScreenTest.kt:201-205` | Pulsa Cocinar y comprueba la pantalla sin pasos. Respalda R334. |
+| `ui/FamilyChangeScreenTest.kt:348-405` | Amplía la comprobación de aislamiento a las cifras locales de Perfil mientras siguen pendientes los datos de la familia nueva. |
 
-Los resultados aportados de mutaciones refuerzan la evidencia de R327 y R328. En particular, los cambios deliberados `h1` a `h7`, `h9` y `h12` producen fallos en las pruebas relacionadas.
+### Cambio de familia y cambio de cuenta en los privados
 
-### Limitaciones de la evidencia
+La corrección del simulador en `RecetasViewModelTest.kt:84-86` es válida. El getter de `familyId` consulta ahora el valor vigente del flujo.
 
-**La prueba de notas no reproduce toda la ventana de la aplicación.** Compone directamente `FamilyScreen` y `NotesScreen`, sin el `Scaffold` principal, sus barras ni el teclado real. Comprueba la accesibilidad de los botones en ese montaje, pero no demuestra un guardado completo con teclado abierto. Es suficiente para cerrar el defecto concreto de ausencia de desplazamiento.
+En `RecetasViewModelTest.kt:496-512` existe un cambio efectivo de familia, con la respuesta de la consulta anterior todavía pendiente.
 
-**La prueba de cambio de familia no simula todas las capas de una sesión real.** Utiliza flujos controlados y datos inventados. Es apropiada para verificar la retención de listas que motivó R327, aunque no sustituye una prueba integrada con Room y cambio real de cuenta.
+Hay un matiz de cobertura. `stopChatBadge()` también vacía `unreadOfAll`. Por ello, comprobar únicamente que el contador final está vacío no demuestra de manera aislada que se haya rechazado la respuesta antigua. La prueba complementaria de `FamilyInViewTest.kt:418-430` comprueba directamente que aquella respuesta tampoco rellena la bandeja de la familia nueva.
 
-**Una prueba de privados tiene un alcance menor que su nombre.** En `RecetasViewModelTest.kt:496-511`, `un privado que se aclara tarde no cuenta en la familia siguiente` detiene y vuelve a arrancar el contador, pero no cambia explícitamente la familia activa. Además, `RecetasViewModelTest.kt:84-86` configura el getter de `familyId` con `returns familyIdFlow.value`, capturando el valor en el momento de configurar el mock. Demuestra la limpieza del contador, no por sí sola el rechazo de la respuesta por pertenecer a otra familia.
+La nueva prueba de `RecetasViewModelTest.kt:515-531` cubre el cambio de persona manteniendo la familia y comprueba la limpieza de los contadores anteriores. El resultado comunicado de la mutación `a10` respalda la utilidad de esa prueba.
 
-Conviene utilizar un getter dinámico y cambiar efectivamente de familia durante la petición. Esta limitación de cobertura no constituye por sí misma un fallo adicional de producción.
+### Mutaciones
 
-**Las pruebas de edición de chat comprueban el cierre de la edición iniciada**, pero no la coexistencia de una respuesta pendiente y una nueva edición.
+He comprobado las definiciones de `i1` a `i12` y sus resultados registrados.
 
-**Los 73 errores deliberados detectados no acreditan la ausencia de otras carreras.** No he encontrado entre ellos un cambio de destinatario privado con una confirmación abierta.
+Las mutaciones cubren las defensas principales de esta ronda, incluida la identidad de cada apertura del editor y la separación de las conversaciones en Compose.
+
+Las 85 mutaciones detectadas aportan evidencia útil sobre las condiciones modificadas deliberadamente. No cubren la adquisición de credenciales después de una preparación de imagen suspendida ni las otras dos secuencias descritas en este informe.
 
 ## 4. Otros recorridos revisados
 
-- **«+ Lista».** Se mantiene la familia explícita de destino, la comprobación de cuenta y permiso y la transacción conjunta. R324 continúa cerrado en su escenario original.
-- **Avisos de novedades.** Se conserva la protección frente a respuestas anteriores y la eliminación de la confirmación diferida. R322 y R325 continúan cerrados en sus escenarios originales.
-- **Búsqueda global.** La navegación por la barra inferior retira la búsqueda antes de marcar la sección. R326 continúa cerrado.
-- **Valoraciones.** La comprobación de receta, familia y cuenta evita que una valoración guardada tarde se añada directamente a la lista de otra receta.
-- **Formularios y compra.** R329 continúa siendo reproducible por la composición condicional de Menú y Compra. Está expresamente aplazado.
-- **Control de acceso.** No he identificado una modificación del servidor, contrato de API o esquema Room dentro del rango Android revisado.
+**Compra desde una receta.** La familia explícita, la identidad de la cuenta, la comprobación de permisos y la transacción conjunta de lista y producto mantienen las defensas incorporadas en las rondas anteriores. No he encontrado otro bloqueante en esa ruta.
 
-No convierto en bloqueantes los residuos previamente aceptados de sincronización, reconexión, filtros, escritorio y formularios.
+**Avisos de actividad.** La numeración de las consultas y el registro de los cambios posteriores a cada petición impiden que una respuesta anterior sustituya las novedades protegidas por esos cambios. La búsqueda se cierra al pulsar el apartado antes de marcarlo como visto.
 
-## 5. Validación ejecutada
+**Cambio de familia.** Se mantienen el filtrado de las colecciones, la retirada de la transición de la receta, la separación de las hojas del menú y la limpieza del estado de los chats. No he encontrado una reaparición de R327.
 
-- Lectura del relevo, registro, contexto operativo, tabla de modelos y dictámenes anteriores.
-- Consulta de las tres colas de revisión con Node `24.24.0`.
-- Comprobación del commit revisado y de los cambios posteriores de coordinación.
-- Verificación de que el árbol Android local coincide con `70443cc`.
-- Comparación del contenido Android de ambos parches con sus respectivos rangos de Git. Coincidencia en ambos casos.
-- Inventario de los 45 archivos Android modificados.
-- `git diff --check` del rango Android, código de salida 0.
-- Cálculo de SHA-256 de `evidencia.json`, coincidente con la huella solicitada.
-- Inspección de las pruebas, el registro de mutaciones y el informe de escaneo.
-- Revisión estática de aislamiento, autorización y tratamiento de respuestas asíncronas con los controles aplicables de `owasp-security`.
+**Formularios.** R329 continúa aplazado al sprint 3.2. No lo vuelvo a registrar ni condiciono la aprobación a su resolución.
+
+**Aplazamientos anteriores.** Mantengo fuera de este dictamen los trabajos de escritorio, la normalización pendiente del filtro de despensa, la numeración de las consultas ya identificadas, la reconexión y los demás residuos declarados que esta tarea no modifica.
+
+## 5. Validación
+
+### Ejecutada en esta revisión
+
+- Inspección en solo lectura de los cambios Android entre `53ca3d3` y `7bd4a32`, con revisión específica del tramo desde `70443cc`.
+- Contraste con la implementación de la base para distinguir mecanismos heredados.
+- Comprobación de que el árbol Android disponible coincide con el commit solicitado. El `HEAD` local es `49e55a8`, cuyos cambios posteriores son de coordinación y evidencia.
+- Cálculo del SHA-256 de `evidencia.json` y del archivo de validación registrado. Ambos coinciden con la huella solicitada.
+- Comprobación del commit, base, tarea sustituida y código de salida del perfil Android en la evidencia.
+- Recuento independiente de las 50 clases de pruebas registradas en `tests.txt`, con un total de **606 pruebas**.
+- Recuento de los **85 resultados de mutación** registrados.
+- Inspección de `scan.txt` y de las pruebas relacionadas con los hallazgos.
+- `git diff --check` sobre el rango Android, sin incidencias.
+- Revisión estática de aislamiento de cuentas, autorización, persistencia y operaciones asíncronas con los criterios aplicables de `owasp-security`.
 
 ### Evidencia aportada por el implementador
 
-| Comprobación | Resultado registrado |
-|---|---:|
-| Pruebas Android | 597 |
-| Omitidas | 0 |
-| Fallos o errores | 0 |
-| Mutaciones detectadas | 73/73 |
+| Validación | Resultado registrado |
+|---|---|
+| Android | 606 pruebas, 0 omitidas, 0 fallos, 0 errores |
+| Perfil Android del piloto | Código de salida 0 |
+| Mutaciones | 85 de 85 detectadas |
 | Semgrep | 0 hallazgos |
-| TruffleHog | 3 coincidencias no verificadas, sin bloqueantes |
-| Perfil Android de `evidencia.json` | Código de salida 0 |
+| TruffleHog | 3 URI de ejemplo no verificadas, 0 bloqueantes |
 
-### Validación no ejecutada
+### No ejecutada
 
-No he ejecutado Gradle, Maven, compilaciones, pruebas instrumentadas, mutaciones ni escáneres. Tampoco he ejecutado el validador de autoría, que necesita operaciones temporales incompatibles con este entorno de solo lectura.
+- Gradle, Maven, compilación independiente y pruebas unitarias, por la restricción expresa de solo lectura.
+- Ejecución independiente de mutaciones, Semgrep o TruffleHog.
+- Reproducción dinámica de R335, R336 y R337.
+- Pruebas en teléfono real, TalkBack, Android 15 o posterior y diccionarios reales de `Hyphens.Auto`.
+- Validación del diálogo de edición a 411 dp. Se mantiene la limitación declarada de Robolectric.
+- Inspección visual independiente de las capturas.
+- `owasp-compliance-checker`, no disponible en esta sesión. No emito un PASS de cumplimiento OWASP.
 
-No he probado teléfono físico, emulador, TalkBack, Android 15 o posterior, teclado real ni `Hyphens.Auto`. No he ejecutado un comprobador integral de cumplimiento OWASP.
+No he modificado archivos, realizado commits ni lanzado subagentes.
 
-Los escenarios R330–R334 proceden de análisis estático. No los presento como reproducciones experimentales.
+## 6. Condición para aprobar y estado de la ronda
 
-No he modificado archivos, creado commits ni lanzado subagentes.
+**R335 impide aprobar.** Debe garantizarse que una fotografía preparada durante una sesión no pueda publicarse bajo la identidad de la siguiente, con una prueba que fuerce ese cambio durante la preparación.
 
-## 6. Condición para aprobar
+R336 y R337 pueden pasar a una tarea posterior.
 
-**Resolver R330 y aportar una prueba de aperturas privadas con respuestas en orden inverso que proteja el destinatario, el borrador y la confirmación pendiente.**
+No solicito reabrir R330 a R334. Sus escenarios originales están corregidos.
 
-R331, R332, R333 y R334 pueden pasar a tareas posteriores. R327 y R328 no necesitan otra corrección para los escenarios examinados.
+Al haberse agotado la ronda 3 de Codex, corresponde aplicar el procedimiento de `PENDIENTE_INTERVENCION_HUMANA` establecido en `AGENTS.md`. No procede una cuarta ronda ordinaria ni doy por aceptado el riesgo.
 
-La revisión independiente de Google Antigravity continúa pendiente según el registro consultado.
+**Revisión pendiente:** Google Antigravity, ronda 3, según el registro consultado.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
