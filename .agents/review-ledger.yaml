@@ -1308,9 +1308,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
-    validated_commit: "5f246b297984db2422d656b56f6771b8d3604bc4"
-    evidence_sha256: "01f695b8e6a016bf5933fe6bd983e64b85aa6b62a871c26ffb07c53e1c7085f5"
-    blockers_open: 4
+    validated_commit: "e7d2e401bfa7b35bdd6d369d94e03dce6314b8ca"
+    evidence_sha256: "448692cdbe5773fcb8174b04db0155e24a96d1c079f111159cc6ddd5dc1ab3e7"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
@@ -1363,15 +1363,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Navegación entre apartados, chats compartidos en una sola hoja, avisos de privados y novedades, «+ Lista», modo cocina, y que nada de otra familia o cuenta se vea, cuente o reciba lo escrito; pruebas"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "5f246b297984db2422d656b56f6771b8d3604bc4"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: fidelidad a la maqueta y a DESIGN.md, textos que ve la familia, accesibilidad, letra grande, claro y oscuro, y coherencia con el escritorio"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "5f246b297984db2422d656b56f6771b8d3604bc4"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
