@@ -1310,7 +1310,7 @@ tasks:
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
     validated_commit: "e7d2e401bfa7b35bdd6d369d94e03dce6314b8ca"
     evidence_sha256: "448692cdbe5773fcb8174b04db0155e24a96d1c079f111159cc6ddd5dc1ab3e7"
-    blockers_open: 0
+    blockers_open: 2
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
@@ -1363,11 +1363,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo. Navegación entre apartados, chats compartidos en una sola hoja, avisos de privados y novedades, «+ Lista», modo cocina, y que nada de otra familia o cuenta se vea, cuente o reciba lo escrito; pruebas"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "e7d2e401bfa7b35bdd6d369d94e03dce6314b8ca"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: dos Altas (R324, la lista nueva puede crearse en otra familia si cambia mientras se escribe; R325, una confirmación tardía da por visto lo que nadie ha abierto) y una Media anterior a la tarea (R326). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: fidelidad a la maqueta y a DESIGN.md, textos que ve la familia, accesibilidad, letra grande, claro y oscuro, y coherencia con el escritorio"
         status: "REVISADA"
