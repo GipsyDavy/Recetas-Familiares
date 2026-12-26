@@ -1,12 +1,13 @@
 {
-  "commit": "de79490052c1fb1b0ca3d9a58b5fc6e6b8c2b261",
-  "ran_at": "2026-12-26T06:44:36.323Z",
+  "commit": "5f246b297984db2422d656b56f6771b8d3604bc4",
+  "ran_at": "2026-12-26T07:48:17.285Z",
   "scope": {
     "base_commit": "53ca3d38ce47b29bc0dfa81e16266009eaad34ab",
     "owned_paths": [
       "CONTINUAR.md",
       "DESIGN.md",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/core/HelpContent.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/RecipeInput.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatScreen.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsScreen.kt",
@@ -42,7 +43,9 @@
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecipeBookTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecipeKitchenTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreenTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/ShoppingScreenTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/SpokenOnceTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/SystemBarsTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/WeekBoardTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/theme/AppThemeTest.kt",
@@ -55,7 +58,7 @@
       "profile": "android",
       "command": "gradle testDebugUnitTest --rerun-tasks",
       "exit_code": 0,
-      "duration_ms": 691632
+      "duration_ms": 449751
     }
   ]
 }
