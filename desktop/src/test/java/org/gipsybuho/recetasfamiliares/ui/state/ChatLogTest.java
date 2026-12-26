@@ -412,6 +412,17 @@ class ChatLogTest {
     }
 
     @Test
+    void loQueYaHabiaLlegadoAlVaciarNoEsNuevoOtraVez() {
+        load(message("a", T1, "Antes de vaciar", 0));
+        log.receive(message("b", T2, "Visto mientras se vaciaba", 0));
+
+        log.emptied();
+        log.emptied(); // y si se vacía dos veces seguidas
+
+        assertEquals(List.of(), log.newOnes(List.of(message("b", T2, "Visto mientras se vaciaba", 0))));
+    }
+
+    @Test
     void alCerrarLaRespuestaPendienteYaNoVale() {
         Object asked = log.startLoading();
 

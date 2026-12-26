@@ -24,18 +24,18 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que los de despensa y notas se desplacen en pantallas bajas, digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | M |
 | 4.1 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía, y una búsqueda que abra lo elegido | Escritorio | M |
 | 4.2 | Lo mismo, errores y ortografía, en los chats, los miembros de la familia y la dirección del servidor. La **1.6.0** queda en espera | Escritorio | H |
-| 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | M |
+| 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | H |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
 | 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
-| 8.0a | Pizarra: el menú lateral pasa de catorce entradas a los cinco apartados de la maqueta (nota abajo) | Escritorio | M |
-| 8.0b | Pizarra: los mismos cinco apartados en la barra de pestañas. Va después del 3.1, que toca la misma navegación | Android | M |
+| 8.0a | Pizarra: el menú lateral pasa de catorce entradas a los cinco apartados de la maqueta (nota abajo) | Escritorio | H |
+| 8.0b | Pizarra: los mismos cinco apartados en la barra de pestañas. Va antes del 3.1, que se rehace encima | Android | H |
 | 8.1 | Pizarra: «Hoy», tarjeta y listado de recetas | Android, escritorio | M |
 | 8.2 | Pizarra: detalle de receta | Android, escritorio | M |
 | 8.3 | Pizarra: modo cocina, con los ingredientes a la vista | Android, escritorio | M |
 | 9.1 | Pizarra: compra y despensa | Android, escritorio | M |
 | 9.2 | Pizarra: menú y notas | Android, escritorio | M |
-| 9.3 | Pizarra: chats | Android, escritorio | M |
+| 9.3 | Pizarra: chats, privados y miembros | Android, escritorio | H |
 | 9.4 | Pizarra: perfil, ajustes, ayuda y entrada. Publicar la **2.0** | Android, escritorio | M |
 
 Notas:
@@ -47,7 +47,7 @@ Notas:
 - **Pizarra (7 a 9.4).** Cada pantalla se compara con su [maqueta](propuestas-interfaz-2026-12-17/README.md) antes de darla por hecha. El 7 deja la paleta, las letras, las barras de navegación y `DESIGN.md`. Cada pieza propia (ficha de receta, etiqueta con ojal, trazo de
   tiza, «Pizarra de hoy») se hace en el primer sprint que la usa; la tabla está en `DESIGN.md` §7. En el escritorio, las versiones anteriores guardaban el tema Bosque
   al arrancar aunque nadie lo eligiera, así que a esas personas no les sale Pizarra sola: desde el 9.4 se les ofrece una vez, al entrar, y si no la quieren
-  conservan el suyo. Hecho en el escritorio, a 2026-12-24: 8.1, 8.2, 8.3, 9.1, 9.2 y, del 9.4, perfil, ajustes y ayuda. Queda la entrada, que va con el 8.0a.
+  conservan el suyo. Hecho en el escritorio, a 2026-12-24: 8.1, 8.2, 8.3, 9.1, 9.2 y, del 9.4, perfil, ajustes y ayuda. La entrada y el 9.3 van con el 8.0a, en la misma tarea.
 - **Nivel de los cinco apartados y de las pantallas de Android.** Tocan la sesión, la familia y los chats, así que van como H aunque la tabla diga M.
 - **Antes de corregir, reproducir.** El 2026-12-22 se comprobó en el código que siguen abiertos: «atrás» (solo resuelto en la
   compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en

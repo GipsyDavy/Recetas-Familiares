@@ -166,7 +166,11 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 ### Navegación
 - **Barra de pestañas (Android):** pizarra. Lo no elegido, en tiza gastada; lo elegido, en oro. El punto de novedades también
   es de oro. Los botones del sistema se aclaran para que se vean sobre ella.
-- **Barra lateral (escritorio):** pizarra, con el apartado activo relleno de oro y texto en tinta.
+- **Barra lateral (escritorio):** pizarra, con el apartado activo relleno de oro y texto en tinta. Cinco apartados y nada más: arriba la familia (se pulsa para cambiar de una a otra)
+  y la búsqueda; abajo, cuándo se sincronizó por última vez.
+- **Pestañas del escritorio:** Planificar y Familia llevan las suyas arriba, en un botón partido. La elegida va en pizarra, no en oro. Se recuerda la última de cada apartado.
+- **Novedades:** número para los mensajes y punto para lo demás, en el apartado y en su pestaña. Sobre el oro del apartado abierto, el punto va en tinta. El lector de pantalla lo dice con palabras.
+- **Entrada:** si el servidor no es el de siempre, su dirección se ve y no se puede esconder.
 
 ### Botones
 - **Principal:** verde pizarra con tiza; de noche, menta con tinta verde.
@@ -208,6 +212,13 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - Se escribe directamente sobre la hoja: título y texto sin caja, con una raya debajo que toma el color de foco.
 - Sin nota abierta se ve la pizarra «Para no olvidar», con las fijadas. Lo fijado lleva una chincheta en su ficha.
 - Antes de quitar de la vista algo sin guardar se pregunta: guardar, descartar o seguir escribiendo.
+
+### Chats y miembros del escritorio
+- Lo de los demás va en papel y lo propio en pizarra, con un rótulo de kraft por día. El nombre y las iniciales salen una vez por turno, no en cada mensaje.
+- Las acciones de un mensaje propio van en «···», al lado. Una foto reserva su sitio antes de llegar, para que nada se mueva.
+- **Privados:** fichas a la izquierda. Sin conversación abierta se ve la pizarra «¿Con quién hablamos?».
+- **Miembros:** fichas a la izquierda. A la derecha, la hoja de la persona elegida o la pizarra de la familia, con quién está en línea. La presencia se dice con palabras y con un punto relleno o hueco.
+- Las iniciales van en un redondel de pizarra (`Pizarra.face`), aquí y en el perfil.
 
 ### Modo cocina del escritorio
 - La ventana entera es una pizarra con marco: un paso cada vez, siempre a la misma escala y en el mismo sitio. Lo hecho va en rayas de tiza, el paso actual en oro.

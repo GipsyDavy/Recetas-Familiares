@@ -24,18 +24,12 @@ public final class HelpContent {
     private HelpContent() {}
 
     private static final Topic GENERAL = new Topic("Ayuda", List.of(
-            "Navega con el menú lateral entre recetas, despensa, menú y lista de la compra.",
+            "El menú lateral tiene cinco apartados: Recetas, Planificar, Despensa, Familia y Perfil.",
             "Busca en todo a la vez con Ctrl+F.",
             "Pulsa F1 en cualquier pantalla para ver los consejos de esa vista.",
-            "En Ajustes > Acerca de tienes el centro de ayuda con todos los temas."));
+            "En Perfil > Ayuda están todos los temas."));
 
     private static final Map<String, Topic> TOPICS = Map.ofEntries(
-        Map.entry("dashboard", new Topic("Inicio", List.of(
-            "Es el resumen de tu familia: recetas recientes, lo que está a punto de caducar y el menú de hoy.",
-            "«Sincronizar ahora» trae los últimos cambios de los demás. También se sincroniza solo de vez en cuando.",
-            "Los números de arriba (recetas, miembros, despensa) son atajos: haz clic para ir a esa sección.",
-            "Busca en todo con Ctrl+F: recetas, notas, ingredientes y artículos de la despensa a la vez."))),
-
         Map.entry("recipes", new Topic("Recetas", List.of(
             "Crea una receta con el botón «+»: título, raciones, tiempos, ingredientes y pasos.",
             "Los ingredientes y los pasos se añaden de uno en uno; puedes reordenarlos arrastrando.",
@@ -44,7 +38,8 @@ public final class HelpContent {
             "Cambia las raciones y las cantidades se recalculan. Junto a cada ingrediente ves si hay en casa, y «+ Lista» apunta lo que falta.",
             "Marca un ingrediente cuando lo tengas preparado: se tacha hasta que cierres la receta.",
             "El corazón guarda tus favoritas. En «···» están las fotos, copiar a otra familia, el PDF y eliminar.",
-            "«Hoy» vuelve a la pizarra con el menú del día y lo que hay que gastar pronto."))),
+            "«Hoy» vuelve a la pizarra con el menú del día y lo que hay que gastar pronto.",
+            "Busca en todo a la vez con Ctrl+F: recetas, notas y despensa."))),
 
         Map.entry("stock", new Topic("Despensa", List.of(
             "Apunta lo que tienes en casa con su cantidad, su unidad y su fecha de caducidad.",
@@ -78,13 +73,13 @@ public final class HelpContent {
         Map.entry("chat", new Topic("Chat familiar", List.of(
             "Conversación de toda la familia, para lo del día a día: qué falta, quién cocina.",
             "Los mensajes llegan al momento; si pierdes la conexión, se ponen al día al volver.",
-            "El aviso del menú lateral te dice cuántos mensajes no has leído.",
+            "El número junto a «Familia» suma los mensajes sin leer de este chat y de los privados.",
             "Para hablar con una sola persona, usa los chats privados."))),
 
         Map.entry("conversations", new Topic("Chats privados", List.of(
             "Conversaciones de dos, separadas del chat de la familia.",
             "Nadie más de la familia ve lo que escribís aquí.",
-            "El punto en la lista marca las conversaciones con mensajes nuevos.",
+            "El número en la lista dice cuántos mensajes nuevos hay en cada conversación.",
             "Puedes empezar una conversación desde la ficha de cualquier miembro."))),
 
         Map.entry("members", new Topic("Miembros", List.of(
@@ -94,16 +89,17 @@ public final class HelpContent {
             "Un administrador puede cambiar papeles y sacar a alguien de la familia. Un miembro, no.",
             "Todo lo de la familia (recetas, despensa, menús, notas) solo lo ven sus miembros."))),
 
-        Map.entry("settings", new Topic("Ajustes", List.of(
+        Map.entry("settings", new Topic("Perfil", List.of(
+            "Aquí están tu cuenta, los ajustes, la ayuda y «Cerrar sesión».",
             "Apariencia: tema de color, modo claro u oscuro, tipografía, movimiento reducido y sonidos.",
             "Los sonidos tienen tres niveles: silencio, solo los importantes, o todos.",
             "En «Acerca de» ves tu versión y puedes buscar actualizaciones.",
-            "Ctrl + coma abre Ajustes desde cualquier pantalla."))),
+            "Ctrl + coma lo abre desde cualquier pantalla."))),
 
-        Map.entry("profile", new Topic("Perfil y cuenta", List.of(
+        Map.entry("profile", new Topic("Tu cuenta", List.of(
             "Cambia tu foto y tu nombre: los ve toda la familia.",
             "Desde aquí verificas tu correo, que es lo que te permite recuperar la contraseña si la olvidas.",
-            "Puedes cambiar de familia activa si perteneces a más de una.",
+            "Si estás en más de una familia, pulsa su nombre, arriba en el menú, para cambiar.",
             "«Eliminar cuenta» borra tus datos y no tiene vuelta atrás. Salir de una familia no borra nada tuyo.")))
     );
 
@@ -112,8 +108,8 @@ public final class HelpContent {
             "Recetas Familiares guarda las recetas de tu familia en un sitio común, y las mantiene iguales en el ordenador y en el móvil.",
             "Todo gira alrededor de una familia: es el grupo con el que compartes recetas, despensa, menús y notas. Puedes pertenecer a más de una.",
             "Para entrar necesitas un correo y una contraseña. Si no tienes cuenta, te la crea el propietario de la familia y te da los datos.",
-            "La primera vez verás una guía de bienvenida. Puedes volver a verla cuando quieras desde Ajustes > Acerca de.",
-            "El botón «Ayuda» del menú lateral, o la tecla F1, te explica siempre la pantalla en la que estés.")),
+            "La primera vez verás una guía de bienvenida. Puedes volver a verla cuando quieras desde Perfil > Acerca de.",
+            "La tecla F1 te explica siempre la pantalla en la que estés. En Perfil > Ayuda están todos los temas.")),
 
         new Section("Recetas", List.of(
             "Una receta tiene título, descripción, raciones, tiempo de preparación, tiempo de cocción y dificultad. Solo el título es obligatorio.",
@@ -137,7 +133,7 @@ public final class HelpContent {
 
         new Section("Despensa", List.of(
             "La despensa es la lista de lo que hay en casa, con cantidad, unidad y caducidad.",
-            "Lo que caduca en los próximos tres días sale en Inicio y en la pizarra «Que no se pierda», y te avisa con una notificación al sincronizar.",
+            "Lo que caduca en los próximos tres días sale en la pizarra «Hoy» y en «Que no se pierda», y te avisa con una notificación al sincronizar.",
             "El mínimo marca cuándo consideras que algo se está acabando. Al llegar a él, el producto sale con «Queda poco».",
             "La despensa es de la familia: si alguien gasta el último litro de leche y lo apunta, lo ves tú también.")),
 
@@ -164,7 +160,7 @@ public final class HelpContent {
             "Una familia es el grupo con el que compartes todo. Los datos de una familia no los ve nadie de fuera.",
             "Hay tres papeles. El propietario creó la familia y no se le puede quitar el puesto. El administrador puede invitar, cambiar papeles y sacar a alguien. El miembro usa la aplicación con normalidad.",
             "Para dar de alta a alguien, un administrador crea su cuenta con su correo, su nombre y una contraseña, y se la entrega en persona.",
-            "Puedes pertenecer a varias familias y cambiar de una a otra desde Perfil.",
+            "Puedes pertenecer a varias familias y cambiar de una a otra: en el ordenador, pulsando el nombre de la familia en el menú; en el móvil, desde Perfil.",
             "Salir de una familia no borra tu cuenta ni tus datos personales, pero pierdes el acceso a lo de esa familia.")),
 
         new Section("Cuenta y privacidad", List.of(
@@ -177,7 +173,7 @@ public final class HelpContent {
 
         new Section("Sincronización y sin conexión", List.of(
             "La aplicación guarda una copia local para que puedas consultar recetas y despensa sin conexión.",
-            "Al recuperar la conexión, los cambios suben y bajan solos. También puedes forzarlo con «Sincronizar».",
+            "Al recuperar la conexión, los cambios suben y bajan solos. En el ordenador, la última línea del menú dice cuándo fue la última vez; púlsala para hacerlo ya.",
             "Si dos personas cambian lo mismo a la vez, gana el último cambio guardado.",
             "Borrar algo no lo elimina del todo de inmediato: se marca como borrado para que desaparezca también en los demás dispositivos.")),
 
@@ -190,7 +186,7 @@ public final class HelpContent {
 
         new Section("Actualizaciones", List.of(
             "Cuando hay una versión nueva, la aplicación te avisa al arrancar con el enlace de descarga. No descarga ni instala nada por su cuenta.",
-            "También puedes comprobarlo cuando quieras: en el ordenador, Ajustes > Acerca de > «Buscar actualizaciones»; en el móvil, Perfil > «Buscar actualizaciones».",
+            "También puedes comprobarlo cuando quieras: en el ordenador, Perfil > Acerca de > «Buscar actualizaciones»; en el móvil, Perfil > «Buscar actualizaciones».",
             "No hay que desinstalar nada: la versión nueva se instala encima y conserva tus datos y tu sesión.",
             "En Windows, el aviso azul de SmartScreen es normal: el instalador no está firmado. Pulsa «Más información» y luego «Ejecutar de todos modos».",
             "En Android, la primera vez el sistema te pedirá permiso para instalar desde esa fuente.")),
@@ -200,7 +196,7 @@ public final class HelpContent {
             "Te ha sacado a la pantalla de entrar: tu sesión ha caducado. Vuelve a entrar con tu correo y contraseña.",
             "No llega el correo de recuperación: mira la carpeta de correo no deseado y comprueba que escribiste bien tu dirección.",
             "El código de recuperación no funciona: caduca a los pocos minutos y es de un solo uso. Pide otro y cópialo entero.",
-            "No ves un cambio que hizo otra persona: pulsa «Sincronizar».",
+            "No ves un cambio que hizo otra persona: sincroniza. En el ordenador, pulsa la última línea del menú.",
             "La aplicación dice que estás al día pero sabes que hay versión nueva: el aviso lo da el servidor; espera un momento y vuelve a comprobarlo.",
             "Sale un aviso de Windows al instalar: es SmartScreen porque el instalador no está firmado. Ver la sección de Actualizaciones."))
     );

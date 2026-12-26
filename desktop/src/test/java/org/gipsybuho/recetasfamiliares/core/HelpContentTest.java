@@ -12,11 +12,11 @@ class HelpContentTest {
 
     /**
      * Las claves que maneja MainWindow.navigateTo, mas "profile", que es la
-     * pestana de Ajustes con ayuda propia. Si se anade una pantalla y se olvida
+     * ficha de Perfil con ayuda propia. Si se anade una pantalla y se olvida
      * su ayuda, este test lo dice.
      */
     private static final List<String> PANTALLAS = List.of(
-            "dashboard", "recipes", "stock", "menu", "shopping", "notes",
+            "recipes", "stock", "menu", "shopping", "notes",
             "chat", "conversations", "members", "settings", "profile");
 
     /** Ningún cliente genera la lista desde el menú ni pasa lo comprado a la despensa. */
@@ -45,6 +45,19 @@ class HelpContentTest {
     void todaPantallaTieneSuAyudaContextual() {
         for (String pantalla : PANTALLAS) {
             assertNotNull(HelpContent.topic(pantalla), "falta la ayuda de " + pantalla);
+        }
+    }
+
+    /** El menú de cinco apartados sustituyó a «Inicio», a «Ajustes» y al botón de sincronizar. */
+    @Test
+    void laAyudaNoMandaAPantallasQueYaNoExisten() {
+        List<String> textos = new java.util.ArrayList<>(HelpContent.topicOrGeneral("").tips());
+        PANTALLAS.forEach(p -> textos.addAll(HelpContent.topic(p).tips()));
+        HelpContent.sections().forEach(s -> textos.addAll(s.blocks()));
+
+        for (String texto : textos) {
+            assertFalse(texto.contains("Inicio") || texto.contains("Ajustes") || texto.contains("«Sincronizar"),
+                    "nombra algo que ya no está: " + texto);
         }
     }
 

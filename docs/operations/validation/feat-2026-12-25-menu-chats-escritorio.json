@@ -1,0 +1,48 @@
+{
+  "commit": "e435823ae5be45f6e1c431d57ba2bc5e529a546f",
+  "ran_at": "2026-12-25T14:00:33.630Z",
+  "scope": {
+    "base_commit": "fad0ffb2497fe4654151185f3416f1b2949554a3",
+    "owned_paths": [
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/AppSession.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/core/HelpContent.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/DashboardView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ExpiryNotificationService.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/FamilyMembersView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/GlobalSearchView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/LoginView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/OnboardingDialog.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/Pizarra.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/PrivateChatView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ProfileView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SectionTabs.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/SideMenu.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLog.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/PrivateUnread.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/Section.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/SyncText.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/Unseen.java",
+      "desktop/src/main/resources/style.css",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/core/HelpContentTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/StylesTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/ChatLogTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/PrivateUnreadTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/SectionTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/SyncTextTest.java",
+      "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/UnseenTest.java"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "desktop",
+      "command": "mvn -B -f desktop/pom.xml test",
+      "exit_code": 0,
+      "duration_ms": 8962
+    }
+  ]
+}
