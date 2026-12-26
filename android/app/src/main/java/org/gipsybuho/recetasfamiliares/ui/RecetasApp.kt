@@ -436,6 +436,12 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
             if (!overlayOpenState.value) snackbarHostState.showSnackbar(message)
         }
     }
+    // Con la familia como clave: el que se ve o espera su turno se retira al cambiarla
+    LaunchedEffect(activeFamilyId) {
+        viewModel.familyMessage.collect { message ->
+            if (!overlayOpenState.value) snackbarHostState.showSnackbar(message)
+        }
+    }
 
     // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
     val familyNotice by viewModel.familyNotice.collectAsState()

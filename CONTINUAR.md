@@ -7583,6 +7583,7 @@ DESPUES del `204`, en un comando aparte.
 - Antes eran seis apartados: Lista y Menú pasan a Planificar, y Notas a Familia, con los chats. Miembros sigue en Perfil. «Salir de la aplicación» desaparece, porque Android ya cierra solo. La dirección del servidor queda recogida en Ajustes.
 - Los dos chats comparten la misma hoja (`ChatSheet.kt`); antes eran dos copias casi iguales. Fallos anteriores corregidos: al abrir el teclado desaparecía la cabecera, y el diálogo
   de editar seguía abierto si el mensaje se eliminaba desde otro dispositivo. En un chat privado ya no pone «En línea» bajo el nombre, porque no hablaba de esa persona.
+- «+ Lista» no se confunde de familia: los avisos que nombran una lista se retiran al cambiar, y la receta solo compara con la despensa y la compra de la suya. El reloj de cocinar mide lo mismo con cualquier tamaño de letra.
 - La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
 - Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.
 - Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), y «atrás» y girar en los formularios (3.1). No saca versión.

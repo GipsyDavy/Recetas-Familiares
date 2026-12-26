@@ -35,6 +35,9 @@ private fun numberLabel(quantity: Double): String {
     }
 }
 
+/** La despensa y lo que ya está en la lista abierta de una familia. */
+data class Household(val familyId: String, val stock: List<StockItemEntity>, val listed: Set<String>)
+
 internal enum class PantryState(val note: String?) { HOME(null), LOW("queda poco"), EXPIRED("caducado"), MISSING("falta") }
 
 /** Solo compara cantidades cuando la unidad es la misma: con unidades distintas basta con que haya. */

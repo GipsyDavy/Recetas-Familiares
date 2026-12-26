@@ -15,6 +15,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,9 +144,25 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     val stockItems: StateFlow<List<StockItemEntity>> = container.stockRepository.stockItems
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Como [stockItems], pero null mientras no se ha leído: una despensa vacía no es lo mismo que una sin cargar. */
-    val pantry: StateFlow<List<StockItemEntity>?> = container.stockRepository.stockItems
+    /**
+     * Lo que una receta compara con la casa, y de qué familia es: al cambiar de familia, o al volver a mirarlo,
+     * lo primero que llega puede ser lo de la anterior. Null mientras no se ha leído: no es lo mismo que vacío.
+     */
+    val household: StateFlow<Household?> = container.sessionStore.familyIdFlow
+        .flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(null)
+            else combine(container.database.stockDao().observeStock(familyId), openListNames(familyId)) { stock, listed ->
+                Household(familyId, stock, listed)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Lo que ya está apuntado, sin comprar, en la lista abierta: normalizado, para compararlo con una receta. */
+    private fun openListNames(familyId: String): Flow<Set<String>> = container.database.shoppingListDao().observeShoppingLists(familyId)
+        .flatMapLatest { lists ->
+            openList(lists)?.let { container.database.shoppingListItemDao().observeItems(it.id, familyId) } ?: flowOf(emptyList())
+        }
+        .map { items -> items.filterNot { it.checked }.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
 
     private val _isLoggedIn = MutableStateFlow(container.authRepository.isLoggedIn)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
@@ -226,6 +243,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _userMessage = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
+
+    /** Avisos que nombran algo de una familia: quien los enseña los retira si cambia. No esperan sitio, que sería otra forma de llegar tarde. */
+    private val _familyMessage = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val familyMessage: SharedFlow<String> = _familyMessage.asSharedFlow()
 
     fun login(email: String, password: String, onError: (String) -> Unit) {
         viewModelScope.launch {
@@ -877,7 +898,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
      * Escrituras de la lista de la compra: se guardan en el teléfono y se suben enseguida. Si lo
      * escrito no es válido se avisa con [invalidMessage]; devuelve si se ha guardado.
      */
-    private suspend fun shoppingWrite(invalidMessage: String, block: suspend () -> Boolean): Boolean {
+    private suspend fun shoppingWrite(invalidMessage: String, block: suspend () -> Boolean): Boolean =
+        shoppingSaved(block).also { saved -> if (!saved) _userMessage.emit(invalidMessage) }
+
+    private suspend fun shoppingSaved(block: suspend () -> Boolean): Boolean {
         val saved = try {
             block()
         } catch (e: CancellationException) {
@@ -885,7 +909,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         } catch (e: Exception) {
             false
         }
-        if (saved) syncSoon(FORBIDDEN_SHOPPING) else _userMessage.emit(invalidMessage)
+        if (saved) syncSoon(FORBIDDEN_SHOPPING)
         return saved
     }
 
@@ -921,12 +945,6 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     private val missingMutex = Mutex()
 
-    /** Lo que ya está apuntado, sin comprar, en la lista abierta: normalizado, para compararlo con una receta. */
-    val openListNames: StateFlow<Set<String>> = shoppingLists
-        .flatMapLatest { lists -> openList(lists)?.let { itemsFor(it.id) } ?: flowOf(emptyList()) }
-        .map { items -> items.filterNot { it.checked }.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
     private fun openList(lists: List<ShoppingListEntity>) = lists.firstOrNull { !it.completed }
 
     /**
@@ -938,11 +956,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         val account = account() ?: return
         fun sameOwner() = isActive(familyId) && account() == account
         // El servidor solo deja escribir listas a OWNER y ADMIN: guardarlo aquí dejaría algo que nunca sube
-        suspend fun allowed(): Boolean {
-            if (!sameOwner()) return false
-            if (canManage(container.sessionStore.familyRoleFlow.value)) return true
-            _userMessage.emit(FORBIDDEN_SHOPPING)
-            return false
+        fun allowed() = sameOwner() && canManage(container.sessionStore.familyRoleFlow.value)
+        suspend fun say(text: String) {
+            if (sameOwner()) _familyMessage.emit(if (allowed()) text else FORBIDDEN_SHOPPING)
         }
         viewModelScope.launch {
             missingMutex.withLock {
@@ -951,23 +967,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 val listed = open != null && repository.itemsFor(open.id).first().any {
                     !it.checked && ShoppingSuggestions.normalize(it.name) == ShoppingSuggestions.normalize(name)
                 }
-                if (!allowed()) return@withLock
                 if (open != null && listed) {
-                    _userMessage.emit("$name ya está en la lista «${open.name}»")
+                    say("$name ya está en la lista «${open.name}»")
                     return@withLock
                 }
                 val listName = open?.name ?: defaultShoppingListName(LocalDate.now())
-                val listId = open?.id ?: repository.createList(listName)
-                if (!allowed()) return@withLock
-                if (listId == null) {
-                    _userMessage.emit(NOT_SAVED_SHOPPING)
-                    return@withLock
-                }
                 // El servidor guarda tres decimales, y al cambiar las raciones salen más
                 val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble() }
-                if (shoppingWrite(INVALID_SHOPPING_ITEM) { repository.addItem(listId, name, rounded, unit, null) } && sameOwner()) {
-                    _userMessage.emit("$name, en la lista «$listName»")
-                }
+                val saved = shoppingSaved { repository.addToListOrNew(open?.id, listName, name, rounded, unit, ::allowed) }
+                say(if (saved) "$name, en la lista «$listName»" else INVALID_SHOPPING_ITEM)
             }
         }
     }
@@ -1228,15 +1236,18 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         ratedRecipeId = recipeId
         viewModelScope.launch {
             val familyId = container.sessionStore.familyId ?: return@launch
+            val account = account()
             runCatching { container.recipeRatingRepository.loadRatings(recipeId) }
                 .onSuccess {
-                    if (isActive(familyId) && ratedRecipeId == recipeId) _recipeRatings.value = it
+                    if (isActive(familyId) && account() == account && ratedRecipeId == recipeId) _recipeRatings.value = it
                 }
         }
     }
 
     fun submitRating(recipeId: String, stars: Int, comment: String?, existingRatingId: String?,
                      onError: (String) -> Unit) {
+        val familyId = container.sessionStore.familyId ?: return
+        val account = account()
         viewModelScope.launch {
             runCatching {
                 if (existingRatingId == null) {
@@ -1245,10 +1256,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     container.recipeRatingRepository.update(recipeId, existingRatingId, stars, comment)
                 }
             }.onSuccess { updated ->
-                val current = _recipeRatings.value.toMutableList()
-                val idx = current.indexOfFirst { it.id == updated.id }
-                if (idx >= 0) current[idx] = updated else current.add(0, updated)
-                _recipeRatings.value = current
+                if (!isActive(familyId) || account() != account) return@onSuccess
+                if (ratedRecipeId == recipeId) { // si ya se ve otra receta, esta valoración no es suya
+                    val current = _recipeRatings.value.toMutableList()
+                    val idx = current.indexOfFirst { it.id == updated.id }
+                    if (idx >= 0) current[idx] = updated else current.add(0, updated)
+                    _recipeRatings.value = current
+                }
                 loadUserRecipeRankings()
                 _userMessage.emit("Valoración guardada")
             }.onFailure { onError(it.message ?: "Error al guardar valoración") }
@@ -1398,6 +1412,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val activityChangedAt = mutableMapOf<String, Int>()
     /** Lo que se abrió aquí sin novedades a la vista: si resulta que las había, hay que decirle al servidor que se ha visto. */
     private val openedUntold = mutableMapOf<String, Int>()
+    /** Cuándo se le dijo por última vez: lo que contesta a una pregunta anterior ya está dicho, y repetirlo taparía lo que haya llegado después. */
+    private val toldAt = mutableMapOf<String, Int>()
     private var activityAnsweredAt = 0
     private var activityClock = 0
 
@@ -1420,7 +1436,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         mapOf("RECIPE" to activity.recipe, "NOTE" to activity.note, "STOCK" to activity.stock).forEach { (section, news) ->
             if ((activityChangedAt[section] ?: 0) <= asked) {
                 _sectionsWithUnseenActivity.update { if (news) it + section else it - section }
-            } else if (news && (openedUntold[section] ?: 0) > asked) {
+            } else if (news && (openedUntold[section] ?: 0) > asked && (toldAt[section] ?: 0) < asked) {
                 openedUntold.remove(section)
                 tellSectionSeen(section) // se abrió mientras se preguntaba: el servidor aún no lo sabe
             }
@@ -1446,6 +1462,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun tellSectionSeen(section: String) {
+        toldAt[section] = activityClock
         viewModelScope.launch {
             runCatching { container.familyMemberRepository.markSectionSeen(section) }
         }
@@ -1515,6 +1532,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         _sectionsWithUnseenActivity.value = emptySet()
         activityChangedAt.clear()
         openedUntold.clear()
+        toldAt.clear()
     }
 
     /** Bandeja de conversaciones privadas del usuario en la familia activa. [quiet]: nadie la ha pedido, no se avisa si falla. */

@@ -87,6 +87,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -95,6 +96,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +104,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -231,7 +234,7 @@ internal fun CookingScreen(
     if (showIngredients) IngredientsSheet(recipe, viewModel, preparation) { showIngredients = false }
 }
 
-private class StepTimer(seconds: Int) {
+internal class StepTimer(seconds: Int) {
     var total by mutableIntStateOf(seconds)
     var left by mutableIntStateOf(seconds)
     var running by mutableStateOf(false)
@@ -333,7 +336,10 @@ private fun StepText(step: RecipeStepEntity?, index: Int, steps: List<RecipeStep
 }
 
 @Composable
-private fun TimerRing(timer: StepTimer, size: Int) {
+internal fun TimerRing(timer: StepTimer, size: Int) {
+    val density = LocalDensity.current
+    // No crece con la letra del sistema, que se saldría del aro. Dividir entre la escala no vale: desde Android 14 no es proporcional
+    fun TextStyle.fixed(height: Float) = copy(fontSize = with(density) { height.dp.toSp() }, lineHeight = (lineHeight.value / height).em)
     val board = LocalBoardColors.current
     val type = MaterialTheme.typography
     val done = timer.left == 0
@@ -355,16 +361,14 @@ private fun TimerRing(timer: StepTimer, size: Int) {
                     if (done) "¡Listo!" else clock(timer.left),
                     Modifier.clearAndSetSemantics { contentDescription = if (done) "Tiempo cumplido" else "Quedan ${timer.left / 60} minutos y ${timer.left % 60} segundos" },
                     color = if (done) board.active else board.chalk,
-                    style = type.displayLarge.copy(
-                        fontSize = (size * (if (done) 0.2f else if (hours) 0.22f else 0.27f)).sp / LocalConfiguration.current.fontScale,
+                    style = type.displayLarge.fixed(size * (if (done) 0.2f else if (hours) 0.22f else 0.27f)).copy(
                         fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum, lnum"
                     ),
                     maxLines = 1, softWrap = false
                 )
-                // Como el reloj: no crece con la letra del sistema, que se saldría del aro
                 Text(
                     "de ${clock(timer.total)}", color = board.chalkMuted, maxLines = 1, softWrap = false,
-                    style = type.bodyMedium.copy(fontSize = type.bodyMedium.fontSize / LocalConfiguration.current.fontScale)
+                    style = type.bodyMedium.fixed(type.bodyMedium.fontSize.value)
                 )
             }
         }

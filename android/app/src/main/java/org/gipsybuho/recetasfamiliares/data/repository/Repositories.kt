@@ -1657,6 +1657,20 @@ class ShoppingListRepository(
     }
 
     /**
+     * Apunta en [listId] o, si es null, en una lista nueva: las dos cosas o ninguna. [allowed] se mira ya dentro
+     * de la transacción: mientras se espera a poder escribir pueden cambiar la familia, la cuenta o el permiso.
+     */
+    suspend fun addToListOrNew(
+        listId: String?, newListName: String, name: String, quantity: Double?, unit: String?, allowed: () -> Boolean
+    ): Boolean = transactor.run {
+        if (!allowed()) return@run false
+        val target = listId ?: createList(newListName) ?: return@run false
+        val added = addItem(target, name, quantity, unit, null)
+        check(added || listId != null) { "Sin el producto, la lista recién creada tampoco se queda" }
+        added
+    }
+
+    /**
      * «Deshacer» tras quitar un producto: lo devuelve con sus datos, su marca y su posición, pero con
      * un id nuevo, para no chocar con el borrado si ya se subió.
      */

@@ -182,12 +182,12 @@ internal fun RecipeDetail(
     val steps by viewModel.stepsFor(recipe.id).collectAsState(initial = emptyList())
     val photos by viewModel.photosFor(recipe.id).collectAsState(initial = emptyList())
     val ratings by viewModel.recipeRatings.collectAsState()
-    val stock by viewModel.pantry.collectAsState()
+    val household by viewModel.household.collectAsState()
     val canShop by viewModel.isAdmin.collectAsState()
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
     // Al cambiar de familia la receta tarda un instante en irse: mientras, ya no atiende
     val here = recipe.familyId == activeFamilyId
-    val openListNames by viewModel.openListNames.collectAsState()
+    val home = household?.takeIf { it.familyId == recipe.familyId } // de otra familia es como sin leer
     var showMenu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -231,7 +231,7 @@ internal fun RecipeDetail(
                                 val average = ratings.map { it.stars }.average()
                                 val label = String.format(Locale.forLanguageTag("es"), "%.1f", average)
                                 Row(
-                                    Modifier.semantics(mergeDescendants = true) { contentDescription = "Valoración media: $label de 5" },
+                                    Modifier.clearAndSetSemantics { contentDescription = "Valoración media: $label de 5" },
                                     Arrangement.spacedBy(4.dp), Alignment.CenterVertically
                                 ) {
                                     StarRow(Math.round(average).toInt(), interactive = false)
@@ -251,7 +251,7 @@ internal fun RecipeDetail(
                     }
                 }
             }
-            val pantry = stock.orEmpty().let { atHome ->
+            val pantry = home?.stock.orEmpty().let { atHome ->
                 if (atHome.isEmpty()) emptyMap() else ingredients.associate { it.id to pantryState(it.name, preparation.quantityOf(it), it.unit, atHome, today) }
             }
             item(key = "ingredientes") {
@@ -261,10 +261,10 @@ internal fun RecipeDetail(
             }
             items(ingredients, key = { "i" + it.id }) { ingredient ->
                 // Con la despensa vacía también se puede apuntar; sin cargar, aún no se sabe qué falta
-                val offered = here && canShop && stock != null && pantry[ingredient.id] != PantryState.HOME
+                val offered = here && canShop && home != null && pantry[ingredient.id] != PantryState.HOME
                 IngredientLine(
                     ingredient, preparation, pantry[ingredient.id],
-                    listed = ShoppingSuggestions.normalize(ingredient.name) in openListNames,
+                    listed = ShoppingSuggestions.normalize(ingredient.name) in home?.listed.orEmpty(),
                     onAddToList = if (!offered) null else {
                         { viewModel.addMissingToShopping(recipe.familyId, ingredient.name, preparation.quantityOf(ingredient), ingredient.unit) }
                     },
@@ -484,8 +484,8 @@ internal fun IngredientLine(
                 .weight(1f)
                 .toggleable(ready, role = Role.Checkbox) { preparation.toggle(ingredient) }
                 .semantics {
-                    // Con el botón de por medio, la cantidad queda fuera de la casilla: se dice aquí
-                    stateDescription = listOfNotNull(if (ready) "preparado" else "sin preparar", pantry?.note, quantity.takeIf { offer && it.isNotEmpty() }).joinToString(", ")
+                    // Con el botón de por medio, la cantidad queda fuera de la casilla: se dice aquí. Si falta, ya lo dice el texto
+                    stateDescription = listOfNotNull(if (ready) "preparado" else "sin preparar", quantity.takeIf { offer && it.isNotEmpty() }).joinToString(", ")
                 }
                 .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp),

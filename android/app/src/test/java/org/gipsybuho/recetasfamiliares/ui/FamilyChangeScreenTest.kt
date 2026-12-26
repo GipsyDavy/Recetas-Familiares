@@ -326,6 +326,42 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText(update).assertExists()
     }
 
+    /** «Harina, en la lista «Compra de Ana»» nombra algo de una familia: ni a la vista ni esperando turno pasa a la siguiente. */
+    @Test
+    fun loApuntadoEnUnaFamiliaNoSeAnunciaEnLaSiguiente() {
+        coEvery { container.updateRepository.latestAndroidRelease() } returns PlatformReleaseDto("9.9.9", "https://recetas.test/app")
+        coEvery { container.syncRepository.syncUntilComplete() } returns true
+        val list = ShoppingListEntity("l-1", "fam-a", "Compra de Ana", null, null, null, false, NOW, NOW, 1, false)
+        every { container.shoppingListRepository.shoppingLists } returns flowOf(listOf(list))
+        every { container.shoppingListRepository.itemsFor(any()) } returns flowOf(emptyList())
+        coEvery { container.shoppingListRepository.addToListOrNew(any(), any(), any(), any(), any(), any()) } returns true
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.waitForIdle()
+        fun added(name: String) = compose.onNodeWithText("$name, en la lista «Compra de Ana»")
+
+        viewModel.checkForUpdate("1.0.0")
+        compose.onNodeWithText("Hay una versión nueva: 9.9.9").assertExists()
+        viewModel.addMissingToShopping("fam-a", "Harina", null, null)
+        compose.waitForIdle()
+        added("Harina").assertDoesNotExist() // espera a que se quite el otro
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        viewModel.dismissUpdate()
+        compose.waitForIdle()
+        added("Harina").assertDoesNotExist()
+
+        activeFamily.value = "fam-a"
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        viewModel.addMissingToShopping("fam-a", "Leche", null, null)
+        compose.mainClock.advanceTimeBy(500)
+        added("Leche").assertExists()
+        activeFamily.value = "fam-b"
+        compose.mainClock.advanceTimeBy(500)
+        added("Leche").assertDoesNotExist()
+    }
+
     /** El buscador del recetario solo mira las recetas, y la aplicación se abre ahí. */
     @Test
     fun desdeRecetasTambienSeBuscaEnTodo() {

@@ -1,9 +1,14 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -78,6 +83,24 @@ class SpokenOnceTest {
             compose.onNodeWithText(word, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(word, layouts.single().hasVisualOverflow)
         }
+    }
+
+    /** El reloj no crece con la letra del sistema, y el hueco entre sus líneas tampoco: el aro mide siempre lo mismo. */
+    @Test
+    fun conLetraGrandeElRelojSigueCentradoEnElAro() {
+        var scale by mutableFloatStateOf(1f)
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+            CompositionLocalProvider(LocalConfiguration provides configuration, LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                TimerRing(StepTimer(300), 200)
+            }
+        }
+        fun total() = compose.onNodeWithText("de 05:00").fetchSemanticsNode().boundsInRoot
+        val normal = total()
+        scale = 2f
+        val large = total()
+        assertEquals(normal.top, large.top, 2f)
+        assertEquals(normal.height, large.height, 2f)
     }
 
     /** Con la letra al doble, las dos fichas en fila partirían las palabras. */
