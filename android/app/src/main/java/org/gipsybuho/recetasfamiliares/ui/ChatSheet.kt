@@ -497,6 +497,7 @@ private fun WriteBar(
 @Composable
 private fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val haptics = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -504,7 +505,7 @@ private fun ConfirmDialog(title: String, text: String, action: String, onDismiss
         confirmButton = {
             TextButton(
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onConfirm()
                     onDismiss()
                 },

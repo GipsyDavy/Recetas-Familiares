@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -272,7 +274,7 @@ internal fun NoteForm(
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var pinned by remember(initialPinned) { mutableStateOf(initialPinned) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initialTitle.isEmpty()) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(colors = paperFields(), value = title, onValueChange = { title = it },
             label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())

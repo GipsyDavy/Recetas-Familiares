@@ -431,7 +431,7 @@ internal fun ProfileScreen(
             }
         }
 
-        val recipes by viewModel.recipes.collectAsState()
+        val recipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
         val familyStats by viewModel.familyStats.collectAsState()
         if (familyStats != null || recipes.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.lg))

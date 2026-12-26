@@ -125,6 +125,25 @@ class SpokenOnceTest {
         readsWhole("Otra vez")
     }
 
+    /** En la pizarra de hoy, la comida y el tiempo dejaban al plato unas pocas letras. */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun conLetraGrandeLaPizarraDeHoySeLeeEntera() {
+        val meals = listOf(TodayMeal("Desayuno", "Tortilla de patatas", "1 h 10 min", "r-1", now = true), TodayMeal("Cena", null, null, null, now = false))
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                TodayBoard(java.time.LocalDate.of(2026, 12, 23), meals, listOf(UseSoon("Nata", "mañana")), {}, {}, {}, Modifier.padding(horizontal = 16.dp))
+            }
+        }
+        for (word in listOf("Desayuno", "1 h 10 min", "Tortilla de patatas", "Gastar pronto", "Ver recetas", "miércoles 23")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(word, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val text = layouts.single()
+            assertFalse(word, text.isLineEllipsized(text.lineCount - 1))
+            if (word != "Tortilla de patatas") assertEquals(word, 1, text.lineCount)
+        }
+    }
+
     /** El reloj no crece con la letra del sistema, y el hueco entre sus líneas tampoco: el aro mide siempre lo mismo. */
     @Test
     fun conLetraGrandeElRelojSigueCentradoEnElAro() {

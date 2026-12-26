@@ -17,7 +17,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
 - **Avisos (la misma regla que en el escritorio):** el aviso de un privado no dice de qué familia es la conversación. Se comprueba con la lista de esta familia; mientras se pregunta no cuenta, y si no se ha podido saber, sí. La respuesta
   de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto; si ya se ha aplicado otra posterior, no hace nada. Al servidor solo se le dice que algo se ha visto si se abre con el aviso a la vista; si la novedad se sabe después, el aviso se enciende y se apaga al volver a entrar. Una lista de conversaciones pedida antes no pisa a otra posterior.
 - **Al cambiar de familia:** la receta, el modo cocina, la nota, el producto, la hoja del menú y las preguntas de borrar o renombrar se cierran. Lo que se está escribiendo en un formulario se conserva, porque guarda la familia en la que se empezó.
-- **Validado sobre `5a5f8a6`:** suite de Android en verde (594 pruebas), 64 de 64 errores a propósito detectados y escaneo sin bloqueantes. Mirado en el emulador (Android 13) el 24 de diciembre, antes de las revisiones; lo corregido desde entonces, solo con pruebas y dibujos. Sin probar en un teléfono real, con TalkBack ni en Android 15 o posterior.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Lo que no cubre:** «atrás» y girar en los formularios (3.1), generar la lista de la compra desde el menú (5) y la nota media en el listado, que la da el servidor receta a receta.
 - **Ronda 1, corregido:** R314 a R318 y H262 a H269. No se ha seguido: quitar el toque de oro de los dibujos de tiza (H268), porque está en la maqueta y en el escritorio; se ha corregido `DESIGN.md`.
   De H270 están las valoraciones de otra receta y abrir desde el menú con el filtro de la despensa puesto.
@@ -36,7 +36,12 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
   - **R325 (Alta):** abrir un apartado sin aviso a la vista hacía que una respuesta antigua se lo confirmara después al servidor, y tapaba lo publicado entretanto. Se ha quitado esa confirmación tardía. A cambio, el aviso de algo ya leído puede volver a encenderse una vez.
   - **R326 (Media, anterior a la tarea):** al cambiar de apartado se cierra la búsqueda, que lo tapaba.
   - **H275 y H276 (Bajas):** el desayuno y la merienda aprovechan el ancho, y los botones del reloj caben con la letra al doble y el teléfono girado.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 1 de esta tarea** sobre `5a5f8a6` ([Codex](docs/operations/validation/feat-2026-12-26-pizarra-android/codex.md) pide cambios, [Antigravity](docs/operations/validation/feat-2026-12-26-pizarra-android/antigravity.md) aprueba con reservas). Corregido:
+  - **R327 (Alta):** al cambiar de familia, las listas seguían siendo un instante las de la anterior, y la pizarra de hoy dejaba abrir una receta suya. Ahora cada pantalla enseña solo lo de la familia abierta (`collectOf`), y la receta no se despide con animación.
+  - **R328 (Media):** el formulario de notas se desplaza; con la letra grande no se llegaba a «Guardar».
+  - **H277 y H278 (Bajas):** la pizarra de hoy se lee entera con la letra al doble, y borrar en un chat no vibra si la vibración está desactivada (esto último, sin prueba propia).
+- **Al 3.2 (formularios):** R329 (Media). Pasar de Compra a Menú y volver borra el producto que se estaba escribiendo y cierra la lista abierta.
+- **Siguiente paso:** validar y pedir la ronda 2.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

@@ -14,7 +14,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -24,6 +26,17 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Solo lo de la familia [active]: al cambiarla, y al volver a mirar tras un rato, la lista sigue siendo
+ * la de la anterior hasta que contesta la consulta nueva.
+ */
+@Composable
+internal fun <T> StateFlow<List<T>>.collectOf(active: String?, familyOf: (T) -> String): List<T> {
+    val rows by collectAsState()
+    return remember(rows, active) { rows.filter { familyOf(it) == active } }
+}
 
 @Composable
 internal fun EmptyStateView(

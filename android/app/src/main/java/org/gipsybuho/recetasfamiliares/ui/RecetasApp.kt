@@ -120,8 +120,12 @@ import androidx.work.WorkManager
 import org.gipsybuho.recetasfamiliares.R
 import org.gipsybuho.recetasfamiliares.core.SoundEffect
 import org.gipsybuho.recetasfamiliares.core.SoundPlayer
+import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.ui.theme.BoardColors
 import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
@@ -409,14 +413,14 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
     var conversationsOpen by remember(activeFamilyId) { mutableStateOf(false) }
     var initialConversation by remember(activeFamilyId) { mutableStateOf<PrivateConversationDto?>(null) }
     val privateChatUnread by viewModel.privateChatUnread.collectAsState()
-    val recipes by viewModel.recipes.collectAsState()
+    val recipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     val recipeCovers by viewModel.recipeCovers.collectAsState()
-    val filteredRecipes by viewModel.filteredRecipes.collectAsState()
+    val filteredRecipes = viewModel.filteredRecipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     val filterByStock by viewModel.filterByStock.collectAsState()
-    val stockItems by viewModel.stockItems.collectAsState()
-    val shoppingLists by viewModel.shoppingLists.collectAsState()
-    val notes by viewModel.notes.collectAsState()
-    val menuItems by viewModel.menuItems.collectAsState()
+    val stockItems = viewModel.stockItems.collectOf(activeFamilyId, StockItemEntity::familyId)
+    val shoppingLists = viewModel.shoppingLists.collectOf(activeFamilyId, ShoppingListEntity::familyId)
+    val notes = viewModel.notes.collectOf(activeFamilyId, FamilyNoteEntity::familyId)
+    val menuItems = viewModel.menuItems.collectOf(activeFamilyId, MenuItemEntity::familyId)
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val selectedTheme  by viewModel.selectedTheme.collectAsState()
     val themeMode      by viewModel.themeMode.collectAsState()

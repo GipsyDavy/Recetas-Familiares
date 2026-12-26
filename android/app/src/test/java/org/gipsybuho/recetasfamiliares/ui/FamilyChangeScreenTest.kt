@@ -2,12 +2,16 @@ package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import io.mockk.coEvery
@@ -28,9 +33,11 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
@@ -46,11 +53,14 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val NOW = "2026-12-25T10:00:00Z"
 
@@ -325,6 +335,102 @@ class FamilyChangeScreenTest {
 
         compose.mainClock.advanceTimeBy(15_000)
         compose.onNodeWithText(update).assertExists()
+    }
+
+    /** La consulta de la familia nueva tarda: hasta que contesta, las listas siguen siendo las de la anterior. */
+    @Test
+    @Config(qualifiers = "w400dp-h1600dp") // con todo a la vista: lo que queda por debajo no se compone
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // sin él, tocar «Compra» no cambia de vista
+    fun mientrasLlegaLoDeLaFamiliaNuevaNoSeVeLoDeLaAnterior() {
+        val today = java.time.LocalDate.now()
+        fun recipeOf(family: String, title: String) = recipe.copy(id = "r-$family", familyId = family, title = title)
+        fun dish(family: String, meal: String) = MenuItemEntity("m-$family-$meal", family, "r-$family", null, today.toString(), meal, null, NOW, NOW, 1, false)
+        val recipes = MutableStateFlow(listOf(recipeOf("fam-a", "Lentejas de Ana")))
+        val stock = MutableStateFlow(listOf(StockItemEntity("s-1", "fam-a", "Nata de Ana", 1.0, null, null, null, null, NOW, NOW, 1, false).copy(expiresAt = today.plusDays(1).toString())))
+        val notes = MutableStateFlow(listOf(FamilyNoteEntity("n-1", "fam-a", null, null, "Truco de Ana", "Un secreto", false, NOW, NOW, 1, false)))
+        val lists = MutableStateFlow(listOf(ShoppingListEntity("l-1", "fam-a", "Compra de Ana", null, null, null, false, NOW, NOW, 1, false)))
+        val menuOfB = MutableSharedFlow<List<MenuItemEntity>>()
+        val step = RecipeStepEntity("p-1", "r-fam-b", 1, "Picar la verdura", null, NOW, NOW, 1, false)
+        every { container.database.recipeStepDao().observeSteps("r-fam-b", any()) } returns flowOf(listOf(step))
+        every { container.recipeRepository.recipes } returns recipes
+        every { container.stockRepository.stockItems } returns stock
+        every { container.familyNoteRepository.notes } returns notes
+        every { container.database.recipeIngredientDao().observeAllIngredients(any()) } returns flowOf(emptyList())
+        every { container.shoppingListRepository.shoppingLists } returns lists
+        every { container.database.menuItemDao().observeMenuItems("fam-a") } returns
+            flowOf(listOf(dish("fam-a", "LUNCH"), dish("fam-a", "DINNER").copy(recipeId = null, recipeTitle = "Flan de Ana")))
+        every { container.database.menuItemDao().observeMenuItems("fam-b") } returns menuOfB
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        fun assertNothingOfAna(where: String) {
+            val seen = compose.onAllNodesWithText("de Ana", substring = true).fetchSemanticsNodes() +
+                compose.onAllNodesWithContentDescription("de Ana", substring = true).fetchSemanticsNodes()
+            assertTrue("$where: ${seen.map { it.config }}", seen.isEmpty())
+        }
+        // Primero se comprueba que todo esto se vería
+        compose.onAllNodesWithText("Lentejas de Ana", substring = true).assertCountEquals(2) // en la pizarra y su ficha
+        for (seen in listOf("Flan de Ana", "Nata de Ana")) compose.onNodeWithText(seen, substring = true).assertExists()
+        for ((tab, seen) in listOf("Planificar" to "", "Compra" to "Compra de Ana", "Despensa" to "Nata de Ana", "Familia" to "Truco de Ana")) {
+            compose.onNodeWithText(tab).performClick()
+            if (seen.isNotEmpty()) compose.onNodeWithText(seen).assertExists()
+        }
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Menú").performClick()
+        compose.onNodeWithContentDescription("Flan de Ana", substring = true).assertExists()
+        compose.onNodeWithText("Recetas").performClick()
+        compose.waitForIdle()
+
+        activeFamily.value = "fam-b" // y ninguna de sus consultas ha contestado
+        compose.waitForIdle()
+
+        assertNothingOfAna("Recetas")
+        for (tab in listOf("Planificar", "Compra", "Despensa", "Familia", "Perfil")) {
+            compose.onNodeWithText(tab).performClick()
+            compose.waitForIdle()
+            if (tab == "Compra") compose.onNodeWithText("Sin listas de la compra").assertExists() // se ha llegado a la lista
+            assertNothingOfAna(tab)
+        }
+
+        recipes.value = listOf(recipeOf("fam-b", "Sopa de Bea"))
+        runBlocking { menuOfB.emit(listOf(dish("fam-b", "LUNCH"), dish("fam-b", "DINNER"))) }
+        compose.onNodeWithText("Recetas").performClick()
+        compose.onAllNodesWithText("Sopa de Bea")[0].performClick()
+        compose.onNodeWithContentDescription("Cocinar").assertExists()
+    }
+
+    /** Desvanecerse es para cambiar de pantalla; lo de otra familia se quita sin esperar. */
+    @Test
+    fun alCambiarLaFamiliaLaRecetaNoSeDesvanece() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent {
+            val family by viewModel.activeFamilyId.collectAsState()
+            RecipeList(listOf(recipe).filter { it.familyId == family }, Modifier, viewModel, onRefresh = {})
+        }
+        compose.onNodeWithText("Lentejas de Ana").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+
+        activeFamily.value = "fam-b"
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+
+        compose.onAllNodesWithText("Lentejas de Ana", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Con la letra grande los chats ocupan dos filas y el formulario no cabía entero. */
+    @Test
+    @Config(qualifiers = "w320dp-h568dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun conLetraGrandeSePuedeLlegarAGuardarUnaNota() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                FamilyScreen(0, 0, {}, {}, Modifier) { NotesScreen(emptyList(), Modifier, viewModel) }
+            }
+        }
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+
+        compose.onNodeWithText("Guardar").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performScrollTo().assertIsDisplayed()
     }
 
     /** Con la búsqueda delante, el apartado que se toca no se vería y su novedad se daría por vista. */

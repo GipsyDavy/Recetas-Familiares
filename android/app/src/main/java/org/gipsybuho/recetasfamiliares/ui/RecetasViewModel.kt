@@ -186,8 +186,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         .map(::canManage)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Sin copia intermedia: con ella se decide qué se puede enseñar, y no puede ir por detrás de la sesión. */
     val activeFamilyId: StateFlow<String?> = container.sessionStore.familyIdFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), container.sessionStore.familyId)
 
     private val _displayName = MutableStateFlow(container.sessionStore.displayName)
     val displayName: StateFlow<String?> = _displayName.asStateFlow()

@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,9 +66,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDateTime
 import org.gipsybuho.recetasfamiliares.R
+import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 
 @Composable
 internal fun RecipeList(
@@ -94,7 +97,7 @@ internal fun RecipeList(
     var filters by remember { mutableStateOf(RecipeFilters()) }
 
     // Desde el menú se abre aunque el filtro de la despensa la esconda
-    val allRecipes by viewModel.recipes.collectAsState()
+    val allRecipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     LaunchedEffect(openRecipeId, recipes, allRecipes) {
         if (openRecipeId != null) {
             val found = (recipes + allRecipes).find { it.id == openRecipeId }
@@ -135,7 +138,8 @@ internal fun RecipeList(
                 recipe = selectedRecipe!!, viewModel = viewModel, preparation = preparation,
                 onExit = { cookingMode = false }
             )
-            else -> SharedTransitionLayout(Modifier.fillMaxSize()) {
+            // Con la familia como clave, lo de la anterior no se despide con la animación
+            else -> key(activeFamilyId) { SharedTransitionLayout(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = selectedRecipe,
                     transitionSpec = {
@@ -172,7 +176,7 @@ internal fun RecipeList(
                         )
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -197,9 +201,10 @@ private fun RecipeBook(
     val covers by viewModel.recipeCovers.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val ingredientNames by viewModel.ingredientNames.collectAsState()
-    val allRecipes by viewModel.recipes.collectAsState()
-    val menu by viewModel.menuItems.collectAsState()
-    val stock by viewModel.stockItems.collectAsState()
+    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
+    val allRecipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
+    val menu = viewModel.menuItems.collectOf(activeFamilyId, MenuItemEntity::familyId)
+    val stock = viewModel.stockItems.collectOf(activeFamilyId, StockItemEntity::familyId)
 
     val shown = remember(recipes, ingredientNames, favoriteIds, filters) { filters.apply(recipes, ingredientNames, favoriteIds) }
     val narrowed = filters.narrowed || filterByStock

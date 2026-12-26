@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -77,15 +79,16 @@ internal fun TodayBoard(
     val type = MaterialTheme.typography
     FramedBoard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
+            // Con la letra grande, lo que no cabe al lado baja a la línea siguiente
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Text("Hoy", Modifier.semantics { heading() }, style = type.headlineSmall.copy(fontSize = 25.sp, fontStyle = FontStyle.Italic))
-                Text(today.format(dayFormat), Modifier.padding(bottom = 4.dp), color = board.chalkMuted, style = type.bodyMedium)
+                Text(today.format(dayFormat), Modifier.align(Alignment.Bottom).padding(bottom = 4.dp), color = board.chalkMuted, style = type.bodyMedium)
             }
             meals.forEach { MealRow(it, board, onOpenRecipe, onPlan) }
             if (soon.isNotEmpty()) {
                 Spacer(Modifier.fillMaxWidth().height(8.dp).drawBehind { chalkLine(board.chalk.copy(alpha = 0.45f), 1.4.dp) })
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text("Gastar pronto", color = board.chalkMuted, style = type.labelLarge)
+                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text("Gastar pronto", Modifier.align(Alignment.CenterVertically), color = board.chalkMuted, style = type.labelLarge)
                     Row(
                         Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onCookWithStock).heightIn(min = 48.dp).padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -126,8 +129,9 @@ private fun MealRow(meal: TodayMeal, board: BoardColors, onOpenRecipe: (String) 
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(meal.label, Modifier.widthIn(min = 70.dp).padding(end = 8.dp), color = tone, style = type.labelLarge)
-        Box(Modifier.weight(1f)) {
+        val label = @Composable { modifier: Modifier -> Text(meal.label, modifier, color = tone, style = type.labelLarge) }
+        val time = @Composable { meal.time?.let { Text(it, color = tone, style = type.bodyMedium) } }
+        val dish = @Composable {
             if (meal.title == null) {
                 Spacer(Modifier.size(64.dp, 2.dp).drawBehind { dashes(board.chalk.copy(alpha = 0.4f)) })
             } else {
@@ -138,7 +142,18 @@ private fun MealRow(meal: TodayMeal, board: BoardColors, onOpenRecipe: (String) 
                 )
             }
         }
-        meal.time?.let { Text(it, Modifier.padding(start = 8.dp), color = tone, style = type.bodyMedium) }
+        // Con la letra grande, la comida y el tiempo dejaban al plato unas pocas letras
+        if (LocalDensity.current.fontScale >= 1.4f) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp), Arrangement.spacedBy(2.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { label(Modifier); time() }
+                dish()
+                if (meal.title == null) Spacer(Modifier.height(6.dp))
+            }
+        } else {
+            label(Modifier.widthIn(min = 70.dp).padding(end = 8.dp))
+            Box(Modifier.weight(1f).padding(end = if (meal.time == null) 0.dp else 8.dp)) { dish() }
+            time()
+        }
     }
 }
 
