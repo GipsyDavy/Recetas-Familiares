@@ -213,7 +213,7 @@ private fun DayRow(day: DayMenu, isToday: Boolean, recipes: List<RecipeEntity>, 
         }
         if (open) {
             (listOf("BREAKFAST" to day.of("BREAKFAST"), "SNACK" to day.of("SNACK")) + day.others.groupBy { it.mealType }.toList()).forEach { (mealType, list) ->
-                Row(Modifier.padding(start = 42.dp, end = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 42.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(mealTypeLabel(mealType), Modifier.widthIn(min = 76.dp).padding(end = 10.dp), softWrap = false, color = board.chalkMuted, style = type.labelLarge.copy(fontSize = 13.sp))
                     dishes(mealType, list, Modifier.weight(1f), small = true)
                 }

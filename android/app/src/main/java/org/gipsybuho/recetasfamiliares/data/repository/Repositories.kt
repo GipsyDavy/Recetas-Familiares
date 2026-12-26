@@ -1598,14 +1598,15 @@ class ShoppingListRepository(
     /** Devuelve el id de la lista creada, o null si el nombre no es válido o no hay familia. */
     suspend fun createList(name: String): String? {
         val owner = sessionStore.formOwner() ?: return null
+        return transactor.run { if (sessionStore.formOwner() != owner) null else insertList(owner.familyId, name) }
+    }
+
+    private suspend fun insertList(familyId: String, name: String): String? {
         val cleanName = validShoppingName(name) ?: return null
         val now = Instant.now().toString()
         val id = UUID.randomUUID().toString()
-        return transactor.run {
-            if (sessionStore.formOwner() != owner) return@run null
-            listDao.upsertAll(listOf(ShoppingListEntity(id, owner.familyId, cleanName, null, null, null, false, now, now, 0L, false)))
-            id
-        }
+        listDao.upsertAll(listOf(ShoppingListEntity(id, familyId, cleanName, null, null, null, false, now, now, 0L, false)))
+        return id
     }
 
     suspend fun renameList(list: ShoppingListEntity, name: String): Boolean {
@@ -1642,31 +1643,35 @@ class ShoppingListRepository(
 
     suspend fun addItem(listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
         val familyId = sessionStore.familyId ?: return false
+        return transactor.run { insertItem(familyId, listId, name, quantity, unit, note) }
+    }
+
+    private suspend fun insertItem(familyId: String, listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
         val cleanName = validShoppingName(name) ?: return false
         if (!validItemFields(unit, note, quantity)) return false
-        return transactor.run {
-            liveList(listId, familyId) ?: return@run false
-            val now = Instant.now().toString()
-            val position = (itemDao.maxPosition(listId) ?: 0) + 1
-            itemDao.upsertAll(listOf(ShoppingListItemEntity(
-                UUID.randomUUID().toString(), listId, position, cleanName, quantity,
-                cleaned(unit), false, cleaned(note), now, now, 0L, false
-            )))
-            true
-        }
+        liveList(listId, familyId) ?: return false
+        val now = Instant.now().toString()
+        val position = (itemDao.maxPosition(listId) ?: 0) + 1
+        itemDao.upsertAll(listOf(ShoppingListItemEntity(
+            UUID.randomUUID().toString(), listId, position, cleanName, quantity,
+            cleaned(unit), false, cleaned(note), now, now, 0L, false
+        )))
+        return true
     }
 
     /**
-     * Apunta en [listId] o, si es null, en una lista nueva: las dos cosas o ninguna. [allowed] se mira ya dentro
-     * de la transacción: mientras se espera a poder escribir pueden cambiar la familia, la cuenta o el permiso.
+     * Apunta en [listId] o, si es null, en una lista nueva: las dos cosas o ninguna. Todo va a [familyId], la de quien
+     * lo pidió, sin volver a preguntar a la sesión cuál es la activa. Mientras se espera a escribir, o escribiendo,
+     * pueden cambiar la familia, la cuenta o el permiso: [allowed] se mira antes y después, y si ha cambiado se deshace.
      */
     suspend fun addToListOrNew(
-        listId: String?, newListName: String, name: String, quantity: Double?, unit: String?, allowed: () -> Boolean
+        familyId: String, listId: String?, newListName: String, name: String, quantity: Double?, unit: String?, allowed: () -> Boolean
     ): Boolean = transactor.run {
         if (!allowed()) return@run false
-        val target = listId ?: createList(newListName) ?: return@run false
-        val added = addItem(target, name, quantity, unit, null)
+        val target = listId ?: insertList(familyId, newListName) ?: return@run false
+        val added = insertItem(familyId, target, name, quantity, unit, null)
         check(added || listId != null) { "Sin el producto, la lista recién creada tampoco se queda" }
+        check(allowed()) { "Ha cambiado la familia, la cuenta o el permiso: no se guarda nada" }
         added
     }
 

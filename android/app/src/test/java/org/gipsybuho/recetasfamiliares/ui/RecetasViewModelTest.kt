@@ -277,7 +277,7 @@ class RecetasViewModelTest {
 
     /** Lo que llega o se abre mientras se pregunta al servidor no lo sabe su respuesta. */
     @Test
-    fun `la respuesta de las novedades no borra lo que llega ni devuelve lo ya abierto`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `la respuesta de las novedades no borra lo que llega ni devuelve lo ya visto`() = runTest(mainDispatcherRule.dispatcher) {
         val live = Live()
         val answer = kotlinx.coroutines.CompletableDeferred<org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto>()
         coEvery { live.members.familyActivity() } coAnswers { answer.await() }
@@ -287,17 +287,40 @@ class RecetasViewModelTest {
         runCurrent()
 
         live.activity("""{"section":"RECIPE","actorUserId":"otra"}""")
-        viewModel.markSectionSeen("NOTE")
+        live.activity("""{"section":"NOTE","actorUserId":"otra"}""")
         runCurrent()
+        viewModel.markSectionSeen("NOTE")
         answer.complete(com.google.gson.Gson().fromJson("""{"recipe":false,"note":true,"stock":true}""", org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto::class.java))
         advanceUntilIdle()
 
         assertEquals(setOf("RECIPE", "STOCK"), viewModel.sectionsWithUnseenActivity.value)
-        coVerify(exactly = 1) { live.members.markSectionSeen("NOTE") } // el servidor aún la daba por no vista
+        coVerify(exactly = 1) { live.members.markSectionSeen("NOTE") }
     }
 
     private fun news(json: String) =
         com.google.gson.Gson().fromJson(json, org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto::class.java)
+
+    /** El servidor da por visto todo lo que haya al decírselo: decirlo por una pregunta antigua taparía lo publicado entretanto. */
+    @Test
+    fun `abrir sin aviso a la vista no confirma despues lo que nadie ha visto`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        val late = kotlinx.coroutines.CompletableDeferred<org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto>()
+        coEvery { live.members.familyActivity() } coAnswers { late.await() }
+        val viewModel = buildViewModel()
+        viewModel.loadFamilyActivity()
+        runCurrent()
+        viewModel.markSectionSeen("NOTE") // aún no se sabe que hay algo; después se publica otra, sin que llegue su aviso
+        late.complete(news("""{"note":true}"""))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { live.members.markSectionSeen(any()) }
+        assertEquals(setOf("NOTE"), viewModel.sectionsWithUnseenActivity.value) // sigue pendiente hasta que se entre
+
+        viewModel.markSectionSeen("NOTE")
+        advanceUntilIdle()
+        coVerify(exactly = 1) { live.members.markSectionSeen("NOTE") }
+        assertEquals(emptySet<String>(), viewModel.sectionsWithUnseenActivity.value)
+    }
 
     /** Decir que se ha visto borra lo último para el servidor: solo se dice si alguien lo ha abierto aquí. */
     @Test
@@ -812,7 +835,7 @@ class RecetasViewModelTest {
         every { container.shoppingListRepository } returns shopping
         every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("vieja", completed = true), shoppingList("l1"), shoppingList("l2")))
         every { shopping.itemsFor("l1") } returns flowOf(listOf(shoppingItem("i1", "l1", "Pan")))
-        coEvery { shopping.addToListOrNew(any(), any(), any(), any(), any(), any()) } returns true
+        coEvery { shopping.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } returns true
         every { sessionStore.userId } returns "ana"
         val viewModel = buildViewModel()
         val messages = mutableListOf<String>()
@@ -822,8 +845,8 @@ class RecetasViewModelTest {
         viewModel.addMissingToShopping(FAMILY_A, "pan", 1.0, "ud")
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { shopping.addToListOrNew(any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 1) { shopping.addToListOrNew("l1", any(), "Mantequilla", 66.667, "g", any()) }
+        coVerify(exactly = 1) { shopping.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { shopping.addToListOrNew(FAMILY_A, "l1", any(), "Mantequilla", 66.667, "g", any()) }
         assertEquals(listOf("Mantequilla, en la lista «Lista l1»", "pan ya está en la lista «Lista l1»"), messages)
     }
 
@@ -834,15 +857,15 @@ class RecetasViewModelTest {
         val lists = MutableStateFlow(emptyList<ShoppingListEntity>())
         every { shopping.shoppingLists } returns lists
         every { shopping.itemsFor(any()) } returns flowOf(emptyList())
-        coEvery { shopping.addToListOrNew(any(), any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.delay(50); lists.value = listOf(shoppingList("nueva")); true }
+        coEvery { shopping.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.delay(50); lists.value = listOf(shoppingList("nueva")); true }
         val viewModel = buildViewModel()
 
         viewModel.addMissingToShopping(FAMILY_A, "Harina", null, null)
         viewModel.addMissingToShopping(FAMILY_A, "Leche", 1.0, "l")
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { shopping.addToListOrNew(null, any(), "Harina", null, null, any()) }
-        coVerify(exactly = 1) { shopping.addToListOrNew("nueva", any(), "Leche", 1.0, "l", any()) }
+        coVerify(exactly = 1) { shopping.addToListOrNew(FAMILY_A, null, any(), "Harina", null, null, any()) }
+        coVerify(exactly = 1) { shopping.addToListOrNew(FAMILY_A, "nueva", any(), "Leche", 1.0, "l", any()) }
     }
 
     private class Missing(
@@ -857,9 +880,9 @@ class RecetasViewModelTest {
         every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("l1")))
         val items = MutableStateFlow(emptyList<ShoppingListItemEntity>())
         every { shopping.itemsFor("l1") } returns kotlinx.coroutines.flow.flow { kotlinx.coroutines.delay(looking); emit(items.value) }
-        coEvery { shopping.addToListOrNew(any(), any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { shopping.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } coAnswers {
             kotlinx.coroutines.delay(writing)
-            arg<() -> Boolean>(5)().also { if (it) items.value += shoppingItem("i${items.value.size}", "l1", thirdArg()) }
+            arg<() -> Boolean>(6)().also { if (it) items.value += shoppingItem("i${items.value.size}", "l1", arg(3)) }
         }
         every { sessionStore.userId } returns "ana"
         val viewModel = buildViewModel()

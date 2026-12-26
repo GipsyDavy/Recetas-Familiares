@@ -974,7 +974,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 val listName = open?.name ?: defaultShoppingListName(LocalDate.now())
                 // El servidor guarda tres decimales, y al cambiar las raciones salen más
                 val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble() }
-                val saved = shoppingSaved { repository.addToListOrNew(open?.id, listName, name, rounded, unit, ::allowed) }
+                val saved = shoppingSaved { repository.addToListOrNew(familyId, open?.id, listName, name, rounded, unit, ::allowed) }
                 say(if (saved) "$name, en la lista «$listName»" else INVALID_SHOPPING_ITEM)
             }
         }
@@ -1410,10 +1410,6 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Orden en que llegó un aviso o se abrió cada sección: una respuesta solo manda sobre lo anterior a su petición. */
     private val activityChangedAt = mutableMapOf<String, Int>()
-    /** Lo que se abrió aquí sin novedades a la vista: si resulta que las había, hay que decirle al servidor que se ha visto. */
-    private val openedUntold = mutableMapOf<String, Int>()
-    /** Cuándo se le dijo por última vez: lo que contesta a una pregunta anterior ya está dicho, y repetirlo taparía lo que haya llegado después. */
-    private val toldAt = mutableMapOf<String, Int>()
     private var activityAnsweredAt = 0
     private var activityClock = 0
 
@@ -1436,9 +1432,6 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         mapOf("RECIPE" to activity.recipe, "NOTE" to activity.note, "STOCK" to activity.stock).forEach { (section, news) ->
             if ((activityChangedAt[section] ?: 0) <= asked) {
                 _sectionsWithUnseenActivity.update { if (news) it + section else it - section }
-            } else if (news && (openedUntold[section] ?: 0) > asked && (toldAt[section] ?: 0) < asked) {
-                openedUntold.remove(section)
-                tellSectionSeen(section) // se abrió mientras se preguntaba: el servidor aún no lo sabe
             }
         }
     }
@@ -1446,23 +1439,18 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private fun handleActivityPing(ping: FamilyActivityPingDto) {
         if (ping.actorUserId != null && ping.actorUserId == myUserId) return // lo propio no es una novedad
         activityChangedAt[ping.section] = ++activityClock
-        openedUntold.remove(ping.section) // lo nuevo no se ha visto
         _sectionsWithUnseenActivity.update { it + ping.section }
     }
 
-    /** Marca una seccion como vista al navegar a su tab: limpia el aviso local y avisa al servidor. */
+    /**
+     * Marca una sección como vista al ir a su apartado: apaga el aviso y se lo dice al servidor, que da por visto todo lo
+     * que haya en ese momento. Por eso solo cuenta lo que se abre con el aviso a la vista: si la novedad se sabe después,
+     * se enciende y se apaga al volver a entrar. Decirlo más tarde taparía lo publicado entretanto.
+     */
     fun markSectionSeen(section: String) {
+        if (section !in _sectionsWithUnseenActivity.value) return
         activityChangedAt[section] = ++activityClock
-        if (!_sectionsWithUnseenActivity.value.contains(section)) {
-            openedUntold[section] = activityClock
-            return
-        }
         _sectionsWithUnseenActivity.update { it - section }
-        tellSectionSeen(section)
-    }
-
-    private fun tellSectionSeen(section: String) {
-        toldAt[section] = activityClock
         viewModelScope.launch {
             runCatching { container.familyMemberRepository.markSectionSeen(section) }
         }
@@ -1531,8 +1519,6 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         _conversations.value = emptyList()
         _sectionsWithUnseenActivity.value = emptySet()
         activityChangedAt.clear()
-        openedUntold.clear()
-        toldAt.clear()
     }
 
     /** Bandeja de conversaciones privadas del usuario en la familia activa. [quiet]: nadie la ha pedido, no se avisa si falla. */

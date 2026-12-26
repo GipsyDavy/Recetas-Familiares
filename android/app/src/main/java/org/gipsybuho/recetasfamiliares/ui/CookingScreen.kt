@@ -373,32 +373,41 @@ internal fun TimerRing(timer: StepTimer, size: Int) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChalkButton({ timer.total += 60; timer.left += 60 }, "Un minuto más") {
+            // A medias: con el teléfono girado y la letra grande, el primero dejaba al otro sin sitio
+            ChalkButton({ timer.total += 60; timer.left += 60 }, Modifier.weight(1f, fill = false), "Un minuto más") {
                 Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(19.dp))
-                Text("1 min", style = type.labelLarge)
+                ButtonWord("1 min")
             }
-            ChalkButton({ if (done) timer.left = timer.total; timer.running = !timer.running || done }) {
+            ChalkButton({ if (done) timer.left = timer.total; timer.running = !timer.running || done }, Modifier.weight(1f, fill = false)) {
                 Icon(if (timer.running) Icons.Filled.Pause else if (done) Icons.Filled.Replay else Icons.Filled.PlayArrow, contentDescription = null, Modifier.size(19.dp))
-                Text(
+                ButtonWord(
                     when {
                         timer.running            -> "Pausa"
                         done                     -> "Otra vez"
                         timer.left < timer.total -> "Seguir"
                         else                     -> "Empezar"
-                    },
-                    Modifier.weight(1f, fill = false), autoSize = TextAutoSize.StepBased(8.sp, type.labelLarge.fontSize, 0.5.sp),
-                    style = type.labelLarge, maxLines = 1, softWrap = false
+                    }
                 )
             }
         }
     }
 }
 
+/** Antes que partirse o cortarse, encoge. */
 @Composable
-private fun ChalkButton(onClick: () -> Unit, description: String? = null, content: @Composable RowScope.() -> Unit) {
+private fun RowScope.ButtonWord(word: String) {
+    val style = MaterialTheme.typography.labelLarge
+    Text(
+        word, Modifier.weight(1f, fill = false), autoSize = TextAutoSize.StepBased(5.sp, style.fontSize, 0.5.sp),
+        style = style, maxLines = 1, softWrap = false
+    )
+}
+
+@Composable
+private fun ChalkButton(onClick: () -> Unit, modifier: Modifier = Modifier, description: String? = null, content: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Row(
-        Modifier
+        modifier
             .clip(shape)
             .border(1.5.dp, LocalBoardColors.current.chalk.copy(alpha = 0.5f), shape)
             .clickable(role = Role.Button, onClick = onClick)

@@ -71,7 +71,7 @@ class RecipeDetailScreenTest {
     private val shopping = mockk<ShoppingListRepository>(relaxed = true) {
         every { shoppingLists } returns lists
         every { itemsFor(any()) } returns flowOf(emptyList())
-        coEvery { addToListOrNew(any(), any(), any(), any(), any(), any()) } returns true
+        coEvery { addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } returns true
     }
     private val recipe = RecipeEntity("r-1", "fam-a", "Bizcocho", null, 4, null, null, null, NOW, NOW, 1, false)
 
@@ -122,7 +122,7 @@ class RecipeDetailScreenTest {
         compose.onNodeWithContentDescription(ADD_FLOUR).assertHeightIsAtLeast(40.dp).performClick()
         compose.waitForIdle()
 
-        coVerify(exactly = 1) { shopping.addToListOrNew("l1", any(), "Harina", 200.0, "g", any()) }
+        coVerify(exactly = 1) { shopping.addToListOrNew("fam-a", "l1", any(), "Harina", 200.0, "g", any()) }
         compose.onNode(checkbox and hasText("Harina", substring = true)).assertIsOff().performClick().assertIsOn()
         compose.onNodeWithContentDescription(ADD_FLOUR).assertDoesNotExist() // ya preparado, no hace falta comprarlo
     }

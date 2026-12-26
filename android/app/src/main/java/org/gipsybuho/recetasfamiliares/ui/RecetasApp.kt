@@ -596,7 +596,11 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                         val news = entry.section in unseen || (entry == MainTab.FAMILY && unread > 0)
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { tab = entry; entry.section?.let(viewModel::markSectionSeen) },
+                            onClick = {
+                                searchActive = false; searchQuery = "" // taparía el apartado, y se daría por visto sin verlo
+                                tab = entry
+                                entry.section?.let(viewModel::markSectionSeen)
+                            },
                             icon = {
                                 BadgedBox(badge = { if (news) UnseenDot(selected) }) {
                                     Icon(

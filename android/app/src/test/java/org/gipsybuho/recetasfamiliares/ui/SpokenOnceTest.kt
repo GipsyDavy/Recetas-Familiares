@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,9 +36,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Lo que dice el lector de pantalla al llegar a cada control: una vez, y entero. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // sin esto cada letra mide un píxel y nada se corta nunca
 class SpokenOnceTest {
 
     @get:Rule
@@ -101,6 +104,25 @@ class SpokenOnceTest {
         compose.onNodeWithText("Empezar", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(1, layouts.single().lineCount)
         assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    /** Con el teléfono girado, el reloj solo tiene dos quintos del ancho. */
+    @Test
+    fun conLetraGrandeYElTelefonoGiradoElBotonDelRelojSeLeeEntero() {
+        val timer = StepTimer(300)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                Box(Modifier.width(231.dp)) { TimerRing(timer, 148) }
+            }
+        }
+        fun readsWhole(word: String) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(word, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(word, layouts.single().hasVisualOverflow)
+        }
+        readsWhole("Empezar")
+        timer.left = 0
+        readsWhole("Otra vez")
     }
 
     /** El reloj no crece con la letra del sistema, y el hueco entre sus líneas tampoco: el aro mide siempre lo mismo. */

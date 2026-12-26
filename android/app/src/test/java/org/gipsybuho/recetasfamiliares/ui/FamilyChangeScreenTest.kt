@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
@@ -326,6 +327,21 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText(update).assertExists()
     }
 
+    /** Con la búsqueda delante, el apartado que se toca no se vería y su novedad se daría por vista. */
+    @Test
+    fun alCambiarDeApartadoSeCierraLaBusqueda() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.onNodeWithText("Buscar en recetas, despensa y notas").performTextInput("zz")
+        compose.onNodeWithText("Chat familiar").assertDoesNotExist()
+
+        compose.onNodeWithText("Familia").performClick()
+
+        compose.onNodeWithText("Chat familiar").assertExists()
+        compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
+    }
+
     /** «Harina, en la lista «Compra de Ana»» nombra algo de una familia: ni a la vista ni esperando turno pasa a la siguiente. */
     @Test
     fun loApuntadoEnUnaFamiliaNoSeAnunciaEnLaSiguiente() {
@@ -334,7 +350,7 @@ class FamilyChangeScreenTest {
         val list = ShoppingListEntity("l-1", "fam-a", "Compra de Ana", null, null, null, false, NOW, NOW, 1, false)
         every { container.shoppingListRepository.shoppingLists } returns flowOf(listOf(list))
         every { container.shoppingListRepository.itemsFor(any()) } returns flowOf(emptyList())
-        coEvery { container.shoppingListRepository.addToListOrNew(any(), any(), any(), any(), any(), any()) } returns true
+        coEvery { container.shoppingListRepository.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } returns true
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
         compose.waitForIdle()
