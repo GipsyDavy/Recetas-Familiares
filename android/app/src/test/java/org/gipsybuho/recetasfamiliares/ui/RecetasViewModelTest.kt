@@ -511,6 +511,25 @@ class RecetasViewModelTest {
         assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
     }
 
+    @Test
+    fun `lo que una persona tenia sin leer no cuenta para otra que entra en la misma familia`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        coEvery { live.privates.listConversations(any()) } returns listOf(conversation("aqui"))
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        live.inbox("aqui")
+        advanceUntilIdle()
+        assertEquals(mapOf("aqui" to 1), viewModel.privateChatUnread.value)
+
+        viewModel.stopChatBadge()
+        every { sessionStore.userId } returns "otra"
+        viewModel.startChatBadge()
+        viewModel.loadConversations()
+        advanceUntilIdle()
+
+        assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
+    }
+
     private fun conversation(id: String) = com.google.gson.Gson().fromJson(
         """{"conversationId":"$id","otherUserId":"otra","otherUserDisplayName":"Otra"}""",
         org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto::class.java
