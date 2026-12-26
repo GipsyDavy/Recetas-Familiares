@@ -1,189 +1,294 @@
-Commit: 5a5f8a64a3b96e038aef15692bb8083e4205a6bf
-Evidencia-SHA256: 52110bbad7c9dad1b00398876ed13c962d0d959d5a30a7c4ad4297e610eacecd
+Commit: 70443cc33b6b11f9395b962b225dbf992e9987d8
+Evidencia-SHA256: 174d0fce7792eb00077bbb4b53de0d3fcd7e417958226c88e938b96240ca684b
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Ronda 1 de 3.** R324, R325 y R326 quedan cerrados en sus escenarios originales. Impide aprobar R327, por aislamiento entre familias. R328 y R329 pueden tratarse por separado.
+**Ronda 2 de 3.** R327 y R328 quedan cerrados en sus escenarios originales. El impedimento para aprobar es R330, por el riesgo de confirmar una operación sobre una conversación privada distinta de aquella en la que se inició. El mecanismo que permite el fallo es anterior a la tarea y permanece en la nueva implementación compartida del chat.
 
-## 1. Revisión de las correcciones anteriores
+## 1. Dictamen sobre las correcciones
 
 | Hallazgo | Dictamen |
 |---|---|
-| R324 | **Cerrado.** La familia de destino se transmite explícitamente a las dos inserciones. La comprobación final de autorización provoca el rollback si falla. |
-| R325 | **Cerrado.** Se elimina la confirmación diferida. Abrir sin aviso conocido no genera después una petición de marcado. |
-| R326 | **Cerrado.** Pulsar un apartado elimina la búsqueda y su consulta, permitiendo presentar el contenido seleccionado. |
-| R322 | Sigue cerrado el escenario de confirmación redundante asociado a la consulta pendiente. |
+| R327 | **Cerrado.** Las listas se filtran por familia antes de utilizarlas y la transición de la receta se reinicia al cambiar de familia. |
+| R328 | **Cerrado.** El formulario admite desplazamiento vertical y la prueba alcanza ambos botones con letra al doble. |
+| R329 | Sigue aplazado al sprint 3.2. No condiciono esta aprobación a resolverlo. |
+| H277 | Corrección coherente con el problema. La prueba comprueba la distribución del texto y el truncamiento en el caso representado. |
+| H278 | Corregido por inspección del código. Falta una prueba específica del ajuste de vibración. |
 
-La extracción de `insertList` e `insertItem` conserva las comprobaciones de pertenencia de las operaciones existentes. No he identificado una regresión de aislamiento causada directamente por esta extracción.
+### R327 — Aislamiento de las listas
+
+Referencias:
+
+- `ui/SharedComposables.kt:36-39`
+- `ui/RecetasViewModel.kt:190`
+- `ui/RecetasApp.kt:411-423`
+- `ui/RecipeBookScreen.kt:90-105,141-146,204-213`
+
+`collectOf` descarta las filas cuya familia no coincide con la activa, incluso cuando el flujo conserva los resultados anteriores. El acceso directo al flujo de sesión elimina la copia intermedia que podía retrasar la identificación de la familia.
+
+La combinación de `remember(activeFamilyId)` y `key(activeFamilyId)` elimina la selección anterior y su transición de salida. En el recorrido revisado, la retirada de `here` y `unattended()` está justificada.
+
+Los mapas de portadas, favoritas e ingredientes se consultan mediante identificadores de recetas previamente filtradas. No he encontrado una vía nueva de exposición de la familia anterior mediante esos mapas.
+
+### R328 — Acceso a los controles de notas
+
+Referencias:
+
+- `ui/NotesScreens.kt:269-293`
+- `ui/MainSections.kt:67-85`
+- `ui/FamilyChangeScreenTest.kt:419-434`
+
+La incorporación de `verticalScroll` permite alcanzar los controles inferiores cuando las tarjetas de chat ocupan dos filas. La prueba distingue correctamente el formulario desplazable del anterior.
+
+No he identificado un nuevo bloqueante causado por las correcciones posteriores a `5a5f8a6`.
 
 ## 2. Hallazgos del rango completo
 
-### R327 — Alta — La pizarra de hoy puede mostrar datos de la familia anterior y permitir abrir su receta
+Las rutas de producción siguientes son relativas a `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`.
 
-**Introducido por esta tarea en la nueva pizarra. Impide aprobar.**
+### R330 — Alta — Una respuesta tardía puede trasladar un borrador o una confirmación de borrado a otro chat privado
 
-Archivos de `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`:
+**Impide aprobar. Mecanismo heredado y conservado en la reimplementación del chat.**
 
-- `ui/RecetasViewModel.kt:133-145,189-190,818-823`
-- `data/repository/Repositories.kt:412-416`
-- `ui/RecipeBookScreen.kt:87-105,150-164,200-220`
-- `ui/RecipeBook.kt:36-52,63-71`
-- `ui/RecipeBookPieces.kt:84-100,109-121`
-- `ui/RecipeDetailScreen.kt:187-190,211-223,454-457`
+Archivos:
+
+- `ui/ProfileScreen.kt:465,848-853`
+- `ui/RecetasApp.kt:503-509,710-715`
+- `ui/ConversationsScreen.kt:51-66`
+- `ui/PrivateChatScreen.kt:14-28,46-54`
+- `ui/ChatSheet.kt:180-196,246-248,286-288`
+- `ui/RecetasViewModel.kt:1551-1562,1572-1577,1665-1684,1724-1729`
 
 **Escenario concreto**
 
-1. La familia A tiene una receta programada para hoy y un producto que caduca mañana.
-2. El recetario recibe los datos de A y construye su pizarra.
-3. Cambia la familia activa a B, por selección o por actualización de la pertenencia familiar.
-4. El flujo de familia activa ya entrega B. Las consultas de recetas, menú y despensa de B todavía no han emitido sus primeros resultados.
-5. Los `StateFlow` conservan entretanto las últimas listas de A. La pizarra calcula `todayMeals` y `useSoon` con esas listas sin comprobar su `familyId`.
-6. En B pueden aparecer el plato programado y el nombre del producto de A.
-7. Si se pulsa ese plato durante el intervalo, `onOpenRecipe` encuentra la receta en `allRecipes` y la asigna a `selectedRecipe`.
-8. Cuando llegan las listas de B, la selección puede permanecer abierta. `remember(activeFamilyId)` ya se inicializó con B antes de la pulsación y no vuelve a reiniciarse al cambiar las listas.
+1. En Perfil, la persona pulsa el botón de mensaje privado de un miembro A.
+2. La petición para crear o recuperar esa conversación tarda en contestar.
+3. Antes de recibir respuesta, pulsa el botón de otro miembro B.
+4. Contesta primero B. Se abre su conversación.
+5. La persona abre «Borrar chat para mí» y deja pendiente la confirmación.
+6. Contesta la petición anterior de A. La cuenta y la familia siguen siendo las mismas, por lo que supera las comprobaciones de `createOrGetConversation`.
+7. `initialConversation` cambia a A. `ConversationsScreen` actualiza la conversación seleccionada y el `DisposableEffect` de `PrivateChatScreen` cambia la conexión.
+8. `ChatSheet` permanece en la misma posición de composición. Su `confirmClear`, almacenado mediante `remember` sin identificador de conversación, continúa activo.
+9. Al confirmar, `clearPrivateChat()` obtiene el chat privado vigente, que ahora es A. Se oculta el historial de A aunque la confirmación se inició en B.
 
-El detalle detecta que `here` es falso y aplica `unattended()`. Esto bloquea la interacción y elimina la semántica accesible, pero continúa dibujando el título, la descripción y otros datos del objeto recibido. Además, `fullScreen` puede seguir ocultando las barras de navegación de la aplicación.
+El diálogo no identifica al destinatario.
+
+Existe además una variante con el borrador y el selector de imágenes. El texto y el lanzador sobreviven al cambio de conversación. Si se devuelve una imagen cuando ya está conectada la conversación A, `sendPrivateImage()` toma la conversación vigente y puede enviar allí una imagen elegida desde B.
 
 **Causa**
 
-`flatMapLatest` sustituye la consulta observada, pero el `stateIn` conserva el último valor hasta recibir otro. No hay una emisión vacía obligatoria entre dos familias válidas.
+Se protege la identidad de la cuenta y de la familia, pero no la intención de navegación entre dos conversaciones de la misma cuenta y familia.
 
-El mecanismo de conservación de las listas existía anteriormente. Esta tarea añade un consumidor que presenta conjuntamente información del menú y de la despensa en el recetario, junto con una nueva ruta para abrir recetas desde esos datos.
+La numeración de `loadConversations()` ordena las respuestas de la bandeja. No ordena las peticiones de `createOrGetConversation()`.
 
-La protección introducida para `household` resuelve precisamente este tipo de desfase en el detalle. Falta su equivalente en la pizarra.
+El `DisposableEffect` identifica correctamente la conexión, pero los estados interactivos de `ChatSheet` carecen de esa misma frontera.
+
+**Distinción respecto a la base**
+
+He contrastado el comportamiento con `53ca3d3`. La implementación anterior ya conservaba el borrador y la confirmación mediante `remember` sin identificador de conversación, y admitía varias solicitudes de apertura pendientes.
+
+No atribuyo a esta tarea el origen de la carrera. La considero relevante para su aprobación porque se ha sustituido la implementación de ambas pantallas de chat por `ChatSheet`, que vuelve a implementar esos estados y las conexiones con las acciones sensibles. El riesgo afecta directamente a la confidencialidad de los mensajes y al destinatario de una operación irreversible.
 
 **Propuesta mínima**
 
-- Filtrar las recetas, el menú y la despensa utilizados por el recetario mediante la familia activa antes de construir la pizarra.
-- Comprobar la pertenencia al seleccionar una receta, incluida la apertura mediante `openRecipeId`.
-- Impedir que una receta de otra familia siga constituyendo una selección válida, aunque se reciba después de cambiar la clave de `remember`.
-- Evitar utilizar únicamente la desaparición visual mediante animación como mecanismo de aislamiento.
+1. Numerar las solicitudes de apertura de conversaciones privadas y descartar las respuestas que ya no correspondan a la última intención de navegación.
+2. Componer el contenido privado con `key(conversation.conversationId)` para que un cambio de interlocutor elimine el borrador, los diálogos y el estado visual anteriores.
+3. Vincular el resultado del selector de imágenes y la confirmación de vaciado a la conversación que los inició. Si ya no coincide, descartar la operación.
 
 **Prueba de regresión necesaria**
 
-Construir una prueba con emisiones controladas:
+- Retener mediante respuestas controladas las aperturas de A y B.
+- Resolver primero B.
+- Abrir la confirmación de vaciado en B.
+- Resolver después A.
+- Verificar que nunca se llama a `clear` sobre A desde aquella confirmación.
+- Repetir con un borrador y con una imagen pendiente.
+- Comprobar que la navegación deliberada posterior a A sigue funcionando.
 
-1. Entregar recetas, menú y despensa de A.
-2. Cambiar la familia activa a B.
-3. Mantener suspendidas las tres consultas de B.
-4. Comprobar que no aparecen el plato, el producto ni una acción que abra la receta de A.
-5. Entregar las listas de B y comprobar que el recetario continúa siendo utilizable.
+Las pruebas de conversaciones actuales no cubren esta secuencia.
 
-`FamilyChangeScreenTest.kt:156-173` comprueba el cierre de una receta previamente abierta. No comprueba una selección realizada con datos retenidos después del cambio de familia.
+### R331 — Media — Una respuesta de edición anterior puede cerrar la edición de otro mensaje
 
----
+**Aplazable al sprint de formularios o al de chat. Comportamiento heredado.**
 
-### R328 — Media — Las tarjetas de chat reducen el espacio disponible para guardar notas
+Archivos:
 
-**Regresión de espacio introducida por la nueva composición. Puede tratarse en la tarea de formularios 3.1.**
-
-- `ui/MainSections.kt:75-85,90-103`
-- `ui/NotesScreens.kt:94-106,267-290`
-- `ui/theme/AppTheme.kt:646,650`
-
-**Escenario concreto**
-
-1. Abrir Familia en un teléfono de poca altura o con letra grande.
-2. Con escala de fuente igual o superior a 1,4, las dos tarjetas de chat pasan a ocupar dos filas de al menos 60 dp cada una, además de sus separaciones.
-3. Abrir «Nueva nota».
-4. El formulario mantiene un título, dos campos, seis líneas mínimas para el contenido, la casilla de fijación y los botones finales.
-5. Las tarjetas permanecen encima y el formulario carece de desplazamiento vertical propio.
-
-Cuando la altura restante es insuficiente, los controles finales pueden quedar fuera del espacio disponible sin una vía de desplazamiento para alcanzarlos.
-
-El formulario sin desplazamiento es anterior. La nueva distribución reduce adicionalmente su espacio útil.
-
-**Propuesta mínima**
-
-Dar desplazamiento vertical al formulario de nota o retirar temporalmente las tarjetas de chat mientras se crea o edita una nota.
-
-**Cobertura pendiente**
-
-`NewItemFormsRenderTest.kt:47-48` monta `NotesScreen` de forma aislada. `SpokenOnceTest.kt:148-154` monta `FamilyScreen` sin contenido de notas. Ninguna de esas pruebas demuestra que «Guardar» sea alcanzable en la composición completa con letra grande.
-
-No he reproducido visualmente este caso en un dispositivo. El hallazgo procede de las restricciones de la composición.
-
----
-
-### R329 — Media — Consultar el menú descarta el producto que se estaba escribiendo en Compra
-
-**Nueva ruta de navegación dentro de Planificar. Puede aplazarse a la tarea de conservación de formularios.**
-
-- `ui/MainSections.kt:47-61`
-- `ui/RecetasApp.kt:693,768-777,890-892`
-- `ui/ShoppingEditors.kt:71-89`
+- `ui/ChatSheet.kt:182,289-291,520-540`
+- `ui/RecetasViewModel.kt:1691-1708,1878-1894`
 
 **Escenario concreto**
 
-1. Entrar en Planificar → Compra.
-2. Abrir una lista.
-3. Escribir un producto en «Añadir producto», sin enviarlo.
-4. Pulsar «Menú» para consultar los platos previstos.
-5. Esperar a que termine el `Crossfade`.
-6. Volver a «Compra».
+1. Se edita el mensaje A y se pulsa Guardar.
+2. La respuesta tarda. El diálogo continúa visible y Cancelar sigue disponible.
+3. Se cancela el diálogo y se abre la edición del mensaje B.
+4. Se empieza a escribir en B.
+5. Llega la respuesta favorable de A.
+6. Su callback ejecuta `editing = null` y cierra el diálogo de B, perdiendo su borrador.
 
-La rama anterior deja de estar compuesta. Tanto `selectedListId` como el texto del producto viven en estados `remember` de esa rama. Se pierde la selección y, al volver a abrir la lista, también el texto pendiente.
+El mismo recorrido es posible en el chat familiar y en el privado.
 
-El descarte al abandonar una pantalla ya era posible con la navegación anterior. La nueva interfaz lo permite entre los dos controles de un mismo apartado, precisamente al consultar el menú mientras se prepara la compra.
+La protección del borrador de envío frente a respuestas tardías no se aplica al diálogo de edición.
 
 **Propuesta mínima**
 
-Conservar la lista seleccionada y el borrador durante el cambio interno de Menú a Compra, vinculándolos a la familia, la cuenta y la lista correspondientes. Una alternativa más pequeña es solicitar confirmación al abandonar un borrador no vacío.
+Asignar una identidad a cada apertura del editor y permitir que el callback de guardado cierre únicamente esa apertura. Desactivar los envíos repetidos de la misma edición mientras está pendiente.
 
-Añadir una prueba que cambie de segmento, espere la finalización de la animación y vuelva a la lista. Debe comprobar también que el borrador no reaparece en otra familia.
+Añadir una prueba que resuelva el guardado de A después de empezar a editar B y compruebe que B conserva el texto.
 
-## 3. Valor de las pruebas nuevas
+### R332 — Media — Una cantidad positiva puede guardarse como cero al cambiar las raciones
 
-| Área | Evaluación |
+**Introducido por la nueva función «+ Lista». Aplazable.**
+
+Archivos:
+
+- `data/repository/RecipeInput.kt:40,45-47,58`
+- `data/repository/Repositories.kt:118-121`
+- `ui/RecipeKitchen.kt:14-15,26-28`
+- `ui/RecipeDetailScreen.kt:133,263-264,465`
+- `ui/RecetasViewModel.kt:974-978`
+
+**Escenario concreto**
+
+1. Una receta válida para cuatro raciones contiene `0,001 kg` de un ingrediente.
+2. Se reduce a una ración.
+3. La cantidad calculada es `0,00025 kg`.
+4. El detalle conserva la indicación de cantidad positiva inferior a `0,01`.
+5. Al pulsar «+ Lista», el redondeo a tres decimales produce `0,000`.
+6. `validItemFields` admite cero. El producto puede quedar guardado con cantidad cero y se comunica que se ha añadido correctamente.
+
+La precisión de tres decimales está justificada por el almacenamiento existente. Falta tratar expresamente las cantidades positivas inferiores a su resolución.
+
+**Propuesta mínima**
+
+Detectar el caso `quantity > 0 && rounded == 0.0` antes de guardar. Evitar la confirmación de una cantidad cero y comunicar que la cantidad requiere otra unidad o introducirse manualmente.
+
+Añadir un caso de prueba para `0,001 / 4`, además de los redondeos ordinarios ya cubiertos.
+
+### R333 — Baja — El selector de raciones no permite recuperar las 100 originales
+
+**Introducido por el nuevo detalle. Aplazable.**
+
+Archivos:
+
+- `data/repository/RecipeInput.kt:40`
+- `ui/RecipeDetailScreen.kt:394-402,423-431`
+
+**Escenario concreto**
+
+Una receta válida tiene 100 raciones. Al abrirla aparece 100. Se pulsa una vez «Una ración menos» y pasa a 99. La acción para volver a 100 queda deshabilitada porque el selector admite exclusivamente `1..99`.
+
+Para recuperar la preparación original hay que salir y volver a abrir la receta, perdiendo el estado temporal de preparación.
+
+**Propuesta mínima**
+
+Alinear el intervalo del selector con el del formulario, `1..100`, y comprobar el recorrido `100 → 99 → 100`.
+
+### R334 — Baja — El modo cocina deja de ser accesible para recetas sin pasos
+
+**Cambio funcional introducido por esta tarea. Aplazable.**
+
+Archivos:
+
+- `ui/RecipeDetailScreen.kt:302-312,582-594`
+- `ui/CookingScreen.kt:166,209,234,314-320`
+- `data/repository/RecipeInput.kt:50-53`
+
+En la base, una receta sin pasos permitía entrar en modo cocina. El nuevo detalle solo ofrece «Cocinar» cuando `steps.isNotEmpty()` y tampoco incluye esa acción en el menú.
+
+Las recetas sin pasos siguen siendo válidas. Además, `CookingScreen` conserva el tratamiento de la ausencia de pasos, la consulta de ingredientes y la pantalla encendida.
+
+**Escenario concreto**
+
+Una familia guarda una receta con ingredientes y cantidades, sin instrucciones. Antes podía abrirla en modo cocina y mantener la pantalla encendida. Ahora ese recorrido ha desaparecido.
+
+**Propuesta mínima**
+
+Recuperar la acción cuando existan ingredientes aunque falten pasos, o documentar expresamente la decisión de reservar el modo cocina para recetas con instrucciones.
+
+## 3. Qué demuestran las pruebas
+
+### Pruebas que respaldan las correcciones
+
+| Prueba | Valoración |
 |---|---|
-| R324 | **Adecuada.** `ConcurrentEditSyncTest.kt:747-789` comprueba la autorización al obtener la transacción, el cambio durante la escritura, el rollback y el destino explícito de las inserciones. |
-| R325 | **Adecuada.** `RecetasViewModelTest.kt:304-344` distingue abrir con aviso de abrir sin aviso y verifica el número de llamadas al repositorio. |
-| Respuestas desordenadas | **Adecuada para los escenarios representados.** Las respuestas suspendidas permiten controlar el orden de llegada y comprobar que una antigua no sobrescribe otra posterior. |
-| R326 | **Adecuada para la navegación.** `FamilyChangeScreenTest.kt:332-343` comprueba que desaparece la búsqueda y aparece Familia. No verifica conjuntamente la petición al servidor. |
-| Cambio de familia | **Parcial.** Comprueba el cierre de varios contenidos abiertos. Falta la ventana de datos retenidos descrita en R327. |
-| Reloj y letra grande | **Mejorada.** `SpokenOnceTest.kt:43,83-125` utiliza gráficos nativos y comprueba el resultado de la medición. La prueba horizontal reproduce un ancho de 231 dp. |
-| Accesibilidad | **Parcial.** Las comprobaciones semánticas aportan evidencia sobre etiquetas y duplicaciones. No equivalen a una sesión real con TalkBack. |
-| Mutaciones | **Útiles dentro de su alcance.** Detectar los 64 errores preparados acredita sensibilidad frente a esos errores concretos. No cubre automáticamente otros órdenes de ejecución. |
+| `FamilyChangeScreenTest.kt:344-399` | Buena regresión de R327. Comprueba primero la presencia de datos de A, mantiene resultados anteriores durante el cambio y verifica la apertura posterior de una receta de B. |
+| `FamilyChangeScreenTest.kt:403-417` | Comprueba la retirada de la receta durante los primeros fotogramas, sin esperar al final de la transición. |
+| `RecipeDetailScreenTest.kt:207-230` | Comprueba que desaparecen el ingrediente interactivo y el menú de la receta anterior. |
+| `FamilyChangeScreenTest.kt:419-434` | Demuestra que Guardar y Cancelar son alcanzables mediante desplazamiento en la composición ensayada. |
+| `SpokenOnceTest.kt:128-145` | Comprueba los resultados de distribución del texto a escala doble, incluidos los puntos suspensivos. Es evidencia útil para H277. |
+| `RecetasViewModelTest.kt:479-493` | Demuestra que una respuesta antigua de la bandeja no sustituye a otra posterior. No prueba el orden de apertura de interlocutores. |
 
-No he encontrado motivos para invalidar globalmente las pruebas nuevas. La carencia relevante para este dictamen es la ausencia de cobertura del desfase entre la familia activa y las distintas listas observadas.
+Los resultados aportados de mutaciones refuerzan la evidencia de R327 y R328. En particular, los cambios deliberados `h1` a `h7`, `h9` y `h12` producen fallos en las pruebas relacionadas.
 
-## 4. Validación ejecutada
+### Limitaciones de la evidencia
 
-- Revisión estática del rango `53ca3d3..5a5f8a6` y contraste de la corrección desde `e7d2e40`.
-- Comprobación de los 45 archivos Android modificados en el rango mediante el inventario de Git.
-- Verificación de que el árbol Android disponible coincide con el commit revisado.
-- Lectura de los dictámenes anteriores, evidencia, resultados de pruebas, escaneo y resultados de mutaciones.
-- SHA-256 de `evidencia.json` coincidente con el indicado en el encargo.
-- `git diff --check` del rango Android sin errores.
-- Consulta de las colas de gobernanza con Node 24.24.0.
-- Revisión de aislamiento y autorización conforme a los controles aplicables de `owasp-security`.
+**La prueba de notas no reproduce toda la ventana de la aplicación.** Compone directamente `FamilyScreen` y `NotesScreen`, sin el `Scaffold` principal, sus barras ni el teclado real. Comprueba la accesibilidad de los botones en ese montaje, pero no demuestra un guardado completo con teclado abierto. Es suficiente para cerrar el defecto concreto de ausencia de desplazamiento.
 
-**Incidencia del entorno:** `validate-review-ledger.mjs --authorship` terminó con código 1 por `EPERM` al intentar crear un directorio temporal para `merge-tree`. No puedo certificar esa validación. El error observado corresponde a la restricción de escritura del entorno.
+**La prueba de cambio de familia no simula todas las capas de una sesión real.** Utiliza flujos controlados y datos inventados. Es apropiada para verificar la retención de listas que motivó R327, aunque no sustituye una prueba integrada con Room y cambio real de cuenta.
 
-## 5. Evidencia aportada y validación no ejecutada
+**Una prueba de privados tiene un alcance menor que su nombre.** En `RecetasViewModelTest.kt:496-511`, `un privado que se aclara tarde no cuenta en la familia siguiente` detiene y vuelve a arrancar el contador, pero no cambia explícitamente la familia activa. Además, `RecetasViewModelTest.kt:84-86` configura el getter de `familyId` con `returns familyIdFlow.value`, capturando el valor en el momento de configurar el mock. Demuestra la limpieza del contador, no por sí sola el rechazo de la respuesta por pertenecer a otra familia.
 
-La evidencia facilitada registra:
+Conviene utilizar un getter dinámico y cambiar efectivamente de familia durante la petición. Esta limitación de cobertura no constituye por sí misma un fallo adicional de producción.
 
-- Android: 594 pruebas, 0 omitidas, 0 fallos y 0 errores.
-- Semgrep: 0 hallazgos.
-- TruffleHog: 3 coincidencias no verificadas en ejemplos de prueba y documentación, sin bloqueantes.
-- Mutaciones: 64 detectadas de 64. La primera pasada detectó 63 y la prueba añadida en `5a5f8a6` detectó la restante.
+**Las pruebas de edición de chat comprueban el cierre de la edición iniciada**, pero no la coexistencia de una respuesta pendiente y una nueva edición.
 
-No he ejecutado Gradle, Maven, compilaciones, mutaciones ni escáneres. Tampoco he ejecutado pruebas en emulador, teléfono físico, Android 15 o posterior, TalkBack ni comprobaciones de `Hyphens.Auto`. No he ejecutado un comprobador integral de cumplimiento OWASP.
+**Los 73 errores deliberados detectados no acreditan la ausencia de otras carreras.** No he encontrado entre ellos un cambio de destinatario privado con una confirmación abierta.
 
-Los escenarios nuevos son conclusiones de revisión estática, sin atribuirles una reproducción experimental que no he realizado.
+## 4. Otros recorridos revisados
+
+- **«+ Lista».** Se mantiene la familia explícita de destino, la comprobación de cuenta y permiso y la transacción conjunta. R324 continúa cerrado en su escenario original.
+- **Avisos de novedades.** Se conserva la protección frente a respuestas anteriores y la eliminación de la confirmación diferida. R322 y R325 continúan cerrados en sus escenarios originales.
+- **Búsqueda global.** La navegación por la barra inferior retira la búsqueda antes de marcar la sección. R326 continúa cerrado.
+- **Valoraciones.** La comprobación de receta, familia y cuenta evita que una valoración guardada tarde se añada directamente a la lista de otra receta.
+- **Formularios y compra.** R329 continúa siendo reproducible por la composición condicional de Menú y Compra. Está expresamente aplazado.
+- **Control de acceso.** No he identificado una modificación del servidor, contrato de API o esquema Room dentro del rango Android revisado.
+
+No convierto en bloqueantes los residuos previamente aceptados de sincronización, reconexión, filtros, escritorio y formularios.
+
+## 5. Validación ejecutada
+
+- Lectura del relevo, registro, contexto operativo, tabla de modelos y dictámenes anteriores.
+- Consulta de las tres colas de revisión con Node `24.24.0`.
+- Comprobación del commit revisado y de los cambios posteriores de coordinación.
+- Verificación de que el árbol Android local coincide con `70443cc`.
+- Comparación del contenido Android de ambos parches con sus respectivos rangos de Git. Coincidencia en ambos casos.
+- Inventario de los 45 archivos Android modificados.
+- `git diff --check` del rango Android, código de salida 0.
+- Cálculo de SHA-256 de `evidencia.json`, coincidente con la huella solicitada.
+- Inspección de las pruebas, el registro de mutaciones y el informe de escaneo.
+- Revisión estática de aislamiento, autorización y tratamiento de respuestas asíncronas con los controles aplicables de `owasp-security`.
+
+### Evidencia aportada por el implementador
+
+| Comprobación | Resultado registrado |
+|---|---:|
+| Pruebas Android | 597 |
+| Omitidas | 0 |
+| Fallos o errores | 0 |
+| Mutaciones detectadas | 73/73 |
+| Semgrep | 0 hallazgos |
+| TruffleHog | 3 coincidencias no verificadas, sin bloqueantes |
+| Perfil Android de `evidencia.json` | Código de salida 0 |
+
+### Validación no ejecutada
+
+No he ejecutado Gradle, Maven, compilaciones, pruebas instrumentadas, mutaciones ni escáneres. Tampoco he ejecutado el validador de autoría, que necesita operaciones temporales incompatibles con este entorno de solo lectura.
+
+No he probado teléfono físico, emulador, TalkBack, Android 15 o posterior, teclado real ni `Hyphens.Auto`. No he ejecutado un comprobador integral de cumplimiento OWASP.
+
+Los escenarios R330–R334 proceden de análisis estático. No los presento como reproducciones experimentales.
+
+No he modificado archivos, creado commits ni lanzado subagentes.
 
 ## 6. Condición para aprobar
 
-**Corregir R327 y aportar una prueba que mantenga los datos anteriores mientras se retrasa la primera emisión de la nueva familia.**
+**Resolver R330 y aportar una prueba de aperturas privadas con respuestas en orden inverso que proteja el destinatario, el borrador y la confirmación pendiente.**
 
-R328 y R329 pueden registrarse para una tarea posterior de formularios y navegación. Tampoco condiciono la aprobación a resolver los asuntos anteriores expresamente aplazados en el encargo.
+R331, R332, R333 y R334 pueden pasar a tareas posteriores. R327 y R328 no necesitan otra corrección para los escenarios examinados.
 
 La revisión independiente de Google Antigravity continúa pendiente según el registro consultado.
-
-No he modificado archivos, creado commits ni lanzado subagentes.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
