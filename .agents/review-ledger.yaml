@@ -1385,7 +1385,7 @@ tasks:
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
     validated_commit: "7bd4a326fb9ae66cbe411d5fffb411f59be8916d"
     evidence_sha256: "3d8e0ea7cd1fda3a815b4aac0aeaf7ff7db1a527eb5e0f90a8fb0e0fccf080d9"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
@@ -1438,11 +1438,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en las correcciones a su ronda 3 de feat-2026-12-25-pizarra-android: en qué familia se escribe lo apuntado desde una receta, cuándo se le dice al servidor que algo se ha visto, y cerrar la búsqueda al cambiar de apartado"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "7bd4a326fb9ae66cbe411d5fffb411f59be8916d"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Alta anterior a la tarea (R335, una foto que se está preparando puede enviarse con la cuenta de quien entra después) y dos Medias aplazables (R336 y R337). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: fidelidad a la maqueta y a DESIGN.md, textos que ve la familia, accesibilidad, letra grande también con el teléfono girado, claro y oscuro, y coherencia de los documentos y del relevo con el código"
         status: "REVISADA"
