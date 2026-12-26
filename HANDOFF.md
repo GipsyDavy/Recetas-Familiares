@@ -17,7 +17,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
 - **Avisos (la misma regla que en el escritorio):** el aviso de un privado no dice de qué familia es la conversación. Se comprueba con la lista de esta familia; mientras se pregunta no cuenta, y si no se ha podido saber, sí. La respuesta
   de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto. Una lista de conversaciones pedida antes no pisa a otra posterior.
 - **Al cambiar de familia:** la receta, el modo cocina, la nota, el producto, la hoja del menú y las preguntas de borrar o renombrar se cierran. Lo que se está escribiendo en un formulario se conserva, porque guarda la familia en la que se empezó.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `de79490`:** suite de Android en verde (550 pruebas), 20 de 20 errores a propósito detectados y escaneo sin bloqueantes. Mirado en el emulador (Android 13) el 24 de diciembre; sin probar en un teléfono real, con TalkBack ni en Android 15 o posterior.
 - **Lo que no cubre:** «atrás» y girar en los formularios (3.1), generar la lista de la compra desde el menú (5) y la nota media en el listado, que la da el servidor receta a receta.
 - **Al 6.2:** R295 y R296, del escritorio.
 - **Al sprint 5, que toca el escritorio** (de la ronda 1 de la tarea anterior; ninguna pierde datos guardados ni los cruza entre familias):
@@ -25,7 +25,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
   - **R312 (Media):** la novedad se da por vista aunque falle la carga de la lista. Hay que devolver el aviso si la primera carga falla.
   - **R313 (Baja):** falta un recorrido que escriba en la búsqueda y pulse la fila.
   - **H260 y H261 (Bajas):** ya corregidas en `prep/compra-escritorio` (`c3f2420`, `C:\tmp\w5`).
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

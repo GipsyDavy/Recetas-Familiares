@@ -1305,9 +1305,11 @@ tasks:
     name: "Android en Pizarra: cinco apartados, recetas, modo cocina, menú, despensa, compra, notas, perfil y chats; y los avisos son solo los de la familia abierta"
     risk: "H"
     subsystem: "android"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
+    validated_commit: "de79490052c1fb1b0ca3d9a58b5fc6e6b8c2b261"
+    evidence_sha256: "0436a75c8ceca92d7565f2c737289e23aad73c9417aed099734365469f98ac34"
     blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
