@@ -1383,9 +1383,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
-    validated_commit: "70443cc33b6b11f9395b962b225dbf992e9987d8"
-    evidence_sha256: "174d0fce7792eb00077bbb4b53de0d3fcd7e417958226c88e938b96240ca684b"
-    blockers_open: 1
+    validated_commit: "7bd4a326fb9ae66cbe411d5fffb411f59be8916d"
+    evidence_sha256: "3d8e0ea7cd1fda3a815b4aac0aeaf7ff7db1a527eb5e0f90a8fb0e0fccf080d9"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
@@ -1438,15 +1438,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en las correcciones a su ronda 3 de feat-2026-12-25-pizarra-android: en qué familia se escribe lo apuntado desde una receta, cuándo se le dice al servidor que algo se ha visto, y cerrar la búsqueda al cambiar de apartado"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "70443cc33b6b11f9395b962b225dbf992e9987d8"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: fidelidad a la maqueta y a DESIGN.md, textos que ve la familia, accesibilidad, letra grande también con el teléfono girado, claro y oscuro, y coherencia de los documentos y del relevo con el código"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA"
-        reviewed_commit: "70443cc33b6b11f9395b962b225dbf992e9987d8"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
