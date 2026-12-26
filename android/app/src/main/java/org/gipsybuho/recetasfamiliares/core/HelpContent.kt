@@ -19,6 +19,7 @@ object HelpContent {
             "Recetas Familiares guarda las recetas de tu familia en un sitio común, y las mantiene iguales en el móvil y en el ordenador.",
             "Todo gira alrededor de una familia: es el grupo con el que compartes recetas, despensa, menús y notas. Puedes pertenecer a más de una.",
             "Para entrar necesitas un correo y una contraseña. Si no tienes cuenta, te la crea el propietario de la familia y te da los datos.",
+            "Abajo están los cinco apartados. Recetas: la pizarra de hoy y el recetario. Planificar: el menú de la semana y la compra. Despensa: lo que hay en casa. Familia: los chats y las notas. Perfil: tus datos, los miembros y los ajustes.",
             "La ayuda está siempre en Perfil, en «Centro de ayuda»."
         )),
 
@@ -27,7 +28,9 @@ object HelpContent {
             "Los ingredientes se añaden con cantidad y unidad; los pasos, en orden.",
             "A un paso puedes ponerle minutos de temporizador: el modo cocina lo usará cuando llegues a él.",
             "Puedes añadir fotos. Se comprimen antes de subirlas para no gastar datos.",
-            "La estrella marca favoritas. Sirve para tenerlas a mano, no las cambia de sitio."
+            "El corazón marca favoritas. Sirve para tenerlas a mano, no las cambia de sitio.",
+            "Las etiquetas de cartón filtran: puedes combinar varias, como «Fácil» y «Con lo que hay en casa».",
+            "En una receta, cambia las raciones y las cantidades se recalculan. Toca un ingrediente para tacharlo; lo que falta en la despensa se añade a la compra con «+ Lista»."
         )),
 
         Section("👨‍🍳", "Modo cocina", listOf(
@@ -41,18 +44,19 @@ object HelpContent {
         Section("🧂", "Despensa", listOf(
             "La despensa es la lista de lo que hay en casa, con cantidad, unidad y caducidad.",
             "Lo que está a punto de caducar se señala para que lo gastes a tiempo.",
-            "El umbral mínimo marca cuándo consideras que algo se está acabando.",
+            "En «Más opciones», «Avisar cuando queden» marca a partir de qué cantidad algo se está acabando.",
             "La despensa es de la familia: si alguien gasta lo último y lo apunta, lo ves tú también."
         )),
 
         Section("📅", "Menú semanal", listOf(
-            "Planifica qué se come cada día asignando recetas a las comidas de la semana.",
-            "Reasignar una comida sustituye la anterior; no hace falta borrar primero.",
+            "Está en Planificar. Toca un hueco de la pizarra y elige la receta.",
+            "La flecha de cada día despliega el desayuno y la merienda. Si está más clara, hay algo dentro.",
+            "Toca un plato para ver su receta, añadir otro a la misma comida o quitarlo.",
             "El menú es compartido: lo que planifiques lo ve toda la familia."
         )),
 
         Section("🛒", "Lista de la compra", listOf(
-            "Crea una lista con «Nueva lista» y escribe lo que necesites. Cantidad, unidad y observaciones son opcionales.",
+            "Está en Planificar, en «Compra». Crea una lista con «+ Lista» y escribe lo que necesites. Cantidad, unidad y observaciones son opcionales.",
             "Al escribir, la app te sugiere productos de tus listas anteriores, de la despensa y de las recetas. «Habituales» reúne los que más compras.",
             "Marcar un artículo como comprado lo tacha para todos, así dos personas no compran lo mismo.",
             "Funciona sin cobertura: lo que apuntes en la tienda se sube en cuanto vuelva la conexión.",
@@ -60,6 +64,7 @@ object HelpContent {
         )),
 
         Section("📝", "Notas y chat", listOf(
+            "Todo está en Familia.",
             "Las notas familiares son para lo que no es una receta: trucos, recuerdos, cantidades de la abuela.",
             "El chat familiar es la conversación de todo el grupo, en tiempo real.",
             "Los chats privados son de dos personas. El resto de la familia no los ve.",
@@ -91,7 +96,7 @@ object HelpContent {
         )),
 
         Section("🎨", "Apariencia, sonido y accesibilidad", listOf(
-            "Desde el icono de la paleta eliges tema de color y modo claro, oscuro o el del sistema.",
+            "En Perfil, «Tema, sonido y hápticos»: ahí eliges tema de color y modo claro, oscuro o el del sistema.",
             "Los hápticos dan respuesta táctil en las acciones importantes y se pueden desactivar.",
             "El sonido tiene tres niveles: silencio, solo los importantes (guardado, error, borrado, avisos, temporizador y pasos de cocina) o todos, que añade la navegación.",
             "La aplicación respeta el tamaño de letra del sistema."

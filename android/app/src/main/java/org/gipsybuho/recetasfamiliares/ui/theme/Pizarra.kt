@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui.theme
 
 import android.app.Activity
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
@@ -25,6 +26,7 @@ private val TizaGastada = Color(0xFFB9C6BF)
 private val VerdePizarra = Color(0xFF1F4A3C)
 private val Menta = Color(0xFF9BE5C8)
 private val OroDeTiza = Color(0xFFF2C14E)
+private val Roble = Color(0xFF8C6A43)
 
 internal fun pizarraLightColors(): ColorScheme = lightColorScheme(
     primary = VerdePizarra, onPrimary = Tiza,
@@ -75,7 +77,7 @@ internal fun pizarraDarkColors(): ColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B3B35),
 )
 
-/** La pizarra es oscura también de día. [active] marca solo lo que está en curso o elegido. */
+/** La pizarra es oscura también de día. [active] marca solo lo que está en curso o elegido; [link], lo que se puede tocar. */
 @Immutable
 data class BoardColors(
     val slate: Color,
@@ -83,13 +85,17 @@ data class BoardColors(
     val chalkMuted: Color,
     val active: Color,
     val onActive: Color,
+    val link: Color,
+    val frame: Color,
 )
 
 /** Los demás temas pintan su pizarra con su propio modo oscuro. */
 fun AppTheme.boardColors(): BoardColors = if (this == AppTheme.PIZARRA) {
-    BoardColors(Pizarra, Tiza, TizaGastada, OroDeTiza, Tinta)
+    BoardColors(Pizarra, Tiza, TizaGastada, OroDeTiza, Tinta, link = Color(0xFFA8E0C6), frame = Roble)
 } else {
-    darkColors().let { BoardColors(it.background, it.onBackground, it.onSurfaceVariant, it.primary, it.onPrimary) }
+    darkColors().let {
+        BoardColors(it.background, it.onBackground, it.onSurfaceVariant, it.primary, it.onPrimary, link = it.primary, frame = it.outline)
+    }
 }
 
 val LocalBoardColors = staticCompositionLocalOf { AppTheme.PIZARRA.boardColors() }
@@ -100,24 +106,36 @@ internal fun animateBoardColors(target: BoardColors): BoardColors {
     fun color(value: Color) = animateColorAsState(value, tween(300), label = "board").value
     return BoardColors(
         color(target.slate), color(target.chalk), color(target.chalkMuted), color(target.active), color(target.onActive),
+        color(target.link), color(target.frame),
     )
+}
+
+/** Al salir el teclado, la pantalla encoge. Si no se pide, Android la sube entera y la cabecera deja de verse. */
+@Composable
+internal fun ShrinkForKeyboard() {
+    val window = (LocalView.current.context as? Activity)?.window ?: return
+    DisposableEffect(window) {
+        val previous = window.attributes.softInputMode
+        window.setSoftInputMode(SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { window.setSoftInputMode(previous) }
+    }
 }
 
 /** Bajo una barra de pizarra, los botones del sistema tienen que ser claros también de día. */
 @Suppress("DEPRECATION")
 @Composable
-internal fun BoardSystemBar(slate: Color) {
+internal fun BoardSystemBar(color: Color, darkIcons: Boolean = false) {
     val view = LocalView.current
     val window = (view.context as? Activity)?.window ?: return
-    DisposableEffect(window, slate) {
+    DisposableEffect(window, color, darkIcons) {
         val controller = WindowCompat.getInsetsController(window, view)
         val lightBars = controller.isAppearanceLightNavigationBars
-        val color = window.navigationBarColor
-        controller.isAppearanceLightNavigationBars = false
-        window.navigationBarColor = slate.toArgb()
+        val previous = window.navigationBarColor
+        controller.isAppearanceLightNavigationBars = darkIcons
+        window.navigationBarColor = color.toArgb()
         onDispose {
             controller.isAppearanceLightNavigationBars = lightBars
-            window.navigationBarColor = color
+            window.navigationBarColor = previous
         }
     }
 }

@@ -2,6 +2,11 @@
 
 package org.gipsybuho.recetasfamiliares.ui
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.flow.first
+import java.math.RoundingMode
+import java.math.BigDecimal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -98,7 +103,7 @@ internal const val INVALID_SHOPPING_ITEM =
     "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
 internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
 internal const val INVALID_STOCK_QUANTITY = "La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5"
-internal const val INVALID_STOCK_THRESHOLD = "El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5"
+internal const val INVALID_STOCK_THRESHOLD = "La cantidad para avisar debe ser un número igual o mayor que cero, por ejemplo 1,5"
 internal const val INVALID_RECIPE_NUMBER = "Las porciones y los minutos deben ser números enteros, por ejemplo 4"
 internal const val NOT_SAVED_SHOPPING = NOT_SAVED
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
@@ -809,6 +814,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun itemsFor(listId: String): Flow<List<ShoppingListItemEntity>> =
         container.shoppingListRepository.itemsFor(listId)
 
+    val favoriteIds: StateFlow<Set<String>> =
+        container.sessionStore.familyIdFlow.flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(emptySet())
+            else container.database.favoriteRecipeDao().observeFavorites(familyId).map { list -> list.map { it.recipeId }.toSet() }
+        }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     fun isFavorite(recipeId: String): Flow<Boolean> =
         container.favoriteRepository.isFavorite(recipeId)
 
@@ -829,6 +841,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             if (familyId.isNullOrBlank()) flowOf(emptyList())
             else container.database.recipeIngredientDao().observeAllIngredients(familyId)
         }
+
+    /** Nombres de los ingredientes de cada receta, para buscarla por lo que lleva. */
+    val ingredientNames: StateFlow<Map<String, List<String>>> = familyIngredients
+        .map { list -> list.groupBy({ it.recipeId }, { it.name }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private fun shoppingCatalog(listId: String): Flow<List<ShoppingSuggestion>> = combine(
         container.shoppingListRepository.history,
@@ -893,6 +910,48 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             }
             syncSoon(FORBIDDEN_SHOPPING)
             onCreated(id)
+        }
+    }
+
+    private val missingMutex = Mutex()
+
+    /** Lo que ya está apuntado, sin comprar, en la lista abierta: normalizado, para compararlo con una receta. */
+    val openListNames: StateFlow<Set<String>> = shoppingLists
+        .flatMapLatest { lists -> openList(lists)?.let { itemsFor(it.id) } ?: flowOf(emptyList()) }
+        .map { items -> items.filterNot { it.checked }.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private fun openList(lists: List<ShoppingListEntity>) = lists.firstOrNull { !it.completed }
+
+    /**
+     * Lo que falta de una receta va a la última lista sin terminar; si no hay ninguna, se crea.
+     * De uno en uno: dos toques seguidos crearían dos listas o apuntarían lo mismo dos veces.
+     */
+    fun addMissingToShopping(name: String, quantity: Double?, unit: String?) {
+        val familyId = container.sessionStore.familyId ?: return
+        viewModelScope.launch {
+            missingMutex.withLock {
+                val repository = container.shoppingListRepository
+                val open = openList(repository.shoppingLists.first())
+                if (open != null && repository.itemsFor(open.id).first().any {
+                        !it.checked && ShoppingSuggestions.normalize(it.name) == ShoppingSuggestions.normalize(name)
+                    }) {
+                    _userMessage.emit("$name ya está en la lista «${open.name}»")
+                    return@withLock
+                }
+                if (!isActive(familyId)) return@withLock // la receta era de la familia de antes
+                val listName = open?.name ?: defaultShoppingListName(LocalDate.now())
+                val listId = open?.id ?: repository.createList(listName)
+                if (listId == null) {
+                    _userMessage.emit(NOT_SAVED_SHOPPING)
+                    return@withLock
+                }
+                // El servidor guarda tres decimales, y al cambiar las raciones salen más
+                val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble() }
+                if (shoppingWrite(INVALID_SHOPPING_ITEM) { repository.addItem(listId, name, rounded, unit, null) }) {
+                    _userMessage.emit("$name, en la lista «$listName»")
+                }
+            }
         }
     }
 
@@ -1265,6 +1324,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _privateChatUnread = MutableStateFlow<Map<String, Int>>(emptyMap())
     val privateChatUnread: StateFlow<Map<String, Int>> = _privateChatUnread.asStateFlow()
 
+    // El aviso no dice de qué familia es la conversación: se sabe por la lista de esta. Mientras se pregunta
+    // no cuenta; si no se ha podido saber, sí
+    private var unreadOfAll = emptyMap<String, Int>()
+    private val ownConversations = mutableSetOf<String>()
+    private val foreignConversations = mutableSetOf<String>()
+    private val unresolvedConversations = mutableSetOf<String>()
+    private var conversationsAsked = 0
+    private var conversationsShown = 0
+
     private val _privateMessages = MutableStateFlow<List<PrivateMessageDto>>(emptyList())
     val privateMessages: StateFlow<List<PrivateMessageDto>> = _privateMessages.asStateFlow()
 
@@ -1304,36 +1372,49 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _sectionsWithUnseenActivity = MutableStateFlow<Set<String>>(emptySet())
     val sectionsWithUnseenActivity: StateFlow<Set<String>> = _sectionsWithUnseenActivity.asStateFlow()
 
+    /** Orden en que cambió cada sección por última vez: una respuesta solo manda sobre lo anterior a su petición. */
+    private val activityChangedAt = mutableMapOf<String, Int>()
+    private var activityClock = 0
+
     /** Fetch inicial del estado de avisos; se llama junto a loadFamilyStats(). */
     fun loadFamilyActivity() {
+        val asked = ++activityClock
         viewModelScope.launch {
             val familyId = container.sessionStore.familyId ?: return@launch
             val account = account()
             runCatching { container.familyMemberRepository.familyActivity() }
                 .onSuccess {
-                    if (isActive(familyId) && account() == account) applyActivitySnapshot(it) // lo que se ha visto es de cada persona
+                    if (isActive(familyId) && account() == account) applyActivitySnapshot(it, asked) // lo que se ha visto es de cada persona
                 }
         }
     }
 
-    private fun applyActivitySnapshot(activity: FamilyActivityDto) {
-        val unseen = buildSet {
-            if (activity.recipe) add("RECIPE")
-            if (activity.note) add("NOTE")
-            if (activity.stock) add("STOCK")
+    private fun applyActivitySnapshot(activity: FamilyActivityDto, asked: Int) {
+        mapOf("RECIPE" to activity.recipe, "NOTE" to activity.note, "STOCK" to activity.stock).forEach { (section, news) ->
+            if ((activityChangedAt[section] ?: 0) <= asked) {
+                activityChangedAt[section] = asked
+                _sectionsWithUnseenActivity.update { if (news) it + section else it - section }
+            } else if (news && section !in _sectionsWithUnseenActivity.value) {
+                tellSectionSeen(section) // se abrió mientras se preguntaba: el servidor aún no lo sabe
+            }
         }
-        _sectionsWithUnseenActivity.value = unseen
     }
 
     private fun handleActivityPing(ping: FamilyActivityPingDto) {
         if (ping.actorUserId != null && ping.actorUserId == myUserId) return // lo propio no es una novedad
+        activityChangedAt[ping.section] = ++activityClock
         _sectionsWithUnseenActivity.update { it + ping.section }
     }
 
     /** Marca una seccion como vista al navegar a su tab: limpia el aviso local y avisa al servidor. */
     fun markSectionSeen(section: String) {
+        activityChangedAt[section] = ++activityClock
         if (!_sectionsWithUnseenActivity.value.contains(section)) return
         _sectionsWithUnseenActivity.update { it - section }
+        tellSectionSeen(section)
+    }
+
+    private fun tellSectionSeen(section: String) {
         viewModelScope.launch {
             runCatching { container.familyMemberRepository.markSectionSeen(section) }
         }
@@ -1370,10 +1451,22 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun handlePrivateInboxPing(ping: PrivateInboxPingDto) {
-        if (ping.conversationId == privateChat?.conversationId) return
-        _privateChatUnread.update { current ->
-            current + (ping.conversationId to ((current[ping.conversationId] ?: 0) + 1))
-        }
+        if (ping.conversationId == privateChat?.conversationId || ping.conversationId in foreignConversations) return
+        unreadOfAll += ping.conversationId to ((unreadOfAll[ping.conversationId] ?: 0) + 1)
+        showPrivateUnread()
+        if (ping.conversationId !in ownConversations) loadConversations(quiet = true)
+    }
+
+    private fun showPrivateUnread() {
+        _privateChatUnread.value = unreadOfAll.filterKeys { it in ownConversations || it in unresolvedConversations }
+    }
+
+    /** Llega la lista de esta familia, pedida cuando ya se conocían [asked]: las que no trae son de otra. */
+    private fun conversationsListed(asked: Set<String>, listed: List<PrivateConversationDto>) {
+        ownConversations += listed.map { it.conversationId }
+        foreignConversations += asked - ownConversations
+        unresolvedConversations -= ownConversations + foreignConversations
+        showPrivateUnread()
     }
 
     fun stopChatBadge() {
@@ -1382,22 +1475,39 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         chatBadgeSocket = null
         chatBadgeSeenIds.clear()
         _chatUnread.value = 0
-        _privateChatUnread.value = emptyMap()
+        unreadOfAll = emptyMap()
+        ownConversations.clear()
+        foreignConversations.clear()
+        unresolvedConversations.clear()
+        showPrivateUnread()
         _conversations.value = emptyList()
         _sectionsWithUnseenActivity.value = emptySet()
+        activityChangedAt.clear()
     }
 
-    /** Bandeja de conversaciones privadas del usuario en la familia activa. */
-    fun loadConversations() {
+    /** Bandeja de conversaciones privadas del usuario en la familia activa. [quiet]: nadie la ha pedido, no se avisa si falla. */
+    fun loadConversations(quiet: Boolean = false) {
         val family = container.sessionStore.familyId ?: return
         val account = account()
+        val asked = unreadOfAll.keys
+        val request = ++conversationsAsked
         viewModelScope.launch {
             val result = runCatching { container.privateChatRepository.listConversations(family) }
             // También la persona: otra de la misma familia vería con quién habla y qué se dicen
             if (!isActive(family) || account() != account) return@launch
             result
-                .onSuccess { _conversations.value = it }
-                .onFailure { _userMessage.emit("No se pudieron cargar las conversaciones") }
+                .onSuccess {
+                    if (request > conversationsShown) { // una anterior puede no traer la que se acaba de abrir
+                        conversationsShown = request
+                        _conversations.value = it
+                    }
+                    conversationsListed(asked, it)
+                }
+                .onFailure {
+                    unresolvedConversations += asked - ownConversations - foreignConversations
+                    showPrivateUnread()
+                    if (!quiet) _userMessage.emit("No se pudieron cargar las conversaciones")
+                }
         }
     }
 
@@ -1418,7 +1528,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Marca una conversacion como leida (limpia su contador) al abrirla, sin conectar el socket todavia. */
     fun markConversationRead(conversationId: String) {
-        _privateChatUnread.update { it - conversationId }
+        unreadOfAll -= conversationId
+        showPrivateUnread()
     }
 
     /** Abre una conversacion: conexion propia y efimera (a diferencia del chat familiar, sin polling de respaldo). */

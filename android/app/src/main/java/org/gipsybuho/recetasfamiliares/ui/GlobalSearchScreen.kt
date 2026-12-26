@@ -65,7 +65,7 @@ internal fun GlobalSearchScreen(
                         recipe.prepMinutes?.let { "$it min" },
                         recipe.difficulty
                     ).joinToString("  ·  "),
-                    leading = { RecipeThumb(coverUrl = recipeCovers[recipe.id], size = 56.dp) },
+                    leading = { RecipeThumb(recipeCovers[recipe.id], size = 56.dp, title = recipe.title) },
                     onClick = { onNavigate(MainTab.RECIPES) }
                 )
             }
@@ -78,7 +78,7 @@ internal fun GlobalSearchScreen(
                     item.quantity?.let { append(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
                     item.unit?.takeIf { it.isNotBlank() }?.let { append(" $it") }
                 }
-                SearchResultRow(title = item.name, meta = qty, onClick = { onNavigate(MainTab.STOCK) })
+                SearchResultRow(title = item.name, meta = qty, onClick = { onNavigate(MainTab.PANTRY) })
             }
         }
 
@@ -89,7 +89,7 @@ internal fun GlobalSearchScreen(
                 SearchResultRow(
                     title = note.title.ifBlank { "Sin título" },
                     meta = if (note.body.length > 80) "$preview…" else preview,
-                    onClick = { onNavigate(MainTab.NOTES) }
+                    onClick = { onNavigate(MainTab.FAMILY) }
                 )
             }
         }

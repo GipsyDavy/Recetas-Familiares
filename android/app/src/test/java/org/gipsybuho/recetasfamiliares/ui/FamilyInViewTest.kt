@@ -408,6 +408,7 @@ class FamilyInViewTest {
 
     @Test
     fun `lo que mandan los sockets abiertos se ve`() = test {
+        coEvery { api.conversations(A) } returns listOf(PrivateConversationDto("c-9", "ana", "Ana", null, null, null))
         viewModel.startChatBadge()
         runCurrent()
         val badge = opened.single()

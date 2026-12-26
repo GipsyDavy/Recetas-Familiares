@@ -84,6 +84,7 @@ internal fun ShoppingAddBar(listId: String, viewModel: RecetasViewModel, onOpenH
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             OutlinedTextField(
+                colors = paperFields(),
                 value = text,
                 onValueChange = { text = it.take(180); query.value = text },
                 label = { Text("Añadir producto") },
@@ -153,7 +154,7 @@ internal fun ShoppingItemDialog(
                 OutlinedTextField(name, { name = it.take(180) }, label = { Text("Nombre") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     OutlinedTextField(
-                        quantity, { quantity = it.take(12); quantityError = false },
+                        quantity, { quantity = it.take(12); quantityError = false }, colors = paperFields(),
                         label = { Text("Cantidad") }, singleLine = true, isError = quantityError,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
@@ -171,7 +172,7 @@ internal fun ShoppingItemDialog(
                     )
                 }
                 OutlinedTextField(
-                    note, { note = it.take(255) }, label = { Text("Observaciones") },
+                    note, { note = it.take(255) }, colors = paperFields(), label = { Text("Observaciones") },
                     placeholder = { Text("Marca, tamaño, «la de oferta»…") }
                 )
             }

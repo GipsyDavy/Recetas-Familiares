@@ -22,6 +22,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoDao
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
@@ -272,6 +273,164 @@ class RecetasViewModelTest {
         ping("""{"section":"NOTE"}""") // un servidor anterior no dice quién fue
         runCurrent()
         assertEquals(setOf("STOCK", "NOTE"), viewModel.sectionsWithUnseenActivity.value)
+    }
+
+    /** Lo que llega o se abre mientras se pregunta al servidor no lo sabe su respuesta. */
+    @Test
+    fun `la respuesta de las novedades no borra lo que llega ni devuelve lo ya abierto`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        val answer = kotlinx.coroutines.CompletableDeferred<org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto>()
+        coEvery { live.members.familyActivity() } coAnswers { answer.await() }
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        viewModel.loadFamilyActivity()
+        runCurrent()
+
+        live.activity("""{"section":"RECIPE","actorUserId":"otra"}""")
+        viewModel.markSectionSeen("NOTE")
+        runCurrent()
+        answer.complete(com.google.gson.Gson().fromJson("""{"recipe":false,"note":true,"stock":true}""", org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto::class.java))
+        advanceUntilIdle()
+
+        assertEquals(setOf("RECIPE", "STOCK"), viewModel.sectionsWithUnseenActivity.value)
+        coVerify(exactly = 1) { live.members.markSectionSeen("NOTE") } // el servidor aún la daba por no vista
+    }
+
+    @Test
+    fun `lo visto en otro dispositivo se apaga al volver a preguntar`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        coEvery { live.members.familyActivity() } returns
+            com.google.gson.Gson().fromJson("{}", org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto::class.java)
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        live.activity("""{"section":"RECIPE","actorUserId":"otra"}""")
+        runCurrent()
+
+        viewModel.loadFamilyActivity()
+        advanceUntilIdle()
+
+        assertEquals(emptySet<String>(), viewModel.sectionsWithUnseenActivity.value)
+    }
+
+    /** El aviso llega a la persona, esté en la familia que esté, y no dice de cuál es la conversación. */
+    @Test
+    fun `los privados de otra familia no cuentan en esta`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        coEvery { live.privates.listConversations(FAMILY_A) } returns listOf(conversation("aqui"))
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+
+        live.inbox("alli")
+        live.inbox("aqui")
+        advanceUntilIdle()
+        live.inbox("alli")
+        live.inbox("aqui")
+        advanceUntilIdle()
+
+        assertEquals(mapOf("aqui" to 2), viewModel.privateChatUnread.value)
+        coVerify(exactly = 2) { live.privates.listConversations(any()) } // las conocidas no se vuelven a preguntar
+    }
+
+    @Test
+    fun `sin saber de quien es un privado se avisa y la lista lo aclara`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        coEvery { live.privates.listConversations(any()) } throws java.io.IOException("sin red")
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        live.inbox("alli")
+        advanceUntilIdle()
+        assertEquals(mapOf("alli" to 1), viewModel.privateChatUnread.value)
+
+        coEvery { live.privates.listConversations(any()) } returns listOf(conversation("aqui"))
+        viewModel.loadConversations()
+        advanceUntilIdle()
+
+        assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
+    }
+
+    @Test
+    fun `mientras se pregunta de quien es un privado no cuenta y una lista anterior no lo adelanta`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        val first = kotlinx.coroutines.CompletableDeferred<List<org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto>>()
+        val second = kotlinx.coroutines.CompletableDeferred<List<org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto>>()
+        val answers = ArrayDeque(listOf(first, second))
+        coEvery { live.privates.listConversations(any()) } coAnswers { answers.removeFirst().await() }
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        viewModel.loadConversations()
+        runCurrent()
+        live.inbox("alli")
+        runCurrent()
+        assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
+
+        first.complete(listOf(conversation("aqui")))
+        runCurrent()
+        assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
+
+        second.complete(listOf(conversation("aqui")))
+        runCurrent()
+        assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
+    }
+
+    @Test
+    fun `una lista de conversaciones pedida antes no quita la que se acaba de abrir`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        val first = kotlinx.coroutines.CompletableDeferred<List<org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto>>()
+        val answers = ArrayDeque(listOf(first, kotlinx.coroutines.CompletableDeferred(listOf(conversation("aqui"), conversation("nueva")))))
+        coEvery { live.privates.listConversations(any()) } coAnswers { answers.removeFirst().await() }
+        val viewModel = buildViewModel()
+        viewModel.loadConversations()
+        viewModel.loadConversations()
+        runCurrent()
+
+        first.complete(listOf(conversation("aqui")))
+        runCurrent()
+
+        assertEquals(listOf("aqui", "nueva"), viewModel.conversations.value.map { it.conversationId })
+    }
+
+    @Test
+    fun `un privado que se aclara tarde no cuenta en la familia siguiente`() = runTest(mainDispatcherRule.dispatcher) {
+        val live = Live()
+        val answer = kotlinx.coroutines.CompletableDeferred<List<org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto>>()
+        coEvery { live.privates.listConversations(any()) } coAnswers { answer.await() }
+        val viewModel = buildViewModel()
+        viewModel.startChatBadge()
+        live.inbox("aqui")
+        runCurrent()
+
+        viewModel.stopChatBadge()
+        viewModel.startChatBadge()
+        answer.complete(listOf(conversation("aqui")))
+        advanceUntilIdle()
+
+        assertEquals(emptyMap<String, Int>(), viewModel.privateChatUnread.value)
+    }
+
+    private fun conversation(id: String) = com.google.gson.Gson().fromJson(
+        """{"conversationId":"$id","otherUserId":"otra","otherUserDisplayName":"Otra"}""",
+        org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto::class.java
+    )
+
+    /** La conexión de avisos, para mandar los que hagan falta. */
+    private inner class Live {
+        val members = mockk<org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository>(relaxed = true)
+        val privates = mockk<org.gipsybuho.recetasfamiliares.data.repository.PrivateChatRepository>(relaxed = true)
+        private val onInbox = io.mockk.slot<(org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateInboxPingDto) -> Unit>()
+        private val onActivity = io.mockk.slot<(org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto) -> Unit>()
+
+        init {
+            val chat = mockk<org.gipsybuho.recetasfamiliares.data.repository.ChatRepository>(relaxed = true)
+            every { container.chatRepository } returns chat
+            every { container.familyMemberRepository } returns members
+            every { container.privateChatRepository } returns privates
+            every { chat.openRealtime(any(), any(), any(), any(), any(), capture(onInbox), any(), capture(onActivity)) } returns mockk(relaxed = true)
+            every { sessionStore.userId } returns "yo"
+        }
+
+        fun activity(json: String) = onActivity.captured(com.google.gson.Gson().fromJson(json, org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto::class.java))
+
+        fun inbox(conversation: String) = onInbox.captured(com.google.gson.Gson().fromJson("""{"conversationId":"$conversation","senderUserId":"otra"}""", org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateInboxPingDto::class.java))
     }
 
     /** El servidor solo deja escribir a quien administra la familia: el rechazo se explica, no se calla. */
@@ -587,6 +746,65 @@ class RecetasViewModelTest {
         coVerify(exactly = 1) { shopping.restoreItem(item) }
         coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
     }
+    /** Desde una receta: va a la última lista sin terminar. */
+    @Test
+    fun `lo que falta de una receta va a la lista abierta`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("vieja", completed = true), shoppingList("l1"), shoppingList("l2")))
+        every { shopping.itemsFor("l1") } returns flowOf(listOf(shoppingItem("i1", "l1", "Pan")))
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+
+        viewModel.addMissingToShopping("Mantequilla", 66.66666, "g")
+        viewModel.addMissingToShopping("pan", 1.0, "ud")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.addItem(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { shopping.addItem("l1", "Mantequilla", 66.667, "g", null) }
+        coVerify(exactly = 0) { shopping.createList(any()) }
+        assertEquals(listOf("Mantequilla, en la lista «Lista l1»", "pan ya está en la lista «Lista l1»"), messages)
+    }
+
+    @Test
+    fun `sin lista abierta se crea una sola aunque se toque dos veces`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        val lists = MutableStateFlow(emptyList<ShoppingListEntity>())
+        every { shopping.shoppingLists } returns lists
+        every { shopping.itemsFor(any()) } returns flowOf(emptyList())
+        coEvery { shopping.createList(any()) } coAnswers { kotlinx.coroutines.delay(50); lists.value = listOf(shoppingList("nueva")); "nueva" }
+        coEvery { shopping.addItem(any(), any(), any(), any(), any()) } returns true
+        val viewModel = buildViewModel()
+
+        viewModel.addMissingToShopping("Harina", null, null)
+        viewModel.addMissingToShopping("Leche", 1.0, "l")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { shopping.createList(any()) }
+        coVerify(exactly = 1) { shopping.addItem("nueva", "Harina", null, null, null) }
+        coVerify(exactly = 1) { shopping.addItem("nueva", "Leche", 1.0, "l", null) }
+    }
+
+    @Test
+    fun `si la familia cambia mientras se mira la lista no se apunta en la otra`() = runTest(mainDispatcherRule.dispatcher) {
+        val shopping = mockk<ShoppingListRepository>(relaxed = true)
+        every { container.shoppingListRepository } returns shopping
+        every { shopping.shoppingLists } returns flowOf(listOf(shoppingList("l1")))
+        every { shopping.itemsFor(any()) } returns kotlinx.coroutines.flow.flow { kotlinx.coroutines.delay(50); emit(emptyList()) }
+        val viewModel = buildViewModel()
+
+        viewModel.addMissingToShopping("Harina", null, null)
+        kotlinx.coroutines.delay(10)
+        every { container.sessionStore.familyId } returns FAMILY_B
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { shopping.addItem(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { shopping.createList(any()) }
+    }
+
     @Test
     fun `una cantidad que no es un numero no se guarda y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
         val shopping = mockk<ShoppingListRepository>(relaxed = true)
@@ -842,6 +1060,9 @@ class RecetasViewModelTest {
             assertEquals(listOf("Aceitunas", "Arroz", "Ajo"), found.map { it.name })
             assertTrue("lo que ya está en la lista no se sugiere", withLeche.isEmpty())
         }
+
+    private fun shoppingList(id: String, completed: Boolean = false) =
+        ShoppingListEntity(id, "f1", "Lista $id", null, null, null, completed, "", "", 1L, false)
 
     private fun shoppingItem(id: String, listId: String, name: String) = ShoppingListItemEntity(
         id, listId, 1, name, null, null, false, null, CREATED_AT, CREATED_AT, 1L, false
