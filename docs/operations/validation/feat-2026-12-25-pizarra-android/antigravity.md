@@ -1,6 +1,6 @@
-Commit: de79490052c1fb1b0ca3d9a58b5fc6e6b8c2b261
-Evidencia-SHA256: 0436a75c8ceca92d7565f2c737289e23aad73c9417aed099734365469f98ac34
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: 5f246b297984db2422d656b56f6771b8d3604bc4
+Evidencia-SHA256: 01f695b8e6a016bf5933fe6bd983e64b85aa6b62a871c26ffb07c53e1c7085f5
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Google Antigravity | Modelo: Gemini 4 Neon | Esfuerzo: xhigh | Nivel: H]**
 
@@ -10,147 +10,81 @@ Veredicto: CAMBIOS_REQUERIDOS
 
 ## Resumen de dictamen
 
-La migración a los cinco apartados y a la Pizarra de Obrador en Android está bien estructurada, es fiel en lo esencial a `DESIGN.md` y resuelve con rigor el aislamiento de los chats, las notificaciones privadas entre familias (`unreadOfAll`/`ownConversations`/`foreignConversations`/`unresolvedConversations`), la protección de snapshots de novedades (`activityClock`) y el cierre de pantallas y diálogos al cambiar de familia. No se ha encontrado ningún camino que filtre datos entre cuentas ni entre familias de terceros.
-
-No obstante, el veredicto es **CAMBIOS_REQUERIDOS** por una **regresión funcional directa (H262, Alta)** —se pierde la posibilidad de borrar la foto de una receta cuando solo tiene una— y por cuatro defectos de severidad **Media** introducidos en este cambio (permisos/carrera en «+ Lista», duplicación de lecturas en TalkBack más botón anidado en checkbox, objetivo táctil de 28 dp en el menú y recortes con letra grande, y contradicciones en `docs/roadmap.md`, `DESIGN.md`, `CONTINUAR.md` y `HANDOFF.md`).
+**Ronda 2 de 3.** Todas las causas que impidieron aprobar en la ronda 1 (H262 a H266, además de R314 a R318) y las mejoras menores H267–H269 y puntos 1–2 de H270 están correctamente resueltas y cubiertas por pruebas y mutaciones. No queda ningún hallazgo bloqueante, alto ni medio que impida aprobar.
 
 ### Qué impide aprobar vs. qué puede ir a una tarea posterior
 
-- **Impide aprobar (ronda 2):**
-  - **H262 (Alta):** imposibilidad de borrar la única foto de una receta (`RecipeDetailScreen.kt:264`).
-  - **H263 (Media):** ofrecer «+ Lista» a miembros sin permiso (`MEMBER`) y carrera en `addMissingToShopping` (`RecipeDetailScreen.kt:248-253`, `RecetasViewModel.kt:930-956`).
-  - **H264 (Media):** duplicación sistemática en TalkBack por `semantics` sin limpiar texto y `TextButton` anidado dentro de `Row.toggleable` (`ChatSheet.kt:349`, `RecipeDetailScreen.kt:450-472` y controles nuevos).
-  - **H265 (Media):** objetivo táctil de 28 dp en el menú (`MenuScreen.kt:177`) y recortes de texto con letra grande en modo cocina y barra superior (`CookingScreen.kt:412,419`, `RecetasApp.kt:538`).
-  - **H266 (Media):** discrepancias factuales en `docs/roadmap.md`, `DESIGN.md`, `CONTINUAR.md` y `HANDOFF.md` (y decisión/documentación sobre la ubicación de Miembros respecto al escritorio).
-- **Puede ir a una tarea posterior (no impide aprobar):**
-  - **H267–H269 (Bajas):** contraste de texto en `outline` (4,01:1 sobre kraft), pequeños desajustes de copy/estilo («porciones»/«stock», botón Eliminar en notas, oro decorativo en `ChalkDrawing`, `paperFields()`), guarda `totalItemsCount > 0` en `ChatSheet.kt`, `remember(activeFamilyId)` en `selectedListId`, y comprobación de `BehindSystemBars` en Android 15+.
-  - **H270 (Media, anterior a esta tarea):** `loadRatings` sin guarda por `recipeId`, `openRecipeId` buscando en `filteredRecipes` y desajuste de tildes/caducados en `filteredRecipes`.
-  - **R311 y R312 en Android:** sí conviene llevarlos a una tarea posterior (ver apartado dedicado más abajo).
+- **Impide aprobar:** Nada (`0` Bloqueantes, `0` Altas, `0` Medias).
+- **Puede ir a una tarea posterior (reservas de severidad Baja y comprobaciones previas a publicar):**
+  - **H271 (Baja, introducido por este cambio):** en `TimerRing` (`CookingScreen.kt:354-368`), `lineHeight` de `displayLarge` y `bodyMedium` sigue en `sp` sin dividir por `fontScale`, desplazando/apretando `"de MM:SS"` en horizontal con letra al doble.
+  - **H272 (Baja, introducido por este cambio):** dos pequeños restos de texto duplicado con TalkBack en `RecipeDetailScreen.kt:233` (valoración media) y `489, 502` (nota de despensa en `IngredientLine`).
+  - **H273 (Baja, introducido por este cambio):** `BehindSystemBars` (`RecipeDetailScreen.kt:154`) solo consulta `SDK_INT < 35`; comprobar en Android 15 real antes de publicar si el APK sigue con `targetSdk < 35`.
+  - **Ya aplazados y bien trazados:** punto 3 de H270 (filtro de despensa sin normalizar tildes ni excluir caducados/cero, anterior), R311 y R312 en escritorio (sprint 5), consultas sin numerar de miembros/presencia/estadísticas/ranking, y residuos declarados (3.1, 3.2, 5, 6.1 y 6.2).
+  - **Comprobación física pendiente antes de sacar versión:** teléfono real, TalkBack, `Hyphens.Auto` con diccionarios de dispositivo y Android 15 o posterior.
 
 ---
 
-## Hallazgos
+## Estado de H262 a H270 (y R314 a R318 en diseño y riesgo)
 
-### H262 — Alta (introducido por este cambio): Imposible eliminar la foto de una receta cuando solo tiene una
-- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt:264-270`, `319-336`, `527-579`
-- **Escenario concreto:** Antes de este cambio (`RecipeScreens.kt`), la tira de miniaturas con `PhotoThumbnail` (cuya pulsación larga abre «Eliminar foto») se mostraba con `if (photos.isNotEmpty())`. En el nuevo `RecipeDetail`, esa sección solo se muestra con `if (photos.size > 1)` (`RecipeDetailScreen.kt:264`), mientras que `Hero` (`319-336`) no tiene acción de borrar y `RecipeMenu` (`527-579`) solo ofrece «Añadir foto». Si una receta tiene una sola foto (p. ej. subida por error), el usuario no puede borrarla nunca; y si tiene dos, tras borrar una queda atrapado con la última.
-- **Propuesta mínima:** Añadir «Eliminar foto» (o gestionar fotos) en `RecipeMenu` cuando `photos.isNotEmpty()` —o mostrar la acción sobre la foto de portada / mantener la sección de fotos visible desde `photos.isNotEmpty()`—, de modo que también sea accesible sin depender de una pulsación larga sin etiqueta semántica.
-
-### H263 — Media (introducido por este cambio): «+ Lista» se ofrece a miembros sin permiso y `addMissingToShopping` tiene ventana de cruce entre familias/cuentas
-- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt:248-253` y `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:930-956`
-- **Escenario concreto:**
-  1. En `ShoppingListScreen` (`RecetasApp.kt:755`), las acciones de escritura en la compra se ocultan cuando `!isAdmin` porque el servidor rechaza con 403 a los `MEMBER`. En `RecipeDetailScreen.kt:248-253`, `onAddToList` se pasa siempre sin comprobar `viewModel.isAdmin`. Si un `MEMBER` pulsa «+ Lista» en un ingrediente, `addMissingToShopping` crea la lista/producto en Room y emite `"Harina, en la lista «Compra del...»"`, el botón cambia a `"En la lista"`, y acto seguido `syncSoon` recibe 403 y avisa de que solo quienes administran pueden cambiar las listas, dejando un dato local que el miembro no puede editar ni quitar en `Compra`.
-  2. En `RecetasViewModel.kt:931-942`, `addMissingToShopping` lee `container.sessionStore.familyId` en vez de recibir `recipe.familyId`, y consulta `repository.shoppingLists.first()` e `itemsFor(open.id).first()` **antes** de comprobar `if (!isActive(familyId))`. Si la familia cambia justo antes de `first()`, puede leer la lista abierta de la otra familia y emitir `"$name ya está en la lista «${open.name}»"` con el nombre de la lista de la otra familia; además no comprueba `open.familyId == familyId` ni `account()`.
-- **Propuesta mínima:** En `RecipeDetail`, observar `isAdmin` y pasar `onAddToList = null` cuando `!canEdit`. En `addMissingToShopping`, recibir `recipeFamilyId`, capturar `account()`, verificar `isActive(recipeFamilyId) && account() == account` antes y después de las lecturas suspendidas, y filtrar `open?.takeIf { it.familyId == recipeFamilyId }`.
-
-### H264 — Media (introducido por este cambio): TalkBack duplica textos en los controles nuevos y `IngredientLine` anida un botón dentro de un checkbox
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt:349`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt:289-291`, `405`, `450-472`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/PizarraPieces.kt:360-368`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/CookingScreen.kt:363`, `381`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainSections.kt:94`, `109`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsScreen.kt:130`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/MenuScreen.kt:163`, `171`
-- **Escenario concreto:**
-  1. En Compose, `semantics { contentDescription = ... }` (con o sin `mergeDescendants = true`) **no sustituye** `SemanticsProperties.Text`, sino que lo acumula. Con TalkBack activado: cada burbuja de `ChatSheet` se anuncia dos veces (`"Luis, 10:15: Hola"` + `"Luis"` + `"Hola"` + `"10:15"`); `AddButton` anuncia `"Nueva receta, Receta"`; el botón de cocinar anuncia `"Cocinar, Cocinar"` (pese al comentario de `RecipeDetailScreen.kt:289`); «+ Lista» anuncia `"Añadir Harina a la lista de la compra, Lista"`; el temporizador anuncia `"Quedan 5 minutos y 0 segundos, 05:00"`; `+ 1 min` anuncia `"Un minuto más, 1 min"`; y lo mismo ocurre en `ServingsStepper`, `ChatCard`, `ConversationCard`, `MyAvatar` y `DayRow`.
-  2. En `RecipeDetailScreen.kt:450-472` (`IngredientLine`), el `TextButton` de «+ Lista» está anidado **dentro** de una `Row` con `.toggleable(..., role = Role.Checkbox)`. A diferencia de `ShoppingItemRow` (`RecetasApp.kt:950-975`), donde checkbox y acciones son hermanos, aquí hay un botón interactivo dentro de otro control interactivo, lo que dificulta el foco y la activación en TalkBack.
-- **Propuesta mínima:** Usar `clearAndSetSemantics { contentDescription = ... }` cuando se sustituye la lectura de un `Text` o contenedor sin acciones hijas (o `contentDescription = null` en el icono cuando el texto ya nombra la acción, como `"Cocinar"`). En `ChatSheet`, no poner `contentDescription` en el `Surface` padre cuando hay `Picture` interactivas dentro (dejar que la columna de texto lleve su semántica limpia y cada foto la suya). En `IngredientLine`, sacar el `TextButton` de «+ Lista» como hermano de la zona `toggleable`, igual que en `ShoppingItemRow`.
-
-### H265 — Media (introducido por este cambio): Objetivo táctil de 28 dp en Menú y recortes de texto con letra grande
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/MenuScreen.kt:162`, `177`, `189`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeBookPieces.kt:118`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/CookingScreen.kt:370`, `412`, `419`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:538`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainSections.kt:74-100`
-- **Escenario concreto:**
-  1. `MenuScreen.kt:177` fuerza `Modifier.size(width = 28.dp, height = 48.dp)` en el `IconButton` de desplegar desayuno y merienda, anulando el mínimo táctil de 48 dp exigido por `DESIGN.md` §4. Además, `MenuScreen.kt:162` baja el alto mínimo a `40.dp` cuando hay más de un plato en la misma comida, y `RecipeBookPieces.kt:118` (`MealRow` en «Hoy») usa `heightIn(min = 40.dp)`.
-  2. Con escala de letra grande del sistema (`1.5x–2.0x`): en `CookingScreen.kt:412,419`, los botones «Anterior» y «Siguiente» (`18.sp`, `maxLines = 1` sin `overflow`, en una fila repartida `1 : 1.35`) se recortan en seco en pantallas de 360 dp o en horizontal; y en `CookingScreen.kt:370`, el texto `"de MM:SS"` sí crece con `fontScale` dentro de un aro fijo de `148.dp` en horizontal. En `RecetasApp.kt:538`, el título de la `TopAppBar` (`30.sp`, `maxLines = 1` sin `TextOverflow.Ellipsis`) compartido con hasta 3 iconos se corta sin elipsis. En `MainSections.kt:74-100`, las dos `ChatCard` en fila dejan ~60 dp para la etiqueta cuando muestran badge, partiendo palabras en vertical.
-- **Propuesta mínima:** Dar `48.dp` mínimos al `IconButton` de `MenuScreen.kt:177`, a los platos en `MenuScreen.kt:162` y a `MealRow` en `RecipeBookPieces.kt:118`. Añadir `overflow = TextOverflow.Ellipsis` (o permitir ajuste de tamaño/2 líneas) en `CookButtons` y el título de `TopAppBar`, acotar `"de MM:SS"` en `TimerRing` igual que el reloj principal para que no salga del aro en horizontal, y apilar o dar aire a las dos `ChatCard` cuando `fontScale >= 1.4f`.
-
-### H266 — Media (introducido por este cambio): Incoherencias entre código, escritorio y documentación (`docs/roadmap.md`, `DESIGN.md`, `CONTINUAR.md`, `HANDOFF.md`) y búsqueda global oculta en Recetas
-- **Ubicación:**
-  - `docs/roadmap.md:44-51`
-  - `DESIGN.md:158`, `236`
-  - `CONTINUAR.md:7579`, `7582`
-  - `HANDOFF.md:13`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:547`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ProfileScreen.kt:452`
-- **Escenario concreto:**
-  1. **Miembros:** `docs/roadmap.md:45` describe los cinco apartados comunes y sitúa *miembros* en **Familia** (como hace el escritorio en PR 62), pero en Android *Miembros* sigue en **Perfil** (`ProfileScreen.kt:452`; `HelpContent.kt:22` y `ConversationsScreen.kt:100` sí reflejan Perfil). Una persona que usa ordenador y móvil buscará Miembros en Familia en Android y no los verá.
-  2. **Alcance del 9.4 en `docs/roadmap.md:50-51`:** afirma `"En Android están hechas todas, chats incluidos, a la espera de revisión"` bajo `Pizarra (7 a 9.4)`, aunque en Android siguen sin pasar a Pizarra `LoginScreen`, `HelpSheet`, `OnboardingScreen`, `ThemePickerDialog` y `GlobalSearchScreen` (como sí delimita `HANDOFF.md:9`); además sigue diciendo que el 8.0a/9.3/entrada del escritorio van juntos en una tarea futura pese a estar ya en `main`.
-  3. **`DESIGN.md`:** la línea 236 dice que el tachado de tiza se usa en *"ingredientes, pasos y compra"*, pero en Android los pasos no se tachan (`RecipeDetailScreen.kt:482-502`). La línea 158 dice *"número para los mensajes y punto para lo demás, en el apartado y en su pestaña"*, pero en la barra inferior de Android el apartado Familia lleva punto (`UnseenDot`), no número.
-  4. **`CONTINUAR.md:7579,7582` y `HANDOFF.md:13`:** dicen que en Android «Inicio desaparece y su sitio lo ocupa «Hoy»», cuando Android nunca tuvo pestaña Inicio (tenía 6 apartados: Recetas, Stock, Lista, Notas, Menú y Perfil); además la entrada nueva de `CONTINUAR.md:7579` está fechada `2026-12-24` debajo de la del `2026-12-25`.
-  5. **Búsqueda global:** `RecetasApp.kt:547` oculta la lupa «Buscar en todo» cuando `tab == MainTab.RECIPES`. Como la app abre siempre en Recetas y el buscador del recetario solo busca recetas, encontrar una nota o un producto desde el arranque exige cambiar primero a otro apartado.
-- **Propuesta mínima:** Corregir las cuatro afirmaciones documentales en `docs/roadmap.md`, `DESIGN.md`, `CONTINUAR.md` y `HANDOFF.md` para que reflejen exactamente el código (incluido si Miembros se queda en Perfil en Android o se mueve a Familia en una tarea posterior). Mantener visible «Buscar en todo» también en Recetas o aclarar en la ayuda/UI que el buscador del recetario es solo de recetas.
-
-### H267 — Baja (introducido en parte por este cambio y parte anterior): Texto con `MaterialTheme.colorScheme.outline` por debajo de 4,5:1 en Pizarra
-- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/StockScreens.kt:159` (texto nuevo `"No hay nada a punto de acabarse"` / `"Sin resultados..."`); anteriores en `NotesScreens.kt:141`, `GlobalSearchScreen.kt:47`, `RecipeScreens.kt:125`
-- **Escenario concreto:** En Pizarra claro, `outline` (`#66553A`) sobre `Kraft` (`#D6BF97`) tiene un contraste de **4,01:1** (en `AppThemeTest.kt:112` solo se exige `>= 3f`, válido para bordes pero insuficiente para texto normal según el estándar 4,5:1 de `DESIGN.md` §2). En Pizarra oscuro sobre panel (`#22302B`), `outline` (`#83958C`) se queda en **4,25:1**.
-- **Propuesta mínima:** Sustituir `MaterialTheme.colorScheme.outline` por `MaterialTheme.colorScheme.onSurfaceVariant` en esos textos, igual que ya hace `RecipeBookScreen.kt:238`.
-
-### H268 — Baja (introducido en parte por este cambio y parte anterior): Detalles de coherencia de textos y estilo Pizarra
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeFormScreen.kt:144` vs. `RecetasViewModel.kt:107`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/NotesScreens.kt:252`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeBookPieces.kt:258,267,278`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:509`, `GlobalSearchScreen.kt:66,75`, `RecetasViewModel.kt:1134,1141,1173` (anteriores, visibles ahora frente al renombrado a Despensa)
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt:497`, `ShoppingEditors.kt:154,161,195`, `RecipeScreens.kt:99`
-- **Escenario concreto:**
-  1. `RecipeFormScreen.kt:144` cambia la etiqueta «Porciones» a «Raciones», pero el error de validación `INVALID_RECIPE_NUMBER` (`RecetasViewModel.kt:107`) sigue diciendo «Las porciones y los minutos deben ser números enteros».
-  2. En `NoteDetail` (`NotesScreens.kt:252`), el botón «Eliminar» no usa `MaterialTheme.colorScheme.error`, a diferencia de `StockDetail` (`StockScreens.kt:282`) y de `DESIGN.md` §7.
-  3. `ChalkDrawing` (`RecipeBookPieces.kt:258,267,278`) pinta adornos en `board.active` (oro de tiza) y trazos en `board.chalk`, contradiciendo «La regla del oro» (`DESIGN.md` §2) y «dibujo en tiza gastada» (§7).
-  4. La búsqueda global (`RecetasApp.kt:509`, `GlobalSearchScreen.kt:75`) y los avisos de `RecetasViewModel.kt:1134-1173` siguen diciendo «Stock» / «Artículo de stock» (y `GlobalSearchScreen.kt:66` imprime `recipe.difficulty` sin traducir, p. ej. `EASY`).
-  5. Algunos campos (`EditDialog` en `ChatSheet.kt:497`, «Nombre»/«Unidad»/«Renombrar» en `ShoppingEditors.kt` y el comentario de `RatingsSection`) no aplican `colors = paperFields()`.
-- **Propuesta mínima:** Alinear esos textos («Raciones», «Despensa», `difficultyLabel`), poner color `error` en `NoteDetail`, pasar `ChalkDrawing` a `board.chalkMuted`/`board.chalk` y unificar `paperFields()`. Puede resolverse en esta ronda o en una tarea M/L posterior.
-
-### H269 — Baja (introducido por este cambio): Guardas defensivas menores y riesgo de márgenes en Android 15+
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt:312`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:756`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt:151`
-- **Escenario concreto:**
-  1. `ChatSheet.kt:312` ejecuta `listState.scrollToItem(info.totalItemsCount - 1)` sin comprobar `info.totalItemsCount > 0`; si alguna vez se dispara con lista vacía, `scrollToItem(-1)` lanza `IllegalArgumentException`.
-  2. `ShoppingListScreen` (`RecetasApp.kt:756`) usa `remember` sin clave `activeFamilyId` en `selectedListId`: si se abre una lista en familia A, se pasa a B y luego se vuelve a A, reabre automáticamente esa lista (distinto a receta, nota y producto).
-  3. `BehindSystemBars.onDispose` (`RecipeDetailScreen.kt:151`) llama a `ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)` para evitar el doble margen en Android 13/14 cuando `setDecorFitsSystemWindows(true)` deja de avisar a Compose. En Android 15+ con edge-to-edge forzado (`targetSdk >= 35`), donde `setDecorFitsSystemWindows(true)` se ignora, despachar `CONSUMED` podría poner el margen superior a 0 y dejar la `TopAppBar` bajo la barra de estado al cerrar una receta.
-- **Propuesta mínima:** Añadir `&& info.totalItemsCount > 0` en `ChatSheet.kt:312`, usar `remember(activeFamilyId)` en `selectedListId`, y anotar como comprobación obligatoria probar `BehindSystemBars` en un emulador Android 15 antes de publicar o subir `targetSdk`.
-
-### H270 — Media (anterior a esta tarea, más visible tras este cambio): Estado residual de valoraciones, navegación desde Menú con filtro de despensa activo y filtro de despensa sin normalizar
-- **Ubicación:**
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:1221-1228` y `RecipeDetailScreen.kt:217-226`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt:657` y `RecipeBookScreen.kt:96-101`
-  - `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt:202-222`
-- **Escenario concreto:**
-  1. `loadRatings(recipeId)` no limpia `_recipeRatings` al cambiar de receta ni comprueba que la respuesta siga correspondiendo a la receta abierta. Con la media visible ahora en la cabecera del detalle (`RecipeDetailScreen.kt:217-226`), abrir una segunda receta sin conexión (o mientras carga) enseña la nota media y comentarios de la receta anterior.
-  2. Pulsar «Ver receta» desde el menú semanal establece `navigateToRecipeId`, que `RecipeList` (`RecipeBookScreen.kt:96-101`) busca en `filteredRecipes` (`RecetasApp.kt:657`), no en `viewModel.recipes`. Si el usuario dejó activo «Con lo que hay en casa», la receta del menú no se abre y queda pendiente hasta que desactive el filtro.
-  3. `filteredRecipes` (`RecetasViewModel.kt:211-217`) compara nombres con `lowercase().trim()` sin normalizar tildes y sin excluir productos caducados o con cantidad `0`, a diferencia de `pantryState` y `useSoon`.
-- **Propuesta mínima:** Aplazable a una tarea posterior (es comportamiento heredado): guardar el `recipeId` activo en `loadRatings`, buscar `openRecipeId` en `viewModel.recipes` y alinear `filteredRecipes` con `ShoppingSuggestions.normalize` y exclusión de caducados/cero.
+| ID | Estado | Verificación en `5f246b2` |
+|---|---|---|
+| **H262 / R317** | **Cerrado** | `RecipeDetailScreen.kt:282` muestra la tira de fotos desde `photos.isNotEmpty()`; `RecipeScreens.kt:58-60` abre el menú de «Eliminar foto» con toque simple además de pulsación larga y añade `contentDescription` accesible. Probado en `RecipeDetailScreenTest.laUnicaFotoSePuedeBorrar` (transición de 2 a 1 foto) y mutación `d4`. |
+| **H263 / R314 / R315** | **Cerrado** | `RecipeDetailScreen.kt:186-189,211,264-270,319,455-457` restringe «+ Lista» a `isAdmin`, bloquea toques y accesibilidad en la receta saliente (`Modifier.unattended()` con `PointerEventPass.Initial` y `clearAndSetSemantics`) y cierra `RecipeMenu` al cambiar de familia. `RecetasViewModel.kt:937-972` recibe `familyId`, fija `account()`, filtra listas por `familyId` y revalida `sameOwner()` y rol vigente tras cada suspensión antes de escribir o emitir mensajes. Probado en `RecetasViewModelTest` y `RecipeDetailScreenTest` (mutaciones `c1`–`c5`, `d1`, `d5`, `d6`, `d8`). |
+| **R316** | **Cerrado** | `RecetasViewModel.kt:1398-1449` separa `activityAnsweredAt` y `openedUntold`: toda respuesta anterior a una ya aplicada se descarta entera, un ping nuevo borra `openedUntold`, y `tellSectionSeen` solo se envía una vez por apertura real sin novedad visible. Verificado en `RecetasViewModelTest` (mutaciones `c6`–`c8`, `a1`–`a4`). |
+| **R318** | **Cerrado** | `RecetasViewModel.kt:147` distingue `pantry = null` (sin cargar) de `emptyList()` (despensa vacía); `RecipeDetailScreen.kt:254-269` permite apuntar con despensa vacía sin ensuciar cada línea con «falta», y oculta el botón mientras no se ha leído. `HelpContent.kt:33` aclarado. Mutaciones `c11`, `d2`, `d3`. |
+| **H264** | **Cerrado** | «+ Lista» sale fuera del checkbox en `IngredientLine` (`RecipeDetailScreen.kt:480-523`), pasando la cantidad a `stateDescription` y silenciando el `Text` exterior; `clearAndSetSemantics` aplicado en `ServingsStepper`, `IngredientLine`, `TimerRing`, `ChalkButton`, `UnreadBadge`, `MyAvatar`, `DayRow` y `MealRow`; en `ChatSheet.kt:384-390,424-432` el autor queda oculto a accesibilidad, el mensaje se lee una sola vez y cada foto tiene `contentDescription` propia (también cargando o con error). Nota: `SpokenOnceTest.losBotonesDeAnadir` confirma que `ExtendedFloatingActionButton` en Material 3 ya limpia internamente la semántica del `text`, por lo que `AddButton` y «Cocinar» no duplicaban. Quedan solo dos detalles mínimos (H272). |
+| **H265** | **Cerrado (con H271 Baja)** | 48 dp en la flecha y platos del menú (`MenuScreen.kt:183,204`, alineando cabeceras y desplegables a `end = 54.dp`) y en `MealRow` (`RecipeBookPieces.kt:122`); `CookButtons` usa `TextAutoSize.StepBased` (probado a `2f` en `w320dp`); `TopAppBar` lleva `TextOverflow.Ellipsis` (`RecetasApp.kt:542`); las `ChatCard` se apilan desde `fontScale >= 1.4f` (`MainSections.kt:83`); `Hyphens.Auto` en platos e ingredientes. En `TimerRing` falta escalar `lineHeight` (H271). |
+| **H266** | **Cerrado** | «Buscar en todo» visible en los cinco apartados (`RecetasApp.kt:549-557`, mutación `e8`); `docs/roadmap.md:44-50`, `DESIGN.md:118,172,185,236`, `CONTINUAR.md:7579-7588` y `HANDOFF.md:9-24` reflejan el código real (incluida la ubicación de Miembros en Perfil en Android, las pantallas 9.4 pendientes, el badge de Android, el tachado y la fecha cronológica). |
+| **H267** | **Cerrado** | `StockScreens.kt:158`, `NotesScreens.kt:142`, `GlobalSearchScreen.kt:50` y `RecipeScreens.kt:129` pasan de `outline` a `onSurfaceVariant` (>= 4,5:1 en los 17 temas). |
+| **H268** | **Cerrado** | Alineados «Raciones» (`RecetasViewModel.kt:107`, `RecipeInput.kt:40`, `RecipeScreens.kt:157`), «Despensa» (`RecetasApp.kt:513`, `GlobalSearchScreen.kt:75`, `RecetasViewModel.kt:1132,1139,1178`), `difficultyLabel` (`GlobalSearchScreen.kt:66`, `RecipeScreens.kt:160`), color `error` en «Eliminar» de notas (`NotesScreens.kt:256`) y `paperFields()` (`ChatSheet.kt:530`, `ShoppingEditors.kt:154,162,201`, `RecipeScreens.kt:102`). La decisión de mantener el toque de oro en `ChalkDrawing` (fiel a la maqueta y al escritorio) queda bien documentada como única excepción en `DESIGN.md:118,185`. |
+| **H269** | **Cerrado (con H273 Baja)** | Guarda `info.totalItemsCount > 0` (`ChatSheet.kt:320`), `remember(activeFamilyId)` en `selectedListId` (`RecetasApp.kt:759`) y guarda `SDK_INT < VANILLA_ICE_CREAM` en `BehindSystemBars` (`RecipeDetailScreen.kt:154`; ver reserva H273). |
+| **H270** | **Cerrado (1–2) y bien aplazado (3)** | Punto 1: `loadRatings` limpia al cambiar de receta y valida `isActive(familyId) && ratedRecipeId == recipeId` (`RecetasViewModel.kt:1223-1236`, mutaciones `c9`–`c10`). Punto 2: `RecipeBookScreen.kt:97-102` busca `openRecipeId` en `recipes + allRecipes`. Punto 3 (filtro de despensa sin tildes ni exclusión de caducados/cero, anterior) queda bien aplazado en `HANDOFF.md:23`. |
 
 ---
 
-## Respuesta sobre cada punto del ámbito
+## Hallazgos (ronda 2)
 
-1. **¿La familia encuentra todo lo que había con cinco apartados?** Casi todo, con tres reservas: (a) **se perdió el borrado de la única foto de una receta** (H262); (b) **Miembros** sigue en Perfil en Android mientras en el escritorio y en `docs/roadmap.md` está en Familia (H266); (c) «Buscar en todo» desaparece en la pestaña Recetas, que es la pantalla de arranque (H266).
-2. **¿Los textos se entienden?** Sí: son claros, cercanos y sin jerga técnica (las fechas en palabras, «Avisar cuando queden», el menú semanal y los chats ganan mucho), con pequeños restos por alinear («porciones» en el error del formulario y «stock» en búsqueda global y avisos de `RecetasViewModel`, H268).
-3. **¿Siguen `DESIGN.md` y son coherentes con el escritorio?** Muy buen nivel general en paleta, tipografía, 17 temas (`withOwnPaper()`), `paperCard`, `FramedBoard`, `chalkWriting`, `FilterTag`/`FactTag`, chats y modo cocina. Las desviaciones concretas respecto a `DESIGN.md` y el escritorio están en H265 (28 dp), H266 (Miembros, tachado de pasos, badge de Familia, pantallas 9.4 aún pendientes), H267 (`outline` en texto) y H268 (`ChalkDrawing` y botón Eliminar en notas).
-4. **¿Lector de pantalla, letra grande, claro y oscuro?** En claro y oscuro (17 temas) el contraste base está bien verificado por `AppThemeTest`, salvo los textos en `outline` (H267). Con TalkBack y con letra grande hay problemas concretos que conviene corregir antes de publicar (H264 y H265).
-5. **¿Queda algún camino por el que se vea, cuente o use algo de otra cuenta o familia?** No hay fuga de datos entre cuentas ni familias de terceros. El manejo de `unreadOfAll`/`ownConversations`/`foreignConversations`/`unresolvedConversations`, `activityClock`, `OpenFamilyChat`/`OpenPrivateChat`, `account()` y `remember(activeFamilyId)` cierra las vías principales. Los únicos flecos encontrados son la ventana estrecha en `addMissingToShopping` (H263) y el detalle menor de `selectedListId` (H269).
-6. **Opinión sobre R311 y R312 en Android (para tarea posterior):** **Sí, debe ir a una tarea posterior** (no bloquea esta revisión porque el mecanismo de novedades es anterior a ella):
-   - **Equivalente a R312:** en Android, al recibir un aviso en vivo (`onActivityPing`), Room todavía no tiene el dato remoto hasta que se sincroniza; pulsar el apartado apaga el punto y avisa al servidor (`markSectionSeen`) aunque el usuario aún no haya descargado ni visto el cambio (o aunque esté offline y `tellSectionSeen` falle en silencio). Además, `loadFamilyActivity()` solo se llama al abrir Perfil o al cambiar de familia (`ProfileScreen.kt:357`, `RecetasViewModel.kt:471`), no al arrancar la app (`RecetasApp.kt:150-156`) ni en `refresh()`, por lo que novedades hechas con la app cerrada no aparecen hasta entrar en Perfil.
-   - **Equivalente a R311:** `loadConversations()` y `loadFamilyActivity()` ya están protegidas contra respuestas fuera de orden en esta tarea, pero `loadRatings()` (H270), `loadFamilyMembers()`, `loadPresence()`, `loadFamilyStats()` y `loadUserRecipeRankings()` siguen sin numerar consultas dentro de la misma familia.
+### H271 — Baja (introducido por este cambio): `TimerRing` fija `fontSize` sin escalar `lineHeight`, desbordando el aro en horizontal con letra grande
+- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/CookingScreen.kt:354-368` (en relación con `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/theme/AppTheme.kt:641,651`).
+- **Escenario concreto:** En `AppTypography`, `displayLarge` declara `lineHeight = 64.sp` y `bodyMedium` declara `lineHeight = 20.sp`. En `TimerRing`, ambos `Text` dividen `fontSize` por `LocalConfiguration.current.fontScale` para no crecer fuera del aro, pero heredan el `lineHeight` original en `sp`, que sí se multiplica por `fontScale`. Con escala `2.0x`, el reloj ocupa `128 dp` de alto de línea y `"de MM:SS"` `40 dp` (`168 dp` en total) dentro de un aro horizontal de `148.dp` (~`130 dp` útiles dentro del trazo), empujando `"de MM:SS"` contra el arco inferior o recortándolo.
+- **Propuesta mínima:** Aplazable a una tarea posterior. Escalar también `lineHeight` dividiendo por `LocalConfiguration.current.fontScale` (o fijar `lineHeight = TextUnit.Unspecified`) en los dos `Text` de `TimerRing`.
+
+### H272 — Baja (introducido por este cambio): Dos restos menores de lectura repetida en `RecipeDetailScreen.kt`
+- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt:232-238` y `487-490, 501-503`.
+- **Escenario concreto:**
+  1. En la cabecera del detalle (`233`), la fila de valoración media sigue usando `Modifier.semantics(mergeDescendants = true) { contentDescription = "Valoración media: $label de 5" }` envolviendo `Text(label)`, por lo que TalkBack anuncia el número dos veces (`"Valoración media: 4,5 de 5, 4,5"`).
+  2. En `IngredientLine` (`489, 502`), cuando un ingrediente tiene estado `missing` (`falta`, `queda poco` o `caducado`), el texto del ingrediente ya concatena `" · ${pantry.note}"` y `stateDescription` vuelve a incluir `pantry?.note`, haciendo que el lector de pantalla repita ese estado en la misma casilla.
+- **Propuesta mínima:** Aplazable a una tarea posterior. Cambiar a `clearAndSetSemantics` en la fila de valoración media (`233`) y omitir `pantry?.note` de `stateDescription` (`489`) cuando `missing` ya lo añade al texto visible.
+
+### H273 — Baja (introducido por este cambio): La guarda `SDK_INT < 35` de `BehindSystemBars` asume `targetSdk >= 35` en Android 15
+- **Ubicación:** `android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt:153-158`.
+- **Escenario concreto:** Android 15 solo obliga al modo borde a borde a aplicaciones con `targetSdk >= 35`. Si el APK se compila con `targetSdk <= 34` (archivo de build fuera del paquete de esta revisión) y se ejecuta en un móvil con Android 15, la ventana arranca con `decorFitsSystemWindows = true`; al abrir una receta `BehindSystemBars` lo cambia a `false`, y al cerrarla `onDispose` omite restaurarlo a `true` por ser `SDK_INT >= 35`. El resto de la sesión quedaría en borde a borde; en pantallas de formulario sin `imePadding()` (recetas, despensa, notas) el teclado podría dejar de desplazar los botones inferiores.
+- **Propuesta mínima:** Aplazable a la verificación obligatoria en Android 15 antes de publicar o subir `targetSdk`: probar en Android 15 abrir/cerrar una receta y abrir el teclado en los formularios; si `targetSdk < 35`, comprobar también `view.context.applicationInfo.targetSdkVersion < Build.VERSION_CODES.VANILLA_ICE_CREAM` (o migrar a borde a borde uniforme en toda la app).
+
+---
+
+## Respuesta sobre el ámbito
+
+- **Claridad y uso con lector de pantalla y letra grande:** Los textos corregidos son naturales, coherentes con «Raciones» y «Despensa» y sin jerga técnica. La accesibilidad con lector de pantalla y la respuesta a letra grande mejoran de forma sustancial (controles de 48 dp, botón «+ Lista» separado de la casilla, mensajes y fotos del chat separados y nombrados, fichas de chat apiladas desde `1.4x`, botones de cocina auto-ajustables). Queda únicamente el ajuste menor de `lineHeight` en `TimerRing` (H271) y los dos ecos de TalkBack (H272), además de comprobar en dispositivo real `Hyphens.Auto`, TalkBack y Android 15+.
+- **Alineación con `DESIGN.md`:** Verificada a nivel de código fuente y tokens (`AppTheme.kt`, `Pizarra.kt`, `PizarraPieces.kt` y pantallas cambiadas); no se han podido inspeccionar visualmente las imágenes de `capturas/` por la limitación indicada abajo.
+- **Coherencia documental (`CONTINUAR.md`, `DESIGN.md`, `docs/roadmap.md`, `HANDOFF.md`):** Los cuatro documentos coinciden con lo que hace el código en `5f246b2`, distinguen con claridad lo hecho de lo aplazado y reflejan honestamente los resultados y los límites de validación.
 
 ---
 
 ## Validación
 
 ### Ejecutada en esta revisión (solo lectura)
-- Revisión íntegra del rango `53ca3d38ce47b29bc0dfa81e16266009eaad34ab..de79490052c1fb1b0ca3d9a58b5fc6e6b8c2b261` en `diff-tarea.patch` (10.336 líneas).
-- Lectura completa de todos los archivos fuente y pruebas listados en `fuentes/` (`CONTINUAR.md`, `DESIGN.md`, `HANDOFF.md`, `roadmap.md`, `HelpContent.kt`, `ChatScreen.kt`, `ChatSheet.kt`, `ConversationsScreen.kt`, `CookingScreen.kt`, `GlobalSearchScreen.kt`, `MainSections.kt`, `MenuScreen.kt`, `NotesScreens.kt`, `PizarraPieces.kt`, `PrivateChatScreen.kt`, `ProfileScreen.kt`, `RecetasApp.kt`, `RecetasViewModel.kt`, `RecipeBook.kt`, `RecipeBookPieces.kt`, `RecipeBookScreen.kt`, `RecipeCovers.kt`, `RecipeDetailScreen.kt`, `RecipeFormScreen.kt`, `RecipeKitchen.kt`, `RecipeScreens.kt`, `SharedComposables.kt`, `ShoppingEditors.kt`, `StockScreens.kt`, `WeekBoard.kt`, `AppTheme.kt`, `Pizarra.kt` y las 12 clases de pruebas de `ui/` y `ui/theme/`).
-- Cotejo de `evidencia.json`, `log.txt`, `tests.txt` (550 pruebas Android, 0 omitidas, 0 fallos) y `scan.txt` (Semgrep 0 hallazgos, TruffleHog 3 falsos positivos conocidos en tests/documentación).
-- Cálculo manual de contraste WCAG para los pares nuevos y `outline` sobre `Kraft` y panel de noche.
+- Revisión completa de `diff-correccion.patch` (1.811 líneas) entre `de79490` (ronda 1) y `5f246b2` (ronda 2), contrastada contra los informes de ronda 1 (`ronda1-antigravity.md`, `ronda1-codex.md`).
+- Lectura íntegra en `fuentes/` de los archivos modificados y su contexto directo: `CONTINUAR.md` (tramo reciente), `DESIGN.md`, `HANDOFF.md`, `roadmap.md`, `HelpContent.kt`, `RecipeInput.kt`, `ChatSheet.kt`, `ChatScreen.kt`, `PrivateChatScreen.kt`, `ConversationsScreen.kt`, `CookingScreen.kt`, `GlobalSearchScreen.kt`, `MainSections.kt`, `MenuScreen.kt`, `NotesScreens.kt`, `PizarraPieces.kt`, `ProfileScreen.kt`, `RecetasApp.kt`, `RecetasViewModel.kt`, `RecipeBook.kt`, `RecipeBookPieces.kt`, `RecipeBookScreen.kt`, `RecipeCovers.kt`, `RecipeDetailScreen.kt`, `RecipeFormScreen.kt`, `RecipeKitchen.kt`, `RecipeScreens.kt`, `SharedComposables.kt`, `ShoppingEditors.kt`, `StockScreens.kt`, `WeekBoard.kt`, `AppTheme.kt`, `Pizarra.kt`, y las suites de pruebas relevantes (`RecipeDetailScreenTest.kt`, `SpokenOnceTest.kt`, `ChatSheetScreenTest.kt`, `ChatSheetTest.kt`, `FamilyChangeScreenTest.kt`, `FamilyInViewTest.kt`, `NewItemFormsRenderTest.kt`, `RecetasViewModelTest.kt`, `RecipeBookTest.kt`, `RecipeKitchenTest.kt`, `ShoppingScreenTest.kt`, `SystemBarsTest.kt`, `WeekBoardTest.kt`, `AppThemeTest.kt`).
+- Cotejo de `log.txt`, `evidencia.json` (`commit: 5f246b297984db2422d656b56f6771b8d3604bc4`), `tests.txt` (recalculado sobre las 50 clases: **578 pruebas, 0 omitidas, 0 fallos, 0 errores**), `scan.txt` (Semgrep 0 hallazgos; TruffleHog 3 falsos positivos conocidos en tests/docs) y `mutaciones/resultados.txt` (46/46 mutaciones detectadas entre las dos pasadas y el refuerzo de `d8`).
+- Revisión estática de aislamiento entre familias/cuentas, autorización de roles y estados asíncronos (sin fugas ni escrituras cruzadas encontradas).
 
 ### No ejecutada
-- Sin ejecución de comandos ni suite de Gradle (revisión en solo lectura por encargo).
-- Sin inspección de los archivos en `capturas/` ni `mutaciones/` (el encargo no enumera sus nombres de archivo y no hay listado de directorios disponible en modo solo lectura sin comandos).
-- Sin prueba en dispositivo físico, con TalkBack real, ni en Android 15 o posterior (tampoco ejecutada por el implementador, declarada en `HANDOFF.md`).
+- **Inspección de `capturas/`:** no se pudieron leer las imágenes dentro de `capturas/` porque en modo solo lectura sin comandos no hay listado de directorios y el encargo no enumera los nombres de archivo dentro de esa carpeta.
+- Sin ejecución de comandos, Gradle, pruebas unitarias, mutaciones ni escaneos de seguridad independientes (encargo en solo lectura).
+- Sin verificación en teléfono físico, con TalkBack real, con diccionarios de `Hyphens.Auto`, ni en Android 15 o posterior (también sin ejecutar por el implementador, declarado en `HANDOFF.md`).
+- Sin ejecución automatizada de `owasp-compliance-checker` ni comprobación del `targetSdk` en `android/app/build.gradle.kts` (fuera de la carpeta del encargo).
+
+No se han modificado archivos, ni realizado commits, ni lanzado subagentes.
+
+> **[Agente: Google Antigravity | Modelo: Gemini 4 Neon | Esfuerzo: xhigh | Nivel: H]**
