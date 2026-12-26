@@ -2,7 +2,9 @@ package org.gipsybuho.recetasfamiliares.ui
 
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +86,21 @@ class SpokenOnceTest {
             compose.onNodeWithText(word, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(word, layouts.single().hasVisualOverflow)
         }
+    }
+
+    /** Lo mismo con el botón del reloj, que partía la palabra: «Empeza / r». */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun conLetraGrandeElBotonDelRelojNoParteLaPalabra() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                Box(Modifier.padding(24.dp)) { TimerRing(StepTimer(300), 196) }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Empezar", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
     }
 
     /** El reloj no crece con la letra del sistema, y el hueco entre sus líneas tampoco: el aro mide siempre lo mismo. */

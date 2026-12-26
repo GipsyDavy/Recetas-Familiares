@@ -386,7 +386,8 @@ internal fun TimerRing(timer: StepTimer, size: Int) {
                         timer.left < timer.total -> "Seguir"
                         else                     -> "Empezar"
                     },
-                    style = type.labelLarge
+                    Modifier.weight(1f, fill = false), autoSize = TextAutoSize.StepBased(8.sp, type.labelLarge.fontSize, 0.5.sp),
+                    style = type.labelLarge, maxLines = 1, softWrap = false
                 )
             }
         }
