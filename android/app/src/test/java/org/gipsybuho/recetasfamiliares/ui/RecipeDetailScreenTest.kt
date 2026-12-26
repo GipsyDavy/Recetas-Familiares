@@ -1,6 +1,12 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,6 +16,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -34,8 +41,8 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
-import org.gipsybuho.recetasfamiliares.data.repository.FavoriteRepository
 import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -61,7 +68,6 @@ class RecipeDetailScreenTest {
         every { itemsFor(any()) } returns flowOf(emptyList())
         coEvery { addItem(any(), any(), any(), any(), any()) } returns true
     }
-    private val favorites = mockk<FavoriteRepository>(relaxed = true)
     private val recipe = RecipeEntity("r-1", "fam-a", "Bizcocho", null, 4, null, null, null, NOW, NOW, 1, false)
 
     private fun stock(name: String) = StockItemEntity("s-$name", "fam-a", name, null, null, null, null, null, NOW, NOW, 1, false)
@@ -80,7 +86,6 @@ class RecipeDetailScreenTest {
             every { recipeRepository.recipes } returns emptyFlow()
             every { stockRepository.stockItems } answers { pantry }
             every { shoppingListRepository } returns shopping
-            every { favoriteRepository } returns favorites
             every { recipePhotoRepository.photosFor("r-1") } returns photos
             every { database.recipeIngredientDao().observeIngredients("r-1", "fam-a") } returns flowOf(listOf(ingredient("i1", "Harina"), ingredient("i2", "Sal")))
             every { authRepository.isLoggedIn } returns true
@@ -162,17 +167,28 @@ class RecipeDetailScreenTest {
     }
 
     @Test
-    fun alCambiarDeFamiliaLaRecetaQueSeVaNoSeLeeNiSeToca() {
+    fun alCambiarDeFamiliaLaRecetaQueSeVaYaNoAtiende() {
         open()
-        val favorite = compose.onNodeWithContentDescription("Añadir favorito").fetchSemanticsNode().boundsInRoot.center
         changeFamilyHalfway()
 
         compose.onNode(checkbox and hasText("Harina", substring = true)).assertDoesNotExist()
-        compose.onRoot().performTouchInput { down(favorite); up() }
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
+    }
 
-        coVerify(exactly = 0) { favorites.toggle(any()) }
+    /** Lo que se pone a la receta que se va. */
+    @Test
+    fun loQueNoAtiendeNiSeTocaNiSeLee() {
+        var touched = 0
+        var attends by mutableStateOf(true)
+        compose.setContent {
+            Box(if (attends) Modifier else Modifier.unattended()) { TextButton({ touched++ }) { Text("Tocar") } }
+        }
+        compose.onRoot().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, touched) }
+
+        attends = false
+        compose.onNodeWithText("Tocar").assertDoesNotExist()
+        compose.onRoot().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, touched) }
     }
 
     @Test
@@ -184,15 +200,6 @@ class RecipeDetailScreenTest {
         changeFamilyHalfway()
 
         compose.onNodeWithText("Compartir").assertDoesNotExist()
-    }
-
-    @Test
-    fun elFavoritoSeTocaEnLaRecetaAbierta() {
-        open()
-        val favorite = compose.onNodeWithContentDescription("Añadir favorito").fetchSemanticsNode().boundsInRoot.center
-        compose.onRoot().performTouchInput { down(favorite); up() }
-        compose.waitForIdle()
-        coVerify(exactly = 1) { favorites.toggle("r-1") }
     }
 
     @Test

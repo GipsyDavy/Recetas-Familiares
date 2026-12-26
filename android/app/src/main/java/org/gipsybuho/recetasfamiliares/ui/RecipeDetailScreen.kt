@@ -452,7 +452,7 @@ private fun Nothing(text: String) = Text(
 )
 
 /** Se ve, pero ni se toca ni la lee el lector de pantalla. */
-private fun Modifier.unattended() = clearAndSetSemantics {}.pointerInput(Unit) {
+internal fun Modifier.unattended() = clearAndSetSemantics {}.pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
