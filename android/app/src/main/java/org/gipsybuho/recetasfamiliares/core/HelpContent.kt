@@ -30,7 +30,7 @@ object HelpContent {
             "Puedes añadir fotos. Se comprimen antes de subirlas para no gastar datos.",
             "El corazón marca favoritas. Sirve para tenerlas a mano, no las cambia de sitio.",
             "Las etiquetas de cartón filtran: puedes combinar varias, como «Fácil» y «Con lo que hay en casa».",
-            "En una receta, cambia las raciones y las cantidades se recalculan. Toca un ingrediente para tacharlo; lo que falta en la despensa se añade a la compra con «+ Lista»."
+            "En una receta, cambia las raciones y las cantidades se recalculan. Toca un ingrediente para tacharlo; si administras la familia, lo que falta en la despensa se añade a la compra con «+ Lista»."
         )),
 
         Section("👨‍🍳", "Modo cocina", listOf(

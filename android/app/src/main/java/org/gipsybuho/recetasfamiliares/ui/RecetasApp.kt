@@ -89,6 +89,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -509,7 +510,7 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Buscar recetas, stock, notas...") },
+                            placeholder = { Text("Buscar en recetas, despensa y notas") },
                             singleLine = true,
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 { IconButton(onClick = { searchQuery = "" }) {
@@ -538,21 +539,20 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
                             },
                             style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.semantics { heading() }
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     actions = {
-                        // El recetario ya tiene su buscador a la vista
-                        if (tab != MainTab.RECIPES) {
-                            TooltipBox(
-                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                                tooltip = { PlainTooltip { Text("Buscar en todo") } },
-                                state = rememberTooltipState()
-                            ) {
-                                IconButton(onClick = { searchActive = true }) {
-                                    Icon(Icons.Filled.Search, contentDescription = "Buscar en todo")
-                                }
+                        // También en Recetas: su buscador solo mira las recetas
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = { PlainTooltip { Text("Buscar en todo") } },
+                            state = rememberTooltipState()
+                        ) {
+                            IconButton(onClick = { searchActive = true }) {
+                                Icon(Icons.Filled.Search, contentDescription = "Buscar en todo")
                             }
                         }
                         TooltipBox(
@@ -755,9 +755,9 @@ internal fun ShoppingListScreen(
     val haptic = LocalHapticFeedback.current
     // El servidor solo deja escribir listas a OWNER y ADMIN: no se ofrece lo que rechazaría
     val canEdit by viewModel.isAdmin.collectAsState()
-    var selectedListId by remember { mutableStateOf<String?>(null) }
-    val selectedList = lists.firstOrNull { it.id == selectedListId }
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
+    var selectedListId by remember(activeFamilyId) { mutableStateOf<String?>(null) }
+    val selectedList = lists.firstOrNull { it.id == selectedListId }
     var renaming by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
     var confirmDelete by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
 

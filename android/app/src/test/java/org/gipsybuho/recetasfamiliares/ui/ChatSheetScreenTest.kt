@@ -4,8 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -66,7 +71,19 @@ class ChatSheetScreenTest {
         lines = listOf(line("1", "luis", "¿Quién trae el pan?"), line("2", "ana", "Yo"), line("3", "ana", null, deleted = true))
         show()
         compose.onAllNodesWithContentDescription("Opciones del mensaje").assertCountEquals(1)
-        compose.onNodeWithText("Mensaje eliminado").assertExists()
+        compose.onNodeWithContentDescription(": Mensaje eliminado", substring = true).assertExists()
+    }
+
+    /** El lector de pantalla dice el mensaje de una vez; la foto va aparte, porque se puede tocar. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun elMensajeSeDiceUnaVezYSuFotoAparte() {
+        lines = listOf(line("1", "luis", "Mira").copy(pictures = listOf(ChatPicture("https://recetas.test/1", null, 100, 100))))
+        show()
+        compose.onNodeWithContentDescription("Luis, ", substring = true).assert(hasContentDescription(": Mira, 1 imagen", substring = true))
+        compose.onNodeWithText("Luis").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        compose.onNodeWithText("Mira").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Imagen compartida por Luis: Mira. Toca para ampliar.").assertHasClickAction()
     }
 
     @Test
@@ -74,8 +91,8 @@ class ChatSheetScreenTest {
     fun elNombreSaleUnaVezPorTurnoYElPropioNunca() {
         lines = listOf(line("1", "luis", "Uno"), line("2", "luis", "Dos"), line("3", "ana", "Tres"), line("4", "luis", "Cuatro"))
         show()
-        compose.onAllNodesWithText("Luis").assertCountEquals(2)
-        compose.onAllNodesWithText("Ana").assertCountEquals(0)
+        compose.onAllNodesWithText("Luis", useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithText("Ana", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -157,8 +174,8 @@ class ChatSheetScreenTest {
         more = true
         lines = List(60) { ChatLine("$it", "luis", "Luis", "Mensaje $it", emptyList(), "2026-12-24T08:00:00Z", false) }
         show()
-        compose.onNodeWithText("Mensaje 59").assertExists()
-        compose.onNodeWithText("Mensaje 0").assertDoesNotExist()
+        compose.onNodeWithContentDescription(": Mensaje 59", substring = true).assertExists()
+        compose.onNodeWithContentDescription(": Mensaje 0", substring = true).assertDoesNotExist()
         val before = done.size
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.waitForIdle()

@@ -7576,11 +7576,11 @@ DESPUES del `204`, en un comando aparte.
 - Si el servidor no es el de siempre, la entrada enseña su dirección: quien entra ve a quién da su contraseña.
 - La validación está en el [relevo](HANDOFF.md). Sin probar con el servidor real ni en el instalador.
 
-## 2026-12-24 - Pizarra en Android: todas las pantallas (8.0b, 8.1 a 8.3, 9.1 a 9.3 y perfil)
+## 2026-12-26 - Pizarra en Android: los cinco apartados (8.0b, 8.1 a 8.3, 9.1 a 9.3 y perfil)
 
 - Nivel H, solo Android. Cinco apartados (Recetas, Planificar, Despensa, Familia y Perfil), «Hoy» y el recetario con fichas, el detalle con tachado, raciones y «+ Lista», el modo
   cocina en pizarra, la semana del menú en pizarra, y despensa, compra, notas, perfil y chats en papel. Lo escrito en las pizarras parece tiza.
-- Inicio y «Salir de la aplicación» desaparecen: «Hoy» sustituye al primero y Android ya cierra solo. La dirección del servidor queda recogida en Ajustes.
+- Antes eran seis apartados: Lista y Menú pasan a Planificar, y Notas a Familia, con los chats. Miembros sigue en Perfil. «Salir de la aplicación» desaparece, porque Android ya cierra solo. La dirección del servidor queda recogida en Ajustes.
 - Los dos chats comparten la misma hoja (`ChatSheet.kt`); antes eran dos copias casi iguales. Fallos anteriores corregidos: al abrir el teclado desaparecía la cabecera, y el diálogo
   de editar seguía abierto si el mensaje se eliminaba desde otro dispositivo. En un chat privado ya no pone «En línea» bajo el nombre, porque no hablaba de esa persona.
 - La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.

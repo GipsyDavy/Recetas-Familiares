@@ -47,7 +47,7 @@ internal fun GlobalSearchScreen(
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 "Sin resultados para \"$query\"",
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(Spacing.xxl)
             )
@@ -63,7 +63,7 @@ internal fun GlobalSearchScreen(
                     title = recipe.title,
                     meta = listOfNotNull(
                         recipe.prepMinutes?.let { "$it min" },
-                        recipe.difficulty
+                        recipe.difficulty?.let(::difficultyLabel)
                     ).joinToString("  ·  "),
                     leading = { RecipeThumb(recipeCovers[recipe.id], size = 56.dp, title = recipe.title) },
                     onClick = { onNavigate(MainTab.RECIPES) }
@@ -72,7 +72,7 @@ internal fun GlobalSearchScreen(
         }
 
         if (filteredStock.isNotEmpty()) {
-            item { SearchSectionHeader("Stock", filteredStock.size) }
+            item { SearchSectionHeader("Despensa", filteredStock.size) }
             items(filteredStock, key = { "s_${it.id}" }) { item ->
                 val qty = buildString {
                     item.quantity?.let { append(it.toBigDecimal().stripTrailingZeros().toPlainString()) }

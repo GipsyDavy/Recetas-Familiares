@@ -10,22 +10,25 @@ Rama `feat/pizarra-android-pantallas`, en el worktree `C:\tmp\w7`, desde `main` 
 [AGENTS.md §1](AGENTS.md). Son el 8.0b, del 8.1 al 9.3 y el perfil de Android en la [hoja de ruta](docs/roadmap.md). Solo Android: fusionarlo no despliega nada ni saca versión.
 La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (PR 62); su relevo completo, en `git show 53ca3d3:HANDOFF.md`.
 
-- **Apartados:** Recetas, Planificar, Despensa, Familia y Perfil (`MainSections.kt`). Inicio desaparece y su sitio lo ocupa «Hoy». «Salir de la aplicación» se quita: Android ya la cierra.
-- **Recetas:** el recetario con fichas y etiquetas (`RecipeBook*.kt`), el detalle con tachado, raciones y «+ Lista» (`RecipeDetailScreen.kt`, `RecipeKitchen.kt`) y el modo cocina en pizarra. «+ Lista» apunta en la última lista sin terminar y no repite lo que ya está.
+- **Apartados:** Recetas, Planificar, Despensa, Familia y Perfil (`MainSections.kt`). Antes eran seis: Lista y Menú pasan a Planificar, y Notas a Familia. Miembros sigue en Perfil, a diferencia del escritorio. «Salir de la aplicación» se quita: Android ya la cierra. «Buscar en todo» está en los cinco.
+- **Recetas:** el recetario con fichas y etiquetas (`RecipeBook*.kt`), el detalle con tachado, raciones y «+ Lista» (`RecipeDetailScreen.kt`, `RecipeKitchen.kt`) y el modo cocina en pizarra. «+ Lista» apunta en la última lista sin terminar y no repite lo que ya está. Solo la ve quien administra la familia, y va con la familia de la receta y la cuenta que tocó: si cambia alguna mientras espera, no se apunta ni se dice nada.
 - **Menú, despensa, compra, notas y perfil:** pizarra o papel como en la maqueta. Las piezas propias están en `PizarraPieces.kt`; lo escrito en una pizarra parece tiza.
 - **Chats:** el familiar y el privado comparten `ChatSheet.kt`. Cada uno conserva su conexión y su carga en el `ViewModel`.
 - **Avisos (la misma regla que en el escritorio):** el aviso de un privado no dice de qué familia es la conversación. Se comprueba con la lista de esta familia; mientras se pregunta no cuenta, y si no se ha podido saber, sí. La respuesta
-  de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto. Una lista de conversaciones pedida antes no pisa a otra posterior.
+  de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto; si ya se ha aplicado otra posterior, no hace nada. Al servidor solo se le dice que algo se ha visto si se ha abierto aquí. Una lista de conversaciones pedida antes no pisa a otra posterior.
 - **Al cambiar de familia:** la receta, el modo cocina, la nota, el producto, la hoja del menú y las preguntas de borrar o renombrar se cierran. Lo que se está escribiendo en un formulario se conserva, porque guarda la familia en la que se empezó.
-- **Validado sobre `de79490`:** suite de Android en verde (550 pruebas), 20 de 20 errores a propósito detectados y escaneo sin bloqueantes. Mirado en el emulador (Android 13) el 24 de diciembre; sin probar en un teléfono real, con TalkBack ni en Android 15 o posterior.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Lo que no cubre:** «atrás» y girar en los formularios (3.1), generar la lista de la compra desde el menú (5) y la nota media en el listado, que la da el servidor receta a receta.
+- **Ronda 1, corregido:** R314 a R318 y H262 a H269. No se ha seguido: quitar el toque de oro de los dibujos de tiza (H268), porque está en la maqueta y en el escritorio; se ha corregido `DESIGN.md`.
+  De H270 están las valoraciones de otra receta y abrir desde el menú con el filtro de la despensa puesto.
+- **Aplazado:** que «Con lo que hay en casa» no tenga en cuenta tildes ni descarte lo caducado (H270, anterior a esta tarea), y los equivalentes de R311 en miembros, presencia, estadísticas y ranking.
 - **Al 6.2:** R295 y R296, del escritorio.
 - **Al sprint 5, que toca el escritorio** (de la ronda 1 de la tarea anterior; ninguna pierde datos guardados ni los cruza entre familias):
   - **R311 (Media):** en Notas y Despensa, una respuesta antigua que llega después de otra más nueva la sustituye, y en Notas puede cerrar la nota abierta. Hay que numerar las consultas, como ya hace Recetas.
   - **R312 (Media):** la novedad se da por vista aunque falle la carga de la lista. Hay que devolver el aviso si la primera carga falla.
   - **R313 (Baja):** falta un recorrido que escriba en la búsqueda y pulse la fila.
   - **H260 y H261 (Bajas):** ya corregidas en `prep/compra-escritorio` (`c3f2420`, `C:\tmp\w5`).
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** validar y pedir la ronda 2.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

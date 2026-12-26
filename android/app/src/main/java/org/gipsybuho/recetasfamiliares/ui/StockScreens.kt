@@ -155,7 +155,7 @@ internal fun StockList(
                                 } else {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Text(if (query.isBlank()) "No hay nada a punto de acabarse" else "Sin resultados para «${query.trim()}»",
-                                            color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.Center)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                     }
                                 }
                             } else {

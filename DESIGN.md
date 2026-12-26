@@ -115,7 +115,7 @@ y `StylesTest` en el escritorio, en los diecisiete temas.
   kraft, se queda en 3,7:1.
 
 ### Reglas con nombre
-- **La regla del oro.** El oro de tiza marca lo activo y nada más. No es un adorno ni un color de botón.
+- **La regla del oro.** El oro de tiza marca lo activo y nada más. No es un adorno ni un color de botón. Única excepción, la de la maqueta: el toque de los dibujos de tiza.
 - **La regla del rojo.** El rojo es para errores y borrados.
 - **La regla del tema.** Ninguna pantalla escribe un color: usa los papeles de `MaterialTheme.colorScheme` y
   `LocalBoardColors` en Android, y las variables `recetas-*` en el escritorio. Hay diecisiete temas y todos tienen que
@@ -169,7 +169,7 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - **Barra lateral (escritorio):** pizarra, con el apartado activo relleno de oro y texto en tinta. Cinco apartados y nada más: arriba la familia (se pulsa para cambiar de una a otra)
   y la búsqueda; abajo, cuándo se sincronizó por última vez.
 - **Pestañas del escritorio:** Planificar y Familia llevan las suyas arriba, en un botón partido. La elegida va en pizarra, no en oro. Se recuerda la última de cada apartado.
-- **Novedades:** número para los mensajes y punto para lo demás, en el apartado y en su pestaña. Sobre el oro del apartado abierto, el punto va en tinta. El lector de pantalla lo dice con palabras.
+- **Novedades:** en el escritorio, número para los mensajes y punto para lo demás, en el apartado y en su pestaña. En Android la barra lleva solo punto, y el número está en cada chat. Sobre el oro del apartado abierto, el punto va en tinta. El lector de pantalla lo dice con palabras.
 - **Entrada:** si el servidor no es el de siempre, su dirección se ve y no se puede esconder.
 
 ### Botones
@@ -182,7 +182,7 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 - La fila elegida de una lista del escritorio va en menta clara (`#A8E0C6`): con el color del kraft no se distinguía del fondo.
 
 ### Recetas sin foto
-- Pizarra con el dibujo en tiza gastada, nunca un fondo de color. Las etiquetas de tiempo, dificultad y raciones, en kraft.
+- Pizarra con el dibujo en tiza y un toque de oro, como en la maqueta; nunca un fondo de color. Las etiquetas de tiempo, dificultad y raciones, en kraft.
 
 ### Campos
 - Fondo propio, borde de roble en el escritorio y foco en verde pizarra o menta.
@@ -233,7 +233,7 @@ En el escritorio están en `Pizarra.java` y `style.css`. En Android, en `Pizarra
   gastado. En Android es `Modifier.chalkWriting()`. Los botones, las etiquetas y los rótulos de la barra de pestañas no lo llevan.
 - **Ficha:** papel con el canto de otras dos hojas debajo (`paperCard` en Android). También en despensa, notas, compra y perfil.
 - **Etiqueta de cartón con ojal:** las que filtran pasan a pizarra al elegirlas (de noche, a menta); las de datos no se tocan.
-- **Tachado:** raya de tiza de izquierda a derecha en 240 ms, sin rebote, en ingredientes, pasos y compra.
+- **Tachado:** raya de tiza de izquierda a derecha en 240 ms, sin rebote, en ingredientes y compra; en el escritorio, también en los pasos.
 - **Chats (Android):** los dos comparten `ChatSheet.kt`. Lo de los demás en papel, lo propio en pizarra, un rótulo por día y el nombre una vez por turno. Las iniciales van en un
   redondel de pizarra (`Face`), también en Miembros. Lo que aún está vacío se dice en una pizarra (`BoardNote`).
 - **Textos:** cantidades como se dicen («1½ kg», «½») y fechas en palabras («Caduca mañana», «hoy»).

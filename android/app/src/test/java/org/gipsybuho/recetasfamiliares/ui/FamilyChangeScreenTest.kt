@@ -7,8 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -242,9 +246,24 @@ class FamilyChangeScreenTest {
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
         compose.onNodeWithText("Planificar").performClick()
-        compose.onNodeWithText("Cocido de Ana").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Cocido de Ana", substring = true).performScrollTo().performClick()
 
         assertGoneInFamilyB("Quitar del menú")
+    }
+
+    @Test
+    fun enElMenuTodoSePuedeTocarConElDedo() {
+        val today = java.time.LocalDate.now().toString()
+        val names = listOf("Cocido", "Ensalada")
+        val dishes = names.map { MenuItemEntity("m-$it", "fam-a", null, it, today, "LUNCH", null, NOW, NOW, 1, false) }
+        every { container.database.menuItemDao().observeMenuItems("fam-a") } returns flowOf(dishes)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Planificar").performClick()
+
+        for (name in names) compose.onNodeWithContentDescription(name, substring = true).performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onAllNodesWithContentDescription("desayuno y merienda", substring = true)[0].performScrollTo()
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -305,6 +324,15 @@ class FamilyChangeScreenTest {
 
         compose.mainClock.advanceTimeBy(15_000)
         compose.onNodeWithText(update).assertExists()
+    }
+
+    /** El buscador del recetario solo mira las recetas, y la aplicación se abre ahí. */
+    @Test
+    fun desdeRecetasTambienSeBuscaEnTodo() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.onNodeWithText("Buscar en recetas, despensa y notas").assertExists()
     }
 
     /** Android puede cerrar la aplicación mientras se elige la foto: al volver hay que seguir en Perfil, que es quien la recibe. */

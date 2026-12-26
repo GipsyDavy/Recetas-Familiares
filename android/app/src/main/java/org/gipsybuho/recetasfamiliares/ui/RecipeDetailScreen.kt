@@ -4,6 +4,7 @@ package org.gipsybuho.recetasfamiliares.ui
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -91,11 +92,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -103,6 +107,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -145,9 +150,12 @@ internal fun BehindSystemBars(darkIcons: Boolean) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.Transparent.toArgb()
         onDispose {
-            WindowCompat.setDecorFitsSystemWindows(window, true)
-            // Desde aquí Android se queda los márgenes y ya no avisa: sin esto, Compose seguiría sumando los últimos
-            ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
+            // Desde Android 15 el contenido llega siempre hasta los bordes: no hay nada que devolver
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                WindowCompat.setDecorFitsSystemWindows(window, true)
+                // Aquí Android se queda los márgenes y ya no avisa: sin esto, Compose seguiría sumando los últimos
+                ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
+            }
             controller.isAppearanceLightStatusBars = lightStatus
             window.statusBarColor = status
         }
@@ -174,7 +182,11 @@ internal fun RecipeDetail(
     val steps by viewModel.stepsFor(recipe.id).collectAsState(initial = emptyList())
     val photos by viewModel.photosFor(recipe.id).collectAsState(initial = emptyList())
     val ratings by viewModel.recipeRatings.collectAsState()
-    val stock by viewModel.stockItems.collectAsState()
+    val stock by viewModel.pantry.collectAsState()
+    val canShop by viewModel.isAdmin.collectAsState()
+    val activeFamilyId by viewModel.activeFamilyId.collectAsState()
+    // Al cambiar de familia la receta tarda un instante en irse: mientras, ya no atiende
+    val here = recipe.familyId == activeFamilyId
     val openListNames by viewModel.openListNames.collectAsState()
     var showMenu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -196,7 +208,7 @@ internal fun RecipeDetail(
     val pastPhoto by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 220.dp.toPx() } } }
     BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
 
-    Box(modifier.fillMaxSize().background(paper)) {
+    Box(modifier.fillMaxSize().background(paper).then(if (here) Modifier else Modifier.unattended())) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 116.dp)) {
             item(key = "portada") {
                 Box {
@@ -239,8 +251,8 @@ internal fun RecipeDetail(
                     }
                 }
             }
-            val pantry = if (stock.isEmpty()) emptyMap() else ingredients.associate {
-                it.id to pantryState(it.name, preparation.quantityOf(it), it.unit, stock, today)
+            val pantry = stock.orEmpty().let { atHome ->
+                if (atHome.isEmpty()) emptyMap() else ingredients.associate { it.id to pantryState(it.name, preparation.quantityOf(it), it.unit, atHome, today) }
             }
             item(key = "ingredientes") {
                 val atHome = pantry.values.count { it == PantryState.HOME || it == PantryState.LOW }
@@ -248,10 +260,14 @@ internal fun RecipeDetail(
                 if (ingredients.isEmpty()) Nothing("Esta receta aún no tiene ingredientes")
             }
             items(ingredients, key = { "i" + it.id }) { ingredient ->
+                // Con la despensa vacía también se puede apuntar; sin cargar, aún no se sabe qué falta
+                val offered = here && canShop && stock != null && pantry[ingredient.id] != PantryState.HOME
                 IngredientLine(
                     ingredient, preparation, pantry[ingredient.id],
                     listed = ShoppingSuggestions.normalize(ingredient.name) in openListNames,
-                    onAddToList = { viewModel.addMissingToShopping(ingredient.name, preparation.quantityOf(ingredient), ingredient.unit) },
+                    onAddToList = if (!offered) null else {
+                        { viewModel.addMissingToShopping(recipe.familyId, ingredient.name, preparation.quantityOf(ingredient), ingredient.unit) }
+                    },
                     modifier = Modifier.padding(horizontal = SheetPadding)
                 )
             }
@@ -262,7 +278,8 @@ internal fun RecipeDetail(
                 if (steps.isEmpty()) Nothing("Esta receta aún no tiene pasos")
             }
             items(steps, key = { "p" + it.id }) { StepLine(it) }
-            if (photos.size > 1) {
+            // También con una sola: aquí es donde se borra
+            if (photos.isNotEmpty()) {
                 item(key = "fotos") {
                     Section("Fotos", "${photos.size}")
                     LazyRow(contentPadding = PaddingValues(horizontal = SheetPadding, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -299,7 +316,7 @@ internal fun RecipeDetail(
             )
         }
     }
-    if (showMenu) {
+    if (showMenu && here) {
         RecipeMenu(
             recipe, ingredients, steps, viewModel, context,
             onAddPhoto = { photoPicker.launch("image/*") },
@@ -411,7 +428,7 @@ private fun ServingsStepper(preparation: Preparation) {
         step(Icons.Filled.Remove, "Una ración menos", servings - 1)
         AnimatedContent(servings, label = "servings") {
             Text(
-                "$it", Modifier.widthIn(min = 34.dp).semantics { contentDescription = if (it == 1) "1 ración" else "$it raciones" },
+                "$it", Modifier.widthIn(min = 34.dp).clearAndSetSemantics { contentDescription = if (it == 1) "1 ración" else "$it raciones" },
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
@@ -434,6 +451,11 @@ private fun Nothing(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
 )
 
+/** Se ve, pero ni se toca ni la lee el lector de pantalla. */
+private fun Modifier.unattended() = clearAndSetSemantics {}.pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+}
+
 /** Un ingrediente. Al tocarlo se tacha con tiza; el círculo dice si está en casa: continuo sí, discontinuo no. */
 @Composable
 internal fun IngredientLine(
@@ -450,12 +472,21 @@ internal fun IngredientLine(
     val struck by animateFloatAsState(if (ready) 1f else 0f, tween(240), label = "strike")
     val ink by animateColorAsState(if (ready) colors.onSurfaceVariant else colors.onSurface, tween(240), label = "ink")
     val missing = pantry != null && pantry != PantryState.HOME
-    Column(modifier.fillMaxWidth()) {
+    val quantity = quantityLabel(preparation.quantityOf(ingredient), ingredient.unit)
+    @Composable
+    fun amount(modifier: Modifier = Modifier) = Text(
+        quantity, modifier.padding(start = 8.dp), color = ink, style = type.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+    )
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val offer = onAddToList != null && !ready
         Row(
             Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .toggleable(ready, role = Role.Checkbox) { preparation.toggle(ingredient) }
-                .semantics { stateDescription = listOfNotNull(if (ready) "preparado" else "sin preparar", pantry?.note).joinToString(", ") }
+                .semantics {
+                    // Con el botón de por medio, la cantidad queda fuera de la casilla: se dice aquí
+                    stateDescription = listOfNotNull(if (ready) "preparado" else "sin preparar", pantry?.note, quantity.takeIf { offer && it.isNotEmpty() }).joinToString(", ")
+                }
                 .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -473,27 +504,25 @@ internal fun IngredientLine(
                             withStyle(SpanStyle(color = colors.onSurfaceVariant, fontSize = 14.sp)) { append("\n$it") }
                         }
                     },
-                    Modifier.weight(1f), color = ink, style = type.bodyLarge
+                    Modifier.weight(1f), color = ink, style = type.bodyLarge.copy(hyphens = Hyphens.Auto)
                 )
-                if (missing && onAddToList != null && !ready) {
-                    TextButton(
-                        onAddToList, enabled = !listed, contentPadding = PaddingValues(horizontal = 8.dp),
-                        colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.onSurfaceVariant)
-                    ) {
-                        if (listed) Text("En la lista") else {
-                            Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
-                            Text("Lista", Modifier.semantics { contentDescription = "Añadir ${ingredient.name} a la lista de la compra" })
-                        }
-                    }
-                }
-                Text(
-                    quantityLabel(preparation.quantityOf(ingredient), ingredient.unit), Modifier.padding(start = 8.dp),
-                    color = ink, style = type.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
-                )
+                if (!offer) amount()
             }
         }
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+        if (onAddToList != null && !ready) {
+            TextButton(
+                onAddToList, enabled = !listed, contentPadding = PaddingValues(horizontal = 8.dp),
+                colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.onSurfaceVariant)
+            ) {
+                if (listed) Text("En la lista", Modifier.clearAndSetSemantics { contentDescription = "${ingredient.name}, en la lista de la compra" }) else {
+                    Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
+                    Text("Lista", Modifier.clearAndSetSemantics { contentDescription = "Añadir ${ingredient.name} a la lista de la compra" })
+                }
+            }
+            amount(Modifier.clearAndSetSemantics {})
+        }
     }
+    HorizontalDivider(modifier, color = colors.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable

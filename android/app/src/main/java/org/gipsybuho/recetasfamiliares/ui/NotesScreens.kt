@@ -31,6 +31,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -138,7 +139,7 @@ internal fun NotesScreen(
                             } else {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text("Sin resultados para «${query.trim()}»",
-                                        color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.Center)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                 }
                             }
                         } else {
@@ -252,7 +253,7 @@ internal fun NoteDetail(note: FamilyNoteEntity, onBack: () -> Unit, onEdit: () -
                     Spacer(Modifier.width(Spacing.xs))
                     Text("Editar")
                 }
-                OutlinedButton(onClick = onDelete) {
+                OutlinedButton(onClick = onDelete, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(Spacing.xs))
                     Text("Eliminar")

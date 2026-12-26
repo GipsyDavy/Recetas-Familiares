@@ -93,9 +93,11 @@ internal fun RecipeList(
     var cookingMode by remember(activeFamilyId) { mutableStateOf(false) }
     var filters by remember { mutableStateOf(RecipeFilters()) }
 
-    LaunchedEffect(openRecipeId, recipes) {
-        if (openRecipeId != null && recipes.isNotEmpty()) {
-            val found = recipes.find { it.id == openRecipeId }
+    // Desde el menú se abre aunque el filtro de la despensa la esconda
+    val allRecipes by viewModel.recipes.collectAsState()
+    LaunchedEffect(openRecipeId, recipes, allRecipes) {
+        if (openRecipeId != null) {
+            val found = (recipes + allRecipes).find { it.id == openRecipeId }
             if (found != null) { selectedRecipe = found; onRecipeOpened() }
         }
     }

@@ -58,9 +58,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,7 +115,7 @@ internal fun MenuScreen(
             FramedBoard(Modifier.fillMaxWidth()) {
                 val board = LocalBoardColors.current
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp)) {
-                    Row(Modifier.padding(start = 42.dp, end = 34.dp, bottom = 2.dp, top = 2.dp), Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.padding(start = 42.dp, end = 54.dp, bottom = 2.dp, top = 2.dp), Arrangement.spacedBy(6.dp)) {
                         listOf("Comida", "Cena").forEach {
                             Text(it, Modifier.weight(1f), color = board.chalkMuted, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp))
                         }
@@ -172,16 +174,16 @@ private fun DayRow(day: DayMenu, isToday: Boolean, recipes: List<RecipeEntity>, 
         if (list.isEmpty()) {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onEmpty(mealType) }.heightIn(min = 48.dp)
-                    .semantics { contentDescription = "${mealTypeLabel(mealType)} del $longName, sin planificar. Planificar" },
+                    .clearAndSetSemantics { contentDescription = "${mealTypeLabel(mealType)} del $longName, sin planificar. Planificar" },
                 Alignment.CenterStart
             ) { Spacer(Modifier.size(44.dp, 2.dp).drawBehind { dashes(board.chalk.copy(alpha = 0.4f)) }) }
         }
         list.forEach { item ->
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onDish(item) }.heightIn(min = if (list.size > 1) 40.dp else 48.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = "${mealTypeLabel(item.mealType)} del $longName: ${dishTitle(item, recipes)}" },
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onDish(item) }.heightIn(min = 48.dp)
+                    .clearAndSetSemantics { contentDescription = "${mealTypeLabel(item.mealType)} del $longName: ${dishTitle(item, recipes)}" },
                 Alignment.CenterStart
-            ) { Text(dishTitle(item, recipes), style = style) }
+            ) { Text(dishTitle(item, recipes), style = style.copy(hyphens = Hyphens.Auto)) }
         }
     }
 
@@ -193,13 +195,13 @@ private fun DayRow(day: DayMenu, isToday: Boolean, recipes: List<RecipeEntity>, 
             .padding(vertical = if (isToday) 6.dp else 2.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(Modifier.widthIn(min = 36.dp).padding(start = 8.dp).semantics(mergeDescendants = true) { contentDescription = if (isToday) "Hoy, $longName" else longName }) {
+            Column(Modifier.widthIn(min = 36.dp).padding(start = 8.dp).clearAndSetSemantics { contentDescription = if (isToday) "Hoy, $longName" else longName }) {
                 Text("${DAY_LETTERS[day.date.dayOfWeek.value - 1]}", color = dayInk, style = type.titleMedium.copy(fontSize = 17.sp, lineHeight = 18.sp))
                 Text("${day.date.dayOfMonth}", color = if (isToday) board.active else board.chalkMuted, style = type.bodySmall)
             }
             dishes("LUNCH", day.of("LUNCH"), Modifier.weight(1f))
             dishes("DINNER", day.of("DINNER"), Modifier.weight(1f))
-            IconButton({ open = !open }, Modifier.size(width = 28.dp, height = 48.dp)) {
+            IconButton({ open = !open }, Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.ExpandMore,
                     contentDescription = (if (open) "Ocultar" else "Ver") + " desayuno y merienda del $longName" + if (extras.isEmpty()) "" else ", hay algo planificado",
@@ -211,7 +213,7 @@ private fun DayRow(day: DayMenu, isToday: Boolean, recipes: List<RecipeEntity>, 
         }
         if (open) {
             (listOf("BREAKFAST" to day.of("BREAKFAST"), "SNACK" to day.of("SNACK")) + day.others.groupBy { it.mealType }.toList()).forEach { (mealType, list) ->
-                Row(Modifier.padding(start = 42.dp, end = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 42.dp, end = 54.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(mealTypeLabel(mealType), Modifier.widthIn(min = 76.dp).padding(end = 10.dp), softWrap = false, color = board.chalkMuted, style = type.labelLarge.copy(fontSize = 13.sp))
                     dishes(mealType, list, Modifier.weight(1f), small = true)
                 }

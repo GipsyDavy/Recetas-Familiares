@@ -37,7 +37,7 @@ internal fun RecipeInput.problem(): String? = when {
     title.isBlank() -> MISSING_RECIPE_TITLE
     title.length > 180 -> "El título no puede pasar de 180 caracteres."
     (description?.length ?: 0) > 1000 -> "La descripción no puede pasar de 1000 caracteres."
-    servings != null && servings !in 1..100 -> "Las porciones deben estar entre 1 y 100."
+    servings != null && servings !in 1..100 -> "Las raciones deben estar entre 1 y 100."
     listOfNotNull(prepMinutes, cookMinutes).any { it !in 0..MAX_MINUTES } ->
         "Los tiempos de preparación y cocción deben estar entre 0 y $MAX_MINUTES minutos."
     ingredients.any { it.name.isBlank() || it.name.length > 180 } ->

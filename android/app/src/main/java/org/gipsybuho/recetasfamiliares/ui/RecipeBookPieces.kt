@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -118,8 +119,11 @@ private fun MealRow(meal: TodayMeal, board: BoardColors, onOpenRecipe: (String) 
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
             .then(if (action != null) Modifier.clickable(onClick = action) else Modifier)
-            .heightIn(min = 40.dp)
-            .semantics(mergeDescendants = true) { if (meal.title == null) contentDescription = "${meal.label}, sin planificar. Planificar" },
+            .heightIn(min = 48.dp)
+            .then(
+                if (meal.title == null) Modifier.clearAndSetSemantics { contentDescription = "${meal.label}, sin planificar. Planificar" }
+                else Modifier.semantics(mergeDescendants = true) {}
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(meal.label, Modifier.widthIn(min = 70.dp).padding(end = 8.dp), color = tone, style = type.labelLarge)

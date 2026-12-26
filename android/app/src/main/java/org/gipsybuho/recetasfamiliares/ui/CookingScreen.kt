@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -352,7 +353,7 @@ private fun TimerRing(timer: StepTimer, size: Int) {
                 val hours = timer.left >= 6_000
                 Text(
                     if (done) "¡Listo!" else clock(timer.left),
-                    Modifier.semantics { contentDescription = if (done) "Tiempo cumplido" else "Quedan ${timer.left / 60} minutos y ${timer.left % 60} segundos" },
+                    Modifier.clearAndSetSemantics { contentDescription = if (done) "Tiempo cumplido" else "Quedan ${timer.left / 60} minutos y ${timer.left % 60} segundos" },
                     color = if (done) board.active else board.chalk,
                     style = type.displayLarge.copy(
                         fontSize = (size * (if (done) 0.2f else if (hours) 0.22f else 0.27f)).sp / LocalConfiguration.current.fontScale,
@@ -360,7 +361,11 @@ private fun TimerRing(timer: StepTimer, size: Int) {
                     ),
                     maxLines = 1, softWrap = false
                 )
-                Text("de ${clock(timer.total)}", color = board.chalkMuted, style = type.bodyMedium)
+                // Como el reloj: no crece con la letra del sistema, que se saldría del aro
+                Text(
+                    "de ${clock(timer.total)}", color = board.chalkMuted, maxLines = 1, softWrap = false,
+                    style = type.bodyMedium.copy(fontSize = type.bodyMedium.fontSize / LocalConfiguration.current.fontScale)
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -392,7 +397,7 @@ private fun ChalkButton(onClick: () -> Unit, description: String? = null, conten
             .clip(shape)
             .border(1.5.dp, LocalBoardColors.current.chalk.copy(alpha = 0.5f), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { description?.let { contentDescription = it } }
+            .then(if (description == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = description })
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically, content
@@ -418,25 +423,29 @@ private fun NextStep(instruction: String?) {
 }
 
 @Composable
-private fun CookButtons(index: Int, count: Int, onPrevious: () -> Unit, onNext: () -> Unit) {
+internal fun CookButtons(index: Int, count: Int, onPrevious: () -> Unit, onNext: () -> Unit) {
     val board = LocalBoardColors.current
     val style = MaterialTheme.typography.titleMedium.copy(fontFamily = MaterialTheme.typography.labelLarge.fontFamily, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     val shape = RoundedCornerShape(18.dp)
+    // Con la letra grande encoge lo justo para que la palabra quepa entera
+    @Composable
+    fun fitted(text: String, color: Color, modifier: Modifier) =
+        Text(text, modifier, color, TextAutoSize.StepBased(8.sp, style.fontSize, 0.5.sp), style = style, maxLines = 1, softWrap = false)
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
         AnimatedVisibility(index > 0, Modifier.weight(1f)) {
             Row(
-                Modifier.fillMaxWidth().clip(shape).border(2.dp, board.chalk.copy(alpha = 0.75f), shape).clickable(role = Role.Button, onClick = onPrevious).heightIn(min = 64.dp),
+                Modifier.fillMaxWidth().clip(shape).border(2.dp, board.chalk.copy(alpha = 0.75f), shape).clickable(role = Role.Button, onClick = onPrevious).heightIn(min = 64.dp).padding(horizontal = 10.dp),
                 Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, Modifier.size(22.dp))
-                Text("Anterior", style = style, maxLines = 1)
+                fitted("Anterior", board.chalk, Modifier.weight(1f, fill = false))
             }
         }
         Row(
-            Modifier.weight(1.35f).clip(shape).background(board.chalk).clickable(role = Role.Button, onClick = onNext).heightIn(min = 64.dp),
+            Modifier.weight(1.35f).clip(shape).background(board.chalk).clickable(role = Role.Button, onClick = onNext).heightIn(min = 64.dp).padding(horizontal = 10.dp),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
         ) {
-            Text(if (index >= count) "Cerrar" else if (index == count - 1) "Terminar" else "Siguiente", color = board.slate, style = style, maxLines = 1)
+            fitted(if (index >= count) "Cerrar" else if (index == count - 1) "Terminar" else "Siguiente", board.slate, Modifier.weight(1f, fill = false))
             if (index < count - 1) Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.size(22.dp), tint = board.slate)
         }
     }

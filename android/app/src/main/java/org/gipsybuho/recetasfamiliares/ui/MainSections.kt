@@ -34,8 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
@@ -72,32 +73,45 @@ internal fun FamilyScreen(
     notes: @Composable () -> Unit,
 ) {
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs), Arrangement.spacedBy(Spacing.lg)) {
-            ChatCard("Chat familiar", Icons.Outlined.ChatBubbleOutline, chatUnread, onOpenChat, Modifier.weight(1f))
-            ChatCard("Chat privado", Icons.Outlined.Lock, privateUnread, onOpenConversations, Modifier.weight(1f))
+        @Composable
+        fun chats(modifier: Modifier) {
+            ChatCard("Chat familiar", Icons.Outlined.ChatBubbleOutline, chatUnread, onOpenChat, modifier)
+            ChatCard("Chat privado", Icons.Outlined.Lock, privateUnread, onOpenConversations, modifier)
         }
+        val place = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs)
+        // Con la letra grande no caben una al lado de la otra: se partirían las palabras
+        if (LocalDensity.current.fontScale >= 1.4f) Column(place, Arrangement.spacedBy(Spacing.md)) { chats(Modifier.fillMaxWidth()) }
+        else Row(place, Arrangement.spacedBy(Spacing.lg)) { chats(Modifier.weight(1f)) }
         notes()
     }
 }
 
 @Composable
 private fun ChatCard(label: String, icon: ImageVector, unread: Int, onClick: () -> Unit, modifier: Modifier) {
-    val board = LocalBoardColors.current
     Row(
         modifier
             .paperCard()
             .clickable(onClick = onClick)
             .heightIn(min = 60.dp)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .semantics(mergeDescendants = true) {
-                if (unread > 0) contentDescription = "$label, $unread ${if (unread == 1) "mensaje nuevo" else "mensajes nuevos"}"
-            },
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         Arrangement.spacedBy(10.dp),
         Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        if (unread > 0) Badge(containerColor = board.active, contentColor = board.onActive) { Text(if (unread > 99) "99+" else "$unread") }
+        if (unread > 0) UnreadBadge(unread)
+    }
+}
+
+/** Mensajes sin leer. El lector de pantalla dice de qué es el número. */
+@Composable
+internal fun UnreadBadge(unread: Int) {
+    val board = LocalBoardColors.current
+    Badge(containerColor = board.active, contentColor = board.onActive) {
+        Text(
+            if (unread > 99) "99+" else "$unread",
+            Modifier.clearAndSetSemantics { contentDescription = if (unread == 1) "1 mensaje nuevo" else "$unread mensajes nuevos" }
+        )
     }
 }
 
@@ -107,7 +121,7 @@ internal fun MyAvatar(displayName: String?, avatarUrl: String?) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 displayName?.trim()?.firstOrNull()?.uppercase() ?: "?",
-                Modifier.semantics { contentDescription = "Mi perfil" }, style = MaterialTheme.typography.labelLarge
+                Modifier.clearAndSetSemantics { contentDescription = "Mi perfil" }, style = MaterialTheme.typography.labelLarge
             )
             if (!avatarUrl.isNullOrBlank()) {
                 AsyncImage(avatarUrl, contentDescription = null, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)

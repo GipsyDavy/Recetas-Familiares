@@ -151,7 +151,7 @@ internal fun ShoppingItemDialog(
         title = { Text("Producto") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                OutlinedTextField(name, { name = it.take(180) }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(name, { name = it.take(180) }, colors = paperFields(), label = { Text("Nombre") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     OutlinedTextField(
                         quantity, { quantity = it.take(12); quantityError = false }, colors = paperFields(),
@@ -159,7 +159,7 @@ internal fun ShoppingItemDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(unit, { unit = it.take(40) }, label = { Text("Unidad") }, singleLine = true,
+                    OutlinedTextField(unit, { unit = it.take(40) }, colors = paperFields(), label = { Text("Unidad") }, singleLine = true,
                         modifier = Modifier.weight(1f))
                 }
                 // A todo el ancho: bajo «Cantidad», que ocupa media fila, el texto se partiría en varias líneas
@@ -198,7 +198,7 @@ internal fun ShoppingListNameDialog(initialName: String, onDismiss: () -> Unit, 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Renombrar lista") },
-        text = { OutlinedTextField(name, { name = it.take(180) }, label = { Text("Nombre") }, singleLine = true) },
+        text = { OutlinedTextField(name, { name = it.take(180) }, colors = paperFields(), label = { Text("Nombre") }, singleLine = true) },
         confirmButton = { Button(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )

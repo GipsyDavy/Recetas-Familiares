@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,14 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
-import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,17 +116,13 @@ fun ConversationsScreen(
 
 @Composable
 private fun ConversationCard(conversation: PrivateConversationDto, unread: Int, onClick: () -> Unit) {
-    val board = LocalBoardColors.current
     val name = conversation.otherUserDisplayName
     Row(
         Modifier
             .fillMaxWidth()
             .paperCard()
             .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = 10.dp)
-            .semantics(mergeDescendants = true) {
-                if (unread > 0) contentDescription = "$name, $unread ${if (unread == 1) "mensaje nuevo" else "mensajes nuevos"}"
-            },
+            .padding(horizontal = Spacing.lg, vertical = 10.dp),
         Arrangement.spacedBy(Spacing.lg),
         Alignment.CenterVertically
     ) {
@@ -143,6 +136,6 @@ private fun ConversationCard(conversation: PrivateConversationDto, unread: Int, 
                 )
             }
         }
-        if (unread > 0) Badge(containerColor = board.active, contentColor = board.onActive) { Text(if (unread > 99) "99+" else "$unread") }
+        if (unread > 0) UnreadBadge(unread)
     }
 }

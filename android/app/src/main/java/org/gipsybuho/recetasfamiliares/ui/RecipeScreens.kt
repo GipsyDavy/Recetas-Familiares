@@ -55,9 +55,9 @@ internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
     Box {
         AsyncImage(
             model = photo.thumbnailUrl ?: photo.url,
-            contentDescription = photo.caption,
+            contentDescription = listOfNotNull("Foto", photo.caption?.takeIf { it.isNotBlank() }).joinToString(": ") + ". Opciones",
             modifier = Modifier.size(120.dp, 88.dp).clip(MaterialTheme.shapes.medium)
-                .combinedClickable(onClick = {}, onLongClick = { showMenu = true }),
+                .combinedClickable(onClick = { showMenu = true }, onLongClick = { showMenu = true }),
             contentScale = ContentScale.Crop
         )
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
@@ -99,7 +99,7 @@ internal fun RatingsSection(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(if (myRating == null) "Nueva valoración" else "Editar valoración", style = MaterialTheme.typography.titleSmall)
                 StarRow(stars = selectedStars, interactive = true, onSelect = { selectedStars = it })
-                OutlinedTextField(value = commentText, onValueChange = { commentText = it },
+                OutlinedTextField(value = commentText, onValueChange = { commentText = it }, colors = paperFields(),
                     label = { Text("Comentario (opcional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -126,7 +126,7 @@ internal fun RatingsSection(
             }
         }
         if (ratings.isEmpty() && !showForm) {
-            Text("Sé el primero en valorar esta receta", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text("Sé el primero en valorar esta receta", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -154,10 +154,10 @@ internal fun shareRecipe(
     val text = buildString {
         appendLine("🍳 ${recipe.title}")
         val meta = buildList {
-            recipe.servings?.let { add("$it porciones") }
+            recipe.servings?.let { add(if (it == 1) "1 ración" else "$it raciones") }
             val mins = (recipe.prepMinutes ?: 0) + (recipe.cookMinutes ?: 0)
             if (mins > 0) add("$mins min")
-            recipe.difficulty?.let { add(it) }
+            recipe.difficulty?.let { add(difficultyLabel(it)) }
         }
         if (meta.isNotEmpty()) appendLine(meta.joinToString(" · "))
         creatorLabel(recipe)?.let { appendLine("Creada por $it") }

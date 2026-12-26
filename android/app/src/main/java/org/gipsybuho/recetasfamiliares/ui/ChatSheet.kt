@@ -79,8 +79,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -315,7 +317,7 @@ private fun FollowNewest(lines: List<ChatLine>, myUserId: String?, listState: La
         var height = 0
         var atEnd = false
         snapshotFlow { listState.layoutInfo }.collect { info ->
-            if (info.viewportSize.height < height && atEnd) listState.scrollToItem(info.totalItemsCount - 1)
+            if (info.viewportSize.height < height && atEnd && info.totalItemsCount > 0) listState.scrollToItem(info.totalItemsCount - 1)
             else atEnd = !listState.canScrollForward
             height = info.viewportSize.height
         }
@@ -369,7 +371,7 @@ private fun Note(row: ChatRow, onPicture: (ChatPicture) -> Unit, modifier: Modif
     }
     val said = listOfNotNull(text, pictures).ifEmpty { listOf("Mensaje") }.joinToString(", ")
     Surface(
-        modifier.widthIn(max = 300.dp).semantics(mergeDescendants = true) { contentDescription = "$speaker, $time: $said" },
+        modifier.widthIn(max = 300.dp),
         shape = if (mine) RoundedCornerShape(12.dp, 3.dp, 12.dp, 12.dp) else RoundedCornerShape(3.dp, 12.dp, 12.dp, 12.dp),
         color = if (mine) board.slate else if (night) colors.surfaceContainerHigh else colors.surfaceContainerLow,
         contentColor = if (mine) board.chalk else colors.onSurface,
@@ -378,10 +380,13 @@ private fun Note(row: ChatRow, onPicture: (ChatPicture) -> Unit, modifier: Modif
         shadowElevation = if (night) 0.dp else 2.dp
     ) {
         Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), Arrangement.spacedBy(Spacing.xs)) {
-            if (!mine && row.first) Text(line.author, style = type.titleSmall.copy(fontFamily = type.titleLarge.fontFamily, fontSize = 15.sp))
+            // El lector de pantalla lo dice todo de una vez, abajo; cada foto lleva lo suyo y se puede tocar
+            if (!mine && row.first) Text(line.author, Modifier.semantics { hideFromAccessibility() }, style = type.titleSmall.copy(fontFamily = type.titleLarge.fontFamily, fontSize = 15.sp))
             line.pictures.forEach { Picture(it, speaker, text, onClick = { onPicture(it) }) }
-            if (text != null) Text(text, style = type.bodyLarge.copy(fontStyle = if (line.deleted) FontStyle.Italic else null))
-            Text(time, color = if (mine) board.chalkMuted else colors.onSurfaceVariant, style = type.labelSmall)
+            Column(Modifier.clearAndSetSemantics { contentDescription = "$speaker, $time: $said" }, Arrangement.spacedBy(Spacing.xs)) {
+                if (text != null) Text(text, style = type.bodyLarge.copy(fontStyle = if (line.deleted) FontStyle.Italic else null))
+                Text(time, color = if (mine) board.chalkMuted else colors.onSurfaceVariant, style = type.labelSmall)
+            }
         }
     }
 }
@@ -416,14 +421,15 @@ private fun Picture(picture: ChatPicture, speaker: String, caption: String?, onC
     val waiting = LocalContentColor.current.copy(alpha = 0.12f)
     SubcomposeAsyncImage(
         model = picture.thumbnailUrl ?: picture.url,
-        contentDescription = "$base. Toca para ampliar.",
+        contentDescription = null, // va abajo: aquí solo se diría con la foto ya cargada
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .widthIn(max = width.dp)
             .fillMaxWidth()
             .aspectRatio(width / height)
             .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "$base. Toca para ampliar." },
         loading = {
             Box(Modifier.fillMaxSize().background(waiting), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(28.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
@@ -521,6 +527,7 @@ private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, on
                 value = draft,
                 onValueChange = { draft = it.take(maxLength) },
                 supportingText = { Text("${draft.length}/$maxLength") },
+                colors = paperFields(),
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 5
             )

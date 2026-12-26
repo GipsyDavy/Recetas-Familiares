@@ -41,13 +41,13 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 Notas:
 
 - **Los cinco apartados (8.0).** Pedido por el usuario el 2026-12-23: el menú lateral enseñaba demasiadas funciones. *Recetas* («Hoy», que sustituye a Inicio, y el
-  recetario), *Planificar* (menú y compra), *Despensa*, *Familia* (chat familiar, privados, notas y miembros, con un solo aviso de novedades) y *Perfil* (datos, ajustes,
+  recetario), *Planificar* (menú y compra), *Despensa*, *Familia* (chat familiar, privados, notas y, en el escritorio, miembros, con un solo aviso de novedades) y *Perfil* (datos, ajustes,
   ayuda y cerrar sesión). Planificar y Familia llevan pestañas arriba. Sincronizar pasa a una línea abajo que dice cuándo fue la última vez; Salir se quita, porque ya
   cierra la ventana. La búsqueda sigue a la vista y no se pierde ninguna función.
 - **Pizarra (7 a 9.4).** Cada pantalla se compara con su [maqueta](propuestas-interfaz-2026-12-17/README.md) antes de darla por hecha. El 7 deja la paleta, las letras, las barras de navegación y `DESIGN.md`. Cada pieza propia (ficha de receta, etiqueta con ojal, trazo de
   tiza, «Pizarra de hoy») se hace en el primer sprint que la usa; la tabla está en `DESIGN.md` §7. En el escritorio, las versiones anteriores guardaban el tema Bosque
   al arrancar aunque nadie lo eligiera, así que a esas personas no les sale Pizarra sola: desde el 9.4 se les ofrece una vez, al entrar, y si no la quieren
-  conservan el suyo. En Android están hechas todas, chats incluidos, a la espera de revisión. Hecho en el escritorio, a 2026-12-24: 8.1, 8.2, 8.3, 9.1, 9.2 y, del 9.4, perfil, ajustes y ayuda. La entrada y el 9.3 van con el 8.0a, en la misma tarea.
+  conservan el suyo. En el escritorio están hechas todas. En Android, del 8.0b al 9.3 y el perfil; faltan la entrada, la ayuda, la bienvenida, el selector de tema y la búsqueda en todo, y Miembros sigue en Perfil.
 - **Nivel de los cinco apartados y de las pantallas de Android.** Tocan la sesión, la familia y los chats, así que van como H aunque la tabla diga M.
 - **Antes de corregir, reproducir.** El 2026-12-22 se comprobó en el código que siguen abiertos: «atrás» (solo resuelto en la
   compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en
