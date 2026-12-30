@@ -1458,9 +1458,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
-    validated_commit: "6b45a32dea1902079e5ffe7e4465b418512d1202"
-    evidence_sha256: "aae12e418ad411b2a7c8a87f436f4ba7b24d89642ea76d2f6b8d35422c7afb5d"
-    blockers_open: 3
+    validated_commit: "02a04bec226c1e1afc05fc2d3da722332bb128cc"
+    evidence_sha256: "a696f5abafb02b40126be3a946e2362418e584ced142b60751797c84bce6ecfe"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
@@ -1530,15 +1530,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de su ronda 3 de feat-2026-12-26-pizarra-android: con qué sesión sale, se renueva o se rechaza cada petición, y qué pasa si la sesión termina con algo a medias"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "6b45a32dea1902079e5ffe7e4465b418512d1202"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: fidelidad a la maqueta y a DESIGN.md, textos que ve la familia, accesibilidad, letra grande también con el teléfono girado, claro y oscuro, y coherencia de los documentos y del relevo con el código"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "6b45a32dea1902079e5ffe7e4465b418512d1202"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
