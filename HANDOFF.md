@@ -17,7 +17,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
 - **Avisos (la misma regla que en el escritorio):** el aviso de un privado no dice de qué familia es la conversación. Se comprueba con la lista de esta familia; mientras se pregunta no cuenta, y si no se ha podido saber, sí. La respuesta
   de las novedades no borra lo que llega después de pedirla ni devuelve lo que ya se ha abierto; si ya se ha aplicado otra posterior, no hace nada. Al servidor solo se le dice que algo se ha visto si se abre con el aviso a la vista; si la novedad se sabe después, el aviso se enciende y se apaga al volver a entrar. Una lista de conversaciones pedida antes no pisa a otra posterior.
 - **Al cambiar de familia:** la receta, el modo cocina, la nota, el producto, la hoja del menú y las preguntas de borrar o renombrar se cierran. Lo que se está escribiendo en un formulario se conserva, porque guarda la familia en la que se empezó.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `67db824`:** suite oficial de Android, 633 pruebas y 0 fallos; 116 de 116 errores a propósito detectados; Semgrep y TruffleHog sin bloqueantes. Sin probar en un teléfono.
 - **Lo que no cubre:** «atrás» y girar en los formularios (3.1), generar la lista de la compra desde el menú (5) y la nota media en el listado, que la da el servidor receta a receta.
 - **Ronda 1, corregido:** R314 a R318 y H262 a H269. No se ha seguido: quitar el toque de oro de los dibujos de tiza (H268), porque está en la maqueta y en el escritorio; se ha corregido `DESIGN.md`.
   De H270 están las valoraciones de otra receta y abrir desde el menú con el filtro de la despensa puesto.
@@ -67,7 +67,7 @@ La tarea anterior, `feat-2026-12-25-menu-escritorio-completo`, está en `main` (
   - **R343 (Alta):** si la consulta de la familia ya había fallado al tocar «Entrar» otra vez, el primer acceso no notaba que estaba anulado y entraba. Ahora lo comprueba antes de entrar, y uno anulado tampoco dice sus errores.
   - **R344 (Alta):** con tres intentos seguidos, el tercero podía empezar mientras el primero seguía vaciando el teléfono. Ahora van de uno en uno (`oneLogin`), incluido el vaciado.
 - **Al 6.2, también:** R345 (Media, anterior), la respuesta de una foto de receta que llega tras cerrar sesión se escribe en el teléfono ya vaciado; y R346 (Media, anterior), «Foto añadida» o «Imagen del grupo actualizada» pueden salir al ver ya otra familia.
-- **Siguiente paso:** validar y pedir la ronda 3.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): `C:\Users\GipsyDavy\MAVEN\Recetas Familiares\.superpowers\encargos\RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
