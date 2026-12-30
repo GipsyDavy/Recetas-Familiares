@@ -497,6 +497,7 @@ class RequestSessionTest {
     /** Espera a que acaben del todo: mirar antes lo que ha salido no demuestra que no vaya a salir. */
     private fun List<Job>.finish(case: String) = runBlocking {
         assertNotNull("$case: no termina", withTimeoutOrNull(20_000) { joinAll() })
+        withBusyIO { } // el aviso llega justo después, en el mismo hilo: si se pueden ocupar todos, ya ha llegado
     }
 
     /** Con todos los hilos de IO ocupados: lo que pase a IO dentro de [block] no empieza hasta que termina. */
