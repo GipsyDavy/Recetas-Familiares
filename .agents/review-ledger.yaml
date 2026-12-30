@@ -1455,7 +1455,7 @@ tasks:
     name: "Android en Pizarra: lo que prepara una persona no sale con la cuenta de quien entra después; con todo lo de feat-2026-12-26-pizarra-android"
     risk: "H"
     subsystem: "android"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "53ca3d38ce47b29bc0dfa81e16266009eaad34ab"
     validated_commit: "67db824e43cb2ae125e2f4e4ba8e76bf475c86d7"
