@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -251,12 +250,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     val familyMessage: SharedFlow<String> = _familyMessage.asSharedFlow()
 
     private var loginJob: Job? = null
+    private val oneLogin = Mutex()
 
     fun login(email: String, password: String, onError: (String) -> Unit) {
-        val previous = loginJob
+        loginJob?.cancel() // dos toques en «Entrar»: solo vale el último
         loginJob = viewModelScope.launch {
-            previous?.cancelAndJoin() // dos toques en «Entrar»: solo vale el último
-            runCatching {
+            oneLogin.withLock { runCatching { // el anulado puede seguir vaciando el teléfono: hasta que acabe no empieza otro
                 // Un wipe de logout aun en vuelo debe terminar antes de cargar
                 // la sesion nueva: si no, podria borrar datos recien sincronizados.
                 wipeJob?.join()
@@ -270,7 +269,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 _avatarUrl.value = container.sessionStore.avatarUrl
                 _isLoggedIn.value = true
                 refresh()
-            }.onFailure { if (it !is CancellationException) onError(it.message ?: "No se pudo iniciar sesion") }
+            }.onFailure { if (isActive) onError(it.message ?: "No se pudo iniciar sesion") } }
         }
     }
 

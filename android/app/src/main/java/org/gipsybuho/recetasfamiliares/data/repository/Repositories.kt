@@ -446,16 +446,21 @@ class AuthRepository(
         val session = sessionStore.open(
             server, response.accessToken, response.refreshToken, response.user.id, response.user.displayName, response.user.email
         )
-        val role = try {
-            api.families().firstOrNull { it.id == response.family.id }?.role
+        try {
+            val role = try {
+                api.families().firstOrNull { it.id == response.family.id }?.role
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            currentCoroutineContext().ensureActive() // si ya había fallado cuando se anuló, no se nota de otra forma
+            // Mientras se preguntaba puede haber terminado la sesión: sin ella no se ha entrado
+            if (!sessionStore.during(session) { sessionStore.setActiveFamily(response.family.id, role) }) error("La sesión se ha cerrado. Vuelve a entrar.")
         } catch (e: CancellationException) {
             sessionStore.clear(session) // anulado: no quedan sus tokens en el teléfono
             throw e
-        } catch (_: Exception) {
-            null
         }
-        // Mientras se preguntaba puede haber terminado: sin ella no se ha entrado
-        if (!sessionStore.during(session) { sessionStore.setActiveFamily(response.family.id, role) }) error("La sesión se ha cerrado. Vuelve a entrar.")
     }
 
     fun logout() {

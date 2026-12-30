@@ -20,16 +20,24 @@ import io.mockk.mockkStatic
 import io.mockk.spyk
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,6 +46,10 @@ import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.ServerUrlStore
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
+import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthFamilyDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthResponseDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthUserDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.LoginRequestDto
 import org.gipsybuho.recetasfamiliares.data.repository.AuthRepository
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
@@ -368,6 +380,75 @@ class RequestSessionTest {
         assertEquals(emptyList<String>(), errors)
     }
 
+    /** Un fallo que ya había llegado gana a la anulación: sin mirarlo, el acceso anulado seguía hasta entrar. */
+    @Test
+    fun `un acceso anulado no entra aunque su respuesta ya hubiera fallado`() {
+        for (failing in listOf(LOGIN, FAMILIES)) {
+            val scheduler = TestCoroutineScheduler()
+            val late = CompletableDeferred<Nothing>()
+            val api = mockk<RecetasApi>()
+            val tokensAtLogin = mutableListOf<String?>()
+            coEvery { api.login(any()) } coAnswers {
+                tokensAtLogin += store.accessToken
+                if (firstArg<LoginRequestDto>().email != "ana") throw IOException("Luis, sin red")
+                if (failing == LOGIN) late.await() else auth("ana")
+            }
+            coEvery { api.families() } coAnswers { late.await() }
+            withViewModel(signedIn = false, main = StandardTestDispatcher(scheduler), auth = AuthRepository(api, store) { }) { viewModel, _ ->
+                val errors = mutableListOf<String>()
+                viewModel.login("ana", "clave") { errors += it }
+                scheduler.runCurrent()
+                assertEquals(failing, if (failing == LOGIN) null else "ana-1", store.accessToken)
+
+                late.completeExceptionally(IOException("Ana, sin red")) // ha llegado, pero aún no se ha atendido
+                viewModel.login("luis", "clave") { errors += it }
+                scheduler.advanceUntilIdle()
+
+                assertFalse(failing, viewModel.isLoggedIn.value)
+                assertNull(failing, store.accessToken)
+                assertNull(failing, store.familyId)
+                assertEquals("$failing: Luis no pide entrar con los datos de Ana", listOf(null, null), tokensAtLogin)
+                assertEquals("$failing: solo se dice lo del último", listOf("Luis, sin red"), errors)
+            }
+        }
+    }
+
+    /** Anular no detiene un vaciado ya empezado, y borraría lo que descargue quien entre antes de que acabe. */
+    @Test
+    fun `ningun acceso empieza hasta que acaba el vaciado de otro anulado`() {
+        for (last in listOf("ana", "eva")) { // de quién es lo que hay en el teléfono
+            val scheduler = TestCoroutineScheduler()
+            val wiped = CompletableDeferred<Unit>()
+            val api = mockk<RecetasApi>()
+            val steps = mutableListOf<String>()
+            coEvery { api.login(any()) } coAnswers { firstArg<LoginRequestDto>().email.let { steps += "entra $it"; auth(it) } }
+            coEvery { api.families() } returns emptyList()
+            val auth = AuthRepository(api, store) {
+                steps += "vacía"
+                withContext(NonCancellable) { wiped.await() }
+                steps += "vaciado"
+                currentCoroutineContext().ensureActive() // como al volver de Dispatchers.IO, donde lo hace la aplicación
+            }
+            logIn(last)
+            withViewModel(signedIn = false, main = StandardTestDispatcher(scheduler), auth = auth) { viewModel, _ ->
+                viewModel.login("luis", "clave") { }
+                scheduler.runCurrent()
+                repeat(2) { viewModel.login("ana", "clave") { }; scheduler.runCurrent() }
+
+                assertEquals(last, listOf("entra luis", "vacía"), steps)
+                assertNull(last, store.accessToken)
+
+                wiped.complete(Unit)
+                scheduler.advanceUntilIdle()
+
+                val again = if (last == "ana") emptyList() else listOf("vacía", "vaciado")
+                assertEquals(last, listOf("entra luis", "vacía", "vaciado", "entra ana") + again, steps.toList())
+                assertEquals(last, "ana-1", store.accessToken)
+                assertTrue(last, viewModel.isLoggedIn.value)
+            }
+        }
+    }
+
     /** Cerrar la sesión avisa en el acto a la pantalla: antes, al llegar al vaciado, ya no constaba que hubiera nada que vaciar. */
     @Test
     fun `al cambiar de servidor con la sesion abierta se vacia el telefono`() {
@@ -386,12 +467,17 @@ class RequestSessionTest {
     }
 
     /** Un ViewModel con la sesión, los repositorios y la red de verdad, y los avisos que da. */
-    private fun withViewModel(signedIn: Boolean = true, block: (RecetasViewModel, List<String>) -> Unit) {
-        Dispatchers.setMain(Dispatchers.Unconfined)
+    private fun withViewModel(
+        signedIn: Boolean = true,
+        main: CoroutineDispatcher = Dispatchers.Unconfined,
+        auth: AuthRepository? = null,
+        block: (RecetasViewModel, List<String>) -> Unit
+    ) {
+        Dispatchers.setMain(main)
         try {
             store.clear()
             if (signedIn) { logIn("ana"); store.setActiveFamily("f", "ADMIN") }
-            val viewModel = RecetasViewModel(container())
+            val viewModel = RecetasViewModel(container(auth))
             val messages = CopyOnWriteArrayList<String>()
             viewModel.viewModelScope.launch { viewModel.userMessage.collect { messages += it } }
             try { block(viewModel, messages) } finally { viewModel.viewModelScope.cancel() }
@@ -458,7 +544,7 @@ class RequestSessionTest {
         }
     }
 
-    private fun container(): AppContainer {
+    private fun container(auth: AuthRepository? = null): AppContainer {
         val api = Retrofit.Builder().baseUrl(url()).callFactory(calls).addConverterFactory(GsonConverterFactory.create()).build()
             .create(RecetasApi::class.java)
         val chat = spyk(ChatRepository(api, client, store, ::url))
@@ -472,7 +558,7 @@ class RequestSessionTest {
             every { sessionStore } returns store
             every { recipeRepository.recipes } returns emptyFlow()
             every { stockRepository.stockItems } returns emptyFlow()
-            every { authRepository } returns AuthRepository(api, store) { }
+            every { authRepository } returns (auth ?: AuthRepository(api, store) { })
             every { database } returns this@RequestSessionTest.database
             every { serverUrlStore.baseUrl } returns "https://casa.example.test/"
             every { chatRepository } returns chat
@@ -502,6 +588,8 @@ class RequestSessionTest {
     private fun logIn(user: String) {
         store.open("https://casa.example.test/", "$user-1", "r-$user-1", user, user, "$user@example.test")
     }
+
+    private fun auth(user: String) = AuthResponseDto("$user-1", "r-$user-1", AuthUserDto(user, "$user@example.test", user), AuthFamilyDto("f", "F"))
 
     private fun url() = "http://127.0.0.1:${server.localPort}/"
     private fun request() = Request.Builder().url("${url()}datos").build()
