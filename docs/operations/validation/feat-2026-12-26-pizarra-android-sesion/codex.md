@@ -1,377 +1,526 @@
-Commit: 6b45a32dea1902079e5ffe7e4465b418512d1202
-Evidencia-SHA256: aae12e418ad411b2a7c8a87f436f4ba7b24d89642ea76d2f6b8d35422c7afb5d
+Commit: 02a04bec226c1e1afc05fc2d3da722332bb128cc
+Evidencia-SHA256: a696f5abafb02b40126be3a946e2362418e584ced142b60751797c84bce6ecfe
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Ronda 1 de 3.** Revisión independiente del rango completo `53ca3d3..6b45a32`.
+**Tarea:** `feat-2026-12-26-pizarra-android-sesion`  
+**Ronda:** 2 de 3.  
+**Modalidad:** revisión independiente en solo lectura.
 
 ## 1. Dictamen
 
-**R335 queda corregido en su escenario original de envío de imágenes privadas y familiares.** La protección también funciona durante la preparación de una fotografía de receta.
+Las correcciones resuelven los escenarios principales de la ronda anterior. Queda una carrera en la cancelación del acceso que permite publicar una sesión cuyo intento ya se ha cancelado.
 
-Sin embargo, la garantía que se extiende a las cinco rutas todavía presenta una ventana de cambio de identidad en las fotografías de perfil y grupo. Además, el nuevo tratamiento del cambio de servidor permite completar un acceso cuya sesión ya se ha invalidado.
+También queda una ventana en la serialización de tres accesos consecutivos mientras se vacía Room.
 
-| Hallazgo | Severidad | Decisión |
+| Hallazgo anterior | Resultado |
+|---|---|
+| R338 — Captura tardía de sesión en los avatares | Cerrado |
+| R339 — Acceso pendiente al cambiar de servidor | Cerrado en el escenario original. Corrección incompleta ante R343 y R344 |
+| R340 — Descarga manual de imágenes del chat | Aplazable al 6.2 |
+| R341 — Confirmación de fotografía no enviada | Corregido el falso éxito. Queda R346 |
+| R342 — Prueba con espera temporal insuficiente | Cerrado |
+| H280 — Vaciado omitido al cambiar de servidor | Corregido en el escenario original |
+| H281 — Captura tardía de sesión | Cerrado junto con R338 |
+| H282 — Nombre de perfil tardío | Aplazable al 6.2 |
+
+| Hallazgo de esta ronda | Severidad | Decisión |
 |---|---|---|
-| R338. Captura tardía de sesión en las fotos de perfil y grupo | Alta | Impide aprobar |
-| R339. Un acceso pendiente puede publicar una sesión invalidada al cambiar de servidor | Alta | Impide aprobar |
-| R340. La descarga manual de imágenes del chat puede adquirir otra sesión | Media | Aplazable al 6.2 |
-| R341. Una fotografía de receta puede confirmarse sin haberse enviado | Media | Aplazable |
-| R342. La prueba principal admite un falso positivo por tiempo de espera | Media | Corregir junto con R338 |
+| R343. Un acceso cancelado puede terminar publicando su sesión | Alta | Impide aprobar |
+| R344. Un tercer acceso puede saltarse la espera del primer vaciado | Alta | Impide aprobar |
+| R345. Una respuesta de subida tardía puede repoblar Room | Media | Aplazable al 6.2 |
+| R346. Confirmaciones de fotografías en otra familia | Media | Aplazable |
 
-Los escenarios siguientes proceden del recorrido estático del código. No los he reproducido dinámicamente.
-
-Las rutas indicadas son relativas a `android/app/src/main/java/org/gipsybuho/recetasfamiliares/`, salvo las pruebas, que pertenecen a la ruta equivalente de `src/test/java/`.
+Los hallazgos de concurrencia proceden del análisis estático del código y de las garantías de las corrutinas. No los he reproducido dinámicamente.
 
 ## 2. Hallazgos
 
-### R338 — Alta — Las fotos de perfil y grupo capturan la sesión después de cambiar de hilo
+### R343 — Alta — Un acceso cancelado puede terminar publicando su sesión
 
-**Impide aprobar. Mecanismo heredado que la corrección actual deja parcialmente abierto.**
+**Impide aprobar. La nueva cancelación no cubre todos los órdenes de ejecución.**
 
 **Archivos**
 
-- `ui/RecetasViewModel.kt:571-584,713-724,2081-2084`
-- `data/repository/UserRepository.kt:40-47`
-- `data/repository/Repositories.kt:573-581`
-- `data/remote/SessionCallFactory.kt:13-23`
+- `ui/RecetasViewModel.kt:255-274`
+- `data/repository/Repositories.kt:435-458`
+- `data/remote/SessionCallFactory.kt:20-23`
 - `data/remote/AuthInterceptor.kt:16-25`
+- `ui/RecetasApp.kt:261-267`
 
-**Escenario**
+**Escenario concreto**
 
-1. Ana elige una fotografía para su perfil.
-2. `uploadAvatar()` captura correctamente `account()` y programa el trabajo en `Dispatchers.IO`.
-3. La ejecución del bloque de IO queda pendiente. Todavía no se ha entrado en `UserRepository.uploadAvatar()`.
-4. Termina la sesión de Ana y Luis inicia sesión.
-5. Se ejecuta el bloque pendiente.
-6. El repositorio entra en `sessionStore.asOneSession` y captura la sesión de Luis.
-7. La fotografía elegida por Ana se procesa y se envía con el token de Luis.
-8. La comprobación de `account()` del ViewModel descarta la actualización visual, pero la modificación remota ya se ha realizado.
+1. Ana pulsa «Entrar».
+2. El servidor acepta sus credenciales y `sessionStore.open()` instala sus tokens.
+3. Queda pendiente `api.families()`.
+4. Esa consulta falla por un error de transporte o por una respuesta HTTP de error. Retrofit reanuda la continuación con una excepción, pero todavía no se ha ejecutado en el hilo principal.
+5. Se procesa un segundo toque en «Entrar», con las credenciales de Luis y el mismo servidor.
+6. El segundo trabajo ejecuta `previous?.cancelAndJoin()`.
+7. La primera continuación se ejecuta con la excepción de red que ya había recibido.
+8. En `Repositories.kt:454-456`, el `catch (_: Exception)` convierte el fallo en un rol nulo.
+9. `sessionStore.during(session)` sigue siendo verdadero. El segundo acceso está esperando al primero y todavía no ha sustituido sus tokens.
+10. El primer acceso establece la familia y continúa en el ViewModel, que publica `_isLoggedIn.value = true` y llama a `refresh()`.
+11. Solo entonces comienza el acceso de Luis.
 
-En la foto del grupo existe la misma ventana. Basta con que ambas cuentas tengan permiso sobre la familia correspondiente.
+Si el segundo acceso falla, por ejemplo por falta de conexión o por un 503, puede permanecer publicada la sesión de Ana.
 
-El intervalo requiere que el trabajo de IO se demore antes de empezar. Es más estrecho que el de R335 original, pero el código no establece una garantía de orden que lo excluya.
+Además, la llamada de acceso de Luis puede prepararse mientras todavía están instaladas las credenciales de Ana y recibir su cabecera de autorización.
 
-**Causa**
+**Por qué es posible**
 
-Las tres rutas protegidas desde el ViewModel utilizan este orden:
+La cancelación de una corrutina es cooperativa. Cuando una continuación ya se ha reanudado excepcionalmente antes de cancelar el trabajo, puede prevalecer la excepción original sobre `CancellationException`.
 
-```kotlin
-container.sessionStore.asOneSession {
-    withContext(Dispatchers.IO) { block() }
-}
-```
+Esta circunstancia está documentada en [suspendCancellableCoroutine](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/suspend-cancellable-coroutine.html) y aparece expresamente en la implementación de [DispatchedTask de kotlinx.coroutines 1.10.2](https://github.com/Kotlin/kotlinx.coroutines/blob/1.10.2/kotlinx-coroutines-core/common/src/internal/DispatchedTask.kt#L75-L92).
 
-Perfil y grupo utilizan el orden inverso. Primero cambian de contexto y después capturan la sesión dentro del repositorio.
+[Retrofit 3.0.0](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/KotlinExtensions.kt#L29-L57) utiliza precisamente `resumeWithException()` para errores HTTP y de transporte.
 
-La identidad guardada en `account()` únicamente condiciona el tratamiento de la respuesta.
+El código actual presupone que todo acceso cancelado pasará por el `catch (e: CancellationException)`. Esa presuposición es incorrecta.
+
+La comprobación `during(session)` protege frente a una sesión que ya se ha cerrado o sustituido. En este recorrido, la sesión sigue abierta y el trabajo que la instaló está cancelado.
+
+**Distinción respecto a R339**
+
+El cambio de servidor ejecuta también `sessionStore.clear()`, por lo que la comprobación de identidad impide recuperar aquella familia.
+
+El segundo toque sobre el mismo servidor no realiza esa limpieza. Este es el recorrido pendiente.
 
 **Propuesta mínima**
 
-Usar el `asOneSession` existente del ViewModel también en `uploadAvatar()` y `uploadFamilyAvatar()`, antes de despachar el trabajo de IO.
+- Comprobar explícitamente la vigencia de la corrutina mediante `ensureActive()` después de consultar las familias, también cuando la consulta haya fallado.
+- Incluir esa comprobación dentro del bloque cuya cancelación ejecuta `sessionStore.clear(session)`.
+- Comprobar la vigencia del intento antes de publicar el estado autenticado en el ViewModel.
+- Evitar que un intento cancelado comunique un error anterior al intento vigente.
 
-El anidamiento con la protección de los repositorios es compatible con la implementación actual, porque `sessionOfThisWork.get()` conserva la sesión exterior.
+**Prueba necesaria**
 
-Añadir una prueba que retenga el trabajo **antes de entrar en el repositorio**, sustituya la sesión y permita después su ejecución. Comprobar que no sale ningún POST y que tampoco se modifica el avatar almacenado de la segunda cuenta.
+Con un dispatcher controlado:
 
-La prueba actual cambia de persona durante la lectura de la URI, cuando ambas rutas ya han capturado la sesión. Por tanto, no cubre esta ventana.
+1. Completar el primer acceso hasta `api.families()`.
+2. Reanudar esa consulta con `IOException` o `HttpException` sin ejecutar todavía su continuación.
+3. Iniciar el segundo acceso.
+4. Ejecutar la continuación del primero.
+5. Hacer fallar el segundo acceso.
 
-### R339 — Alta — Un acceso pendiente puede publicar una sesión invalidada al cambiar de servidor
+Comprobar que nunca se publica la sesión de Ana, que no queda su token y que el segundo acceso no utiliza su autorización.
 
-**Impide aprobar. Variante expuesta por el cambio actual sobre una concurrencia anterior, relacionada con R26.**
+La prueba actual de los dos toques no cubre este orden.
+
+---
+
+### R344 — Alta — Un tercer acceso puede saltarse la espera del primer vaciado
+
+**Impide aprobar la garantía de un único acceso dentro de la pantalla de entrada. Es una corrección incompleta de la concurrencia anterior de R26.**
 
 **Archivos**
 
-- `ui/RecetasApp.kt:238-287`
-- `ui/RecetasViewModel.kt:252-268,404-435`
-- `data/repository/Repositories.kt:430-456`
-- `core/SessionStore.kt:61-73,127-134,175-189`
-- `data/remote/DynamicBaseUrlInterceptor.kt:15-28`
-- `data/remote/AuthInterceptor.kt:16-25`
+- `ui/RecetasViewModel.kt:253-263`
+- `data/repository/Repositories.kt:435-446`
+- `core/AppContainer.kt:76-80`
+- `core/SessionStore.kt:136-167`
+- `docs/roadmap.md:29`
 
-**Escenario específico de esta corrección**
+El nuevo mecanismo conserva únicamente el último `loginJob`. Cada intento espera al inmediatamente anterior.
 
-1. Ana inicia sesión en el servidor A.
-2. `api.login()` devuelve correctamente la respuesta.
-3. `AuthRepository.login()` ejecuta `sessionStore.open()` y empieza `api.families()`.
-4. La consulta de familias tarda. El ViewModel todavía mantiene `_isLoggedIn` a `false` y la pantalla de acceso continúa disponible.
-5. Se cambia la dirección al servidor B mediante la recuperación de contraseña. No hace falta iniciar un segundo acceso.
-6. El nuevo `useServer()` ejecuta `sessionStore.clear()` y guarda B.
-7. Termina la consulta de familias de A, correctamente o con excepción.
-8. Ambas ramas del repositorio ejecutan `setActiveFamily()` con la familia de A.
-9. El ViewModel continúa el acceso y publica `_isLoggedIn.value = true`.
+La espera de `cancelAndJoin()` también es cancelable, como establece la [documentación oficial de Kotlin](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/cancel-and-join.html).
 
-El resultado es una aplicación que puede declarar iniciada una sesión sin usuario ni tokens, con una familia recuperada del acceso invalidado y otra dirección seleccionada.
+**Escenario concreto**
 
-Si Room conserva datos de esa familia, los flujos locales vuelven a tener un identificador con el que consultarlos. Una petición posterior puede devolver la aplicación a la pantalla de acceso, pero eso no evita el estado incoherente intermedio.
+1. El teléfono conserva la caché de Ana después de caducar su sesión.
+2. Luis inicia un acceso válido. El repositorio detecta un cambio de propietario, incrementa `cacheGeneration` y comienza `clearLocalData()`.
+3. El vaciado ya está ejecutándose en IO mediante `database.clearAllTables()`. Es una operación bloqueante.
+4. Se inicia un segundo acceso. Cancela el primero y espera a que termine.
+5. Antes de que termine el vaciado, se inicia un tercer acceso.
+6. El tercero cancela al segundo, que estaba suspendido en `cancelAndJoin()` esperando al primero.
+7. El segundo puede terminar por cancelación sin haber terminado el primero.
+8. El tercero termina de esperar al segundo y continúa, aunque el vaciado del primero siga ejecutándose.
 
-**Distinción respecto a R26**
+El problema se aprecia especialmente si el tercer intento vuelve a ser el de Ana. `lastKnownUserId` todavía puede identificarla y el vaciado por cambio de usuario no ha establecido previamente `pendingWipe = true`.
 
-El informe anterior de `fix-2026-12-22-subida-y-sesion`, `codex.md:265-300`, ya identifica la posibilidad de cambiar la dirección durante un acceso y la suspensión de `api.families()`.
+Por tanto, el tercer intento puede considerar innecesario realizar otro vaciado y publicar una sesión mientras sigue pendiente la operación destructiva anterior.
 
-La novedad del rango revisado es que `useServer()` ahora limpia también la sesión cuando `_isLoggedIn` todavía es `false`. El acceso pendiente continúa publicando la familia y el estado autenticado después de esa limpieza.
+**Impacto**
 
-Existe además el recorrido anterior a `open()` documentado en R26. Si la respuesta de A llega después de guardar B, todavía puede instalar los tokens de A, y la siguiente petición de familias puede dirigirse a B. `SessionStore.open()` guarda el servidor en las preferencias, pero `tokensOf()` no comprueba su correspondencia con el destino efectivo.
+Se pierde la garantía de que el vaciado anterior ha terminado antes de comenzar a utilizar la caché de la nueva sesión.
 
-No considero demostrado que cambiar de servidor impida en todos los órdenes de ejecución que las credenciales anteriores lleguen al nuevo destino.
+El resultado concreto sobre los datos depende de la planificación del hilo de IO y de la adquisición de los bloqueos internos de Room. No afirmo haber reproducido una pérdida efectiva de filas.
+
+El solapamiento de los trabajos sí se deduce de la estructura de cancelación utilizada.
+
+**Origen**
+
+Los accesos concurrentes ya figuraban en R26. La nueva solución intenta resolverlos dentro del ViewModel y la hoja de ruta da esa parte por corregida.
+
+El problema restante pertenece directamente a esa solución.
 
 **Propuesta mínima**
 
-- Invalidar el intento de acceso pendiente cuando cambia el servidor.
-- Comprobar su vigencia antes de `open()` y después de `api.families()`, también en la rama de excepción.
-- Utilizar la identidad que devuelve `open()` para impedir que una sesión terminada vuelva a publicar su familia.
-- Publicar `_isLoggedIn = true` únicamente si el acceso sigue siendo el vigente y conserva una sesión completa.
+Garantizar la exclusión mutua de la operación completa de acceso, incluido el vaciado, independientemente de cuántos intentos intermedios se cancelen.
 
-Alternativamente, impedir guardar otro servidor durante un acceso activo, garantizando que la restricción se cumple en el ViewModel.
+Una posibilidad sencilla es mantener la cancelación del intento anterior y proteger el cuerpo del acceso mediante un `Mutex` compartido por los intentos del ViewModel.
 
-Probar con respuestas retenidas en los dos puntos de suspensión, verificando el destino HTTP, el token, la familia y el estado de acceso resultante.
+Otra posibilidad es asegurar que la espera del trabajo anterior no pueda interrumpirse dejando atrás su vaciado, comprobando después que el intento que espera sigue vigente.
 
-La serialización general de todos los accesos puede conservarse en el 6.2. La invalidación del acceso que acaba de cancelar `useServer()` debe quedar resuelta en esta corrección.
+No haría no cancelable toda la operación de red.
 
-### R340 — Media — La descarga manual de imágenes del chat puede adquirir la sesión siguiente
+**Prueba necesaria**
 
-**Aplazable al 6.2. Mecanismo anterior presente en una acción de la nueva hoja compartida.**
+Retener el primer `clearLocalData()` después de que haya comenzado, lanzar dos intentos adicionales y comprobar que el tercero no puede instalar tokens, consultar familias ni publicar el acceso hasta liberar el vaciado.
+
+Repetir con el último usuario igual al propietario anterior y con un usuario distinto.
+
+---
+
+### R345 — Media — Una respuesta de subida tardía puede volver a escribir en Room después del vaciado
+
+**Aplazable al 6.2. Escritura anterior a esta tarea en una ruta que ahora se ha modificado.**
 
 **Archivos**
 
-- `ui/ChatSheet.kt:297,549-575`
-- `ui/ChatScreen.kt:52`
-- `ui/PrivateChatScreen.kt:55`
-- `ui/RecetasViewModel.kt:1993-2006`
-- `data/remote/AuthInterceptor.kt:19-24`
+- `data/repository/Repositories.kt:1906-1912`
+- `ui/RecetasViewModel.kt:1226-1237`
+- `ui/RecetasViewModel.kt:311-318`
+- `data/local/Entities.kt:183-197`
+- `data/local/Daos.kt:353-379`
 
-**Escenario**
+**Escenario concreto**
 
-1. Ana solicita guardar en la galería una imagen del chat.
-2. La descarga queda pendiente en IO.
-3. Se cierra su sesión y entra Luis.
-4. El trabajo construye una petición mediante `container.httpClient.newCall(request)`.
-5. La petición no pasa por `SessionCallFactory`.
-6. El interceptor utiliza la sesión vigente de Luis.
+1. Ana sube una fotografía de una receta.
+2. La solicitud sale correctamente con su sesión y llega al servidor.
+3. La respuesta queda retenida.
+4. Ana cierra sesión. Se invalida la caché y termina `clearAllTables()`.
+5. Entra Luis.
+6. Llega la respuesta satisfactoria de la subida anterior.
+7. `RecipePhotoRepository.upload()` ejecuta incondicionalmente `database.recipePhotoDao().upsertAll(...)`.
 
-Si Luis tiene acceso legítimo al adjunto, puede ejecutarse la descarga iniciada por Ana utilizando sus credenciales. Si no tiene acceso, corresponde al servidor rechazarla. No afirmo que este recorrido permita eludir la autorización del servidor.
+La comprobación de `account()` en el ViewModel evita comunicar el resultado a Luis. Se ejecuta después de la escritura.
 
-Además, la escritura en la galería y los mensajes de resultado no comprueban la identidad que inició la operación.
+La nueva protección de `SessionCallFactory` tampoco cubre este recorrido, porque la petición ya había salido legítimamente antes del cierre.
 
-Es una tercera utilización directa del cliente HTTP, además de Coil y WebSocket.
+**Impacto**
+
+Pueden quedar en el teléfono metadatos de una fotografía anterior, incluida su URL y, cuando exista, su descripción.
+
+`RecipePhotoEntity` no declara una clave foránea que impida esa inserción si la receta ya se ha eliminado de Room.
+
+Las consultas de fotografías unen la tabla con `recipes` y filtran por familia. No he demostrado mediante este escenario que una familia ajena pueda visualizar inmediatamente la fotografía ni descargar su contenido.
+
+**Origen**
+
+La escritura incondicional ya existía en `53ca3d3`. La ronda actual ha cambiado la procedencia de `familyId`, pero mantiene esa escritura.
+
+Es una variante de las respuestas tardías que se están tratando como R18.
 
 **Propuesta mínima**
 
-Vincular la descarga explícita a la sesión que pidió guardar la imagen, preparar la llamada mediante la fábrica protegida y comprobar la vigencia antes de publicar el resultado o escribirlo en la galería.
+Capturar la identidad de la caché al comenzar y comprobarla dentro de la transacción que realiza la escritura final, utilizando el mismo criterio de generación y propietario que corresponda al resto de descargas tardías.
 
-El alcance aplazado de las descargas tardías y los avisos del chat permite tratarlo en el 6.2.
+Incluir expresamente las fotografías de recetas en el alcance del 6.2.
 
-### R341 — Media — Se confirma una fotografía de receta aunque no se haya enviado
+La prueba debe retener la respuesta HTTP después de recibir el POST, completar el vaciado y verificar que la respuesta tardía no repuebla la tabla.
 
-**Aplazable. Comportamiento anterior que permanece en la ruta modificada.**
+---
+
+### R346 — Media — Una fotografía de otra familia todavía puede confirmarse en la familia visible
+
+**Aplazable. Comportamiento anterior conservado expresamente en las pruebas.**
 
 **Archivos**
 
-- `ui/RecipeDetailScreen.kt:196-198`
-- `ui/RecetasViewModel.kt:1219-1228`
-- `data/repository/Repositories.kt:1904-1912`
+- `ui/RecetasViewModel.kt:578-590`
+- `ui/RecetasViewModel.kt:1226-1237`
+- `ui/RecetasApp.kt:438-448`
+- `data/remote/RequestSessionTest.kt:301-315`
+- `ui/FamilyInViewTest.kt:155-166`
 
-**Escenario**
+**Escenario concreto**
 
-1. Ana elige una fotografía para una receta de la familia A.
-2. La preparación tarda.
-3. Cambia la familia activa a B sin cambiar de cuenta.
-4. `RecipePhotoRepository.upload()` consulta la familia activa y comprueba la receta en B.
-5. Al no encontrarla, termina mediante `return`.
-6. `runCatching` considera la operación satisfactoria.
-7. Como `account()` sigue siendo el mismo, se muestra «Foto añadida».
+1. Ana comienza a subir una fotografía de una receta de la familia A.
+2. Mientras se prepara cambia a la familia B.
+3. La petición se envía correctamente a la familia A.
+4. La respuesta llega cuando Ana está viendo B.
+5. `account()` coincide porque sigue siendo la misma persona.
+6. Se publica «Foto añadida» mediante `_userMessage`.
 
-No se ha producido ninguna subida.
+El resultado es una confirmación ambigua atribuible visualmente a la familia B.
 
-La nueva protección de sesión impide atribuir la petición a otra cuenta durante la compresión, pero el cambio de familia no modifica esa sesión.
+Existe el recorrido equivalente con «Imagen del grupo actualizada». En ese caso se protege correctamente `_familyInfo`, pero el aviso se sigue emitiendo fuera de la comprobación `isActive(familyId)`.
 
-**Propuesta mínima**
+**Qué ha corregido R341**
 
-Capturar la familia de la receta, devolver un resultado explícito cuando no se pueda realizar la subida y emitir la confirmación únicamente si se recibió una respuesta satisfactoria y sigue correspondiendo a la familia visible.
+Ya no se informa de una subida satisfactoria cuando la receta no existe en la familia de origen. La consulta del DAO exige además `deleted = 0`.
 
-Añadir una prueba de cambio de familia durante la lectura de la imagen, manteniendo la misma cuenta.
+La fotografía tampoco cambia de familia durante la compresión.
 
-### R342 — Media — La prueba principal admite falsos positivos por su espera temporal
+La parte pendiente es que la confirmación siga correspondiendo a la familia visible.
 
-**Introducido en las pruebas de esta tarea. Corregir junto con R338.**
-
-**Archivo**
-
-- `data/remote/RequestSessionTest.kt:275-303`
-
-La prueba de las cinco rutas constituye evidencia útil, especialmente porque utiliza el proveedor de contenido, la compresión, los repositorios y Retrofit.
-
-Sin embargo, en los casos donde cambia la cuenta:
-
-1. Espera a que se abra la imagen.
-2. Espera hasta un segundo buscando peticiones POST.
-3. Comprueba que todavía no ha llegado ninguna.
-4. Cancela el trabajo del ViewModel.
-
-No espera a que termine la operación de subida ni comprueba una señal terminal de rechazo por sesión caducada.
-
-Una implementación defectuosa que tarde más de un segundo en intentar el POST podría superar ese caso y ser cancelada antes de manifestar el fallo.
-
-Los controles positivos y las mutaciones detectadas reducen esta posibilidad en las ejecuciones aportadas, pero no la eliminan.
+La nueva prueba de `RequestSessionTest.kt:307-314` espera expresamente «Foto añadida» después de cambiar de `f` a `g`. Por tanto, demuestra el destino correcto del POST y conserva el aviso cruzado.
 
 **Propuesta mínima**
 
-Sincronizar la prueba con la finalización de la operación concreta. Mantener el límite temporal como protección contra bloqueos y fallar si el trabajo no alcanza el estado terminal esperado.
+Comprobar también `isActive(familyId)` antes de publicar el resultado y utilizar `familyMessage` para que se retire si la familia cambia mientras el aviso espera o permanece visible.
 
-Cubrir separadamente los cambios de sesión:
+Modificar las pruebas para comprobar separadamente el destino de la operación y la pertinencia del aviso.
 
-- Antes de que comience el trabajo en IO.
-- Durante la apertura de la URI.
-- Después de preparar la llamada HTTP y antes de ejecutarla.
+No considero este hallazgo un bloqueo de aislamiento de datos, porque los mensajes examinados son genéricos y la operación se dirige a la familia correcta.
 
-## 3. Estado de R335 y de la renovación
+## 3. Comprobación de las correcciones anteriores
 
-| Recorrido | Evaluación |
-|---|---|
-| Imagen privada durante la compresión | Corregido |
-| Imagen familiar durante la compresión | Corregido |
-| Imagen de receta durante la compresión | Corregido respecto a la identidad de cuenta |
-| Avatar de perfil y grupo durante la compresión | Corregido desde la entrada en el repositorio |
-| Avatar de perfil y grupo antes de empezar IO | Pendiente R338 |
-| Petición Retrofit preparada con una sesión que termina antes de ejecutarse | Protegida mediante la etiqueta y `tokensOf()` |
-| Misma persona que vuelve a entrar | La nueva identidad de sesión permite distinguir ambos accesos |
-| Renovación tardía satisfactoria o rechazada de otra sesión | Protegida mediante `renew()` y `clear(session)` |
-| Cambio de servidor durante un acceso | Pendiente R339 |
+### R338 y H281 — Cerrados
 
-### Renovaciones concurrentes
+En `RecetasViewModel.kt:578-590,720-731,2091-2092`, ambas subidas utilizan ahora el auxiliar del ViewModel.
 
-En `TokenRefreshAuthenticator.kt:31-87`, la exclusión mediante `refreshLock` y la lectura de los tokens dentro de la sección sincronizada permiten reutilizar el token que haya renovado otra petición.
+La secuencia efectiva es:
 
-La sustitución de sesión durante la renovación queda protegida al instalar los tokens. El rechazo tardío tampoco limpia indiscriminadamente la sesión siguiente.
+1. El ViewModel inicia la operación.
+2. `SessionStore.asOneSession` captura la identidad de sesión.
+3. El trabajo pasa a IO.
+4. Se procesa la fotografía.
+5. `SessionCallFactory` conserva la identidad capturada.
+6. `AuthInterceptor` solicita los tokens correspondientes exclusivamente a esa identidad.
 
-No he encontrado otro recorrido independiente que permita al autenticador reutilizar deliberadamente las credenciales de una identidad diferente para una petición Retrofit correctamente etiquetada.
+Si la sesión ha terminado antes de salir la petición, `tokensOf()` no proporciona los tokens de la persona siguiente.
 
-### Falta de red y errores del servidor
+He comprobado los llamadores de producción de los dos repositorios. No he encontrado otro recorrido que necesite conservar el envoltorio eliminado en `UserRepository` o `FamilyMemberRepository`.
 
-La conservación de la sesión ante errores de transporte, 429, 503 o respuestas de renovación ilegibles es coherente con evitar cierres provocados por fallos transitorios.
+La escritura del avatar de perfil sigue protegida mediante `sessionStore.during(session)`.
 
-Hay una limitación inherente a la rotación del token. Si el servidor completa la renovación y se pierde la respuesta, el teléfono conserva el token anterior. Una renovación posterior puede ser rechazada y exigir otro acceso. Las pruebas aportadas no demuestran recuperación transparente en esa situación.
+### R339 — Corregido el cambio de servidor original
 
-También conviene precisar que el autenticador conserva otras causas de cierre, además del rechazo 400, 401 o 403 de la renovación. Entre ellas están el segundo 401 de la cadena y la ausencia de refresh token.
+En `RecetasViewModel.kt:420-437` se cancela el acceso pendiente y se cierra la sesión antes de modificar la dirección.
+
+En `Repositories.kt:446-458` se conserva la identidad de la sesión abierta y se comprueba antes de establecer la familia.
+
+Si el cambio de servidor ha limpiado esa sesión, una respuesta posterior de familias ya no puede volver a instalarla mediante el recorrido señalado en la primera ronda.
+
+La cancelación ordinaria después de `open()` también limpia exclusivamente la sesión que abrió ese intento.
+
+Quedan las variantes de R343 y R344.
+
+### H280 — Corregido
+
+`wasLoggedIn` se obtiene antes de `sessionStore.clear()`.
+
+La emisión inmediata de `familyIdFlow` ya no puede eliminar la condición necesaria para llamar a `wipeLocalCaches()`.
+
+La prueba de `RequestSessionTest.kt:371-385` utiliza un `SessionStore` real con `Dispatchers.Unconfined` y comprueba:
+
+- Una llamada a `clearAllTables()`.
+- Incremento de la generación.
+- Finalización de `pendingWipe`.
+- Ausencia de sesión y token.
+
+Es evidencia adecuada para la regresión concreta de H280, con la limitación de que la base de datos está simulada.
+
+### R341 — Corregido el falso éxito
+
+En `Repositories.kt:1906-1907`, `checkNotNull` sustituye al retorno silencioso.
+
+En `RecetasViewModel.kt:1228-1233` se conserva el identificador familiar anterior a la preparación de la imagen.
+
+La prueba verifica la ruta HTTP de la familia original y la ausencia del POST cuando no se encuentra la receta.
+
+Permanece R346.
+
+### R342 — Cerrado
+
+`RequestSessionTest.kt:403-414` identifica los trabajos nuevos del `viewModelScope` y espera su terminación mediante `joinAll()`.
+
+El límite de veinte segundos hace fallar la prueba si los trabajos no terminan. Ya no se interpreta el transcurso de un segundo como demostración de que nunca se enviará la petición.
+
+Además, `withBusyIO()` cubre la ventana anterior a la ejecución del trabajo en IO.
+
+Las mutaciones `j6` y `j7` aportan evidencia adicional de que la prueba detecta la eliminación de la protección de los dos avatares.
+
+La ocupación de IO depende del paralelismo predeterminado del dispatcher. Es una limitación de portabilidad de la prueba, pero no invalida el resultado aportado para este entorno.
 
 ## 4. Revisión del rango completo
 
-### Sincronización y trabajo en segundo plano
+### Identidad de sesión, peticiones y renovación
 
-He revisado `Repositories.kt:833-868,1154-1176,1332-1410` y la interacción con `SyncWorker.kt`.
+He contrastado los cambios de:
 
-La nueva envoltura mantiene la identidad HTTP durante el trabajo protegido por el mutex, incluidas las llamadas posteriores de una misma ejecución y la sección `NonCancellable` del envío.
+- `core/SessionStore.kt:48-84,169-197`
+- `core/AppContainer.kt:48-80`
+- `data/remote/SessionCallFactory.kt:10-23`
+- `data/remote/AuthInterceptor.kt:16-30`
+- `data/remote/TokenRefreshAuthenticator.kt:31-105`
 
-Se conserva la distinción existente entre la sesión HTTP y la generación de Room para aceptar confirmaciones de cambios cuando caduca la sesión y la caché sigue siendo válida.
+La identidad de cada apertura distingue incluso dos accesos consecutivos de la misma persona.
 
-No he identificado una pérdida adicional demostrable de cambios pendientes causada directamente por esta envoltura.
+La renovación satisfactoria tardía no sustituye los tokens de otra sesión. El rechazo tardío tampoco debería cerrar la sesión siguiente mediante `clear(session)`.
 
-`syncUntilComplete()` obtiene de nuevo la sesión en cada ronda de `pushThenPull()`. Por tanto, la garantía comprobada corresponde a cada ejecución protegida por el mutex. No afirmaría que todas las rondas posibles de `syncUntilComplete()` comparten necesariamente la misma identidad.
+La conservación de la sesión frente a determinados errores de transporte y del servidor es coherente con el objetivo declarado.
 
-Mantengo separados R18, R23 y R25.
+No he encontrado otro recorrido independiente que permita a una petición Retrofit correctamente etiquetada adquirir los tokens de una sesión posterior.
+
+Mantengo la reserva conocida de R340 para la descarga manual que emplea directamente el cliente HTTP.
+
+### Sincronización
+
+`Repositories.kt:836-846,870,1156` conserva la exclusión mutua y vincula las llamadas de cada operación de sincronización a la identidad capturada.
+
+Se mantienen las comprobaciones anteriores de usuario y generación para aceptar respuestas y confirmaciones de sincronización.
+
+No he identificado una regresión adicional demostrable en los cambios de `pullOnce()` o `pushThenPull()`.
+
+La comprobación de la sesión de la petición no sustituye las comprobaciones de vigencia necesarias al persistir respuestas. R345 ilustra esa diferencia.
 
 ### Cambio de familia, permisos y compra
 
-Se conservan los controles relevantes del rango anterior:
+Se conservan las protecciones anteriores de:
 
-- Filtrado de las colecciones por familia activa.
-- Retirada inmediata de la receta anterior y de sus transiciones.
-- Separación de los diálogos del menú.
-- Comprobación de cuenta, familia y permiso al añadir ingredientes a la compra.
-- Transacción conjunta para crear la lista y añadir el producto.
-- Retirada de los avisos que incluyen nombres de productos y listas al cambiar de familia.
+- Filtrado de las colecciones por familia mediante `SharedComposables.kt:36-39`.
+- Cierre de la selección de recetas y modo cocina al cambiar de familia.
+- Identificación familiar del estado de despensa y compra.
+- Comprobación de propietario y permiso antes y después de la escritura de «+ Lista».
+- Creación conjunta de lista y producto dentro de la transacción.
+- Retirada de los mensajes familiares al cambiar de familia.
 
-No he encontrado una reaparición de los escenarios anteriores de R327 ni una regresión adicional demostrable en la escritura de «+ Lista».
+En `RecetasViewModel.kt:965-990` y `Repositories.kt:1645-1675`, la familia de destino permanece explícita durante la operación.
 
-### Conversaciones y avisos
+No he encontrado una reaparición de R324, R327 ni del fallo de escritura conjunta de la lista y su primer producto.
 
-Se mantiene la protección de R330 mediante la identidad de la conversación, el orden de apertura y la separación de la composición de cada conversación privada.
+Mantengo los aplazamientos anteriores relativos a formularios, borrados y actualización de consultas de miembros, presencia, estadísticas y ranking.
 
-También se mantiene la corrección de R331 para aperturas distintas del editor.
+### Conversaciones, mensajes y avisos
 
-La numeración de las consultas de actividad protege las novedades recibidas después de iniciar una consulta y las secciones abiertas entretanto.
+Se mantienen los controles introducidos sobre:
 
-R336 y R337 permanecen aplazables al 3.2, junto con R329.
+- Identidad de apertura del chat familiar y privado.
+- Separación de conversaciones en la composición.
+- Destino explícito de mensajes, fotografías y vaciado privado.
+- Invalidación de consultas de historial anteriores al vaciado.
+- Descarte de respuestas de conversaciones correspondientes a otra cuenta.
+- Descarte de eventos de conexiones cerradas.
+- Orden de las consultas de novedades y de aperturas de conversaciones.
 
-### Recetas y modo cocina
+No he identificado una reaparición demostrable de R330 o R331.
 
-R332, R333 y R334 mantienen sus correcciones.
+En los avisos de actividad se conserva la decisión de no confirmar tardíamente una sección que se abrió sin conocer su novedad.
 
-H279 queda corregido en `CookingScreen.kt:171`. La prueba `RecipeDetailScreenTest.kt:200-205` comprueba expresamente que una receta con ingredientes y sin pasos permite entrar en modo cocina y que no muestra la pista de deslizar.
+R336 y R337 siguen siendo aplazables al 3.2. R340 continúa correspondiendo al 6.2.
 
-No he identificado otra función inequívocamente perdida en el recorrido estático de los cinco apartados. La accesibilidad efectiva y el alcance visual de los controles requieren la validación correspondiente de interfaz.
+### Funciones y navegación
 
-## 5. Qué demuestran las pruebas nuevas
+En el recorrido estático de los cinco apartados permanecen accesibles las funciones principales de recetas, menú, compra, despensa, notas, chats y perfil.
+
+He comprobado también la conservación del acceso a la carga de más recetas, la búsqueda global, las opciones de servidor, la verificación de correo, la gestión de miembros y la apertura de recetas desde el menú.
+
+No he identificado otra función inequívocamente perdida en el rango revisado.
+
+La comprobación visual en dispositivos reales queda fuera de lo ejecutado.
+
+## 5. Qué demuestran realmente las pruebas nuevas
 
 | Prueba | Alcance efectivo |
 |---|---|
-| `RequestSessionTest.kt:105-141` | Comprueba llamadas preparadas antes del cierre, llamadas sin sesión y conservación de la sesión de un trabajo. |
-| `RequestSessionTest.kt:143-175` | Comprueba respuestas 401 y renovaciones tardías tras sustituir la cuenta. |
-| `RequestSessionTest.kt:177-209` | Comprueba renovación correcta, cliente directo y reutilización de un token que ya ha cambiado. |
-| `RequestSessionTest.kt:211-253` | Comprueba rechazos y determinados errores transitorios. |
-| `RequestSessionTest.kt:255-307` | Comprueba las cinco rutas durante la apertura de la imagen, con las limitaciones de R338 y R342. |
-| `RequestSessionTest.kt:309-331` | Comprueba que el montaje real de `AppContainer` utiliza la fábrica de llamadas protegida. |
-| `SessionChangeSyncTest.kt:220-242` | Comprueba la identidad de la etiqueta al preparar una llamada desde la sincronización. |
-| `UserRepositoryTest.kt:53-60` | Comprueba que determinadas respuestas tardías no escriben datos personales en las preferencias de otra sesión. |
-| `RecetasViewModelTest.kt:533-550` | Comprueba el orden entre limpiar la sesión y guardar otra dirección. No prueba un acceso real pendiente. |
+| `RequestSessionTest.kt:266-299` | Las cinco subidas con sesión estable, cambio durante la apertura de la imagen y cambio antes de ejecutar IO. Comprueba los POST, los avisos y el avatar almacenado. |
+| `RequestSessionTest.kt:301-315` | Destino familiar de la fotografía y rechazo de una receta inexistente. Conserva el aviso descrito en R346. |
+| `RequestSessionTest.kt:318-343` | Cancelación durante el acceso y durante la consulta de familias, con cambio de dirección, restauración y ausencia de cambio. |
+| `RequestSessionTest.kt:345-369` | Dos intentos de la misma cuenta con la primera respuesta de acceso retenida. Comprueba que solo el segundo consulta las familias. |
+| `RequestSessionTest.kt:371-385` | Ejecución del vaciado con notificación inmediata del cierre de sesión. |
+| `RequestSessionTest.kt:437-459` | Utilización de la fábrica protegida en el montaje real de `AppContainer`. |
+| `AuthRepositoryUserChangeTest.kt:114-126` | Rechazo de una sesión terminada durante la consulta de familias, tanto con respuesta como con excepción. |
+| `AuthRepositoryUserChangeTest.kt:128-137` | Limpieza de los tokens cuando la consulta lanza explícitamente `CancellationException`. |
+| `SessionChangeSyncTest.kt:220-242` | Conservación de la etiqueta de sesión durante las dos operaciones de sincronización examinadas. |
 
-La prueba de renovación simultánea de `RequestSessionTest.kt:202-209` simula que otra petición ya renovó el token. Es válida para esa rama. No ejecuta dos autenticadores concurrentes reales ni demuestra mediante concurrencia efectiva que solo salga una renovación.
+### Limitaciones relevantes
 
-La prueba de sincronización utiliza una API simulada y consulta la etiqueta de una llamada creada expresamente. No constituye por sí misma una prueba HTTP integral de subida, descarga y conflicto con cambio de sesión.
+**El cambio de servidor no se prueba entre dos destinos HTTP reales.**
+
+En `RequestSessionTest.kt:97,461-483`, el cliente utiliza un servidor local fijo y `serverUrlStore.baseUrl` está simulado.
+
+La prueba demuestra la cancelación y el estado resultante del acceso. No demuestra experimentalmente que ninguna credencial alcance un segundo servidor mediante `DynamicBaseUrlInterceptor`.
+
+El orden de limpieza y cambio de dirección sí tiene respaldo en el código y en las pruebas específicas anteriores.
+
+**El vaciado no se ejecuta sobre Room real en esta prueba.**
+
+En `RequestSessionTest.kt:80,475-476` se utilizan una base simulada y un callback de limpieza vacío para `AuthRepository`.
+
+La prueba de H280 verifica la invocación del vaciado desde el ViewModel. No demuestra la serialización de un vaciado bloqueante con tres intentos consecutivos.
+
+**La prueba de dos accesos no cubre R343.**
+
+Utiliza la misma identidad de usuario y retiene la respuesta de `login`. No enfrenta una excepción de familias ya reanudada con la cancelación del intento.
+
+**Las pruebas de fotografías cubren el período anterior al POST.**
+
+No comprueban la escritura de una respuesta satisfactoria posterior al vaciado de Room.
+
+**Las mutaciones detectadas son útiles y suficientes para los fallos que introducen deliberadamente.** No incluyen los órdenes de ejecución descritos en R343 y R344.
 
 ## 6. Validación
 
 ### Ejecutada en esta revisión
 
-- Inspección en solo lectura del rango completo y del tramo de corrección desde `7bd4a32`.
-- Contraste con la implementación de `53ca3d3` y los informes anteriores.
-- Verificación de que el árbol Android del `HEAD` disponible, `f3e0a74`, coincide con el del commit revisado. Ambos tienen el árbol `59b053bc853ca8fcfaa27f81d685309969476517`.
-- Verificación del SHA-256 de `evidencia.json` y del archivo de validación registrado. Ambos coinciden con la huella solicitada.
-- Comprobación de la base, commit, tareas sustituidas y perfil Android de la evidencia.
-- Recuento independiente de **51 clases y 625 pruebas**, con cero omitidas, fallos y errores registrados.
-- Recuento de **106 identificadores distintos de mutaciones detectadas**.
-- Inspección de las mutaciones de sesión y de `scan.txt`.
+- Inspección en solo lectura de los cambios Android del rango `53ca3d3..02a04be`.
+- Contraste específico del tramo `6b45a32..02a04be`.
+- Lectura de los informes anteriores de Codex y Antigravity y del relevo.
+- Comprobación de que ambos parches aportados contienen exactamente las diferencias Android correspondientes de Git.
+- Verificación de que el árbol Android del `HEAD` disponible, `579df91`, coincide con el del commit revisado. Ambos tienen el árbol `d2812c18415ec806e932627a2fad5a0db47861a7`.
+- Verificación de la huella SHA-256 de `evidencia.json` y del archivo de validación registrado. Ambas coinciden con la solicitada.
+- Comprobación de base, commit, perfil Android, tareas sustituidas y estado `VALIDADA` del registro.
+- Recuento independiente de **51 clases, 631 pruebas, 0 omitidas, 0 fallos y 0 errores** en `tests.txt`.
+- Recuento independiente de **114 identificadores distintos de mutaciones detectadas**.
+- Inspección de las mutaciones relativas a fotografías, acceso, cancelación y vaciado.
+- Lectura de `scan.txt`.
 - `git diff --check` del rango Android, código de salida 0.
-- Consulta de las tres colas de revisión con Node 24.
-- Revisión estática de autenticación, aislamiento, autorización y tratamiento de errores siguiendo los criterios aplicables de `owasp-security`.
-
-La validación histórica `--authorship` no pudo terminar. El entorno de solo lectura denegó la creación del directorio temporal que necesita el validador para comprobar las fusiones. No doy esa comprobación por superada.
+- Consulta de las tres colas de revisión, código de salida 0.
+- Contraste de la semántica de cancelación con las fuentes oficiales de Kotlin y Retrofit, sin enviar datos del proyecto.
+- Comprobación final del estado de archivos versionados sin modificaciones.
 
 ### Evidencia aportada por el implementador
 
-| Validación | Resultado registrado |
+| Comprobación | Resultado registrado |
 |---|---|
-| Android | 625 pruebas, 0 omitidas, 0 fallos, 0 errores |
-| Perfil Android del piloto | Código de salida 0 |
-| Mutaciones | 106 de 106 detectadas |
+| `gradle testDebugUnitTest --rerun-tasks` | Código de salida 0 |
+| Pruebas Android | 631 satisfactorias |
+| Pruebas omitidas | 0 |
+| Mutaciones | 114/114 |
 | Semgrep | 0 hallazgos |
-| TruffleHog | 3 URI de ejemplo no verificadas, 0 bloqueantes |
+| TruffleHog | 3 coincidencias no verificadas en ejemplos de prueba, 0 verificadas |
+| Bloqueantes del escaneo | 0 |
 
-### No ejecutada
+Estos resultados proceden de los archivos aportados y no de una nueva ejecución de las suites durante esta revisión.
 
-- Gradle, Maven, compilación y pruebas independientes.
-- Reproducción dinámica de R338 a R342.
-- Ejecución independiente de mutaciones, Semgrep o TruffleHog.
-- Pruebas sobre teléfono real, TalkBack, Android 15 o posterior y diccionarios reales de `Hyphens.Auto`.
-- Validación del diálogo de edición a 411 dp.
-- Inspección visual independiente de las capturas.
-- `owasp-compliance-checker`, no disponible en esta sesión. No emito un PASS de cumplimiento OWASP.
+### No ejecutada o no completada
+
+- Gradle y Maven, por instrucción expresa.
+- Compilación independiente de Android.
+- Reejecución de pruebas, mutaciones, Semgrep o TruffleHog.
+- Reproducción dinámica de R343 a R346.
+- Pruebas con dos servidores HTTP independientes.
+- Prueba del solapamiento de accesos con Room real.
+- Teléfono físico, emulador, TalkBack y Android 15 o posterior.
+- Comprobación de `Hyphens.Auto` en dispositivo.
+- Validación completa de `--authorship`. El comando terminó con código 1 por `EPERM` al intentar crear el directorio temporal de comprobación de los merges en el entorno de solo lectura.
+- `--gate`, integración, publicación y despliegue.
+
+He aplicado `owasp-security` al análisis de autenticación, aislamiento, autorización y tratamiento de respuestas concurrentes. No declaro un cumplimiento OWASP global ni un resultado de `owasp-compliance-checker`, que no está disponible en esta sesión.
 
 No he modificado archivos, realizado commits ni lanzado subagentes.
 
 ## 7. Condiciones para aprobar
 
-1. **R338.** Capturar la sesión de perfil y grupo antes de despachar el trabajo de IO.
-2. **R339.** Impedir que un acceso invalidado por un cambio de servidor vuelva a publicar credenciales, familia o estado autenticado.
-3. **R342.** Incorporar una prueba determinista de la ventana de R338 y esperar a la finalización efectiva del trabajo.
+**Imprescindibles para la ronda 3**
 
-R340 y R341 pueden pasar a tareas posteriores. Mantengo los aplazamientos anteriores expresamente delimitados en el encargo.
+1. **R343.** Impedir que un intento cancelado publique su sesión cuando la consulta de familias ya se había reanudado con una excepción.
+2. **R344.** Garantizar que ningún acceso posterior pueda adelantarse al vaciado iniciado por otro intento, aunque haya cancelaciones intermedias.
+3. Incorporar pruebas deterministas de ambos órdenes de ejecución, incluyendo el fallo del último acceso en R343 y la retención del vaciado en R344.
+4. Regenerar la evidencia sobre el commit corregido.
 
-**Revisión pendiente:** Google Antigravity, ronda 1, según el registro consultado.
+**Aplazables**
 
-**Decisión final:** no recomiendo integrar este commit en `main`. La corrección del envío privado original es válida, pero la garantía de identidad de las cinco rutas y la invalidación durante el cambio de servidor todavía necesitan cambios.
+- R345 al 6.2, ampliando expresamente el tratamiento de respuestas tardías a las fotografías de recetas.
+- R346 como corrección de los avisos familiares.
+- R340 y H282 al 6.2.
+- Los demás aplazamientos delimitados en el encargo.
+
+**Revisiones pendientes:** nueva ronda de Codex sobre la corrección de los bloqueantes y revisión independiente de Google Antigravity según el registro.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
+
+**Cierre de la ronda 2.** No recomiendo integrar todavía. Las correcciones de las cinco fotografías son válidas respecto a la identidad de la petición. El impedimento principal para aprobar sigue estando en la coordinación de los accesos y sus cancelaciones.
