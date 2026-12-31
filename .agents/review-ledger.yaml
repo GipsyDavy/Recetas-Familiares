@@ -1697,9 +1697,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e0291bdd9b3b0b02593c86b65c30682bd1779d4b"
-    validated_commit: "dff8166ef89dd30ddbdf5d3844ad64bbb2107a20"
-    evidence_sha256: "0c088575cebd7acde27e62b5dd2e8c33ef32d79c6b245de657c880f3d7a9571d"
-    blockers_open: 8
+    validated_commit: "23e58409dd9f686909f2dbeb9f4aa90eb4ea2f24"
+    evidence_sha256: "a323b541948a4bc88f10a23d0b76e1869ab16eef5be1c70d7ddc7110ed72ea47"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatScreen.kt"
@@ -1731,15 +1731,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: confirmaciones de borrado, apertura desde la búsqueda, formularios que esperan al servidor, pregunta al dejar uno a medias, permisos en la compra y mensajes de miembros"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "dff8166ef89dd30ddbdf5d3844ad64bbb2107a20"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al borrar, buscar, guardar o irse a otra parte con algo a medias; textos, accesibilidad y coherencia de los documentos con el código"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "dff8166ef89dd30ddbdf5d3844ad64bbb2107a20"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"

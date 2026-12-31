@@ -27,11 +27,11 @@ La tarea anterior, `fix-2026-12-31-cocina-sigue-el-paso`, está en `main` (PR 64
   - **R376:** un chat que tardaba en abrirse se abría al salir de Perfil y volver. **H299:** los cuatro diálogos del perfil se desplazan, y el motivo se ve con la letra grande.
   - **H295:** el error de invitar daba a entender si la cuenta existía. **H300:** lo que `CONTINUAR.md` contaba de más.
   - **R377 y H301:** al volver al texto de antes mientras se guardaba, no dejaba guardarlo. **R378 y H302:** los formularios de dos ventanas se mezclaban; e importaciones repetidas.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `23e5840`:** piloto oficial con 745 pruebas de Android, 0 fallos; 98 errores a propósito de 98 detectados (uno, tras añadir una prueba que faltaba); escaneo con salida 0.
 - **Residuos:** lo escrito en la barra de añadir de la compra se pierde al cambiar de apartado, no al mirar el Menú ni al buscar. Tampoco preguntan el nombre que se está cambiando en Perfil ni la valoración a medias: son campos dentro de la pantalla, no formularios aparte (anterior). Si Android cierra la aplicación en segundo plano se pierde lo que hubiera a medias (anterior).
 - **Para mirar en el emulador antes de publicar** (de la tarea anterior): un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. El recorrido en el emulador (Android 13) es del 24-12, antes de unirlo con el 3.1 y de H288, R329, R336, R337, R349 y lo corregido en la ronda 1.
-- **Siguiente paso:** validar y pedir la ronda 2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
