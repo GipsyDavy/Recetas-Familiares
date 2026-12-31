@@ -1546,9 +1546,11 @@ tasks:
     name: "En Android, «Atrás» vuelve a la pantalla anterior y girar el móvil no pierde lo que se estaba haciendo; con el móvil girado y la letra grande se llega a las notas, a la despensa y a la compra"
     risk: "H"
     subsystem: "Android"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
+    validated_commit: "5bd17ac0629c276321fc6ad5cf8d97f6e2d9a076"
+    evidence_sha256: "d4324ad03cab26060e93f3da6e238ac7401f56b7712157acb094addeb20b5ba4"
     blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"

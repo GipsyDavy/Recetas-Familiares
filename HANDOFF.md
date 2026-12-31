@@ -17,10 +17,10 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
 - **Temporizador:** si alguien cambia los minutos del paso que se está cocinando, cuenta los nuevos sin pararse.
 - **Cambios perdidos:** el aviso dice cuántos son (H180) y solo pinta los que se ven (R201).
 - **De la ronda 3 de la tarea anterior:** con poca altura (el móvil girado), lo que va encima de las notas, de la despensa y de una lista de la compra se aparta al desplazar y deja sitio a la lista (R348); y la prueba de tres accesos seguidos distingue el segundo del tercero (R350).
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `5bd17ac`:** piloto oficial con 657 pruebas de Android, 0 fallos; 34 errores a propósito de 34 detectados; escaneo con salida 0.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores).
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
