@@ -1802,9 +1802,11 @@ tasks:
     name: "Hacer la lista de la compra con las recetas de la semana desde el menú, en Android y en el escritorio, sin repetir la que ya haya ni interrumpir a quien esté en otra cosa; y las reservas de la tarea anterior sobre las preguntas de borrar"
     risk: "H"
     subsystem: "Android y escritorio"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "f8ecd1f891d2911dc645fe0e8bd7213141d316cb"
+    validated_commit: "d4924b7d9702ecfd2b65818f3eed845e40bebda3"
+    evidence_sha256: "6606b4c99446a3b6866ff11134059caa3dbecbff0a871d5739cfcc6c285e1f6d"
     blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"

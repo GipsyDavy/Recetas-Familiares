@@ -21,10 +21,10 @@ La tarea anterior, `feat-2026-12-31-borrar-lo-que-se-ve`, está en `main` (PR 65
   - **R397:** la de borrar una foto se cierra si cambia su imagen.
   - **R398 y H312:** si otra persona ya ha borrado la receta, no se dice que ha cambiado; y no se pregunta hasta haber leído sus ingredientes y sus pasos.
   - **R399:** en los productos de una lista cuenta también el identificador: el servidor lo conserva.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `d4924b7`:** piloto oficial con 806 pruebas de Android y 344 del escritorio (1 omitida, ya lo estaba), 0 fallos; 75 errores a propósito de 75 detectados (53 de Android y 22 del escritorio); 650 recorridos del escritorio con ventana real y 28 de la lista de la compra: uno (R253, anterior a esta tarea, con una espera fija de 300 ms) falló con el equipo cargado y pasó tres veces de tres a solas; escaneo con salida 0.
 - **Residuos:** si la descarga de fotos no acaba, porque la red es lenta, una foto añadida entretanto no se distingue de una de antes. Los de la tarea anterior que no se nombran arriba siguen igual.
 - **Sin probar:** teléfono real, Android 15 o posterior, TalkBack, versión de publicación, instalador del escritorio y servidor de producción. El recorrido en el emulador (Android 13) contra el servidor local es del 24-12, anterior a los últimos arreglos.
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
