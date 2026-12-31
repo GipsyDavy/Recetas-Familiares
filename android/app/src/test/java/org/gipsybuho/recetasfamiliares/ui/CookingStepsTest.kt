@@ -189,6 +189,70 @@ class CookingStepsTest {
         assertFalse(timer.running)
     }
 
+    /** Cambian las dos duraciones sin mover nada: que el otro tenga ahora los minutos del empezado no lo convierte en él. */
+    @Test
+    fun conLasDuracionesDeLosRepetidosCambiadasEspera() {
+        for (running in listOf(true, false)) {
+            receive("Reposar" to 5, "Amasar" to null, "Reposar" to 30)
+            cooking.go(0)
+            start().running = running
+
+            receive("Reposar" to 8, "Amasar" to null, "Reposar" to 5)
+            assertWaiting("Reposar", 0, 8)
+            receive("Reposar" to 8, "Amasar" to null, "Reposar" to 12)
+            assertWaiting("Reposar", 0, 8)
+        }
+    }
+
+    /** La descarga puede llegar partida: lo primero que llega no es el paso empezado si no se reconoce a sus vecinos. */
+    @Test
+    fun conUnaListaPartidaNoSeApropiaDeLaCuentaElPrimeroQueLlega() {
+        for (middle in listOf(arrayOf("Lavar" to 5), emptyArray())) {
+            receive("Pelar" to null, "Batir" to 5)
+            cooking.go(1)
+            start()
+
+            receive(*middle)
+            receive("Lavar" to 5)
+            assertWaiting("Lavar", 0, 5)
+            receive("Lavar" to 5, "Pelar" to null, "Batir" to 5)
+            assertWaiting("Lavar", 0, 5)
+        }
+
+        receive("Pelar" to null, "Batir" to 5)
+        cooking.go(1)
+        val timer = start()
+        receive("Lavar" to 5, "Pelar" to null, "Batir" to 5) // entera, se le sigue
+        assertCooking("Batir", 2)
+        assertSame(timer, cooking.timer)
+    }
+
+    @Test
+    fun enUnaRecetaDeUnPasoElTextoCorregidoSigue() {
+        receive("Batir" to 5)
+        val timer = start()
+
+        receive("Batir bien" to 5)
+
+        assertCooking("Batir bien", 0)
+        assertSame(timer, cooking.timer)
+    }
+
+    /** Una pulsación que llega tarde, cuando el paso ya se ha movido, no lo reinicia. */
+    @Test
+    fun irAlPasoEnElQueSeEstaNoLoReinicia() {
+        receive("Batir" to 5, "Hornear" to 8)
+        val timer = start()
+        receive("Hornear" to 8, "Batir" to 5)
+
+        assertFalse(cooking.go(1))
+        assertFalse(cooking.go(-1))
+        assertFalse(cooking.go(3))
+
+        assertCooking("Batir", 1)
+        assertSame(timer, cooking.timer)
+    }
+
     /** Dos pasos idénticos siguen siendo los mismos si no han cambiado cuántos hay. */
     @Test
     fun entreIdenticosValeSuOrden() {

@@ -552,7 +552,6 @@ class BackAndRotationTest {
         every { title } returns "Tarta"
     }
 
-    // El servidor cambia el identificador de los pasos cada vez que se guarda la receta
     /** Con un identificador nuevo cada vez, como al guardar la receta en el escritorio. */
     private fun step(text: String, minutes: Int?) = RecipeStepEntity("paso-${saves++}", "r1", 1, text, minutes, "", "", 1L, false)
 }
