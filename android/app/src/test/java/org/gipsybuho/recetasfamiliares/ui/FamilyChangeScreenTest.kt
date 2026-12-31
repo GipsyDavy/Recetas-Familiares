@@ -570,7 +570,10 @@ class FamilyChangeScreenTest {
         assertEquals("La lista se ha movido con la cabecera a la vista", 0 to 0, position())
         compose.onNodeWithText("Cabecera").assertIsDisplayed()
 
-        drag((-300).dp, millis = 60) // de un tirón: la inercia pasa de la cabecera a la lista
+        drag((-30).dp, millis = 48) // de un tirón corto: el dedo se levanta con la cabecera a la vista, y la inercia llega a la lista
+        assertTrue("La inercia se ha quedado en la cabecera", list.firstVisibleItemIndex + list.firstVisibleItemScrollOffset > 0)
+
+        drag((-300).dp, millis = 60)
         compose.onNodeWithText("Cabecera").assertIsNotDisplayed()
         assertTrue("La lista no se ha movido", list.firstVisibleItemIndex > 5)
 

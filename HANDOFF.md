@@ -25,6 +25,7 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
 - **Validado sobre `PENDIENTE`:** sin validar.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
+- **Para mirar en el emulador antes de publicar:** en las pruebas, un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera. No se pierde nada, pero puede resultar brusco.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
 - **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.

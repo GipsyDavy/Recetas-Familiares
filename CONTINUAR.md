@@ -7600,7 +7600,7 @@ DESPUES del `204`, en un comando aparte.
 - Nivel H, por el manifiesto y las pantallas de chat. «Atrás» vuelve a la pantalla anterior desde los chats, una nota, un producto y la búsqueda; desde otro apartado vuelve a Recetas.
   Recetas, cocina y compra ya lo hacían. En un formulario o en un chat con algo escrito pregunta antes de perderlo (también la flecha del chat), y mientras se guarda una receta no se sale.
 - Al girar el móvil, cambiar a modo noche o conectar un teclado, Android ya no crea de nuevo la pantalla: se conservan el paso, el temporizador y lo escrito.
-- Si alguien cambia los minutos del paso que se está cocinando, se cuentan los nuevos sin pararse. Si en su sitio queda otro paso, su temporizador espera a que alguien lo empiece.
+- Si alguien cambia la receta que se está cocinando, la pantalla sigue en el mismo paso, también si lo mueven, y con su cuenta. Si le cambian los minutos, se cuentan los nuevos sin pararse. Un paso que nadie ha empezado no arranca solo.
 - El aviso de cambios no guardados dice cuántos hay y solo prepara los que se ven (R193, H180, R201).
 - Con el móvil girado, lo que va encima de las notas, de la despensa y de una lista de la compra se aparta al desplazar, también si el gesto empieza en la lista: con la letra grande no dejaba sitio (R348). Mientras se escribe o se lee una nota no salen los chats encima.
 - Al pasar de claro a oscuro, o al revés, las barras del móvil siguen con el color de la pantalla.

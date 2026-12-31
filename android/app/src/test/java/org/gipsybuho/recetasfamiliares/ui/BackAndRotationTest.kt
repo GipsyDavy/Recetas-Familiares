@@ -410,6 +410,30 @@ class BackAndRotationTest {
         compose.onNodeWithText("Empezar").assertExists()
     }
 
+    /** Se reordena la receta con el primer paso en marcha: la pantalla sigue en él, y el otro no arranca aunque le cambien los minutos. */
+    @Test
+    fun `al reordenar los pasos se sigue en el que se cocina`() {
+        steps.value = listOf(step("Batir los huevos", 5), step("Hornear", 5))
+        compose.mainClock.autoAdvance = false
+        show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Empezar").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(2_500)
+
+        for (minutes in listOf(5, 8)) {
+            steps.value = listOf(step("Hornear", minutes), step("Batir los huevos", 5))
+            compose.mainClock.advanceTimeBy(2_500)
+            compose.onNodeWithText("Batir los huevos").assertExists()
+            compose.onNodeWithText("Pausa").assertExists()
+            compose.onNodeWithContentDescription("Quedan 4 minutos", substring = true).assertExists()
+        }
+
+        compose.onNodeWithText("Anterior").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.onNodeWithContentDescription("Quedan 8 minutos y 0 segundos").assertExists()
+        compose.onNodeWithText("Empezar").assertExists()
+    }
+
     private fun startsAfter(change: RecipeStepEntity) {
         compose.mainClock.autoAdvance = false
         show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
