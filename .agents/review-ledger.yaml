@@ -1600,7 +1600,7 @@ tasks:
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
     validated_commit: "c3d5168764eaceff834c092c9ffab29696de4505"
     evidence_sha256: "9c8bf4bda652e0d5e9d0465fe0a5c12be4f45c1d3f48e89961acd8e9bb7e84e6"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
@@ -1628,11 +1628,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de su ronda 3 de fix-2026-12-23-atras-y-giro: a qué paso se sigue y qué pasa con su temporizador cuando otra persona cambia la receta que se está cocinando"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "c3d5168764eaceff834c092c9ffab29696de4505"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Alta (R369, el modo cocina puede cerrar la aplicación si un paso repetido pasa de cero minutos a ninguno, o al revés) y una Baja aplazable (R370). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué espera la persona al volver atrás, al girar o si le cambian la receta mientras cocina, pérdida de lo escrito, textos, accesibilidad y coherencia de los documentos con el código"
         status: "REVISADA"
