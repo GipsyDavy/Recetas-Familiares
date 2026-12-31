@@ -1786,7 +1786,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de su ronda 3 de feat-2026-12-31-borrados-y-formularios: que solo se borre lo que se ha confirmado y que ningún envío falle en silencio ni pierda lo escrito"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "726d925089c65c4edf34f63b83e89f12b68d1572"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué espera la persona al borrar, buscar, guardar o irse a otra parte con algo a medias; textos, accesibilidad y coherencia de los documentos con el código"
