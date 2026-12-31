@@ -264,7 +264,7 @@ internal class CookingSteps {
         val finished = before.isNotEmpty() && current == null
         index = if (finished) steps.size else place ?: index.coerceAtMost(steps.lastIndex)
         val now = steps.getOrNull(index)
-        if (place != null && now?.timerMinutes == current?.timerMinutes) return
+        if (place != null && now != null && current != null && minutesOf(now) == minutesOf(current)) return
         // Con otros minutos se cuentan los nuevos, sin pararse
         val goesOn = place != null && now?.instruction == current?.instruction && timer?.running == true
         timer = timerOf(now)?.apply { running = goesOn }
@@ -276,13 +276,13 @@ internal class CookingSteps {
         if (after.any { it.id in known }) return after.indexOfFirst { it.id == step.id }.takeIf { it >= 0 }
 
         // Todos llevan un identificador nuevo: queda lo que dicen. Con el texto repetido, solo si sus tiempos siguen siendo los mismos
-        fun List<RecipeStepEntity>.times(text: String) = filter { it.instruction == text }.map { it.timerMinutes ?: 0 }.sorted()
+        fun List<RecipeStepEntity>.times(text: String) = filter { it.instruction == text }.map(::minutesOf).sorted()
         val times = before.times(step.instruction)
         val timesNow = after.times(step.instruction)
         if (times.size == 1 && timesNow.size == 1) return after.indexOfFirst { it.instruction == step.instruction }
         if (timesNow.isNotEmpty()) {
             if (timesNow != times) return null
-            fun List<RecipeStepEntity>.twins() = indices.filter { this[it].instruction == step.instruction && this[it].timerMinutes == step.timerMinutes }
+            fun List<RecipeStepEntity>.twins() = indices.filter { this[it].instruction == step.instruction && minutesOf(this[it]) == minutesOf(step) }
             return after.twins()[before.twins().indexOf(index)] // entre idénticos, el del mismo orden
         }
 
@@ -293,7 +293,10 @@ internal class CookingSteps {
         return after.indices.singleOrNull { place -> after.around(place) == around && before.none { it.instruction == after[place].instruction } }
     }
 
-    private fun timerOf(step: RecipeStepEntity?) = step?.timerMinutes?.takeIf { it > 0 }?.let { StepTimer(it * 60) }
+    /** Sin minutos y con cero es lo mismo: no hay temporizador. */
+    private fun minutesOf(step: RecipeStepEntity) = step.timerMinutes?.takeIf { it > 0 } ?: 0
+
+    private fun timerOf(step: RecipeStepEntity?) = step?.let(::minutesOf)?.takeIf { it > 0 }?.let { StepTimer(it * 60) }
 }
 
 internal class StepTimer(seconds: Int) {

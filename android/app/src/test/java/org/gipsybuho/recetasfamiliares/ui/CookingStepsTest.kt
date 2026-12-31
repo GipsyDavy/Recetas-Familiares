@@ -20,9 +20,11 @@ class CookingStepsTest {
         cooking.update(steps.mapIndexed { i, (id, text, minutes) -> RecipeStepEntity(id, "r-1", i, text, minutes, "", "", 1, false) })
 
     /** Como al guardar la receta en el escritorio: todos sus pasos llevan un identificador nuevo. */
-    private fun receive(vararg steps: Pair<String, Int?>) {
+    private fun receive(vararg steps: Pair<String, Int?>) = cooking.update(rows(steps.toList()))
+
+    private fun rows(steps: List<Pair<String, Int?>>): List<RecipeStepEntity> {
         saves++
-        cooking.update(steps.mapIndexed { i, (text, minutes) -> RecipeStepEntity("$saves-$i", "r-1", i, text, minutes, "", "", 1, false) })
+        return steps.mapIndexed { i, (text, minutes) -> RecipeStepEntity("$saves-$i", "r-1", i, text, minutes, "", "", 1, false) }
     }
 
     /** Se empieza el paso que está a la vista y pasan diez segundos. */
@@ -197,9 +199,9 @@ class CookingStepsTest {
             cooking.go(0)
             start().running = running
 
-            receive("Reposar" to 8, "Amasar" to null, "Reposar" to 5)
+            receiveSame(Triple("a$running", "Reposar", 8), Triple("b$running", "Amasar", null), Triple("c$running", "Reposar", 5))
             assertWaiting("Reposar", 0, 8)
-            receive("Reposar" to 8, "Amasar" to null, "Reposar" to 12)
+            receiveSame(Triple("a$running", "Reposar", 8), Triple("b$running", "Amasar", null), Triple("c$running", "Reposar", 12))
             assertWaiting("Reposar", 0, 8)
         }
     }
@@ -207,15 +209,16 @@ class CookingStepsTest {
     /** La descarga puede llegar partida: lo primero que llega no es el paso empezado si no se reconoce a sus vecinos. */
     @Test
     fun conUnaListaPartidaNoSeApropiaDeLaCuentaElPrimeroQueLlega() {
-        for (middle in listOf(arrayOf("Lavar" to 5), emptyArray())) {
+        for (running in listOf(true, false)) for (empty in listOf(true, false)) {
+            val save = "$running-$empty"
             receive("Pelar" to null, "Batir" to 5)
             cooking.go(1)
-            start()
+            start().running = running
 
-            receive(*middle)
-            receive("Lavar" to 5)
+            if (empty) receive()
+            receiveSame(Triple("a$save", "Lavar", 5))
             assertWaiting("Lavar", 0, 5)
-            receive("Lavar" to 5, "Pelar" to null, "Batir" to 5)
+            receiveSame(Triple("a$save", "Lavar", 5), Triple("b$save", "Pelar", null), Triple("c$save", "Batir", 5)) // lo ya bajado se queda
             assertWaiting("Lavar", 0, 5)
         }
 
@@ -225,6 +228,52 @@ class CookingStepsTest {
         receive("Lavar" to 5, "Pelar" to null, "Batir" to 5) // entera, se le sigue
         assertCooking("Batir", 2)
         assertSame(timer, cooking.timer)
+    }
+
+    /** Sin minutos y con cero no hay temporizador: pasar de uno a otro no cambia nada, tampoco en el paso de al lado. */
+    @Test
+    fun sinMinutosYConCeroEsLoMismo() {
+        for ((from, to) in listOf(null to 0, 0 to null)) {
+            receive("Reposar" to from, "Reposar" to 5)
+            cooking.go(0)
+            receive("Reposar" to to, "Reposar" to 5)
+            assertCooking("Reposar", 0)
+            assertNull(cooking.timer)
+
+            cooking.go(1)
+            val timer = start()
+            receive("Reposar" to from, "Reposar" to 5)
+            assertCooking("Reposar", 1)
+            assertSame(timer, cooking.timer)
+        }
+    }
+
+    /** Todas las recetas de uno a tres pasos, guardadas como cualquier otra: nunca falla, y la cuenta solo sigue en quien dice lo mismo o está entre los mismos vecinos. */
+    @Test
+    fun conCualquierCambioLaCuentaSoloSigueEnElMismoPaso() {
+        fun recipes(texts: List<String>): List<List<Pair<String, Int?>>> {
+            val step = texts.flatMap { text -> listOf(null, 0, 5, 8).map { text to it } }
+            val two = step.flatMap { a -> step.map { listOf(a, it) } }
+            return step.map { listOf(it) } + two + two.flatMap { pair -> step.filter { it.second != 8 }.map { pair + it } }
+        }
+        var cases = 0
+        val after = recipes(listOf("A", "N")) + recipes(listOf("A", "B"))
+        for (before in recipes(listOf("A", "B"))) for (place in before.indices) for (now in after) {
+            cases++
+            cooking.update(rows(before))
+            if (cooking.index != place) cooking.go(place)
+            val timer = cooking.timer
+            val counting = timer != null
+            timer?.running = true
+
+            cooking.update(rows(now))
+
+            fun near(steps: List<Pair<String, Int?>>, at: Int) = steps.getOrNull(at - 1)?.first to steps.getOrNull(at + 1)?.first
+            val at = cooking.index
+            val same = now[at].first == before[place].first || near(now, at) == near(before, place)
+            if (cooking.timer?.running == true && !(counting && same)) throw AssertionError("$before en $place -> $now: cuenta en $at")
+        }
+        assertEquals(1_174_656, cases)
     }
 
     @Test
