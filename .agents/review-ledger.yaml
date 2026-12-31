@@ -1549,9 +1549,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
-    validated_commit: "5bd17ac0629c276321fc6ad5cf8d97f6e2d9a076"
-    evidence_sha256: "d4324ad03cab26060e93f3da6e238ac7401f56b7712157acb094addeb20b5ba4"
-    blockers_open: 4
+    validated_commit: "6970fdbb9c2de55882bd725f812427ffc68da06d"
+    evidence_sha256: "90a855c2c418f7f656efa272401cdf1f97f5389ea69dc53efd9314d421fc3ecf"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
@@ -1577,15 +1577,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: orden de los «Atrás», cambios de configuración que ya no recrean la actividad, temporizador del modo cocina y diálogo de cambios perdidos"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "5bd17ac0629c276321fc6ad5cf8d97f6e2d9a076"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al volver atrás o girar, pérdida de lo escrito, textos y accesibilidad"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "5bd17ac0629c276321fc6ad5cf8d97f6e2d9a076"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
