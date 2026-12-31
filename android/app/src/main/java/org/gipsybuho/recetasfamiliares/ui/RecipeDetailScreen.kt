@@ -180,6 +180,7 @@ internal fun RecipeDetail(
     onEdit: (List<RecipeIngredientEntity>, List<RecipeStepEntity>) -> Unit,
     onDelete: () -> Unit,
     onCookingMode: () -> Unit,
+    covered: Boolean = false,
 ) {
     val context = LocalContext.current
     val ingredients by viewModel.ingredientsFor(recipe.id).collectAsState(initial = emptyList())
@@ -208,7 +209,7 @@ internal fun RecipeDetail(
     val list = rememberLazyListState()
     val density = LocalDensity.current
     val pastPhoto by remember(density) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 220.dp.toPx() } } }
-    BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
+    if (!covered) BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
 
     Box(modifier.fillMaxSize().background(paper)) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 116.dp)) {

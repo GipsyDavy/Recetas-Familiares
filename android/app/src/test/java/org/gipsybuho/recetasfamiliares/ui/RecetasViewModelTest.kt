@@ -730,7 +730,7 @@ class RecetasViewModelTest {
         val onError: (String) -> Unit = { errors += it }
         val asked = listOf<Pair<String, () -> Unit>>(
             "No se pudo crear la familia" to { viewModel.createFamily("Los López", onDone, onError) },
-            "No se pudo invitar: usuario no encontrado o sin permisos" to { viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", onDone, onError) },
+            "No se ha podido invitar. Revisa el correo y la conexión. Solo puede invitar quien administra la familia." to { viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", onDone, onError) },
             "No se pudo actualizar el miembro" to { viewModel.updateMember("fam-1", "ana", "Ana", "ana@example.test", null, null, onDone, onError) },
             "Error al actualizar el nombre" to { viewModel.updateDisplayName("Yo", onDone, onError) },
             "El código no es válido o ha caducado" to { viewModel.confirmEmailVerification("ABC", onDone, onError) },

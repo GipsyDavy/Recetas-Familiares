@@ -163,22 +163,25 @@ internal class Sending {
         private set
 
     fun send(onDone: () -> Unit, ask: (onDone: () -> Unit, onError: (String) -> Unit) -> Unit) {
+        if (inProgress) return // un segundo toque lo pediría dos veces
         inProgress = true
         problem = null
         ask({ inProgress = false; onDone() }, { inProgress = false; problem = it })
     }
 }
 
-/** Por qué no se ha guardado, junto a los botones: abajo, en el aviso de siempre, lo tapaba el teclado. */
+private const val SENDING = "Enviando…"
+
+/** Por qué no se ha guardado, o que se está enviando, junto a los botones: abajo, en el aviso de siempre, lo tapaba el teclado. */
 @Composable
-internal fun FormProblem(problem: String?) {
-    Crossfade(problem, label = "formProblem") { shown ->
+internal fun FormProblem(problem: String?, sending: Boolean = false) {
+    Crossfade(if (sending) SENDING else problem, label = "formProblem") { shown ->
         if (shown != null) {
             val requester = remember { BringIntoViewRequester() }
             LaunchedEffect(Unit) { requester.bringIntoView() }
             Text(
                 shown,
-                color = MaterialTheme.colorScheme.error,
+                color = if (shown == SENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.bringIntoViewRequester(requester).semantics { liveRegion = LiveRegionMode.Polite }
             )
@@ -216,6 +219,7 @@ internal class Unfinished {
     fun leave(then: () -> Unit) = form?.invoke(then) ?: then()
 }
 
+/** RecetasApp da uno a cada ventana: el formulario de una no cuenta para otra. */
 internal val LocalUnfinished = staticCompositionLocalOf { Unfinished() }
 
 /** Donde se escribe: si [typed] ya no es lo que había al abrirlo, «Atrás» o irse a otra parte preguntan antes de perderlo. Con [busy] no se sale. */

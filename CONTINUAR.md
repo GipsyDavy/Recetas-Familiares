@@ -7610,12 +7610,11 @@ DESPUES del `204`, en un comando aparte.
 
 - Nivel H, no M como decía la hoja de ruta: cambia la invitación de miembros y una prueba de la familia.
 - Borrar una receta, una foto, una valoración, un producto o una nota pregunta siempre antes. Al cancelar tras deslizar, la tarjeta vuelve a su sitio.
-- La búsqueda abre lo que se pulsa, aunque un filtro lo oculte en su lista. Al abrirla ya se puede escribir, y cambiar de apartado la cierra. La dificultad sale en español.
-- Los formularios del perfil y la valoración esperan la respuesta: si falla, siguen abiertos con lo escrito y dicen por qué junto al botón. Los de despensa y notas se desplazan en pantallas bajas (H150, H152).
+- La búsqueda abre lo que se pulsa, aunque un filtro lo oculte en su lista. Al abrirla ya se puede escribir. Cambiar de apartado la cierra y la dificultad sale en español: las dos cosas estaban ya, y ahora tienen prueba.
+- Los formularios del perfil y la valoración esperan la respuesta: si falla, siguen abiertos con lo escrito y dicen por qué junto al botón. Mientras tanto dicen «Enviando…» y no dejan cambiar los campos. Los de despensa y notas se desplazan en pantallas bajas (H150, H152).
 - Ya no se pierde lo escrito en Compra al mirar el Menú (R329), ni lo que se añade a un mensaje mientras se guarda (R336), ni lo empezado en Perfil si un chat tarda en abrirse (R337).
-- Con un formulario a medias, tocar otro apartado, el perfil o la búsqueda pregunta antes de perderlo, como «Atrás» (H288). «Atrás» cierra la búsqueda antes que la nota o la receta que haya debajo.
+- Con un formulario a medias, tocar otro apartado, el perfil o la búsqueda pregunta antes de perderlo, como «Atrás» (H288). La búsqueda tapa el apartado sin cerrar lo que hubiera: «Atrás» la quita y la nota o la receta siguen abiertas. Con menos de dos letras pide más, en vez de dejar ver y tocar lo de debajo.
 - Si se deja de administrar la familia, en Compra se cierran las preguntas de borrar y renombrar, la ficha del producto y los habituales (R349).
 - Si otra persona quita todos los pasos de la receta que se está cocinando, quien cocina acaba con los que tenía (R371, decidido así).
-- Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma. La lista de miembros se vuelve a leer.
-- Al volver de una receta, toda la pantalla quedaba más abajo: el margen de las barras se contaba dos veces. Corregido, con prueba, en el commit de las pantallas nuevas.
-- Mirado en el emulador (Android 13) el 24-12, antes de unirlo con el 3.1 y de H288 y R349, que solo tienen pruebas. Sin mirar en un teléfono real, con TalkBack ni en Android 15 o posterior. Las cifras de la validación, en `HANDOFF.md`.
+- Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma, ni el del error dice que no exista; junto al correo se avisa de que hace falta tener cuenta. La lista de miembros se vuelve a leer.
+- Mirado en el emulador (Android 13) el 24-12, antes de unirlo con el 3.1. H288, R329, R336, R337, R349 y lo corregido en la revisión solo tienen pruebas. Sin mirar en un teléfono real, con TalkBack ni en Android 15 o posterior. Las cifras de la validación, en `HANDOFF.md`.

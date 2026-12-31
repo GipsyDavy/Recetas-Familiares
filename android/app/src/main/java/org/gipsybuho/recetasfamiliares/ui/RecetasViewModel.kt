@@ -741,7 +741,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 container.familyMemberRepository.invite(familyId, email, role)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
-                onError("No se pudo invitar: usuario no encontrado o sin permisos")
+                onError("No se ha podido invitar. Revisa el correo y la conexión. Solo puede invitar quien administra la familia.")
                 return@launch
             }
             onDone()
@@ -1743,12 +1743,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             runCatching { container.privateChatRepository.edit(chat.familyId, chat.conversationId, message.id, text) }
                 .onSuccess { updated ->
                     showPrivate(chat, updated)
+                    onEnd(true) // antes del aviso, que puede tener que esperar sitio
                     _userMessage.emit("Mensaje editado")
-                    onEnd(true)
                 }
                 .onFailure {
-                    _userMessage.emit("No se pudo editar el mensaje")
                     onEnd(false)
+                    _userMessage.emit("No se pudo editar el mensaje")
                 }
         }
     }
@@ -1933,12 +1933,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             runCatching { container.chatRepository.edit(chat.familyId, message.id, text) }
                 .onSuccess { updated ->
                     showInChat(chat, updated)
+                    onEnd(true) // antes del aviso, que puede tener que esperar sitio
                     _userMessage.emit("Mensaje editado")
-                    onEnd(true)
                 }
                 .onFailure {
-                    _userMessage.emit("No se pudo editar el mensaje")
                     onEnd(false)
+                    _userMessage.emit("No se pudo editar el mensaje")
                 }
         }
     }

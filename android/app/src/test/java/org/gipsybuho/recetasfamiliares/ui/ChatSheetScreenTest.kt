@@ -211,6 +211,25 @@ class ChatSheetScreenTest {
         assertEquals(listOf("edit 1 Pan y leche", "edit 1 Pan, leche y huevos", "edit 1 Pan, leche y huevos"), done)
     }
 
+    /** Mientras se guarda se vuelve a lo de antes: ahora lo guardado es lo otro, y hay que poder guardarlo (R377). */
+    @Test
+    fun volverALoDeAntesMientrasSeGuardaSePuedeGuardar() {
+        lines = listOf(line("1", "ana", "Pan"))
+        show()
+        compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Pan")).performTextReplacement("Pan y leche")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Pan y leche")).performTextReplacement("Pan")
+        compose.runOnIdle { saved!!(true) }
+
+        compose.onNodeWithText("Guardar").performClick()
+        compose.runOnIdle { saved!!(true) }
+
+        compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
+        assertEquals(listOf("edit 1 Pan y leche", "edit 1 Pan"), done)
+    }
+
     // Con la pantalla ancha, Robolectric no termina de colocar un diálogo con un campo de texto, ni siquiera uno de Material sin más
     @Test
     fun guardarTardeNoCierraLaEdicionSiguiente() {

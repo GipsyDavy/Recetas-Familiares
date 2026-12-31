@@ -3,6 +3,8 @@ package org.gipsybuho.recetasfamiliares.ui
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -162,7 +164,10 @@ fun RecetasApp(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalUnfinished provides remember { Unfinished() }
+    ) {
         if (!onboardingDone) {
             OnboardingScreen(onFinished = { viewModel.markOnboardingDone() })
         } else if (!isLoggedIn) {
@@ -400,6 +405,12 @@ private fun ForgotPasswordDialog(
         }
     )
 }
+
+/** Sigue montado, con lo que tenga abierto, pero ni se ve, ni se toca, ni lo lee TalkBack. */
+private fun Modifier.covered() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {}
+}.clearAndSetSemantics {}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -655,7 +666,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
             )
         }
 
-        if (searchActive && searchQuery.trim().length >= 2) {
+        if (searchActive) {
             GlobalSearchScreen(
                 query = searchQuery.trim(),
                 recipes = recipes,
@@ -669,7 +680,9 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                     if (selectedTab == MainTab.RECIPES) navigateToRecipeId = id else navigateToItemId = id
                 }
             )
-        } else {
+        }
+        // Detrás de la búsqueda sigue lo que hubiera abierto: al cerrarla se vuelve a ello
+        Box(if (searchActive) Modifier.covered() else Modifier) {
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
@@ -687,7 +700,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         filterByStock = filterByStock,
                         onToggleStockFilter = viewModel::toggleStockFilter,
                         onPlan = { tab = MainTab.PLAN },
-                        onFullScreen = { recipeFullScreen = it }
+                        onFullScreen = { recipeFullScreen = it },
+                        covered = searchActive
                     )
                     MainTab.PLAN    -> PlanScreen(
                         Modifier.padding(padding),

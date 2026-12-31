@@ -19,6 +19,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -76,6 +79,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -496,6 +501,48 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
         compose.onNodeWithText("Guardar").assertExists()
+    }
+
+    /** Al volver, el perfil es otra pantalla: la que pidió el chat no sabe lo que se escribe en esta (R376). */
+    @Test
+    fun unChatQueTardaEnAbrirseNoValeSiSeHaSalidoDelPerfil() {
+        val answer = CompletableDeferred<PrivateConversationDto>()
+        coEvery { container.privateChatRepository.createOrGetConversation("fam-a", "ana") } coAnswers { answer.await() }
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Perfil").performClick()
+        compose.onNodeWithContentDescription("Enviar mensaje privado a Ana").performScrollTo().performClick()
+        compose.onNodeWithText("Despensa").performClick()
+        compose.waitForIdle() // termina la animación, y con ella el primer perfil
+        compose.onNodeWithText("Perfil").performClick()
+        compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
+
+        answer.complete(PrivateConversationDto("c-1", "ana", "Ana", null, null, null))
+
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+        compose.onNodeWithText("Guardar").assertExists()
+    }
+
+    /** Dos ventanas de la aplicación: cerrar el formulario de una no deja sin pregunta el de la otra (R378). */
+    @Test
+    @Config(qualifiers = "w411dp-h1600dp")
+    fun cadaVentanaPreguntaPorSuFormulario() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent {
+            Column { repeat(2) { Box(Modifier.weight(1f)) { RecetasApp(viewModel) } } }
+        }
+        for (window in 0..1) {
+            compose.onAllNodes(hasText("Familia") and hasClickAction())[window].performClick()
+            compose.onAllNodesWithContentDescription("Nueva nota")[0].performSemanticsAction(SemanticsActions.OnClick) // un aviso puede estar encima
+            compose.onAllNodes(hasSetTextAction() and hasText("Título"))[window].performTextInput("Nota $window")
+        }
+        compose.onAllNodesWithText("Cancelar")[1].performClick()
+        compose.onNodeWithText("Nota 1").assertDoesNotExist()
+
+        compose.onAllNodesWithText("Despensa")[0].performClick()
+
+        compose.onNodeWithText("Seguir editando").assertExists()
+        compose.onNodeWithText("Nota 0").assertExists()
     }
 
     @Test

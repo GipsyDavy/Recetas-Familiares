@@ -84,6 +84,7 @@ internal fun RecipeList(
     onToggleStockFilter: () -> Unit = {},
     onPlan: () -> Unit = {},
     onFullScreen: (Boolean) -> Unit = {},
+    covered: Boolean = false, // la búsqueda la tapa: sigue abierta, pero sin ocupar la pantalla
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     // Con la familia como clave: lo abierto de la anterior no se queda a la vista. Los formularios sí, con lo escrito.
@@ -105,7 +106,7 @@ internal fun RecipeList(
     val preparation = remember(selectedRecipe?.id) { selectedRecipe?.let(::Preparation) }
 
     // La receta abierta y el modo cocina ocupan la pantalla entera, sin las barras de la aplicación
-    val fullScreen = selectedRecipe != null && editingRecipe == null && !showCreateForm
+    val fullScreen = !covered && selectedRecipe != null && editingRecipe == null && !showCreateForm
     DisposableEffect(fullScreen) {
         onFullScreen(fullScreen)
         onDispose { onFullScreen(false) }
@@ -160,6 +161,7 @@ internal fun RecipeList(
                         RecipeDetail(
                             recipe = currentRecipe,
                             viewModel = viewModel,
+                            covered = covered,
                             // Al volver, la receta que se va conserva lo suyo mientras dura la animación
                             preparation = remember { preparation ?: Preparation(currentRecipe) },
                             modifier = bounds(currentRecipe.id)(),

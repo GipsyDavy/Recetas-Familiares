@@ -25,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -107,8 +108,10 @@ internal fun RatingsSection(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text("Tu valoración:", style = MaterialTheme.typography.labelLarge)
                 Row {
-                    TextButton(onClick = { showForm = true; selectedStars = myRating.stars; commentText = myRating.comment ?: "" }) { Text("Editar") }
-                    TextButton(onClick = { confirming = true }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { showForm = true; selectedStars = myRating.stars; commentText = myRating.comment ?: "" }, enabled = !sending.inProgress) { Text("Editar") }
+                    TextButton(onClick = { confirming = true }, enabled = !sending.inProgress) {
+                        Text("Eliminar", color = if (sending.inProgress) LocalContentColor.current else MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             StarRow(stars = myRating.stars, interactive = false)
@@ -117,10 +120,10 @@ internal fun RatingsSection(
         if (showForm) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(if (myRating == null) "Nueva valoración" else "Editar valoración", style = MaterialTheme.typography.titleSmall)
-                StarRow(stars = selectedStars, interactive = true, onSelect = { selectedStars = it })
-                OutlinedTextField(value = commentText, onValueChange = { commentText = it }, colors = paperFields(),
+                StarRow(stars = selectedStars, interactive = true, enabled = !sending.inProgress, onSelect = { selectedStars = it })
+                OutlinedTextField(value = commentText, onValueChange = { commentText = it }, enabled = !sending.inProgress, colors = paperFields(),
                     label = { Text("Comentario (opcional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                FormProblem(sending.problem)
+                FormProblem(sending.problem, sending.inProgress)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Button(onClick = {
                         sending.send(onDone = { showForm = false }) { onDone, onError ->
@@ -225,12 +228,12 @@ internal fun familyRoleLabel(role: String?): String = when (role?.uppercase()) {
 }
 
 @Composable
-internal fun StarRow(stars: Int, interactive: Boolean, onSelect: ((Int) -> Unit)? = null) {
+internal fun StarRow(stars: Int, interactive: Boolean, enabled: Boolean = true, onSelect: ((Int) -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         for (i in 1..5) {
             val filled = i <= stars
             if (interactive && onSelect != null) {
-                IconButton(onClick = { onSelect(i) }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { onSelect(i) }, enabled = enabled, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = if (i == 1) "1 estrella" else "$i estrellas",

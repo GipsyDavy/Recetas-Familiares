@@ -32,6 +32,7 @@ internal fun GlobalSearchScreen(
     modifier: Modifier,
     onNavigate: (tab: MainTab, id: String) -> Unit
 ) {
+    if (query.length < 2) return SearchHint("Escribe al menos dos letras", modifier)
     val lower = query.lowercase()
     val filteredRecipes = recipes.filter {
         it.title.contains(lower, ignoreCase = true) ||
@@ -44,15 +45,7 @@ internal fun GlobalSearchScreen(
     }
 
     if (filteredRecipes.isEmpty() && filteredStock.isEmpty() && filteredNotes.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "Sin resultados para \"$query\"",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(Spacing.xxl)
-            )
-        }
-        return
+        return SearchHint("Sin resultados para \"$query\"", modifier)
     }
 
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
@@ -94,6 +87,16 @@ internal fun GlobalSearchScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SearchHint(text: String, modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(Spacing.xxl)
+    )
 }
 
 @Composable

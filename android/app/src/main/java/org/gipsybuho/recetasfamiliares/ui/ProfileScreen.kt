@@ -60,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,6 +113,9 @@ internal fun ProfileScreen(
     var memberRoleChange by remember(activeFamilyId) { mutableStateOf<MemberRoleChange?>(null) }
     var memberToEdit by remember(activeFamilyId) { mutableStateOf<FamilyMemberDto?>(null) }
     var memberToRemove by remember(activeFamilyId) { mutableStateOf<FamilyMemberDto?>(null) }
+    // Al irse de aquí, lo pedido deja de valer: al volver hay otra pantalla, y lo que se escriba en ella no se ve desde esta
+    var left by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { left = true } }
     // Si un chat tarda en abrirse, no se lleva por delante lo que se haya empezado aquí entretanto
     val busy = {
         editing || showInvite || showVerifyCode || showDeleteAccount || showLogoutConfirm || showHelpCenter || showFamilySelector || showCreateFamily ||
@@ -192,22 +196,21 @@ internal fun ProfileScreen(
     }
 
     memberToEdit?.let { member ->
+        val familyId = activeFamilyId ?: return@let
         EditMemberDialog(
             member = member,
             onDismiss = { memberToEdit = null },
             onConfirm = { displayName, memberEmail, passwordAction, temporaryPassword, onDone, onError ->
-                activeFamilyId?.let { familyId ->
-                    viewModel.updateMember(
-                        familyId = familyId,
-                        userId = member.userId,
-                        displayName = displayName,
-                        email = memberEmail,
-                        passwordAction = passwordAction,
-                        temporaryPassword = temporaryPassword,
-                        onDone = onDone,
-                        onError = onError
-                    )
-                }
+                viewModel.updateMember(
+                    familyId = familyId,
+                    userId = member.userId,
+                    displayName = displayName,
+                    email = memberEmail,
+                    passwordAction = passwordAction,
+                    temporaryPassword = temporaryPassword,
+                    onDone = onDone,
+                    onError = onError
+                )
             }
         )
     }
@@ -304,7 +307,7 @@ internal fun ProfileScreen(
                 IconButton(onClick = {
                     editName = displayName ?: ""
                     editing = true
-                }) {
+                }, enabled = !sendingName.inProgress) {
                     Icon(Icons.Filled.Edit, contentDescription = "Editar nombre",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -323,11 +326,12 @@ internal fun ProfileScreen(
                 colors = paperFields(),
                 value         = editName,
                 onValueChange = { editName = it },
+                enabled       = !sendingName.inProgress,
                 label         = { Text("Nombre") },
                 singleLine    = true,
                 modifier      = Modifier.fillMaxWidth()
             )
-            FormProblem(sendingName.problem)
+            FormProblem(sendingName.problem, sendingName.inProgress)
             Spacer(Modifier.height(Spacing.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -464,7 +468,7 @@ internal fun ProfileScreen(
                 onRemoveMember = { member ->
                     memberToRemove = member
                 },
-                onMessageMember = { member -> activeFamilyId?.let { onMessageMember(it, member) { !busy() } } }
+                onMessageMember = { member -> activeFamilyId?.let { onMessageMember(it, member) { !left && !busy() } } }
             )
         }
 
@@ -677,16 +681,17 @@ private fun CreateFamilyDialog(
         onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title = { Text("Crear familia") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
                     colors = paperFields(),
                     value = name,
                     onValueChange = { name = it },
+                    enabled = !sending.inProgress,
                     label = { Text("Nombre de la nueva familia") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                FormProblem(sending.problem)
+                FormProblem(sending.problem, sending.inProgress)
             }
         },
         confirmButton = {
@@ -942,11 +947,12 @@ private fun EditMemberDialog(
         onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title = { Text("Editar miembro") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
                     colors = paperFields(),
                     value = displayName,
                     onValueChange = { displayName = it },
+                    enabled = !sending.inProgress,
                     label = { Text("Nombre") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -955,6 +961,7 @@ private fun EditMemberDialog(
                     colors = paperFields(),
                     value = email,
                     onValueChange = { email = it },
+                    enabled = !sending.inProgress,
                     label = { Text("Email") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -962,12 +969,13 @@ private fun EditMemberDialog(
                 )
                 ExposedDropdownMenuBox(
                     expanded = passwordExpanded,
-                    onExpandedChange = { passwordExpanded = it }
+                    onExpandedChange = { passwordExpanded = it && !sending.inProgress }
                 ) {
                     OutlinedTextField(
                         colors = paperFields(),
                         value = passwordAction.label,
                         onValueChange = {},
+                        enabled = !sending.inProgress,
                         readOnly = true,
                         label = { Text("Contraseña") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(passwordExpanded) },
@@ -996,6 +1004,7 @@ private fun EditMemberDialog(
                         colors = paperFields(),
                         value = temporaryPassword,
                         onValueChange = { temporaryPassword = it },
+                        enabled = !sending.inProgress,
                         label = { Text("Contraseña temporal") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -1010,7 +1019,7 @@ private fun EditMemberDialog(
                         )
                     }
                 }
-                FormProblem(sending.problem)
+                FormProblem(sending.problem, sending.inProgress)
             }
         },
         confirmButton = {
@@ -1171,15 +1180,15 @@ private fun VerifyEmailCodeDialog(
         onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title = { Text("Verificar correo") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text("Pega el código que has recibido por correo.")
                 OutlinedTextField(
                     colors = paperFields(),
-                    value = code, onValueChange = { code = it },
+                    value = code, onValueChange = { code = it }, enabled = !sending.inProgress,
                     label = { Text("Código del correo") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                FormProblem(sending.problem)
+                FormProblem(sending.problem, sending.inProgress)
             }
         },
         confirmButton = {
@@ -1258,26 +1267,27 @@ private fun InviteMemberDialog(
         onDismissRequest = { if (!sending.inProgress) onDismiss() },
         title  = { Text("Invitar miembro") },
         text   = {
-            androidx.compose.foundation.layout.Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
                     colors = paperFields(),
                     value         = inviteEmail,
                     onValueChange = { inviteEmail = it },
+                    enabled       = !sending.inProgress,
                     label         = { Text("Email del miembro") },
+                    supportingText = { Text("Tiene que tener ya una cuenta") },
                     singleLine    = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier      = Modifier.fillMaxWidth()
                 )
                 ExposedDropdownMenuBox(
                     expanded         = roleExpanded,
-                    onExpandedChange = { roleExpanded = it }
+                    onExpandedChange = { roleExpanded = it && !sending.inProgress }
                 ) {
                     OutlinedTextField(
                         colors = paperFields(),
                         value         = selectedRole.second,
                         onValueChange = {},
+                        enabled       = !sending.inProgress,
                         readOnly      = true,
                         label         = { Text("Rol") },
                         trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(roleExpanded) },
@@ -1295,7 +1305,7 @@ private fun InviteMemberDialog(
                         }
                     }
                 }
-                FormProblem(sending.problem)
+                FormProblem(sending.problem, sending.inProgress)
             }
         },
         confirmButton = {

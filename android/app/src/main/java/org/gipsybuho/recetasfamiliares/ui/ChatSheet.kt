@@ -531,10 +531,16 @@ private fun ConfirmDialog(title: String, text: String, action: String, onDismiss
 private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, onSave: (String, onEnd: (Boolean) -> Boolean) -> Unit) {
     var draft by remember(line.id) { mutableStateOf(line.body.orEmpty()) }
     var saving by remember(line.id) { mutableStateOf(false) }
+    var stored by remember(line.id) { mutableStateOf(line.body.orEmpty()) } // lo último que se ha guardado
     // Lo que se añade mientras se guarda no se pierde: se cierra solo si se ha guardado lo que hay escrito
     fun save(text: String) {
+        if (saving) return
         saving = true
-        onSave(text) { saved -> saving = false; saved && draft.trim() == text }
+        onSave(text) { saved ->
+            saving = false
+            if (saved) stored = text
+            saved && draft.trim() == text
+        }
     }
     val text = draft.trim()
     AlertDialog(
@@ -551,7 +557,7 @@ private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, on
             )
         },
         confirmButton = {
-            TextButton(enabled = !saving && text.isNotEmpty() && text != line.body.orEmpty(), onClick = { save(text) }) { Text("Guardar") }
+            TextButton(enabled = !saving && text.isNotEmpty() && text != stored, onClick = { save(text) }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )

@@ -9,9 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
@@ -228,7 +234,7 @@ class DetailsAndDialogsTest {
     @Test
     fun losResultadosHablanComoElRestoDeLaAplicacion() {
         val quick = RecipeEntity("r3", "fam-1", "Gazpacho", null, null, 10, null, "EASY", T0, T0, 1L, false)
-        compose.setContent { GlobalSearchScreen("a", listOf(quick), emptyMap(), listOf(rice), emptyList(), Modifier) { _, _ -> } }
+        compose.setContent { GlobalSearchScreen("az", listOf(quick), emptyMap(), listOf(rice.copy(name = "Azafrán")), emptyList(), Modifier) { _, _ -> } }
         compose.onNodeWithText("Fácil", substring = true).assertExists()
         compose.onNodeWithText("Despensa  (1)").assertExists()
     }
@@ -347,6 +353,52 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("Buscar notas").assertExists() // el formulario dejado no vuelve
     }
 
+    /** Lo de debajo sigue ahí aunque se vean resultados, pero no se puede tocar: lo que se empezase quedaría tapado (R374, H297). */
+    @Test
+    fun buscarNoCierraLoQueHabiaAbierto() {
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Secreto").performClick()
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.onNodeWithText("Escribe al menos dos letras").assertExists()
+        compose.onNodeWithText("Más canela").assertDoesNotExist()
+        compose.onNodeWithText("Editar").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("arr")
+        compose.onNodeWithText("Despensa  (1)").assertExists()
+        compose.onNodeWithText("Más canela").assertDoesNotExist()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+        compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
+        compose.onNodeWithText("Más canela").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Buscar notas").assertIsDisplayed()
+    }
+
+    /** Al dejar la edición, la receta de debajo no ocupa la pantalla mientras se busca (H296). */
+    @Test
+    @Suppress("DEPRECATION")
+    fun buscarDesdeUnaRecetaQueSeEditaConservaLasBarras() {
+        compose.activity.window.statusBarColor = android.graphics.Color.RED
+        val bar = compose.activity.window.statusBarColor
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Lentejas").performClick()
+        compose.waitForIdle()
+        assertEquals(android.graphics.Color.TRANSPARENT, compose.activity.window.statusBarColor)
+        compose.onNodeWithText("Despensa").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onAllNodesWithText("Editar").onLast().performSemanticsAction(SemanticsActions.OnClick) // la del menú, no la de la valoración
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+
+        compose.onNodeWithText("Despensa").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Más opciones").assertDoesNotExist()
+        assertEquals(bar, compose.activity.window.statusBarColor)
+
+        compose.onNodeWithContentDescription("Cerrar búsqueda").performClick()
+        compose.onNodeWithContentDescription("Más opciones").assertIsDisplayed()
+        compose.onNodeWithText("Despensa").assertDoesNotExist()
+    }
+
     @Test
     fun atrasCierraLaBusquedaAntesQueLaNotaDeDebajo() {
         compose.setContent { MainShell(viewModel) }
@@ -402,6 +454,41 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("Guardar receta").assertExists()
     }
 
+    @Test
+    fun dosToquesSeguidosLoPidenUnaVez() {
+        val sending = Sending()
+        var asked = 0
+        repeat(2) { sending.send(onDone = {}) { _, _ -> asked++ } }
+        assertEquals(1, asked)
+    }
+
+    /** Si no, al abrir otra vez el nombre después de guardarlo saldría el fallo de antes. */
+    @Test
+    fun elMotivoDeAntesSeVaAlVolverAEnviar() {
+        val sending = Sending()
+        sending.send(onDone = {}) { _, onError -> onError("No ha podido ser") }
+        assertEquals("No ha podido ser", sending.problem)
+        sending.send(onDone = {}) { onDone, _ -> onDone() }
+        assertEquals(null, sending.problem)
+    }
+
+    /** El motivo sale al final de un diálogo que en pantallas bajas, con la letra grande, no cabe entero (H299). */
+    @Test
+    @Config(qualifiers = SMALL, fontScale = 1.5f)
+    fun elMotivoSeVeAunqueElDialogoNoQuepa() {
+        val answer = Answer()
+        every { viewModel.updateMember(any(), any(), any(), any(), any(), any(), any(), any()) } answers { answer.take(arg(6), arg(7)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasText("Contraseña")).performClick()
+        compose.onNodeWithText("Definir temporal").performClick()
+        compose.onNode(hasText("Contraseña temporal")).performTextInput("x".repeat(12))
+        compose.onNode(hasText("Guardar") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNodeWithText("No ha podido ser").assertIsDisplayed()
+    }
+
     private fun writeNote() {
         compose.onNodeWithContentDescription("Nueva nota").performClick()
         compose.onNode(hasText("Título") and hasSetTextAction()).performTextInput("Bizcocho")
@@ -432,7 +519,7 @@ class DetailsAndDialogsTest {
         every { viewModel.inviteMember("fam-1", "leo@example.test", "MEMBER", any(), any()) } answers { answer.take(arg(3), arg(4)) }
         compose.setContent { ProfileScreen(viewModel) }
         compose.onNodeWithText("Invitar miembro a la familia").performScrollTo().performClick()
-        staysOpen(answer, "Email del miembro", "leo@example.test", "Invitar")
+        staysOpen(answer, "Email del miembro", "leo@example.test", "Invitar", listOf("Rol"))
     }
 
     @Test
@@ -455,7 +542,7 @@ class DetailsAndDialogsTest {
         compose.setContent { ProfileScreen(viewModel) }
         compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
         compose.onNodeWithText("Editar").performClick()
-        staysOpen(answer, "Nombre", "Ana María", "Guardar")
+        staysOpen(answer, "Nombre", "Ana María", "Guardar", listOf("Email", "Contraseña"))
     }
 
     @Test
@@ -475,7 +562,25 @@ class DetailsAndDialogsTest {
         every { viewModel.updateDisplayName("Yo misma", any(), any()) } answers { answer.take(arg(1), arg(2)) }
         compose.setContent { ProfileScreen(viewModel) }
         compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
-        staysOpen(answer, "Nombre", "Yo misma", "Guardar", dialog = false)
+        staysOpen(answer, "Nombre", "Yo misma", "Guardar", dialog = false) {
+            compose.onNodeWithContentDescription("Editar nombre").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun laContrasenaTemporalNoSeCambiaMientrasSeGuarda() {
+        val answer = Answer()
+        every { viewModel.updateMember(any(), any(), any(), any(), any(), any(), any(), any()) } answers { answer.take(arg(6), arg(7)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasText("Contraseña")).performClick()
+        compose.onNodeWithText("Definir temporal").performClick()
+        compose.onNode(hasText("Contraseña temporal")).performTextInput("x".repeat(12))
+        compose.onNode(hasText("Guardar") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(1, answer.asked)
+        compose.onNode(hasText("Contraseña temporal")).assertIsNotEnabled()
     }
 
     @Test
@@ -485,7 +590,11 @@ class DetailsAndDialogsTest {
             RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) }, onDelete = {})
         }
         compose.onNodeWithText("Editar").performClick()
-        staysOpen(answer, "Comentario (opcional)", "Le falta sal", "Guardar", dialog = false)
+        staysOpen(answer, "Comentario (opcional)", "Le falta sal", "Guardar", dialog = false) {
+            compose.onNodeWithText("Editar").assertIsNotEnabled()
+            compose.onNodeWithText("Eliminar").assertIsNotEnabled()
+            compose.onNodeWithContentDescription("5 estrellas").assertIsNotEnabled()
+        }
     }
 
     @Test
@@ -515,14 +624,26 @@ class DetailsAndDialogsTest {
         }
     }
 
-    private fun staysOpen(answer: Answer, field: String, typed: String, button: String, dialog: Boolean = true) {
+    /** [others]: los demás campos. Mientras se envía nada se puede cambiar: al llegar el éxito se perdería (R375). */
+    private fun staysOpen(
+        answer: Answer, field: String, typed: String, button: String,
+        others: List<String> = emptyList(), dialog: Boolean = true, whileSending: () -> Unit = {}
+    ) {
         val input = hasSetTextAction() and hasText(field)
         var save = hasText(button) and hasClickAction() // el perfil tiene otro «Guardar», más abajo
         if (dialog) save = save and hasAnyAncestor(isDialog())
+        // El motivo sale al final: si no cabe, hay que poder llegar a él (H299)
+        if (dialog) compose.onNode(input).assert(hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)))
         compose.onNode(input).performTextReplacement(typed)
         compose.onAllNodes(save).onFirst().performClick()
         assertEquals(1, answer.asked)
         compose.onAllNodes(save).onFirst().assertIsNotEnabled()
+        for (label in others + field) compose.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).assertIsNotEnabled()
+        for (list in others) compose.onNode(hasText(list) and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).performTouchInput { click() }
+        compose.onNodeWithText("Enviando…").assertExists()
+        compose.onNodeWithText("Administrador").assertDoesNotExist()
+        compose.onNodeWithText("Definir temporal").assertDoesNotExist()
+        whileSending()
 
         compose.runOnUiThread { answer.failed("No ha podido ser") }
         compose.onNodeWithText("No ha podido ser").assertExists()
