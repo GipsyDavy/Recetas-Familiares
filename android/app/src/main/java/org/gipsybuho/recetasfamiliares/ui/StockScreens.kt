@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.FlowRow
@@ -104,6 +105,8 @@ internal fun StockList(
         .let { list -> if (onlyLow) list.filter { it.runningLow() } else list }
         .let { list -> if (sortByExpiry) list.sortedBy { it.expiresAt ?: "9999-99-99" } else list }
 
+    if (selectedItem != null && editingItem == null) BackHandler { selectedItem = null }
+
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.padding(Spacing.xl)) {
@@ -132,65 +135,68 @@ internal fun StockList(
                         onDelete = { viewModel.deleteStockItem(selectedItem!!); selectedItem = null }
                     )
                     else -> {
-                        SearchField(query, { query = it }, "Buscar en la despensa")
-                        FlowRow(Modifier.padding(top = Spacing.xs), Arrangement.spacedBy(Spacing.md)) {
-                            FilterTag(sortByExpiry, { sortByExpiry = !sortByExpiry }) { Text("Lo que caduca antes") }
-                            FilterTag(onlyLow, { onlyLow = !onlyLow }) { Text("Queda poco") }
-                        }
-                        Spacer(Modifier.height(Spacing.md))
-                        if (stockItems.isEmpty() && isRefreshing) {
-                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                                repeat(4) { SkeletonStockCard() }
+                        HeaderAndList(header = {
+                            SearchField(query, { query = it }, "Buscar en la despensa")
+                            FlowRow(Modifier.padding(top = Spacing.xs), Arrangement.spacedBy(Spacing.md)) {
+                                FilterTag(sortByExpiry, { sortByExpiry = !sortByExpiry }) { Text("Lo que caduca antes") }
+                                FilterTag(onlyLow, { onlyLow = !onlyLow }) { Text("Queda poco") }
                             }
-                        } else Crossfade(targetState = filtered.isEmpty(), label = "stockListState") { isEmpty ->
-                            if (isEmpty) {
-                                if (query.isBlank() && !onlyLow) {
-                                    LottieEmptyStateView(
-                                        lottieRes   = R.raw.lottie_empty_list,
-                                        title       = "La despensa está vacía",
-                                        subtitle    = "Apunta lo que hay en casa y te avisaremos de lo que caduca o se acaba",
-                                        actionLabel = "Añadir el primer producto",
-                                        onAction    = { showCreateForm = true }
-                                    )
-                                } else {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(if (query.isBlank()) "No hay nada a punto de acabarse" else "Sin resultados para «${query.trim()}»",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                                    }
+                            Spacer(Modifier.height(Spacing.md))
+                        }) {
+                            if (stockItems.isEmpty() && isRefreshing) {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                                    repeat(4) { SkeletonStockCard() }
                                 }
-                            } else {
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
-                                    items(filtered, key = { it.id }) { item ->
-                                        val swipeState = rememberSwipeToDismissBoxState()
-                                        LaunchedEffect(swipeState.currentValue) {
-                                            if (swipeState.currentValue == SwipeToDismissBoxValue.EndToStart) {
-                                                pendingDeleteItem = item
-                                                pendingDismissState = swipeState
-                                            }
+                            } else Crossfade(targetState = filtered.isEmpty(), label = "stockListState") { isEmpty ->
+                                if (isEmpty) {
+                                    if (query.isBlank() && !onlyLow) {
+                                        LottieEmptyStateView(
+                                            lottieRes   = R.raw.lottie_empty_list,
+                                            title       = "La despensa está vacía",
+                                            subtitle    = "Apunta lo que hay en casa y te avisaremos de lo que caduca o se acaba",
+                                            actionLabel = "Añadir el primer producto",
+                                            onAction    = { showCreateForm = true }
+                                        )
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text(if (query.isBlank()) "No hay nada a punto de acabarse" else "Sin resultados para «${query.trim()}»",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                         }
-                                        SwipeToDismissBox(
-                                            state = swipeState,
-                                            modifier = Modifier.animateItem(),
-                                            enableDismissFromStartToEnd = false,
-                                            backgroundContent = {
-                                                // En reposo asomaría por el canto de la ficha
-                                                if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
-                                                Box(
-                                                    Modifier.fillMaxSize()
-                                                        .clip(MaterialTheme.shapes.medium)
-                                                        .background(MaterialTheme.colorScheme.errorContainer),
-                                                    contentAlignment = Alignment.CenterEnd
-                                                ) {
-                                                    Icon(
-                                                        Icons.Filled.Delete,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.padding(horizontal = Spacing.xl),
-                                                        tint = MaterialTheme.colorScheme.onErrorContainer
-                                                    )
+                                    }
+                                } else {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
+                                        items(filtered, key = { it.id }) { item ->
+                                            val swipeState = rememberSwipeToDismissBoxState()
+                                            LaunchedEffect(swipeState.currentValue) {
+                                                if (swipeState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+                                                    pendingDeleteItem = item
+                                                    pendingDismissState = swipeState
                                                 }
                                             }
-                                        ) {
-                                            StockItemCard(item, onClick = { selectedItem = item })
+                                            SwipeToDismissBox(
+                                                state = swipeState,
+                                                modifier = Modifier.animateItem(),
+                                                enableDismissFromStartToEnd = false,
+                                                backgroundContent = {
+                                                    // En reposo asomaría por el canto de la ficha
+                                                    if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
+                                                    Box(
+                                                        Modifier.fillMaxSize()
+                                                            .clip(MaterialTheme.shapes.medium)
+                                                            .background(MaterialTheme.colorScheme.errorContainer),
+                                                        contentAlignment = Alignment.CenterEnd
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Filled.Delete,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.padding(horizontal = Spacing.xl),
+                                                            tint = MaterialTheme.colorScheme.onErrorContainer
+                                                        )
+                                                    }
+                                                }
+                                            ) {
+                                                StockItemCard(item, onClick = { selectedItem = item })
+                                            }
                                         }
                                     }
                                 }
@@ -306,6 +312,8 @@ internal fun StockForm(
     var nameError by remember { mutableStateOf(false) }
     var quantityError by remember { mutableStateOf(false) }
     var thresholdError by remember { mutableStateOf(false) }
+
+    LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
 
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial?.expiresAt?.take(10)?.let {

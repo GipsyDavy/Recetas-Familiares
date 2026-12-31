@@ -401,7 +401,7 @@ private fun ForgotPasswordDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
+internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
     // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
     var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
     var searchActive by remember { mutableStateOf(false) }
@@ -494,6 +494,9 @@ private fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = nu
 
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
+
+    if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
+    if (searchActive) BackHandler { searchActive = false; searchQuery = "" }
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
@@ -880,7 +883,7 @@ private fun ShoppingListDetail(
         }
     }
 
-    Column {
+    HeaderAndList(header = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
@@ -897,6 +900,7 @@ private fun ShoppingListDetail(
             ShoppingAddBar(list.id, viewModel, onOpenHabituales = { showHabituales = true })
             Spacer(Modifier.height(Spacing.md))
         }
+    }) {
         if (items.isEmpty()) {
             LottieEmptyStateView(
                 lottieRes = R.raw.lottie_empty_list,

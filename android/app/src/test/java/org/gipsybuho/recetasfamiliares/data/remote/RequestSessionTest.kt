@@ -433,7 +433,7 @@ class RequestSessionTest {
             withViewModel(signedIn = false, main = StandardTestDispatcher(scheduler), auth = auth) { viewModel, _ ->
                 viewModel.login("luis", "clave") { }
                 scheduler.runCurrent()
-                repeat(2) { viewModel.login("ana", "clave") { }; scheduler.runCurrent() }
+                for (user in listOf("bea", "ana")) { viewModel.login(user, "clave") { }; scheduler.runCurrent() } // Bea no llega a entrar
 
                 assertEquals(last, listOf("entra luis", "vacía"), steps)
                 assertNull(last, store.accessToken)

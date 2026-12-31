@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -12,10 +13,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
@@ -48,6 +51,7 @@ import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
@@ -479,6 +483,52 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithText("Guardar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Cancelar").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Entre las dos barras, lo que va encima de cada lista no dejaba sitio para verla. */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun conElMovilGiradoYLetraGrandeSeLlegaACadaLista() {
+        every { container.familyNoteRepository.notes } returns
+            MutableStateFlow(listOf(FamilyNoteEntity("n-1", "fam-a", null, null, "Truco de Ana", "Un secreto", false, NOW, NOW, 1, false)))
+        every { container.stockRepository.stockItems } returns
+            MutableStateFlow(listOf(StockItemEntity("s-1", "fam-a", "Harina", null, null, null, null, null, NOW, NOW, 1, false)))
+        every { container.shoppingListRepository.shoppingLists } returns
+            MutableStateFlow(listOf(ShoppingListEntity("l-1", "fam-a", "Mercado", null, null, null, false, NOW, NOW, 1, false)))
+        every { container.shoppingListRepository.itemsFor("l-1") } returns
+            flowOf(listOf(ShoppingListItemEntity("i-1", "l-1", 1, "Pan", null, null, false, null, NOW, NOW, 1, false)))
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+
+        fun reach(top: String, item: String) {
+            compose.onNodeWithText(top).assertIsDisplayed().performTouchInput { swipeUp(startY = 0f, endY = -900f) }
+            val name = compose.onNodeWithText(item, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+            assertTrue("$item se ve cortado", name.boundsInRoot.height >= name.size.height)
+        }
+        compose.onNodeWithText("Familia").performClick()
+        reach("Chat familiar", "Truco de Ana")
+        compose.onNodeWithText("Despensa").performClick()
+        reach("Buscar en la despensa", "Harina")
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Compra").performClick()
+        compose.onNodeWithText("Mercado").performClick()
+        reach("Queda 1 por comprar", "Pan")
+    }
+
+    /** Al girar cambia el sitio de los chats, y con él no puede perderse la nota que se escribe. */
+    @Test
+    fun alGirarNoSePierdeLaNotaAMedias() {
+        val viewModel = RecetasViewModel(container)
+        var height by mutableStateOf(600.dp)
+        compose.setContent { FamilyScreen(0, 0, {}, {}, Modifier.requiredHeight(height)) { NotesScreen(emptyList(), Modifier, viewModel) } }
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+        compose.onNode(hasText("Título") and hasSetTextAction()).performTextInput("Croquetas")
+
+        for (turned in listOf(200.dp, 600.dp)) {
+            height = turned
+            compose.onNode(hasText("Croquetas") and hasSetTextAction()).assertIsFocused()
+        }
     }
 
     /** Con la búsqueda delante, el apartado que se toca no se vería y su novedad se daría por vista. */

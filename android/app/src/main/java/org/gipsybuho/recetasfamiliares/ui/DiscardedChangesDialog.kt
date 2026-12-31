@@ -1,9 +1,8 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,9 +50,12 @@ internal fun DiscardedChangesDialog(changes: List<DiscardedChangeEntity>, onAckn
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         title = { Text("Cambios que no se han guardado", Modifier.semantics { heading() }) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("En otro dispositivo de la familia se cambió o se borró lo mismo, y ha quedado eso. Revísalo por si tienes que repetir algo.")
-                changes.forEach { Text("• ${it.description()}") }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                item {
+                    Text("En otro dispositivo de la familia se cambió o se borró lo mismo, y ha quedado eso. Revísalo por si tienes que repetir algo.")
+                }
+                if (changes.size > 1) item { Text("Son ${changes.size} avisos.") }
+                items(changes, key = { it.occurrence }) { Text("• ${it.description()}") }
             }
         },
         confirmButton = { TextButton(onClick = onAcknowledge) { Text("Entendido") } },

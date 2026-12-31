@@ -7593,4 +7593,14 @@ DESPUES del `204`, en un comando aparte.
 - «+ Lista» no apunta cantidades en cero, se puede volver a 100 raciones y se cocina también con una receta que solo tiene ingredientes.
 - La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
 - Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.
-- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), «atrás» y girar en los formularios (3.1) y no perder lo escrito en Compra al mirar el Menú, al guardar un mensaje editado o al abrirse tarde un chat (3.2). No saca versión.
+- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), «atrás» y girar en los formularios (3.1, abajo) y no perder lo escrito en Compra al mirar el Menú, al guardar un mensaje editado o al abrirse tarde un chat (3.2). No saca versión.
+
+## 2026-12-24 - «Atrás» y giro en Android (3.1)
+
+- Nivel H, por el manifiesto y las pantallas de chat. «Atrás» vuelve a la pantalla anterior desde los chats, una nota, un producto y la búsqueda; desde otro apartado vuelve a Recetas.
+  Recetas, cocina y compra ya lo hacían. En un formulario con algo escrito pregunta antes de perderlo, y mientras se guarda una receta no se sale.
+- Al girar el móvil, cambiar a modo noche o conectar un teclado, Android ya no crea de nuevo la pantalla: se conservan el paso, el temporizador y lo escrito.
+- Si alguien cambia los minutos del paso que se está cocinando, se cuentan los nuevos sin pararse.
+- El aviso de cambios no guardados dice cuántos hay y solo prepara los que se ven (R193, H180, R201).
+- Con el móvil girado, lo que va encima de las notas, de la despensa y de una lista de la compra se aparta al desplazar: con la letra grande no dejaba sitio a la lista (R348).
+- Mirado en el emulador (Android 13), salvo lo último. Si Android cierra la aplicación en segundo plano, lo escrito a medias se sigue perdiendo.

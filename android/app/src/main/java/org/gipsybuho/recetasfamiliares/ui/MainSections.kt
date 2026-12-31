@@ -72,7 +72,7 @@ internal fun FamilyScreen(
     modifier: Modifier,
     notes: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxSize()) {
+    HeaderAndList(modifier.fillMaxSize(), header = {
         @Composable
         fun chats(modifier: Modifier) {
             ChatCard("Chat familiar", Icons.Outlined.ChatBubbleOutline, chatUnread, onOpenChat, modifier)
@@ -82,8 +82,7 @@ internal fun FamilyScreen(
         // Con la letra grande no caben una al lado de la otra: se partirían las palabras
         if (LocalDensity.current.fontScale >= 1.4f) Column(place, Arrangement.spacedBy(Spacing.md)) { chats(Modifier.fillMaxWidth()) }
         else Row(place, Arrangement.spacedBy(Spacing.lg)) { chats(Modifier.weight(1f)) }
-        notes()
-    }
+    }, list = notes)
 }
 
 @Composable

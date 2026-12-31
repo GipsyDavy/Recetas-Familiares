@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.PushPin
@@ -92,6 +93,8 @@ internal fun NotesScreen(
         else notes.filter {
             it.title.contains(query, ignoreCase = true) || it.body.contains(query, ignoreCase = true)
         }
+
+    if (selectedNote != null && editingNote == null) BackHandler { selectedNote = null }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Box(Modifier.fillMaxSize()) {
@@ -273,6 +276,8 @@ internal fun NoteForm(
     var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var pinned by remember(initialPinned) { mutableStateOf(initialPinned) }
+
+    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, onLeave = onCancel)
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initialTitle.isEmpty()) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.headlineSmall)
