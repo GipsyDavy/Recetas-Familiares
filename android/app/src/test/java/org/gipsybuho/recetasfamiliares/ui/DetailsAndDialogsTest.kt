@@ -204,6 +204,7 @@ class DetailsAndDialogsTest {
     /** R389: se pregunta por lo que se ve. Si lo cambia otra persona hay que volver a preguntar; si solo se confirma en el servidor, no. */
     private fun <T> asksAgainIfChanged(question: String, now: MutableStateFlow<List<T>>, synced: T, changed: T, deleted: (times: Int) -> Unit, confirm: String = "Eliminar", ask: () -> Unit) {
         ask()
+        compose.onNodeWithText(question).assertExists() // que haya preguntado por lo de antes
         now.value = listOf(synced)
         compose.onNodeWithText(question).assertExists()
         assertEquals(emptyList<String>(), told)
@@ -285,6 +286,7 @@ class DetailsAndDialogsTest {
         }
         // También si lo que cambia es un paso o un ingrediente; y no si solo reciben el identificador del servidor
         ask()
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
         ingredients.value = ingredients.value.map { it.copy(id = "s2", syncVersion = 2L) }
         steps.value = steps.value.map { it.copy(id = "s1", syncVersion = 2L) }
         compose.onNodeWithText("¿Eliminar receta?").assertExists()
@@ -315,6 +317,7 @@ class DetailsAndDialogsTest {
             compose.onNodeWithText("Borrar").performClick()
         }
         ask()
+        compose.onNodeWithText("¿Borrar «Compra»?").assertExists()
         now.value = listOf(now.value.single().copy(syncVersion = 2L))
         compose.onNodeWithText("¿Borrar «Compra»?").assertExists()
         now.value = listOf(party)
