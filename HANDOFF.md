@@ -27,12 +27,12 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
   - **R363 y H291 (Alta), el mismo fallo:** al deslizar por segunda vez en el modo cocina no se cambiaba de paso, o se iba a otro. Lo introdujo el arreglo de R360.
   - **R362 (Alta):** con dos pasos de igual texto, la marcha podía pasar al otro. Ahora manda el identificador cuando se conserva.
   - **R364 (Media):** si los pasos faltaban un momento al sincronizar, la cuenta se detenía. **R365 (Baja):** una receta terminada podía reabrirse. **H292 (Baja):** qué no se ha mirado en el emulador.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `fbc87cd`:** piloto oficial con 694 pruebas de Android, 0 fallos; 61 errores a propósito de 61 detectados; escaneo con salida 0.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
 - **Para mirar en el emulador antes de publicar:** en las pruebas, un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera. No se pierde nada, pero puede resultar brusco.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
-- **Siguiente paso:** validar y pedir la ronda 2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
