@@ -132,7 +132,7 @@ internal fun CookingScreen(
     val index = cooking.index
     val step = steps.getOrNull(index)
     val finished = steps.isNotEmpty() && index >= steps.size
-    val timer = cooking.timer.takeIf { step != null }
+    val timer = cooking.timer
 
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -148,7 +148,8 @@ internal fun CookingScreen(
         buzz()
         cooking.go(to)
     }
-    val goTo by rememberUpdatedState(::go)
+    // El gesto se queda con lo que había al empezar a escucharlo: el paso de ahora hay que leerlo aquí
+    val stepBy by rememberUpdatedState { delta: Int -> go(cooking.index + delta) }
 
     BackHandler(onBack = onExit)
     // Al cerrar los ingredientes el foco se pierde, y con él las teclas de volumen
@@ -185,7 +186,7 @@ internal fun CookingScreen(
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
                     onDragEnd = {
-                        if (drag < -SwipeThreshold.toPx() / 2) goTo(index + 1) else if (drag > SwipeThreshold.toPx() / 2) goTo(index - 1)
+                        if (drag < -SwipeThreshold.toPx() / 2) stepBy(1) else if (drag > SwipeThreshold.toPx() / 2) stepBy(-1)
                     },
                     onHorizontalDrag = { _, delta -> drag += delta }
                 )
@@ -198,7 +199,7 @@ internal fun CookingScreen(
                     KeyEvent.KEYCODE_VOLUME_DOWN -> -1
                     else                         -> return@onKeyEvent false
                 }
-                if (event.type == KeyEventType.KeyDown) goTo(index + forward)
+                if (event.type == KeyEventType.KeyDown) stepBy(forward)
                 true
             }
             .padding(9.dp)
@@ -238,7 +239,7 @@ internal fun CookingScreen(
 
 /**
  * El paso que se cocina y su temporizador. Si alguien cambia la receta entretanto, se sigue al mismo paso, esté donde esté, con su cuenta.
- * Que es el mismo lo dice su texto: al guardar una receta, el servidor da a todos sus pasos un identificador nuevo.
+ * Al editar la receta en Android, sus pasos conservan el identificador; al guardarla en el escritorio, todos llevan uno nuevo.
  */
 internal class CookingSteps {
     var list by mutableStateOf(emptyList<RecipeStepEntity>())
@@ -247,7 +248,6 @@ internal class CookingSteps {
         private set
     var timer by mutableStateOf<StepTimer?>(null)
         private set
-    private var known = emptyList<RecipeStepEntity>()
 
     fun go(to: Int) {
         index = to
@@ -255,29 +255,35 @@ internal class CookingSteps {
     }
 
     fun update(steps: List<RecipeStepEntity>) {
+        if (steps.isEmpty()) return // al sincronizar pueden faltar un momento: se sigue con los que había
+        val before = list
         list = steps
-        if (steps.isEmpty()) return // al sincronizar pueden faltar un momento: se espera a los que vengan
-        val before = known
-        known = steps
         val current = before.getOrNull(index)
-        val place = current?.let { placeOf(before, steps) }
-        index = place ?: index.coerceAtMost(steps.size)
+        val place = if (current == null) null else placeOf(current, before, steps)
+        val finished = before.isNotEmpty() && current == null
+        index = if (finished) steps.size else place ?: index.coerceAtMost(steps.lastIndex)
         val now = steps.getOrNull(index)
-        if (place != null && now?.timerMinutes == current.timerMinutes) return
+        if (place != null && now?.timerMinutes == current?.timerMinutes) return
         // Con otros minutos se cuentan los nuevos, sin pararse
-        val goesOn = place != null && now?.instruction == current.instruction && timer?.running == true
+        val goesOn = place != null && now?.instruction == current?.instruction && timer?.running == true
         timer = timerOf(now)?.apply { running = goesOn }
     }
 
-    /** Dónde está ahora el paso que se cocinaba, o null si ya no está o no se puede saber. */
-    private fun placeOf(before: List<RecipeStepEntity>, after: List<RecipeStepEntity>): Int? {
-        val text = before[index].instruction
-        if (after.getOrNull(index)?.instruction == text) return index
-        val moved = after.indices.filter { after[it].instruction == text }
-        if (moved.isNotEmpty()) return moved.singleOrNull()
+    /** Dónde está ahora [step], el paso que se cocinaba, o null si ya no está o no se puede saber. */
+    private fun placeOf(step: RecipeStepEntity, before: List<RecipeStepEntity>, after: List<RecipeStepEntity>): Int? {
+        val known = before.map { it.id }
+        if (after.any { it.id in known }) return after.indexOfFirst { it.id == step.id }.takeIf { it >= 0 }
+
+        // Todos llevan un identificador nuevo: queda lo que dicen. Entre iguales, vale su orden si siguen siendo los mismos
+        fun List<RecipeStepEntity>.twins() = indices.filter { this[it].instruction == step.instruction && this[it].timerMinutes == step.timerMinutes }
+        val twins = after.twins()
+        if (twins.isNotEmpty()) return before.twins().takeIf { it.size == twins.size }?.let { twins[it.indexOf(index)] }
+        val sameText = after.indices.filter { after[it].instruction == step.instruction }
+        if (sameText.isNotEmpty()) return sameText.singleOrNull()?.takeIf { before.count { it.instruction == step.instruction } == 1 }
+
         // Su texto ya no está. Se lo han corregido si entre sus vecinos de antes hay un paso, uno solo, que no estaba
-        val from = before.take(index).asReversed().firstNotNullOfOrNull { step -> after.indexOfLast { it.instruction == step.instruction }.takeIf { it >= 0 } } ?: -1
-        val to = before.drop(index + 1).firstNotNullOfOrNull { step -> after.indexOfFirst { it.instruction == step.instruction }.takeIf { it >= 0 } } ?: after.size
+        val from = before.take(index).asReversed().firstNotNullOfOrNull { near -> after.indexOfFirst { it.instruction == near.instruction }.takeIf { it >= 0 } } ?: -1
+        val to = before.drop(index + 1).firstNotNullOfOrNull { near -> after.indexOfLast { it.instruction == near.instruction }.takeIf { it >= 0 } } ?: after.size
         return (from + 1 until to).singleOrNull()?.takeIf { place -> before.none { it.instruction == after[place].instruction } }
     }
 

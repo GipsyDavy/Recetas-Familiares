@@ -15,7 +15,11 @@ class CookingStepsTest {
     private val cooking = CookingSteps()
     private var saves = 0
 
-    /** Como al sincronizar: cada vez que se guarda la receta, todos sus pasos llevan un identificador nuevo. */
+    /** Como al editar la receta en Android: cada paso conserva su identificador. */
+    private fun receiveSame(vararg steps: Triple<String, String, Int?>) =
+        cooking.update(steps.mapIndexed { i, (id, text, minutes) -> RecipeStepEntity(id, "r-1", i, text, minutes, "", "", 1, false) })
+
+    /** Como al guardar la receta en el escritorio: todos sus pasos llevan un identificador nuevo. */
     private fun receive(vararg steps: Pair<String, Int?>) {
         saves++
         cooking.update(steps.mapIndexed { i, (text, minutes) -> RecipeStepEntity("$saves-$i", "r-1", i, text, minutes, "", "", 1, false) })
@@ -140,6 +144,102 @@ class CookingStepsTest {
         assertWaiting("Precalentar", 0, 5)
     }
 
+    /** Dos pasos que dicen lo mismo se cambian de sitio: se sigue al que se empezó, no al que ocupa su lugar. */
+    @Test
+    fun conTextosRepetidosSeSigueAlEmpezado() {
+        receiveSame(Triple("a", "Reposar", 5), Triple("c", "Amasar", null), Triple("b", "Reposar", 30))
+        val timer = start()
+
+        receiveSame(Triple("b", "Reposar", 30), Triple("c", "Amasar", null), Triple("a", "Reposar", 5))
+        assertCooking("Reposar", 2)
+        assertSame(timer, cooking.timer)
+
+        receive("Amasar" to null, "Reposar" to 5, "Reposar" to 30) // y ahora se guarda en el escritorio
+        assertCooking("Reposar", 1)
+        assertSame(timer, cooking.timer)
+    }
+
+    @Test
+    fun siSeQuitaElEmpezadoSuIgualNoArranca() {
+        receiveSame(Triple("a", "Reposar", 5), Triple("b", "Reposar", 30))
+        start()
+        receiveSame(Triple("b", "Reposar", 30))
+        assertWaiting("Reposar", 0, 30)
+
+        receive("Reposar" to 5, "Reposar" to 30)
+        cooking.go(0)
+        start()
+        receive("Reposar" to 30)
+        assertWaiting("Reposar", 0, 30)
+    }
+
+    @Test
+    fun enPausaTampocoSePierdeLaCuenta() {
+        receiveSame(Triple("a", "Reposar", 5), Triple("b", "Hornear", 30))
+        val timer = start().apply { running = false }
+
+        receiveSame(Triple("n", "Reposar", 8), Triple("a", "Reposar", 5), Triple("b", "Hornear", 30))
+        assertCooking("Reposar", 1)
+        assertSame(timer, cooking.timer)
+
+        receive("Reposar" to 8, "Hornear" to 30, "Reposar" to 5)
+        assertCooking("Reposar", 2)
+        assertSame(timer, cooking.timer)
+        assertEquals(290, timer.left)
+        assertFalse(timer.running)
+    }
+
+    /** Dos pasos idénticos siguen siendo los mismos si no han cambiado cuántos hay. */
+    @Test
+    fun entreIdenticosValeSuOrden() {
+        receive("Reposar" to 5, "Amasar" to null, "Reposar" to 5)
+        cooking.go(2)
+        val timer = start()
+
+        receive("Precalentar" to null, "Reposar" to 5, "Amasar" to null, "Reposar" to 5)
+
+        assertCooking("Reposar", 3)
+        assertSame(timer, cooking.timer)
+    }
+
+    /** Con su identificador se sabe cuál es aunque le corrijan el texto y lo muevan entre otros nuevos. */
+    @Test
+    fun corregidoYMovidoSigueSiendoElMismo() {
+        receiveSame(Triple("a", "Batir", 5), Triple("b", "Hornear", 5))
+        val timer = start()
+
+        receiveSame(Triple("n", "Precalentar", 5), Triple("b", "Hornear", 5), Triple("a", "Batir bien", 5))
+        assertCooking("Batir bien", 2)
+        assertSame(timer, cooking.timer)
+
+        receiveSame(Triple("n", "Precalentar", 5), Triple("b", "Hornear", 5), Triple("m", "Lavar", 5)) // lo quitan y ponen otro: no es él
+        assertWaiting("Lavar", 2, 5)
+    }
+
+    /** Un vecino repetido no sirve para saber entre qué pasos estaba. */
+    @Test
+    fun conElVecinoRepetidoNoSeAdivinaElCorregido() {
+        receive("Reposar" to 5, "Batir" to 5, "Hornear" to 5)
+        cooking.go(1)
+        start()
+
+        receive("Reposar" to 5, "Lavar" to 5, "Reposar" to 5, "Cortar" to 5, "Hornear" to 5)
+
+        assertWaiting("Lavar", 1, 5)
+    }
+
+    /** Quitar el último paso mientras se cocina no da la receta por terminada. */
+    @Test
+    fun siSeQuitaElUltimoSeQuedaEnElAnterior() {
+        receiveSame(Triple("a", "Batir", 5), Triple("b", "Hornear", 30))
+        cooking.go(1)
+        start()
+
+        receiveSame(Triple("a", "Batir", 5))
+
+        assertWaiting("Batir", 0, 5)
+    }
+
     @Test
     fun conDosPasosIgualesNoSeAdivinaCualEs() {
         receive("Reposar" to 5, "Hornear" to 5)
@@ -169,6 +269,7 @@ class CookingStepsTest {
         val timer = start()
 
         receive()
+        assertCooking("Batir", 0)
         receive("Hornear" to 5, "Batir" to 5)
 
         assertCooking("Batir", 1)
@@ -184,6 +285,11 @@ class CookingStepsTest {
         receive("Batir" to 5)
 
         assertEquals(1, cooking.index)
+        assertNull(cooking.timer)
+
+        receive("Batir" to 5, "Hornear" to 5, "Enfriar" to 5) // y tampoco se reabre si vuelve a haber más
+
+        assertEquals(3, cooking.index)
         assertNull(cooking.timer)
     }
 }

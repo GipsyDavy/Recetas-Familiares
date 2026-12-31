@@ -51,6 +51,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 
 /** «Atrás» vuelve a la pantalla anterior, sin cerrar la aplicación, y girar el móvil no pierde lo que había. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +64,7 @@ class BackAndRotationTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
+    private var saves = 0
     private val steps = MutableStateFlow(listOf(step("Batir los huevos", 5), step("Hornear", null)))
     private val viewModel = mockk<RecetasViewModel>(relaxed = true) {
         every { isRefreshing } returns MutableStateFlow(false)
@@ -343,6 +348,48 @@ class BackAndRotationTest {
         compose.onNodeWithContentDescription("Quedan 4 minutos", substring = true).assertExists()
     }
 
+    /** Al sincronizar los pasos pueden faltar unos segundos: el reloj de cocina no se detiene. */
+    @Test
+    fun `si los pasos faltan un momento la cuenta sigue corriendo`() {
+        compose.mainClock.autoAdvance = false
+        show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Empezar").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(2_500)
+        val same = steps.value
+
+        steps.value = emptyList()
+        compose.mainClock.advanceTimeBy(70_000)
+        steps.value = same
+        compose.mainClock.advanceTimeBy(500)
+
+        compose.onNodeWithContentDescription("Quedan 3 minutos", substring = true).assertExists()
+        compose.onNodeWithText("Pausa").assertExists()
+    }
+
+    /** Cada gesto parte del paso en el que se está, también si se ha llegado a él con los botones o se lo han movido. */
+    @Test
+    fun `deslizar cambia de paso una y otra vez`() {
+        steps.value = listOf(step("Batir", null), step("Mezclar", null), step("Hornear", null))
+        show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
+        fun swipe(left: Boolean, now: String) {
+            compose.onRoot().performTouchInput { if (left) swipeLeft() else swipeRight() }
+            compose.onNodeWithText(now).assertExists()
+        }
+
+        swipe(left = true, now = "Mezclar")
+        swipe(left = true, now = "Hornear")
+        swipe(left = false, now = "Mezclar")
+        swipe(left = false, now = "Batir")
+
+        steps.value = listOf(step("Mezclar", null), step("Hornear", null), step("Batir", null))
+        compose.onNodeWithText("Batir").assertExists()
+        swipe(left = false, now = "Hornear")
+
+        compose.onNodeWithText("Siguiente").performClick()
+        swipe(left = true, now = "¡Buen provecho!")
+    }
+
     /** Otra persona cambia los minutos del paso que se está cocinando: se cuenta el tiempo nuevo. */
     @Test
     fun `si cambian los minutos del paso el temporizador sigue con los nuevos`() {
@@ -506,5 +553,6 @@ class BackAndRotationTest {
     }
 
     // El servidor cambia el identificador de los pasos cada vez que se guarda la receta
-    private fun step(text: String, minutes: Int?) = RecipeStepEntity("paso-$minutes", "r1", 1, text, minutes, "", "", 1L, false)
+    /** Con un identificador nuevo cada vez, como al guardar la receta en el escritorio. */
+    private fun step(text: String, minutes: Int?) = RecipeStepEntity("paso-${saves++}", "r1", 1, text, minutes, "", "", 1L, false)
 }
