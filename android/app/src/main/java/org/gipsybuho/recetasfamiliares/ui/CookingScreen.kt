@@ -61,7 +61,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,6 +89,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -131,9 +131,16 @@ internal fun CookingScreen(
     var index by remember { mutableIntStateOf(0) }
     val step = steps.getOrNull(index)
     val finished = steps.isNotEmpty() && index >= steps.size
-    // En marcha es cosa del paso: si alguien le cambia los minutos, se cuentan los nuevos sin pararse
-    val ticking = remember(index) { mutableStateOf(false) }
-    val timer = remember(index, step?.timerMinutes) { step?.timerMinutes?.takeIf { it > 0 }?.let { StepTimer(it * 60, ticking) } }
+    // Si alguien cambia los minutos del paso en marcha, se cuentan los nuevos sin pararse. Que es el mismo paso lo dice su texto:
+    // al guardar una receta, el servidor da a todos sus pasos un identificador nuevo
+    val previous = remember(index) { Ref<StepTimer>() }
+    val timer = remember(index, step?.timerMinutes) {
+        step?.takeIf { (it.timerMinutes ?: 0) > 0 }?.let {
+            StepTimer(it.timerMinutes!! * 60, it.instruction).apply {
+                running = previous.value?.let { old -> old.running && old.instruction == instruction } ?: false
+            }
+        }.also { previous.value = it }
+    }
 
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -237,10 +244,10 @@ internal fun CookingScreen(
     if (showIngredients) IngredientsSheet(recipe, viewModel, preparation) { showIngredients = false }
 }
 
-internal class StepTimer(seconds: Int, ticking: MutableState<Boolean> = mutableStateOf(false)) {
+internal class StepTimer(seconds: Int, val instruction: String = "") {
     var total by mutableIntStateOf(seconds)
     var left by mutableIntStateOf(seconds)
-    var running by ticking
+    var running by mutableStateOf(false)
 }
 
 private fun clock(seconds: Int) = "%02d:%02d".format(seconds / 60, seconds % 60)

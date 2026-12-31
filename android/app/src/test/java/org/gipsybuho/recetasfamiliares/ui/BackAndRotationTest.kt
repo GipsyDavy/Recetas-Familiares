@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -44,6 +45,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasScrollToIndexAction
 
 /** «Atrás» vuelve a la pantalla anterior, sin cerrar la aplicación, y girar el móvil no pierde lo que había. */
 @RunWith(RobolectricTestRunner::class)
@@ -130,6 +137,32 @@ class BackAndRotationTest {
 
         back()
 
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `un mensaje a medias en el chat familiar pregunta antes de perderlo`() {
+        show { ChatScreen(viewModel, onClose = { closed++ }) }
+
+        asksBeforeLosing("Escribe un mensaje…", leave = "Salir sin enviar")
+    }
+
+    @Test
+    fun `un mensaje a medias en un chat privado pregunta antes de perderlo`() {
+        show { PrivateChatScreen(viewModel, mockk(relaxed = true), onClose = { closed++ }) }
+
+        asksBeforeLosing("Escribe un mensaje…", leave = "Salir sin enviar")
+    }
+
+    @Test
+    fun `la flecha del chat tambien pregunta`() {
+        show { ChatScreen(viewModel, onClose = { closed++ }) }
+        compose.onNode(hasSetTextAction()).performTextInput("Canela")
+
+        compose.onNodeWithContentDescription("Cerrar chat").performClick()
+
+        assertEquals(0, closed)
+        compose.onNodeWithText("Salir sin enviar").performClick()
         assertEquals(1, closed)
     }
 
@@ -258,6 +291,7 @@ class BackAndRotationTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guardar receta"))
         compose.onNodeWithText("Guardar receta").performClick()
         verify(exactly = 1) { viewModel.createRecipe(any(), any(), any(), any()) }
+        compose.onNodeWithText("Cancelar").assertIsNotEnabled()
 
         back()
 
@@ -326,9 +360,51 @@ class BackAndRotationTest {
         compose.onNodeWithText("Pausa").assertExists()
     }
 
+    /** La barra de papel sale al pasar la foto, y lo que mide la foto cambia con el tamaño de la pantalla. */
+    @Test
+    fun `si cambia la densidad la barra de la receta se decide con la nueva`() {
+        steps.value = List(20) { step("Paso número $it", it + 1) } // larga, para que se pueda desplazar
+        var density by mutableStateOf(1f)
+        show {
+            CompositionLocalProvider(LocalDensity provides Density(density)) {
+                RecipeDetail(recipe(), viewModel, Preparation(recipe()), Modifier, {}, { _, _ -> }, {}, {})
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 200f) }
+        compose.onAllNodesWithText("Tarta").assertCountEquals(1)
+
+        density = 0.8f
+
+        compose.onAllNodesWithText("Tarta").assertCountEquals(2)
+    }
+
+    /** Se quita el primer paso y otro ocupa su sitio: nadie ha puesto en marcha su temporizador. */
+    @Test
+    fun `otro paso en el mismo sitio no arranca solo`() = stopsWith(listOf(step("Hornear", 8)))
+
+    @Test
+    fun `si el temporizador se quita y se vuelve a poner no arranca solo`() =
+        stopsWith(listOf(step("Batir los huevos", null)), listOf(step("Batir los huevos", 8)))
+
+    private fun stopsWith(vararg changes: List<RecipeStepEntity>) {
+        compose.mainClock.autoAdvance = false
+        show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Empezar").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(2_500)
+
+        for (change in changes) {
+            steps.value = change
+            compose.mainClock.advanceTimeBy(3_500)
+        }
+
+        compose.onNodeWithContentDescription("Quedan 8 minutos y 0 segundos").assertExists()
+        compose.onNodeWithText("Empezar").assertExists()
+    }
+
     /** La pantalla se adapta sola: si Android la creara de nuevo, se perderían el paso, el temporizador y lo escrito. */
     @Test
-    fun `girar el movil no vuelve a crear la pantalla`() {
+    fun `la pantalla declara que se adapta sola a girar`() {
         val handled = compose.activity.packageManager
             .getActivityInfo(ComponentName(compose.activity, MainActivity::class.java), PackageManager.GET_META_DATA)
             .configChanges
@@ -341,7 +417,7 @@ class BackAndRotationTest {
         )) assertEquals(change, handled and change)
     }
 
-    private fun asksBeforeLosing(field: String) {
+    private fun asksBeforeLosing(field: String, leave: String = "Salir sin guardar") {
         val input = hasText(field) and hasSetTextAction()
         compose.onNode(input).performTextInput("Canela")
 
@@ -353,7 +429,7 @@ class BackAndRotationTest {
         assertEquals(0, closed)
 
         back()
-        compose.onNodeWithText("Salir sin guardar").performClick()
+        compose.onNodeWithText(leave).performClick()
         assertEquals(1, closed)
     }
 
@@ -371,5 +447,6 @@ class BackAndRotationTest {
         every { title } returns "Tarta"
     }
 
+    // El servidor cambia el identificador de los pasos cada vez que se guarda la receta
     private fun step(text: String, minutes: Int?) = RecipeStepEntity("paso-$minutes", "r1", 1, text, minutes, "", "", 1L, false)
 }

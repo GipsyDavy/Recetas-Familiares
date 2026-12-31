@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -23,6 +24,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class DiscardedChangesDialogTest {
@@ -109,6 +112,18 @@ class DiscardedChangesDialogTest {
         shown("Pan", yes = false)
         shown("Leche", yes = true)
         verify(exactly = 0) { viewModel.acknowledgeDiscarded(any()) }
+    }
+
+    /** El título y los botones ocupaban casi toda la pantalla, y de los avisos no se veía ni una línea. */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `con el movil girado y la letra grande se leen`() {
+        compose.setContent { DiscardedChanges(viewModel) }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Pan", substring = true))
+
+        val line = compose.onNodeWithText("Pan", substring = true).assertIsDisplayed().fetchSemanticsNode()
+        assertTrue(line.boundsInRoot.height >= line.size.height)
     }
 
     @Test

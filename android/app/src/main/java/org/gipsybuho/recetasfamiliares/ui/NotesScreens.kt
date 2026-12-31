@@ -75,7 +75,8 @@ import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 internal fun NotesScreen(
     notes: List<FamilyNoteEntity>,
     modifier: Modifier,
-    viewModel: RecetasViewModel
+    viewModel: RecetasViewModel,
+    chats: @Composable () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     // Con la familia como clave: lo abierto de la anterior no se queda a la vista. Los formularios sí, con lo escrito.
@@ -98,7 +99,9 @@ internal fun NotesScreen(
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Box(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(Spacing.xl)) {
+        val writingOrReading = showCreateForm || editingNote != null || selectedNote != null
+        // Con la lista, el margen de arriba lo ponen los chats
+        Column(Modifier.padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.xl, top = if (writingOrReading) Spacing.xl else 0.dp)) {
             when {
                 showCreateForm -> {
                     val owner = remember { viewModel.formOwner() }
@@ -125,61 +128,65 @@ internal fun NotesScreen(
                     onDelete = { viewModel.deleteNote(selectedNote!!); selectedNote = null }
                 )
                 else -> {
-                    SearchField(query, { query = it }, "Buscar notas")
-                    Spacer(Modifier.height(Spacing.md))
-                    if (notes.isEmpty() && isRefreshing) {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                            repeat(4) { SkeletonNoteCard() }
-                        }
-                    } else Crossfade(targetState = filtered.isEmpty(), label = "notesListState") { isEmpty ->
-                        if (isEmpty) {
-                            if (query.isBlank()) {
-                                LottieEmptyStateView(
-                                    lottieRes   = R.raw.lottie_empty_list,
-                                    title       = "Sin notas familiares",
-                                    subtitle    = "Escribe recuerdos, anécdotas y secretos culinarios de vuestra familia",
-                                    actionLabel = "Nueva nota",
-                                    onAction    = { showCreateForm = true }
-                                )
-                            } else {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("Sin resultados para «${query.trim()}»",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                                }
+                    HeaderAndList(header = {
+                        chats()
+                        SearchField(query, { query = it }, "Buscar notas", Modifier.padding(top = Spacing.xl))
+                        Spacer(Modifier.height(Spacing.md))
+                    }) {
+                        if (notes.isEmpty() && isRefreshing) {
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                                repeat(4) { SkeletonNoteCard() }
                             }
-                        } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
-                                items(filtered, key = { it.id }) { note ->
-                                    val swipeState = rememberSwipeToDismissBoxState()
-                                    LaunchedEffect(swipeState.currentValue) {
-                                        if (swipeState.currentValue == SwipeToDismissBoxValue.EndToStart) {
-                                            pendingDeleteNote = note
-                                            pendingNoteSwipeState = swipeState
-                                        }
+                        } else Crossfade(targetState = filtered.isEmpty(), label = "notesListState") { isEmpty ->
+                            if (isEmpty) {
+                                if (query.isBlank()) {
+                                    LottieEmptyStateView(
+                                        lottieRes   = R.raw.lottie_empty_list,
+                                        title       = "Sin notas familiares",
+                                        subtitle    = "Escribe recuerdos, anécdotas y secretos culinarios de vuestra familia",
+                                        actionLabel = "Nueva nota",
+                                        onAction    = { showCreateForm = true }
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("Sin resultados para «${query.trim()}»",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                     }
-                                    SwipeToDismissBox(
-                                        state = swipeState,
-                                        modifier = Modifier.animateItem(),
-                                        enableDismissFromStartToEnd = false,
-                                        backgroundContent = {
-                                            // En reposo asomaría por el canto de la ficha
-                                            if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
-                                            Box(
-                                                Modifier.fillMaxSize()
-                                                    .clip(MaterialTheme.shapes.medium)
-                                                    .background(MaterialTheme.colorScheme.errorContainer),
-                                                contentAlignment = Alignment.CenterEnd
-                                            ) {
-                                                Icon(
-                                                    Icons.Filled.Delete,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.padding(horizontal = Spacing.xl),
-                                                    tint = MaterialTheme.colorScheme.onErrorContainer
-                                                )
+                                }
+                            } else {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.lg), contentPadding = PaddingValues(bottom = 80.dp)) {
+                                    items(filtered, key = { it.id }) { note ->
+                                        val swipeState = rememberSwipeToDismissBoxState()
+                                        LaunchedEffect(swipeState.currentValue) {
+                                            if (swipeState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+                                                pendingDeleteNote = note
+                                                pendingNoteSwipeState = swipeState
                                             }
                                         }
-                                    ) {
-                                        NoteCard(note, onClick = { selectedNote = note })
+                                        SwipeToDismissBox(
+                                            state = swipeState,
+                                            modifier = Modifier.animateItem(),
+                                            enableDismissFromStartToEnd = false,
+                                            backgroundContent = {
+                                                // En reposo asomaría por el canto de la ficha
+                                                if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
+                                                Box(
+                                                    Modifier.fillMaxSize()
+                                                        .clip(MaterialTheme.shapes.medium)
+                                                        .background(MaterialTheme.colorScheme.errorContainer),
+                                                    contentAlignment = Alignment.CenterEnd
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.Delete,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.padding(horizontal = Spacing.xl),
+                                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            NoteCard(note, onClick = { selectedNote = note })
+                                        }
                                     }
                                 }
                             }
@@ -188,7 +195,7 @@ internal fun NotesScreen(
                 }
             }
         }
-        if (!showCreateForm && editingNote == null && selectedNote == null) {
+        if (!writingOrReading) {
             AddButton("Nota", "Nueva nota", { showCreateForm = true }, Modifier.align(Alignment.BottomEnd))
         }
         }

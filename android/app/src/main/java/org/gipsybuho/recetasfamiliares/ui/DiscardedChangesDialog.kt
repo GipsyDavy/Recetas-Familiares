@@ -1,9 +1,11 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,9 +50,15 @@ internal fun DiscardedChangesDialog(changes: List<DiscardedChangeEntity>, onAckn
     AlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { Text("Cambios que no se han guardado", Modifier.semantics { heading() }) },
+        // El título se desplaza con lo demás: con el móvil girado y la letra grande no dejaba sitio a los avisos
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                item {
+                    Text(
+                        "Cambios que no se han guardado", Modifier.padding(bottom = Spacing.md).semantics { heading() },
+                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall
+                    )
+                }
                 item {
                     Text("En otro dispositivo de la familia se cambió o se borró lo mismo, y ha quedado eso. Revísalo por si tienes que repetir algo.")
                 }

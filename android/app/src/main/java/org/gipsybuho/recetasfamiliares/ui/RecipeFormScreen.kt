@@ -334,7 +334,7 @@ internal fun RecipeForm(
                     if (initial == null) viewModel.createRecipe(input, owner, onSaved, onError)
                     else viewModel.updateRecipe(initial, initialIngredients, initialSteps, input, onSaved, onError)
                 }) { Text(if (initial == null) "Guardar receta" else "Guardar cambios") }
-                OutlinedButton(onClick = onCancel) { Text("Cancelar") }
+                OutlinedButton(onClick = onCancel, enabled = !saving) { Text("Cancelar") }
             }
         }
     }

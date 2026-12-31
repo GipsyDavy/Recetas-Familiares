@@ -62,27 +62,18 @@ internal fun PlanScreen(modifier: Modifier, menu: @Composable () -> Unit, shoppi
     }
 }
 
-/** Los dos chats, a la vista, y debajo las notas. */
+/** Los dos chats, a la vista, encima de las notas. */
 @Composable
-internal fun FamilyScreen(
-    chatUnread: Int,
-    privateUnread: Int,
-    onOpenChat: () -> Unit,
-    onOpenConversations: () -> Unit,
-    modifier: Modifier,
-    notes: @Composable () -> Unit,
-) {
-    HeaderAndList(modifier.fillMaxSize(), header = {
-        @Composable
-        fun chats(modifier: Modifier) {
-            ChatCard("Chat familiar", Icons.Outlined.ChatBubbleOutline, chatUnread, onOpenChat, modifier)
-            ChatCard("Chat privado", Icons.Outlined.Lock, privateUnread, onOpenConversations, modifier)
-        }
-        val place = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs)
-        // Con la letra grande no caben una al lado de la otra: se partirían las palabras
-        if (LocalDensity.current.fontScale >= 1.4f) Column(place, Arrangement.spacedBy(Spacing.md)) { chats(Modifier.fillMaxWidth()) }
-        else Row(place, Arrangement.spacedBy(Spacing.lg)) { chats(Modifier.weight(1f)) }
-    }, list = notes)
+internal fun FamilyChats(chatUnread: Int, privateUnread: Int, onOpenChat: () -> Unit, onOpenConversations: () -> Unit) {
+    @Composable
+    fun chats(modifier: Modifier) {
+        ChatCard("Chat familiar", Icons.Outlined.ChatBubbleOutline, chatUnread, onOpenChat, modifier)
+        ChatCard("Chat privado", Icons.Outlined.Lock, privateUnread, onOpenConversations, modifier)
+    }
+    val place = Modifier.padding(vertical = Spacing.xs)
+    // Con la letra grande no caben una al lado de la otra: se partirían las palabras
+    if (LocalDensity.current.fontScale >= 1.4f) Column(place, Arrangement.spacedBy(Spacing.md)) { chats(Modifier.fillMaxWidth()) }
+    else Row(place, Arrangement.spacedBy(Spacing.lg)) { chats(Modifier.weight(1f)) }
 }
 
 @Composable

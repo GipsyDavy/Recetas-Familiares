@@ -700,13 +700,13 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         shopping = { ShoppingListScreen(shoppingLists, Modifier, viewModel, snackbarHostState) }
                     )
                     MainTab.PANTRY  -> StockList(stockItems, Modifier.padding(padding), viewModel)
-                    MainTab.FAMILY  -> FamilyScreen(
-                        chatUnread, privateChatUnread.values.sum(),
-                        onOpenChat = { chatOpen = true },
-                        onOpenConversations = { conversationsOpen = true },
-                        modifier = Modifier.padding(padding),
-                        notes = { NotesScreen(notes, Modifier, viewModel) }
-                    )
+                    MainTab.FAMILY  -> NotesScreen(notes, Modifier.padding(padding), viewModel) {
+                        FamilyChats(
+                            chatUnread, privateChatUnread.values.sum(),
+                            onOpenChat = { chatOpen = true },
+                            onOpenConversations = { conversationsOpen = true }
+                        )
+                    }
                     MainTab.PROFILE -> ProfileScreen(
                         viewModel,
                         Modifier.padding(padding),

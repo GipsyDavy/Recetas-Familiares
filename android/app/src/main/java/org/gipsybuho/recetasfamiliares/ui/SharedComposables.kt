@@ -28,6 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
@@ -120,34 +124,44 @@ internal fun LottieEmptyStateView(
     }
 }
 
-/** [header] y, debajo, [list]. Con poca altura (el móvil girado) no quedaría sitio para la lista: [header] se aparta al desplazar. */
+/**
+ * [header] y, debajo, [list]. Con poca altura (el móvil girado o el teclado abierto) no quedaría sitio para la lista:
+ * [header] se aparta al desplazar, y antes de que la lista empiece a pasar. «Actualizar» va por fuera: dentro se quedaría el gesto de volver.
+ */
 @Composable
 internal fun HeaderAndList(modifier: Modifier = Modifier, header: @Composable ColumnScope.() -> Unit, list: @Composable () -> Unit) {
     BoxWithConstraints(modifier) {
         val height = maxHeight
         val short = height < 360.dp
+        val scroll = rememberScrollState()
+        val headerFirst = remember(scroll) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource) =
+                    if (available.y < 0) Offset(0f, -scroll.dispatchRawDelta(-available.y)) else Offset.Zero
+            }
+        }
         // Siempre los mismos nodos: al girar no se pierde lo que haya en la lista
-        Column(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
+        Column(if (short) Modifier.verticalScroll(scroll) else Modifier) {
             header()
-            Box(if (short) Modifier.height(height) else Modifier.weight(1f)) { list() }
+            Box(if (short) Modifier.nestedScroll(headerFirst).height(height) else Modifier.weight(1f)) { list() }
         }
     }
 }
 
-/** «Atrás» en un formulario: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. */
+/** «Atrás» donde se escribe: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. [leave], lo que se haría. */
 @Composable
-internal fun LeaveFormOnBack(typed: () -> Any, onLeave: () -> Unit) {
+internal fun LeaveFormOnBack(typed: () -> Any, leave: String = "Salir sin guardar", onLeave: () -> Unit) {
     val opened = remember { typed() }
     var asking by remember { mutableStateOf(false) }
     BackHandler { if (typed() == opened) onLeave() else asking = true }
     if (asking) {
         AlertDialog(
             onDismissRequest = { asking = false },
-            title = { Text("¿Salir sin guardar?") },
-            text = { Text("Se perderá lo que has escrito.") },
+            title = { Text("¿$leave?") },
+            text = { Text("Se perderán los cambios.") },
             confirmButton = {
                 TextButton(onClick = { asking = false; onLeave() }) {
-                    Text("Salir sin guardar", color = MaterialTheme.colorScheme.error)
+                    Text(leave, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(onClick = { asking = false }) { Text("Seguir editando") } }
