@@ -1600,7 +1600,7 @@ tasks:
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
     validated_commit: "ab38c0449fdf3e3eaded277a8fe768f5bdbb31ec"
     evidence_sha256: "fdde63209ed2411d648cccef812c5e6a51f6b909d7aee330d283036e40e88823"
-    blockers_open: 0
+    blockers_open: 2
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
