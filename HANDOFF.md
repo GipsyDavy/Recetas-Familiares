@@ -31,7 +31,10 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
 - **Para mirar en el emulador antes de publicar:** en las pruebas, un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera. No se pierde nada, pero puede resultar brusco.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
-- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Ronda 1** sobre `61ddde1`: aprobada con reservas por [Codex](docs/operations/validation/fix-2026-12-31-cocina-sigue-el-paso/codex.md) y aprobada por [Antigravity](docs/operations/validation/fix-2026-12-31-cocina-sigue-el-paso/antigravity.md). Ningún bloqueante; cierran R369, H294 y R370. Quedan, y pasan al 3.2:
+  - R371 (Media): si otra persona quita todos los pasos de la receta que se está cocinando, la pantalla sigue enseñando los de antes hasta que se cierra. Es a propósito mientras la descarga está a medias, pero no distingue ese caso de una eliminación definitiva.
+  - R372 (Baja): el comentario de la prueba que recorre todas las recetas de hasta tres pasos promete más de lo que cubre (dos textos por receta, identificadores siempre nuevos y sin 8 minutos en el tercer paso).
+- **Siguiente paso:** fusionar la PR con la CI en verde. No despliega nada. Después, el 3.2: borrados y formularios (`C:\tmp\w32`, `prep/borrados-y-formularios-2`).
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
