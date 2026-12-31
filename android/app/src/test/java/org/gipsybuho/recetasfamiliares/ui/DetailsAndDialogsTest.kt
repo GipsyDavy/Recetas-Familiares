@@ -1044,6 +1044,10 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("No ha podido ser").assertExists()
         compose.onNode(hasSetTextAction() and hasText("Le falta sal. ", substring = true)).assertExists()
 
+        compose.onNodeWithText("Guardar").performClick() // ahora se envía, no se elimina
+        compose.onNodeWithText("Enviando…").assertExists()
+        compose.runOnUiThread { answer.failed("Tampoco") }
+
         deleteMyRating()
         compose.runOnUiThread { answer.done() }
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
@@ -1117,7 +1121,8 @@ class DetailsAndDialogsTest {
     private fun deletingMyRating(): Answer {
         val answer = Answer()
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = { _, onDone, onError -> answer.take(onDone, onError) })
+            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) },
+                onDelete = { _, onDone, onError -> answer.take(onDone, onError) })
         }
         return answer
     }
