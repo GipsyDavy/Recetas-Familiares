@@ -759,6 +759,11 @@ class RecetasViewModelTest {
         assertEquals(asked.map { it.first }.sorted(), errors.sorted())
         assertEquals(asked.size, done)
         assertEquals(emptyList<String>(), messages)
+
+        // Si entretanto se ha quedado sin familia, el formulario tampoco se queda enviando
+        familyIdFlow.value = null
+        asked.last().second()
+        assertEquals(asked.size + 1, errors.size)
     }
 
     /** El servidor no dice si ese correo tiene cuenta: la aplicación tampoco puede darlo por hecho. */

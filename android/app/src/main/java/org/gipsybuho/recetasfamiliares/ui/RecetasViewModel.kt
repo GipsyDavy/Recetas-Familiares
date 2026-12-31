@@ -1279,7 +1279,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun submitRating(recipeId: String, stars: Int, comment: String?, existingRatingId: String?,
                      onDone: () -> Unit, onError: (String) -> Unit) {
-        val familyId = container.sessionStore.familyId ?: return
+        val familyId = container.sessionStore.familyId ?: return onError("No se pudo guardar la valoración")
         val account = account()
         viewModelScope.launch {
             runCatching {
