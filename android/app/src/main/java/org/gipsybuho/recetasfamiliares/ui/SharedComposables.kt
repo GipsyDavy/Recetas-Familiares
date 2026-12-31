@@ -24,12 +24,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -49,7 +52,6 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.flow.StateFlow
-import androidx.compose.runtime.LaunchedEffect
 
 /**
  * Solo lo de la familia [active]: al cambiarla, y al volver a mirar tras un rato, la lista sigue siendo
@@ -208,10 +210,19 @@ internal fun HeaderAndList(modifier: Modifier = Modifier, header: @Composable Co
     }
 }
 
-/** «Atrás» donde se escribe: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. */
+/** Lo que esté abierto a medias. Quien lo tape o lo cambie por otra cosa (otro apartado, la búsqueda) pasa por [leave]. */
+internal class Unfinished {
+    var form: ((then: () -> Unit) -> Unit)? = null
+    fun leave(then: () -> Unit) = form?.invoke(then) ?: then()
+}
+
+internal val LocalUnfinished = staticCompositionLocalOf { Unfinished() }
+
+/** Donde se escribe: si [typed] ya no es lo que había al abrirlo, «Atrás» o irse a otra parte preguntan antes de perderlo. Con [busy] no se sale. */
 @Composable
 internal fun LeaveFormOnBack(
     typed: () -> Any,
+    busy: Boolean = false,
     leave: String = "Salir sin guardar",
     detail: String = "Se perderán los cambios.",
     stay: String = "Seguir editando",
@@ -219,7 +230,21 @@ internal fun LeaveFormOnBack(
 ) {
     val opened = remember { typed() }
     var asking by remember { mutableStateOf(false) }
-    BackHandler { if (typed() == opened) onLeave() else asking = true }
+    var next by remember { mutableStateOf({}) }
+    val leaving by rememberUpdatedState { then: () -> Unit ->
+        when {
+            busy -> Unit
+            typed() == opened -> { onLeave(); then() }
+            else -> { next = then; asking = true }
+        }
+    }
+    BackHandler { leaving {} }
+    val unfinished = LocalUnfinished.current
+    DisposableEffect(unfinished) {
+        val mine = { then: () -> Unit -> leaving(then) }
+        unfinished.form = mine
+        onDispose { if (unfinished.form === mine) unfinished.form = null }
+    }
     val nothingToLose = asking && typed() == opened
     // Lo que se estaba enviando ha llegado con la pregunta puesta
     LaunchedEffect(nothingToLose) { if (nothingToLose) asking = false }
@@ -229,7 +254,7 @@ internal fun LeaveFormOnBack(
             title = { Text("¿$leave?") },
             text = { Text(detail) },
             confirmButton = {
-                TextButton(onClick = { asking = false; onLeave() }) {
+                TextButton(onClick = { asking = false; onLeave(); next() }) {
                     Text(leave, color = MaterialTheme.colorScheme.error)
                 }
             },

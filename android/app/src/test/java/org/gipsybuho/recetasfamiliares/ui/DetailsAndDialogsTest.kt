@@ -15,15 +15,19 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -38,6 +42,7 @@ import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
@@ -259,6 +264,125 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("Mercado").performClick()
         compose.onNode(hasSetTextAction()).assertExists()
         compose.onNodeWithText("Pan de Fiesta").assertDoesNotExist()
+    }
+
+    /** Quien deja de administrar la familia no se queda con una pregunta que el servidor va a rechazar (R349). */
+    @Test
+    @Config(qualifiers = SMALL)
+    fun sinPermisoSeCierraLoQueSeIbaACambiarEnLaCompra() {
+        val admin = MutableStateFlow(true)
+        every { viewModel.isAdmin } returns admin
+        every { viewModel.itemsFor(any()) } returns flowOf(listOf(ShoppingListItemEntity("i1", "l1", 0, "Pan", null, null, false, null, T0, T0, 1L, false)))
+        every { viewModel.habitualesFor(any()) } returns flowOf(emptyList())
+        compose.setContent { ShoppingListScreen(listOf(list("l1", "fam-1", "Compra")), Modifier, viewModel, SnackbarHostState()) }
+        fun closes(shown: String, open: () -> Unit) {
+            admin.value = true
+            compose.waitForIdle()
+            open()
+            compose.onNodeWithText(shown).assertExists()
+            admin.value = false
+            compose.onNodeWithText(shown).assertDoesNotExist()
+            admin.value = true // y al recuperarlo no vuelve sola
+            compose.onNodeWithText(shown).assertDoesNotExist()
+        }
+        fun menu(option: String) {
+            compose.onNodeWithContentDescription("Opciones de Compra").performClick()
+            compose.onNodeWithText(option).performClick()
+        }
+        closes("¿Borrar «Compra»?") { menu("Borrar") }
+        closes("Renombrar lista") { menu("Renombrar") }
+        compose.onNodeWithText("Compra").performClick()
+        closes("Producto") { compose.onNodeWithText("Pan").performClick() }
+        closes("Habituales") { compose.onNodeWithText("Habituales", substring = true).performClick() }
+        verify(exactly = 0) { viewModel.deleteShoppingList(any()) }
+    }
+
+    // ── Un formulario a medias ──
+
+    /** Cambiar de apartado, ir al perfil o buscar taparían lo que se está escribiendo (H288). */
+    @Test
+    fun conUnFormularioAMediasSePreguntaAntesDeIrAOtraParte() {
+        compose.setContent { MainShell(viewModel) }
+        val ways = listOf<Pair<String, () -> Unit>>(
+            "Buscar en la despensa" to { compose.onNodeWithText("Despensa").performClick() },
+            "yo@example.test" to { compose.onNodeWithContentDescription("Mi perfil", useUnmergedTree = true).performClick() },
+            "Buscar en recetas, despensa y notas" to { compose.onNodeWithContentDescription("Buscar en todo").performClick() }
+        )
+        for ((there, go) in ways) {
+            compose.onNodeWithText("Familia").performClick()
+            writeNote()
+            go()
+            compose.onNodeWithText("Seguir editando").performClick()
+            compose.onNodeWithText("Bizcocho").assertExists()
+            compose.onNodeWithText(there, substring = true).assertDoesNotExist()
+
+            go()
+            compose.onNodeWithText("Salir sin guardar").performClick()
+            compose.onAllNodesWithText(there, substring = true).onFirst().assertExists()
+            compose.onNodeWithText("Bizcocho").assertDoesNotExist()
+        }
+        compose.onNodeWithContentDescription("Cerrar búsqueda").performClick()
+        compose.onNodeWithText("Buscar notas").assertExists() // el formulario dejado no vuelve
+    }
+
+    @Test
+    fun atrasCierraLaBusquedaAntesQueLaNotaDeDebajo() {
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Secreto").performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.onNodeWithText("Editar nota").assertDoesNotExist()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+        compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
+        compose.onNodeWithText("Más canela").assertExists()
+        compose.onNodeWithText("Eliminar").assertExists()
+    }
+
+    @Test
+    fun conElFormularioSinTocarNoSePregunta() {
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+        compose.onNodeWithText("Despensa").performClick()
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
+
+        // Y cerrado el formulario, tampoco
+        compose.onNodeWithText("Familia").performClick()
+        writeNote()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText("Despensa").performClick()
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
+    }
+
+    @Test
+    fun tocarElMismoApartadoNoPregunta() {
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        writeNote()
+        compose.onNode(hasText("Familia") and isSelectable()).performClick()
+        compose.onNodeWithText("Seguir editando").assertDoesNotExist()
+        compose.onNodeWithText("Bizcocho").assertExists()
+    }
+
+    @Test
+    fun mientrasSeGuardaUnaRecetaNoSeCambiaDeApartado() {
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithContentDescription("Nueva receta").performClick()
+        compose.onNode(hasText("Título *") and hasSetTextAction()).performTextInput("Tarta")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guardar receta"))
+        compose.onNodeWithText("Guardar receta").performClick()
+        compose.onNodeWithText("Despensa").performClick()
+        compose.onNodeWithText("Buscar en la despensa").assertDoesNotExist()
+        compose.onNodeWithText("Seguir editando").assertDoesNotExist()
+        compose.onNodeWithText("Guardar receta").assertExists()
+    }
+
+    private fun writeNote() {
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+        compose.onNode(hasText("Título") and hasSetTextAction()).performTextInput("Bizcocho")
     }
 
     private fun list(id: String, family: String, name: String) = ShoppingListEntity(id, family, name, null, null, null, false, T0, T0, 1L, false)

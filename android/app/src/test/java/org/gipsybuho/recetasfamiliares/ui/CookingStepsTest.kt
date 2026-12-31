@@ -248,7 +248,10 @@ class CookingStepsTest {
         }
     }
 
-    /** Todas las recetas de uno a tres pasos, guardadas como cualquier otra: nunca falla, y la cuenta solo sigue en quien dice lo mismo o está entre los mismos vecinos. */
+    /**
+     * De recetas de uno a tres pasos con dos textos a otras con esos y uno nuevo, siempre con identificadores nuevos y la cuenta en marcha: nunca falla, y no sigue
+     * donde no debe, que es fuera del mismo texto o de los mismos vecinos. Que siga donde sí debe lo miran las demás pruebas. El tercer paso no lleva nunca 8 minutos.
+     */
     @Test
     fun conCualquierCambioLaCuentaSoloSigueEnElMismoPaso() {
         fun recipes(texts: List<String>): List<List<Pair<String, Int?>>> {
@@ -257,7 +260,7 @@ class CookingStepsTest {
             return step.map { listOf(it) } + two + two.flatMap { pair -> step.filter { it.second != 8 }.map { pair + it } }
         }
         var cases = 0
-        val after = recipes(listOf("A", "N")) + recipes(listOf("A", "B"))
+        val after = recipes(listOf("A", "B", "N"))
         for (before in recipes(listOf("A", "B"))) for (place in before.indices) for (now in after) {
             cases++
             cooking.update(rows(before))
@@ -273,7 +276,7 @@ class CookingStepsTest {
             val same = now[at].first == before[place].first || near(now, at) == near(before, place)
             if (cooking.timer?.running == true && !(counting && same)) throw AssertionError("$before en $place -> $now: cuenta en $at")
         }
-        assertEquals(1_174_656, cases)
+        assertEquals(1_870_176, cases)
     }
 
     @Test

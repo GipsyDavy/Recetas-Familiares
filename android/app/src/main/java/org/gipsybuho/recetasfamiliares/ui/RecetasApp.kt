@@ -500,7 +500,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
     fun closeSearch() { searchActive = false; searchQuery = "" }
-    if (searchActive) BackHandler(onBack = ::closeSearch)
+    val unfinished = LocalUnfinished.current
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
@@ -570,7 +570,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                             tooltip = { PlainTooltip { Text("Buscar en todo") } },
                             state = rememberTooltipState()
                         ) {
-                            IconButton(onClick = { searchActive = true }) {
+                            IconButton(onClick = { unfinished.leave { searchActive = true } }) {
                                 Icon(Icons.Filled.Search, contentDescription = "Buscar en todo")
                             }
                         }
@@ -586,7 +586,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         if (tab != MainTab.PROFILE) {
                             val displayName by viewModel.displayName.collectAsState()
                             val avatarUrl by viewModel.avatarUrl.collectAsState()
-                            IconButton(onClick = { tab = MainTab.PROFILE }) { MyAvatar(displayName, avatarUrl) }
+                            IconButton(onClick = { unfinished.leave { tab = MainTab.PROFILE } }) { MyAvatar(displayName, avatarUrl) }
                         }
                     }
                 )
@@ -610,9 +610,12 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                closeSearch() // taparía el apartado, y se daría por visto sin verlo
-                                tab = entry
-                                entry.section?.let(viewModel::markSectionSeen)
+                                fun open() {
+                                    closeSearch() // taparía el apartado, y se daría por visto sin verlo
+                                    tab = entry
+                                    entry.section?.let(viewModel::markSectionSeen)
+                                }
+                                if (selected) open() else unfinished.leave(::open)
                             },
                             icon = {
                                 BadgedBox(badge = { if (news) UnseenDot(selected) }) {
@@ -735,6 +738,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                 }
             }
         }
+        // Detrás del contenido: la nota o la receta que quede abierta debajo no se adelanta
+        if (searchActive) BackHandler(onBack = ::closeSearch)
     }
 }
 
@@ -789,8 +794,9 @@ internal fun ShoppingListScreen(
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
     var selectedListId by rememberSaveable(activeFamilyId) { mutableStateOf<String?>(null) }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
-    var renaming by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
-    var confirmDelete by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
+    // Con el permiso como clave: sin él, lo que se guardase aquí lo rechazaría el servidor
+    var renaming by remember(activeFamilyId, canEdit) { mutableStateOf<ShoppingListEntity?>(null) }
+    var confirmDelete by remember(activeFamilyId, canEdit) { mutableStateOf<ShoppingListEntity?>(null) }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Column(Modifier.fillMaxSize().padding(Spacing.xl)) {
@@ -876,9 +882,9 @@ private fun ShoppingListDetail(
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<ShoppingListItemEntity?>(null) }
-    var showHabituales by remember { mutableStateOf(false) }
     val canEdit by viewModel.isAdmin.collectAsState()
+    var editing by remember(canEdit) { mutableStateOf<ShoppingListItemEntity?>(null) }
+    var showHabituales by remember(canEdit) { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
 
