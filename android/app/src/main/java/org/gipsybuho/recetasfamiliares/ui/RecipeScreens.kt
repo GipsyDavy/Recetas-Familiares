@@ -127,7 +127,7 @@ internal fun RatingsSection(
             onDismiss = { confirming = false },
             onConfirm = {
                 confirming = false
-                sending.send(onDone = form::close) { onDone, onError -> onDelete(myRating.id, onDone, onError) }
+                sending.send(onDone = form::close, doing = "Eliminando…") { onDone, onError -> onDelete(myRating.id, onDone, onError) }
             }
         )
     }
@@ -135,7 +135,7 @@ internal fun RatingsSection(
     Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         if (myRating == null) {
             if (!form.open) {
-                OutlinedButton(onClick = { form.start(null) }, modifier = Modifier.fillMaxWidth()) { Text("Añadir valoración") }
+                OutlinedButton(onClick = { form.start(null) }, enabled = !sending.inProgress, modifier = Modifier.fillMaxWidth()) { Text("Añadir valoración") }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -149,15 +149,16 @@ internal fun RatingsSection(
             }
             StarRow(stars = myRating.stars, interactive = false)
             myRating.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (!form.open) FormProblem(sending.problem, sending.inProgress) // al borrarla sin tener el formulario abierto
         }
+        // Al borrarla sin tener el formulario abierto, también si entretanto ha dejado de estar
+        if (!form.open) FormProblem(sending.problem, sending.inProgress, sending.doing)
         if (form.open) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(if (myRating == null) "Nueva valoración" else "Editar valoración", style = MaterialTheme.typography.titleSmall)
                 StarRow(stars = form.stars, interactive = true, enabled = !sending.inProgress, onSelect = { form.stars = it })
                 OutlinedTextField(value = form.comment, onValueChange = { form.comment = it }, enabled = !sending.inProgress, colors = paperFields(),
                     label = { Text("Comentario (opcional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                FormProblem(sending.problem, sending.inProgress)
+                FormProblem(sending.problem, sending.inProgress, sending.doing)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Button(onClick = {
                         sending.send(onDone = form::close) { onDone, onError ->

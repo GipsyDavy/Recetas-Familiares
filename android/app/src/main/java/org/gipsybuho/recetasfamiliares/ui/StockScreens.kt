@@ -104,6 +104,8 @@ internal fun StockList(
         stockItems.find { it.id == openItemId }?.let { selectedItem = it; onItemOpened() }
     }
 
+    val shown = selectedItem?.let { opened -> stockItems.find { it.id == opened.id } ?: opened } // como está ahora, no como se abrió
+
     if (selectedItem != null && editingItem == null) BackHandler { selectedItem = null }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
@@ -128,11 +130,11 @@ internal fun StockList(
                         },
                         onCancel = { editingItem = null }
                     )
-                    selectedItem != null -> StockDetail(
-                        item = selectedItem!!,
+                    shown != null -> StockDetail(
+                        item = shown,
                         onBack = { selectedItem = null },
-                        onEdit = { editingItem = selectedItem },
-                        onDelete = { pendingDeleteItem = selectedItem }
+                        onEdit = { editingItem = shown },
+                        onDelete = { pendingDeleteItem = shown }
                     )
                     else -> {
                         HeaderAndList(header = {
@@ -212,21 +214,24 @@ internal fun StockList(
     }
 
     pendingDeleteItem?.let { item ->
-        ConfirmDelete(
-            title = "¿Quitar de la despensa?",
-            text = "«${item.name}» dejará de estar en la despensa de la familia.",
-            onDismiss = {
-                // Guardado antes: al arrancar la corrutina ya se ha puesto a null
-                val swiped = pendingDismissState
-                scope.launch { swiped?.reset() }
-                pendingDeleteItem = null; pendingDismissState = null
-            },
-            onConfirm = {
-                viewModel.deleteStockItem(item)
-                pendingDeleteItem = null; pendingDismissState = null
-                selectedItem = null
-            }
-        )
+        val dismiss = {
+            // Guardado antes: al arrancar la corrutina ya se ha puesto a null
+            val swiped = pendingDismissState
+            scope.launch { swiped?.reset() }
+            pendingDeleteItem = null; pendingDismissState = null
+        }
+        OnlyIfUnchanged(item.seen(), stockItems.find { it.id == item.id }?.seen(), onChanged = dismiss) {
+            ConfirmDelete(
+                title = "¿Quitar de la despensa?",
+                text = "«${item.name}» dejará de estar en la despensa de la familia.",
+                onDismiss = dismiss,
+                onConfirm = {
+                    viewModel.deleteStockItem(item)
+                    pendingDeleteItem = null; pendingDismissState = null
+                    selectedItem = null
+                }
+            )
+        }
     }
 }
 

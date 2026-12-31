@@ -95,6 +95,8 @@ internal fun NotesScreen(
         notes.find { it.id == openItemId }?.let { selectedNote = it; onItemOpened() }
     }
 
+    val shown = selectedNote?.let { opened -> notes.find { it.id == opened.id } ?: opened } // como está ahora, no como se abrió
+
     if (selectedNote != null && editingNote == null) BackHandler { selectedNote = null }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
@@ -121,11 +123,11 @@ internal fun NotesScreen(
                     },
                     onCancel = { editingNote = null }
                 )
-                selectedNote != null -> NoteDetail(
-                    note = selectedNote!!,
+                shown != null -> NoteDetail(
+                    note = shown,
                     onBack = { selectedNote = null },
-                    onEdit = { editingNote = selectedNote },
-                    onDelete = { pendingDeleteNote = selectedNote }
+                    onEdit = { editingNote = shown },
+                    onDelete = { pendingDeleteNote = shown }
                 )
                 else -> {
                     HeaderAndList(header = {
@@ -202,21 +204,24 @@ internal fun NotesScreen(
     }
 
     pendingDeleteNote?.let { note ->
-        ConfirmDelete(
-            title = "¿Eliminar nota?",
-            text = "«${note.title}» se eliminará de las notas familiares.",
-            onDismiss = {
-                // Guardado antes: al arrancar la corrutina ya se ha puesto a null
-                val swiped = pendingNoteSwipeState
-                scope.launch { swiped?.reset() }
-                pendingDeleteNote = null; pendingNoteSwipeState = null
-            },
-            onConfirm = {
-                viewModel.deleteNote(note)
-                pendingDeleteNote = null; pendingNoteSwipeState = null
-                selectedNote = null
-            }
-        )
+        val dismiss = {
+            // Guardado antes: al arrancar la corrutina ya se ha puesto a null
+            val swiped = pendingNoteSwipeState
+            scope.launch { swiped?.reset() }
+            pendingDeleteNote = null; pendingNoteSwipeState = null
+        }
+        OnlyIfUnchanged(note.seen(), notes.find { it.id == note.id }?.seen(), onChanged = dismiss) {
+            ConfirmDelete(
+                title = "¿Eliminar nota?",
+                text = "«${note.title}» se eliminará de las notas familiares.",
+                onDismiss = dismiss,
+                onConfirm = {
+                    viewModel.deleteNote(note)
+                    pendingDeleteNote = null; pendingNoteSwipeState = null
+                    selectedNote = null
+                }
+            )
+        }
     }
 }
 

@@ -3,9 +3,11 @@ package org.gipsybuho.recetasfamiliares.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -13,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -51,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
@@ -195,6 +199,173 @@ class DetailsAndDialogsTest {
         compose.waitForIdle()
         deleted(1)
         compose.onNodeWithText(question).assertDoesNotExist()
+    }
+
+    /** R389: se pregunta por lo que se ve. Si lo cambia otra persona hay que volver a preguntar; si solo se confirma en el servidor, no. */
+    private fun <T> asksAgainIfChanged(question: String, now: MutableStateFlow<List<T>>, synced: T, changed: T, deleted: (times: Int) -> Unit, confirm: String = "Eliminar", ask: () -> Unit) {
+        ask()
+        now.value = listOf(synced)
+        compose.onNodeWithText(question).assertExists()
+        now.value = listOf(changed)
+        compose.onNodeWithText(question).assertDoesNotExist()
+        deleted(0)
+
+        ask()
+        compose.onNode(hasText(confirm) and hasClickAction() and hasConfirm(question)).performClick()
+        compose.waitForIdle()
+        deleted(1)
+    }
+
+    @Test
+    fun siCambiaElArticuloLaPreguntaDeBorrarSeCierra() {
+        val now = MutableStateFlow(listOf(rice))
+        val milk = rice.copy(name = "Leche", updatedAt = "2026-02-01T00:00:00Z", syncVersion = 3L)
+        compose.setContent { StockList(now.collectAsState().value, Modifier, viewModel) }
+        compose.onNodeWithText("Arroz").performClick()
+        asksAgainIfChanged("¿Quitar de la despensa?", now, rice.copy(updatedAt = "2026-01-15T00:00:00Z", syncVersion = 2L), milk,
+            { verify(exactly = it) { viewModel.deleteStockItem(milk) } }) {
+            compose.onNodeWithText("Eliminar").performClick()
+        }
+    }
+
+    @Test
+    fun siCambiaElArticuloTrasDeslizarLaTarjetaVuelveASuSitio() {
+        val now = MutableStateFlow(listOf(rice))
+        compose.setContent { StockList(now.collectAsState().value, Modifier, viewModel) }
+        val before = compose.onNodeWithText("Arroz").fetchSemanticsNode().positionInRoot.x
+        compose.onNodeWithText("Arroz").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("¿Quitar de la despensa?").assertExists()
+        now.value = listOf(rice.copy(name = "Leche"))
+        compose.onNodeWithText("¿Quitar de la despensa?").assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("Leche").fetchSemanticsNode().positionInRoot.x)
+        verify(exactly = 0) { viewModel.deleteStockItem(any()) }
+    }
+
+    @Test
+    fun siCambiaLaNotaLaPreguntaDeBorrarSeCierra() {
+        val now = MutableStateFlow(listOf(note))
+        val other = note.copy(body = "Menos canela", syncVersion = 3L)
+        compose.setContent { NotesScreen(now.collectAsState().value, Modifier, viewModel) }
+        compose.onNodeWithText("Secreto").performClick()
+        asksAgainIfChanged("¿Eliminar nota?", now, note.copy(syncVersion = 2L), other, { verify(exactly = it) { viewModel.deleteNote(other) } }) {
+            compose.onNodeWithText("Eliminar").performClick()
+        }
+    }
+
+    @Test
+    fun siCambiaLaNotaTrasDeslizarLaPreguntaSeCierra() {
+        val now = MutableStateFlow(listOf(note))
+        compose.setContent { NotesScreen(now.collectAsState().value, Modifier, viewModel) }
+        val before = compose.onNodeWithText("Secreto").fetchSemanticsNode().positionInRoot.x
+        compose.onNodeWithText("Secreto").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("¿Eliminar nota?").assertExists()
+        now.value = listOf(note.copy(title = "Truco"))
+        compose.onNodeWithText("¿Eliminar nota?").assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("Truco").fetchSemanticsNode().positionInRoot.x)
+        verify(exactly = 0) { viewModel.deleteNote(any()) }
+    }
+
+    @Test
+    fun siCambiaLaRecetaLaPreguntaDeBorrarSeCierra() {
+        every { viewModel.recipeRatings } returns MutableStateFlow(emptyList())
+        val now = MutableStateFlow(listOf(lentils))
+        val steps = MutableStateFlow(listOf(RecipeStepEntity("p1", "r1", 1, "Cocer", null, T0, T0, 1L, false)))
+        val ingredients = MutableStateFlow(listOf(RecipeIngredientEntity("i1", "r1", 1, "Lentejas", 400.0, "g", null, T0, T0, 1L, false)))
+        every { viewModel.recipes } returns now
+        every { viewModel.stepsFor(any()) } returns steps
+        every { viewModel.ingredientsFor(any()) } returns ingredients
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        val ask: () -> Unit = {
+            compose.onNodeWithContentDescription("Más opciones").performClick()
+            compose.onNodeWithText("Eliminar").performSemanticsAction(SemanticsActions.OnClick)
+        }
+        // También si lo que cambia es un paso o un ingrediente; y no si solo reciben el identificador del servidor
+        ask()
+        ingredients.value = ingredients.value.map { it.copy(id = "s2", syncVersion = 2L) }
+        steps.value = steps.value.map { it.copy(id = "s1", syncVersion = 2L) }
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        ingredients.value = ingredients.value.map { it.copy(quantity = 500.0) }
+        compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+        ask()
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        steps.value = steps.value.map { it.copy(instruction = "Cocer y reposar") }
+        compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+
+        val other = lentils.copy(title = "Lentejas con chorizo", syncVersion = 3L)
+        asksAgainIfChanged("¿Eliminar receta?", now, lentils.copy(syncVersion = 2L, createdByUserId = "yo", createdByDisplayName = "Yo"), other,
+            { verify(exactly = it) { viewModel.deleteRecipe(other) } }, ask = ask)
+    }
+
+    @Test
+    fun siCambiaLaListaDeLaCompraLaPreguntaDeBorrarSeCierra() {
+        val now = MutableStateFlow(listOf(list("l1", "fam-1", "Compra")))
+        val party = now.value.single().copy(name = "Fiesta", syncVersion = 3L)
+        compose.setContent { ShoppingListScreen(now.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
+        var name = "Compra"
+        val ask: () -> Unit = {
+            compose.onNodeWithContentDescription("Opciones de $name").performClick()
+            compose.onNodeWithText("Borrar").performClick()
+        }
+        ask()
+        now.value = listOf(now.value.single().copy(syncVersion = 2L))
+        compose.onNodeWithText("¿Borrar «Compra»?").assertExists()
+        now.value = listOf(party)
+        compose.onNodeWithText("¿Borrar «Compra»?").assertDoesNotExist()
+        compose.onNodeWithText("¿Borrar «Fiesta»?").assertDoesNotExist()
+        name = "Fiesta"
+        ask()
+        compose.onNode(hasText("Borrar") and hasClickAction() and hasConfirm("¿Borrar «Fiesta»?")).performClick()
+        verify(exactly = 1) { viewModel.deleteShoppingList(party) }
+    }
+
+    /** Lo abierto se ve, y se edita, como está ahora: antes salía como estaba al abrirlo. */
+    @Test
+    fun loAbiertoSeVeYSeEditaComoEstaAhora() {
+        val items = MutableStateFlow(listOf(rice))
+        val notes = MutableStateFlow(listOf(note))
+        val recipes = MutableStateFlow(listOf(lentils))
+        every { viewModel.recipes } returns recipes
+        every { viewModel.recipeRatings } returns MutableStateFlow(emptyList())
+        var tab by mutableStateOf("despensa")
+        compose.setContent {
+            when (tab) {
+                "despensa" -> StockList(items.collectAsState().value, Modifier, viewModel)
+                "notas" -> NotesScreen(notes.collectAsState().value, Modifier, viewModel)
+                else -> RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1")
+            }
+        }
+        compose.onNodeWithText("Arroz").performClick()
+        items.value = listOf(rice.copy(name = "Leche"))
+        compose.onNodeWithText("Arroz").assertDoesNotExist()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Leche")).assertExists()
+
+        tab = "notas"
+        compose.onNodeWithText("Secreto").performClick()
+        notes.value = listOf(note.copy(title = "Truco"))
+        compose.onNodeWithText("Secreto").assertDoesNotExist()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Truco")).assertExists()
+
+        tab = "recetas"
+        recipes.value = listOf(lentils.copy(title = "Potaje"))
+        compose.onNodeWithText("Lentejas de la abuela").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Editar").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(hasSetTextAction() and hasText("Potaje")).assertExists()
+    }
+
+    /** Si otra persona ya lo ha borrado, preguntar y confirmar no hace daño: no queda un botón que no responde. */
+    @Test
+    fun loQueYaNoEstaTambienSePuedeQuitarDeLaVista() {
+        val now = MutableStateFlow(listOf(rice))
+        compose.setContent { StockList(now.collectAsState().value, Modifier, viewModel) }
+        compose.onNodeWithText("Arroz").performClick()
+        now.value = emptyList()
+        asksBeforeDeleting("¿Quitar de la despensa?", { verify(exactly = it) { viewModel.deleteStockItem(rice) } }) {
+            compose.onNodeWithText("Eliminar").performClick()
+        }
+        compose.onNodeWithText("Buscar en la despensa").assertExists()
     }
 
     /** El «Eliminar» del diálogo, no el que hay debajo. */
@@ -747,6 +918,60 @@ class DetailsAndDialogsTest {
         assertEquals(listOf("No ha podido ser"), told)
     }
 
+    /** R390: el diálogo se quita al cambiar de familia, y el fallo que llegaba después no se decía. */
+    @Test
+    @Config(qualifiers = SMALL)
+    fun siCambiaLaFamiliaElFalloDeUnDialogoDelPerfilSeDiceIgual() {
+        val family = MutableStateFlow("fam-1")
+        every { viewModel.activeFamilyId } returns family
+        val answer = Answer()
+        every { viewModel.inviteMember(any(), any(), any(), any(), any()) } answers { answer.take(arg(3), arg(4)) }
+        every { viewModel.updateMember(any(), any(), any(), any(), any(), any(), any(), any()) } answers { answer.take(arg(6), arg(7)) }
+        compose.setContent { ProfileScreen(viewModel) }
+        val invite: () -> Unit = {
+            compose.onNodeWithText("Invitar miembro a la familia").performScrollTo().performClick()
+            compose.onNodeWithText("Email del miembro").performTextInput("leo@example.test")
+            compose.onNodeWithText("Invitar").performClick()
+        }
+        val change: () -> Unit = {
+            compose.onNodeWithContentDescription("Gestionar Ana").performScrollTo().performClick()
+            compose.onAllNodesWithText("Editar").onLast().performClick()
+            compose.onNode(hasText("Guardar") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        }
+        for (ask in listOf(invite, change)) {
+            told.clear()
+            family.value = "fam-1"
+            compose.waitForIdle()
+            ask()
+            family.value = "fam-2"
+            compose.waitForIdle()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            assertEquals(emptyList<String>(), told)
+            compose.runOnUiThread { answer.failed("No ha podido ser") }
+            assertEquals(listOf("No ha podido ser"), told)
+
+            // Si se cancela después de verlo, no se repite
+            told.clear()
+            ask()
+            compose.runOnUiThread { answer.failed("Tampoco") }
+            compose.onNodeWithText("Tampoco").assertExists()
+            compose.onNode(hasText("Cancelar") and hasAnyAncestor(isDialog())).performClick()
+            compose.waitForIdle()
+            assertEquals(emptyList<String>(), told)
+        }
+        assertEquals(4, answer.asked)
+    }
+
+    /** H307: el lápiz volvía a poner el nombre de antes sobre lo escrito. */
+    @Test
+    fun conElNombreAbiertoElLapizNoBorraLoEscrito() {
+        compose.setContent { ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Editar nombre").assertIsNotEnabled()
+        compose.onAllNodes(hasText("Cancelar") and hasClickAction()).onFirst().performClick()
+        compose.onNodeWithContentDescription("Editar nombre").assertIsEnabled()
+    }
+
     @Test
     fun siSeCancelaElNombreQueFalloAlSalirNoSeDiceNada() {
         every { viewModel.updateDisplayName(any(), any(), any()) } answers { arg<(String) -> Unit>(2)("No ha podido ser") }
@@ -813,7 +1038,7 @@ class DetailsAndDialogsTest {
         compose.onNode(hasSetTextAction()).performTextInput("Le falta sal. ")
         deleteMyRating()
         assertEquals(1, answer.asked)
-        compose.onNodeWithText("Enviando…").assertExists()
+        compose.onNodeWithText("Eliminando…").assertExists()
         compose.onNodeWithText("Eliminar").assertIsNotEnabled()
         compose.runOnUiThread { answer.failed("No ha podido ser") }
         compose.onNodeWithText("No ha podido ser").assertExists()
@@ -828,7 +1053,7 @@ class DetailsAndDialogsTest {
     fun siFallaElBorradoSinElFormularioAbiertoTambienSeDice() {
         val answer = deletingMyRating()
         deleteMyRating()
-        compose.onNodeWithText("Enviando…").assertExists()
+        compose.onNodeWithText("Eliminando…").assertExists()
         compose.runOnUiThread { answer.failed("No ha podido ser") }
         compose.onNodeWithText("No ha podido ser").assertExists()
 
@@ -840,19 +1065,43 @@ class DetailsAndDialogsTest {
     @Test
     fun siCambiaMiValoracionLaPreguntaDeBorrarSeCierra() {
         val asked = "¿Eliminar tu valoración?"
-        var mine by mutableStateOf(myRating)
+        var mine by mutableStateOf(myRating, neverEqualPolicy()) // que avise también si llega otra igual
         val deleted = mutableListOf<String>()
-        compose.setContent { RatingsSection(listOf(mine), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = { id, _, _ -> deleted += id }) }
-        for (other in listOf(myRating.copy(id = "v2"), myRating.copy(id = "v2", stars = 1, syncVersion = 9L))) {
+        var drawn = 0
+        compose.setContent { SideEffect { drawn++ }; RatingsSection(listOf(mine), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = { id, _, _ -> deleted += id }) }
+        for (other in listOf(myRating.copy(id = "v2"), myRating.copy(id = "v2", syncVersion = 2L), myRating.copy(id = "v2", stars = 1, syncVersion = 2L))) {
             compose.onNodeWithText("Eliminar").performClick()
+            val before = drawn
             mine = mine.copy() // la misma, otra vez: la pregunta sigue
             compose.onNodeWithText(asked).assertExists()
+            assertEquals(before + 1, drawn)
             mine = other
             compose.onNodeWithText(asked).assertDoesNotExist()
         }
         assertEquals(emptyList<String>(), deleted)
         deleteMyRating()
         assertEquals(listOf("v2"), deleted)
+    }
+
+    /** R388: la respuesta del borrado cerraba la valoración nueva que se estuviera escribiendo. */
+    @Test
+    fun mientrasSeBorraMiValoracionNoSeEmpiezaOtra() {
+        val answer = Answer()
+        var ratings by mutableStateOf(listOf(myRating))
+        compose.setContent {
+            RatingsSection(ratings, "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = { _, onDone, onError -> answer.take(onDone, onError) })
+        }
+        for (ends in listOf({ answer.failed("No ha podido ser") }, { answer.done() })) {
+            ratings = listOf(myRating)
+            deleteMyRating()
+            ratings = emptyList() // la lista llega sin ella antes que la respuesta
+            compose.onNodeWithText("Añadir valoración").assertIsNotEnabled()
+            compose.onNodeWithText("Eliminando…").assertExists()
+            compose.runOnUiThread { ends() }
+            compose.onNodeWithText("Añadir valoración").assertIsEnabled()
+            compose.onNodeWithText("Eliminando…").assertDoesNotExist()
+            compose.onAllNodesWithText("No ha podido ser").assertCountEquals(if (answer.asked == 1) 1 else 0)
+        }
     }
 
     /** R387: volvía a empezar, y se perdía lo escrito. */

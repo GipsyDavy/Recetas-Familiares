@@ -272,6 +272,20 @@ class ChatSheetScreenTest {
         assertEquals(listOf("delete 1"), done)
     }
 
+    /** Si ese mensaje se edita desde otro móvil, ya no es el que se iba a eliminar. */
+    @Test
+    fun siCambiaElMensajeLaPreguntaDeEliminarSeCierra() {
+        lines = listOf(line("1", "ana", "Hola"))
+        show()
+        compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+        compose.onNodeWithText("Eliminar").performClick()
+        lines = listOf(line("0", "ana", "Buenas"), line("1", "ana", "Hola")) // llega otro: la pregunta sigue
+        compose.onNodeWithText("Se borra.").assertExists()
+        lines = listOf(line("1", "ana", "Hola a todos"))
+        compose.onNodeWithText("Se borra.").assertDoesNotExist()
+        assertEquals(emptyList<String>(), done)
+    }
+
     @Test
     fun seCargaLoAntiguoAlLlegarArriba() {
         more = true

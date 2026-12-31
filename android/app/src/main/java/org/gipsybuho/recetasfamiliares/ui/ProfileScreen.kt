@@ -99,10 +99,8 @@ internal fun ProfileScreen(
     var editing     by remember { mutableStateOf(false) }
     var editName    by remember { mutableStateOf("") }
     var sendingName by remember { mutableStateOf(Sending()) }
-    DisposableEffect(Unit) {
-        val tell = viewModel.teller()
-        onDispose { sendingName.leave(tell) }
-    }
+    val tell = remember { viewModel.teller() }
+    DisposableEffect(Unit) { onDispose { sendingName.leave(tell) } }
     var serverUrlInput by remember(serverBaseUrl) { mutableStateOf(serverBaseUrl) }
     var serverUrlError by remember { mutableStateOf<String?>(null) }
     // Con la familia como clave: si cambia, no queda abierto un diálogo sobre gente de la anterior.
@@ -163,6 +161,7 @@ internal fun ProfileScreen(
 
     activeFamilyId?.takeIf { showInvite }?.let { familyId ->
         InviteMemberDialog(
+            tell = tell,
             onDismiss = { showInvite = false },
             onConfirm = { inviteEmail, role, onDone, onError -> viewModel.inviteMember(familyId, inviteEmail, role, onDone, onError) }
         )
@@ -203,6 +202,7 @@ internal fun ProfileScreen(
         val familyId = activeFamilyId ?: return@let
         EditMemberDialog(
             member = member,
+            tell = tell,
             onDismiss = { memberToEdit = null },
             onConfirm = { displayName, memberEmail, passwordAction, temporaryPassword, onDone, onError ->
                 viewModel.updateMember(
@@ -311,7 +311,7 @@ internal fun ProfileScreen(
                 IconButton(onClick = {
                     editName = displayName ?: ""
                     editing = true
-                }, enabled = !sendingName.inProgress) {
+                }, enabled = !editing) {
                     Icon(Icons.Filled.Edit, contentDescription = "Editar nombre",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -935,10 +935,12 @@ private fun FamilyMembersSection(
 @Composable
 private fun EditMemberDialog(
     member: FamilyMemberDto,
+    tell: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String?, String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
 ) {
-    val sending = remember(member.userId) { Sending() }
+    val sending = rememberSending(member.userId, tell)
+    val cancel = { sending.forget(); onDismiss() }
     var displayName by remember(member.userId) { mutableStateOf(member.displayName) }
     var email by remember(member.userId) { mutableStateOf(member.email) }
     var passwordAction by remember(member.userId) { mutableStateOf(MemberPasswordAction.NONE) }
@@ -948,7 +950,7 @@ private fun EditMemberDialog(
     val canSave = displayName.isNotBlank() && email.contains("@") && passwordValid
 
     AlertDialog(
-        onDismissRequest = { if (!sending.inProgress) onDismiss() },
+        onDismissRequest = { if (!sending.inProgress) cancel() },
         title = { Text("Editar miembro") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -1046,7 +1048,7 @@ private fun EditMemberDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss, enabled = !sending.inProgress) {
+            OutlinedButton(onClick = cancel, enabled = !sending.inProgress) {
                 Text("Cancelar")
             }
         }
@@ -1258,6 +1260,7 @@ private fun DeleteAccountDialog(viewModel: RecetasViewModel, onDismiss: () -> Un
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InviteMemberDialog(
+    tell: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (String, String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
 ) {
@@ -1265,10 +1268,11 @@ private fun InviteMemberDialog(
     var inviteEmail  by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf(roles[0]) }
     var roleExpanded by remember { mutableStateOf(false) }
-    val sending = remember { Sending() }
+    val sending = rememberSending(Unit, tell)
+    val cancel = { sending.forget(); onDismiss() }
 
     AlertDialog(
-        onDismissRequest = { if (!sending.inProgress) onDismiss() },
+        onDismissRequest = { if (!sending.inProgress) cancel() },
         title  = { Text("Invitar miembro") },
         text   = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -1323,7 +1327,7 @@ private fun InviteMemberDialog(
             ) { Text("Invitar") }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss, enabled = !sending.inProgress) { Text("Cancelar") }
+            OutlinedButton(onClick = cancel, enabled = !sending.inProgress) { Text("Cancelar") }
         }
     )
 }

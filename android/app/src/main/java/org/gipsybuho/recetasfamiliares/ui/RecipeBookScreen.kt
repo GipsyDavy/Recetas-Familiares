@@ -162,8 +162,9 @@ internal fun RecipeList(
                             cardModifier = { id -> bounds(id)() }
                         )
                     } else {
+                        val current = allRecipes.find { it.id == currentRecipe.id } ?: currentRecipe // como está ahora, no como se abrió
                         RecipeDetail(
-                            recipe = currentRecipe,
+                            recipe = current,
                             viewModel = viewModel,
                             // Al pasar de una receta a otra, las barras son solo de la que llega
                             covered = covered || (selectedRecipe != null && selectedRecipe != currentRecipe),
@@ -173,9 +174,9 @@ internal fun RecipeList(
                             onBack = { selectedRecipe = null },
                             onEdit = { ings, stps ->
                                 editingIngredients = ings; editingSteps = stps
-                                editingRecipe = currentRecipe
+                                editingRecipe = current
                             },
-                            onDelete = { viewModel.deleteRecipe(currentRecipe); selectedRecipe = null },
+                            onDelete = { viewModel.deleteRecipe(current); selectedRecipe = null },
                             onCookingMode = { cookingMode = true }
                         )
                     }

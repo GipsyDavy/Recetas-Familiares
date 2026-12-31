@@ -52,6 +52,12 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.flow.StateFlow
+import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 
 /**
  * Solo lo de la familia [active]: al cambiarla, y al volver a mirar tras un rato, la lista sigue siendo
@@ -155,11 +161,28 @@ internal fun ConfirmDelete(title: String, text: String, onDismiss: () -> Unit, o
     )
 }
 
+/** Se pregunta por lo que se ve: si entretanto lo cambia otra persona, la pregunta se retira. Si ya no está, no hay nada que perder. */
+@Composable
+internal fun <T> OnlyIfUnchanged(asked: T, now: T?, onChanged: () -> Unit, question: @Composable () -> Unit) {
+    if (now == null || now == asked) question() else LaunchedEffect(Unit) { onChanged() }
+}
+
+// Lo que se ve de cada cosa, sin lo que cambia solo al sincronizar: al confirmarse en el servidor sigue siendo lo mismo
+internal fun StockItemEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun FamilyNoteEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun ShoppingListEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun RecipeEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0, createdByUserId = null, createdByDisplayName = null)
+internal fun RecipeIngredientEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun RecipeStepEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
+
 /** Un formulario que espera al servidor: se cierra cuando ha salido y, si no, dice por qué y conserva lo escrito. */
 internal class Sending {
     var inProgress by mutableStateOf(false)
         private set
     var problem by mutableStateOf<String?>(null)
+        private set
+    /** Qué se dice mientras tanto. */
+    var doing = SENDING
         private set
     private var tell: ((String) -> Unit)? = null
 
@@ -169,8 +192,12 @@ internal class Sending {
         problem?.let(tell)
     }
 
-    fun send(onDone: () -> Unit, ask: (onDone: () -> Unit, onError: (String) -> Unit) -> Unit) {
+    /** Se ha desistido: ya no hay nada que contar. */
+    fun forget() { problem = null }
+
+    fun send(onDone: () -> Unit, doing: String = SENDING, ask: (onDone: () -> Unit, onError: (String) -> Unit) -> Unit) {
         if (inProgress) return // un segundo toque lo pediría dos veces
+        this.doing = doing
         inProgress = true
         problem = null
         ask({ inProgress = false; onDone() }, { inProgress = false; problem = it; tell?.invoke(it) })
@@ -179,16 +206,24 @@ internal class Sending {
 
 private const val SENDING = "Enviando…"
 
+/** Para un diálogo que puede quitarse solo, por ejemplo al cambiar de familia: lo que falle entonces lo dice [tell]. */
+@Composable
+internal fun rememberSending(key: Any?, tell: (String) -> Unit): Sending {
+    val sending = remember(key) { Sending() }
+    DisposableEffect(sending) { onDispose { sending.leave(tell) } }
+    return sending
+}
+
 /** Por qué no se ha guardado, o que se está enviando, junto a los botones: abajo, en el aviso de siempre, lo tapaba el teclado. */
 @Composable
-internal fun FormProblem(problem: String?, sending: Boolean = false) {
-    Crossfade(if (sending) SENDING else problem, label = "formProblem") { shown ->
+internal fun FormProblem(problem: String?, sending: Boolean = false, doing: String = SENDING) {
+    Crossfade(if (sending) doing else problem, label = "formProblem") { shown ->
         if (shown != null) {
             val requester = remember { BringIntoViewRequester() }
             LaunchedEffect(Unit) { requester.bringIntoView() }
             Text(
                 shown,
-                color = if (shown == SENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                color = if (shown == doing) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.bringIntoViewRequester(requester).semantics { liveRegion = LiveRegionMode.Polite }
             )

@@ -192,7 +192,8 @@ internal fun RecipeDetail(
     val canShop by viewModel.isAdmin.collectAsState()
     val home = household?.takeIf { it.familyId == recipe.familyId } // de otra familia es como sin leer
     var showMenu by remember { mutableStateOf(false) }
-    var confirmingDelete by remember { mutableStateOf(false) }
+    // Se pregunta por lo que se ve: si entretanto la cambia otra persona, hay que volver a preguntar
+    var confirmingDelete by remember(recipe.seen(), ingredients.map { it.seen() }, steps.map { it.seen() }) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val paper = colors.surfaceContainerLow

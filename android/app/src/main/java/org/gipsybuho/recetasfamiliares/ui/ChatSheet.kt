@@ -208,7 +208,7 @@ internal fun ChatSheet(
     LaunchedEffect(lines) {
         fun stillThere(line: ChatLine) = lines.any { it.id == line.id && !it.deleted }
         if (editing?.let(::stillThere) == false) editing = null
-        if (deleting?.let(::stillThere) == false) deleting = null
+        if (deleting?.let { asked -> stillThere(asked) && lines.any { it.id == asked.id && it.body == asked.body } } == false) deleting = null
     }
 
     FollowNewest(lines, myUserId, listState)

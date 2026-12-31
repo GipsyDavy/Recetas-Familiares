@@ -866,7 +866,7 @@ internal fun ShoppingListScreen(
             renaming = null
         }
     }
-    confirmDelete?.let { list ->
+    confirmDelete?.let { list -> OnlyIfUnchanged(list.seen(), lists.find { it.id == list.id }?.seen(), onChanged = { confirmDelete = null }) {
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("¿Borrar «${list.name}»?") },
@@ -880,7 +880,7 @@ internal fun ShoppingListScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
         )
-    }
+    } }
 }
 
 @Composable
