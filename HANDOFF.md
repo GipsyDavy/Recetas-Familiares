@@ -22,12 +22,12 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
   [Antigravity](docs/operations/validation/fix-2026-12-23-atras-y-giro/antigravity.md) aprueba con reservas). Claude Code decide corregir. Los informes de las rondas 1 y 2, en el historial de Git de esos archivos. Corregido:
   - **R360 (Alta):** al reordenar los pasos, la cuenta del que se cocinaba pasaba a otro. Ahora se sigue al paso por la lista nueva. Con ello queda resuelto también **H290**.
   - **R361 (Baja):** la prueba de la inercia levanta el dedo con la cabecera todavía a la vista.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `ab38c04`:** piloto oficial con 685 pruebas de Android, 0 fallos; 55 errores a propósito de 55 detectados; escaneo con salida 0.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
 - **Para mirar en el emulador antes de publicar:** en las pruebas, un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera. No se pierde nada, pero puede resultar brusco.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
