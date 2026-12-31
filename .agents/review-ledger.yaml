@@ -1645,10 +1645,12 @@ tasks:
     name: "En Android, el modo cocina no se cierra si a un paso repetido le ponen o le quitan un cero en los minutos; con todo lo de fix-2026-12-31-atras-y-giro-temporizador"
     risk: "H"
     subsystem: "Android"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
-    blockers_open: 1
+    validated_commit: "61ddde1c24ebf2bf0722a6a405188ccce84dbe16"
+    evidence_sha256: "dc8ed6a54016c22a5b31ab951e87691cfaa188c42c48b9b2046c74f83d80227e"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
