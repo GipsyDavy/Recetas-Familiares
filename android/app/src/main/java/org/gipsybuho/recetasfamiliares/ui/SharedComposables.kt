@@ -1,24 +1,37 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.RawRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
@@ -27,6 +40,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * Solo lo de la familia [active]: al cambiarla, y al volver a mirar tras un rato, la lista sigue siendo
@@ -108,5 +122,59 @@ internal fun LottieEmptyStateView(
                 Button(onClick = onAction) { Text(actionLabel) }
             }
         }
+    }
+}
+
+/**
+ * [header] y, debajo, [list]. Con poca altura (el móvil girado o el teclado abierto) no quedaría sitio para la lista:
+ * [header] se aparta al desplazar, y antes de que la lista empiece a pasar. «Actualizar» va por fuera: dentro se quedaría el gesto de volver.
+ */
+@Composable
+internal fun HeaderAndList(modifier: Modifier = Modifier, header: @Composable ColumnScope.() -> Unit, list: @Composable () -> Unit) {
+    BoxWithConstraints(modifier) {
+        val height = maxHeight
+        val short = height < 360.dp
+        val scroll = rememberScrollState()
+        val headerFirst = remember(scroll) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource) =
+                    if (available.y < 0) Offset(0f, -scroll.dispatchRawDelta(-available.y)) else Offset.Zero
+            }
+        }
+        // Siempre los mismos nodos: al girar no se pierde lo que haya en la lista
+        Column(if (short) Modifier.verticalScroll(scroll) else Modifier) {
+            header()
+            Box(if (short) Modifier.nestedScroll(headerFirst).height(height) else Modifier.weight(1f)) { list() }
+        }
+    }
+}
+
+/** «Atrás» donde se escribe: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. */
+@Composable
+internal fun LeaveFormOnBack(
+    typed: () -> Any,
+    leave: String = "Salir sin guardar",
+    detail: String = "Se perderán los cambios.",
+    stay: String = "Seguir editando",
+    onLeave: () -> Unit
+) {
+    val opened = remember { typed() }
+    var asking by remember { mutableStateOf(false) }
+    BackHandler { if (typed() == opened) onLeave() else asking = true }
+    val nothingToLose = asking && typed() == opened
+    // Lo que se estaba enviando ha llegado con la pregunta puesta
+    LaunchedEffect(nothingToLose) { if (nothingToLose) asking = false }
+    if (asking && !nothingToLose) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("¿$leave?") },
+            text = { Text(detail) },
+            confirmButton = {
+                TextButton(onClick = { asking = false; onLeave() }) {
+                    Text(leave, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stay) } }
+        )
     }
 }

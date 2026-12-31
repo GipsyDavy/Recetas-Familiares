@@ -8,10 +8,12 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -127,7 +129,9 @@ internal fun ShrinkForKeyboard() {
 internal fun BoardSystemBar(color: Color, darkIcons: Boolean = false) {
     val view = LocalView.current
     val window = (view.context as? Activity)?.window ?: return
-    DisposableEffect(window, color, darkIcons) {
+    // Al pasar de claro a oscuro, o al revés, el tema vuelve a pintar las barras: hay que ponerse otra vez encima
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    DisposableEffect(window, color, darkIcons, darkTheme) {
         val controller = WindowCompat.getInsetsController(window, view)
         val lightBars = controller.isAppearanceLightNavigationBars
         val previous = window.navigationBarColor

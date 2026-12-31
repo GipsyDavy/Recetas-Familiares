@@ -142,11 +142,7 @@ internal fun BehindSystemBars(darkIcons: Boolean) {
     val view = LocalView.current
     val window = (view.context as? Activity)?.window ?: return
     DisposableEffect(window) {
-        val controller = WindowCompat.getInsetsController(window, view)
-        val lightStatus = controller.isAppearanceLightStatusBars
-        val status = window.statusBarColor
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.Transparent.toArgb()
         onDispose {
             // Desde Android 15 el contenido llega siempre hasta los bordes: no hay nada que devolver
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -154,6 +150,16 @@ internal fun BehindSystemBars(darkIcons: Boolean) {
                 // Aquí Android se queda los márgenes y ya no avisa: sin esto, Compose seguiría sumando los últimos
                 ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
             }
+        }
+    }
+    // Aparte: al pasar de claro a oscuro, o al revés, el tema vuelve a pintar la barra, y lo de antes ya no es lo que hay que devolver
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    DisposableEffect(window, darkTheme) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        val lightStatus = controller.isAppearanceLightStatusBars
+        val status = window.statusBarColor
+        window.statusBarColor = Color.Transparent.toArgb()
+        onDispose {
             controller.isAppearanceLightStatusBars = lightStatus
             window.statusBarColor = status
         }
@@ -200,7 +206,7 @@ internal fun RecipeDetail(
     // Pasada la foto, los botones se quedan en una barra de papel: encima del texto lo taparían
     val list = rememberLazyListState()
     val density = LocalDensity.current
-    val pastPhoto by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 220.dp.toPx() } } }
+    val pastPhoto by remember(density) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 220.dp.toPx() } } }
     BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
 
     Box(modifier.fillMaxSize().background(paper)) {

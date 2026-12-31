@@ -3,9 +3,14 @@ package org.gipsybuho.recetasfamiliares.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -14,10 +19,13 @@ import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class DiscardedChangesDialogTest {
@@ -104,6 +112,41 @@ class DiscardedChangesDialogTest {
         shown("Pan", yes = false)
         shown("Leche", yes = true)
         verify(exactly = 0) { viewModel.acknowledgeDiscarded(any()) }
+    }
+
+    /** El título y los botones ocupaban casi toda la pantalla, y de los avisos no se veía ni una línea. */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `con el movil girado y la letra grande se leen`() {
+        compose.setContent { DiscardedChanges(viewModel) }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Pan", substring = true))
+
+        val line = compose.onNodeWithText("Pan", substring = true).assertIsDisplayed().fetchSemanticsNode()
+        assertTrue(line.boundsInRoot.height >= line.size.height)
+    }
+
+    @Test
+    fun `con varios dice cuantos hay`() {
+        compose.setContent { DiscardedChanges(viewModel) }
+        compose.onNodeWithText("Son", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithText("Más tarde").performClick()
+        stored.value = listOf(discarded("Leche"), discarded("Sal"))
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Son 2 avisos.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `con muchisimos solo prepara los que se ven y se llega al ultimo`() {
+        stored.value = List(1_000) { discarded("$it") }
+        compose.setContent { DiscardedChanges(viewModel) }
+
+        assertTrue(compose.onAllNodesWithText("• ", substring = true).fetchSemanticsNodes().size in 1..100)
+        compose.onNodeWithText("Entendido").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("«999»", substring = true))
+        shown("999", yes = true)
     }
 
     private fun shown(name: String, yes: Boolean) {

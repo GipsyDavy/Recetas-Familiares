@@ -66,7 +66,7 @@ class SpokenOnceTest {
 
     @Test
     fun losChatsConSusMensajesNuevos() {
-        compose.setContent { FamilyScreen(1, 120, {}, {}, Modifier) {} }
+        compose.setContent { FamilyChats(1, 120, {}, {}) }
         button("Chat familiar").says("Chat familiar", "1 mensaje nuevo")
         button("Chat privado").says("Chat privado", "120 mensajes nuevos")
     }
@@ -166,7 +166,7 @@ class SpokenOnceTest {
     @Test
     fun conLetraGrandeLosChatsVanUnoDebajoDelOtro() {
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) { FamilyScreen(3, 3, {}, {}, Modifier) {} }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) { FamilyChats(3, 3, {}, {}) }
         }
         val family = button("Chat familiar").fetchSemanticsNode().boundsInRoot
         val private = button("Chat privado").fetchSemanticsNode().boundsInRoot

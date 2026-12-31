@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -183,6 +184,12 @@ internal fun ChatSheet(
     var deleting by remember { mutableStateOf<ChatLine?>(null) }
     var viewing by remember { mutableStateOf<ChatPicture?>(null) }
     var draft by remember { mutableStateOf("") }
+    // Vale también con un mensaje de camino: salir no lo anula
+    LeaveFormOnBack(
+        typed = { draft.trim() }, leave = "Salir del chat", detail = "Lo que no se haya enviado se perderá.",
+        stay = "Seguir escribiendo", onLeave = onClose
+    )
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val rows = remember(lines, myUserId) { chatRows(lines, myUserId, LocalDate.now(), ZoneId.systemDefault()) }
     val listState = rememberLazyListState()
 
@@ -222,7 +229,8 @@ internal fun ChatSheet(
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = words.close) }
+                    // Como «Atrás»: también pregunta si hay un mensaje a medias
+                    IconButton(onClick = { back?.onBackPressed() ?: onClose() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = words.close) }
                 },
                 title = {
                     Column {

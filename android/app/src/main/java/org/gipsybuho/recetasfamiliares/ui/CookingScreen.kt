@@ -126,11 +126,13 @@ internal fun CookingScreen(
     preparation: Preparation,
     onExit: () -> Unit
 ) {
-    val steps by viewModel.stepsFor(recipe.id).collectAsState(initial = emptyList())
-    var index by remember { mutableIntStateOf(0) }
+    val cooking = remember(recipe.id) { CookingSteps() }
+    LaunchedEffect(cooking) { viewModel.stepsFor(recipe.id).collect(cooking::update) }
+    val steps = cooking.list
+    val index = cooking.index
     val step = steps.getOrNull(index)
     val finished = steps.isNotEmpty() && index >= steps.size
-    val timer = remember(index, step?.timerMinutes) { step?.timerMinutes?.takeIf { it > 0 }?.let { StepTimer(it * 60) } }
+    val timer = cooking.timer
 
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -139,14 +141,13 @@ internal fun CookingScreen(
     var showIngredients by remember { mutableStateOf(false) }
 
     fun buzz() { if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-    /** [index] igual al número de pasos es «terminada». */
-    fun go(to: Int) {
-        if (to == index || to !in 0..steps.size || steps.isEmpty()) return
-        SoundPlayer.play(SoundEffect.STEP)
-        buzz()
-        index = to
+    // El gesto se queda con lo que había al empezar a escucharlo, y la receta puede cambiar antes de una pulsación: el paso de ahora se lee aquí
+    val stepBy by rememberUpdatedState { delta: Int ->
+        if (cooking.go(cooking.index + delta)) {
+            SoundPlayer.play(SoundEffect.STEP)
+            buzz()
+        }
     }
-    val goTo by rememberUpdatedState(::go)
 
     BackHandler(onBack = onExit)
     // Al cerrar los ingredientes el foco se pierde, y con él las teclas de volumen
@@ -171,7 +172,7 @@ internal fun CookingScreen(
         AnimatedContent(if (showHint && steps.isNotEmpty()) "" else steps.getOrNull(index + 1)?.instruction, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) }, label = "next") { NextStep(it) }
     }
     val buttons: @Composable () -> Unit = {
-        CookButtons(index, steps.size, onPrevious = { go(index - 1) }, onNext = { if (finished || steps.isEmpty()) onExit() else go(index + 1) })
+        CookButtons(index, steps.size, onPrevious = { stepBy(-1) }, onNext = { if (finished || steps.isEmpty()) onExit() else stepBy(1) })
     }
 
     Box(
@@ -183,7 +184,7 @@ internal fun CookingScreen(
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
                     onDragEnd = {
-                        if (drag < -SwipeThreshold.toPx() / 2) goTo(index + 1) else if (drag > SwipeThreshold.toPx() / 2) goTo(index - 1)
+                        if (drag < -SwipeThreshold.toPx() / 2) stepBy(1) else if (drag > SwipeThreshold.toPx() / 2) stepBy(-1)
                     },
                     onHorizontalDrag = { _, delta -> drag += delta }
                 )
@@ -196,7 +197,7 @@ internal fun CookingScreen(
                     KeyEvent.KEYCODE_VOLUME_DOWN -> -1
                     else                         -> return@onKeyEvent false
                 }
-                if (event.type == KeyEventType.KeyDown) goTo(index + forward)
+                if (event.type == KeyEventType.KeyDown) stepBy(forward)
                 true
             }
             .padding(9.dp)
@@ -232,6 +233,70 @@ internal fun CookingScreen(
         }
     }
     if (showIngredients) IngredientsSheet(recipe, viewModel, preparation) { showIngredients = false }
+}
+
+/**
+ * El paso que se cocina y su temporizador. Si alguien cambia la receta entretanto, se sigue al mismo paso, esté donde esté, con su cuenta.
+ * Al editar la receta en Android, los pasos que quedan conservan su identificador; al guardarla en el escritorio, todos llevan uno nuevo.
+ */
+internal class CookingSteps {
+    var list by mutableStateOf(emptyList<RecipeStepEntity>())
+        private set
+    var index by mutableIntStateOf(0)
+        private set
+    var timer by mutableStateOf<StepTimer?>(null)
+        private set
+
+    /** Pasa al paso [to]; el número de pasos es «terminada». Devuelve si ha cambiado. */
+    fun go(to: Int): Boolean {
+        if (to == index || to !in 0..list.size || list.isEmpty()) return false
+        index = to
+        timer = timerOf(list.getOrNull(to))
+        return true
+    }
+
+    fun update(steps: List<RecipeStepEntity>) {
+        if (steps.isEmpty()) return // al sincronizar pueden faltar un momento: se sigue con los que había
+        val before = list
+        list = steps
+        val current = before.getOrNull(index)
+        val place = if (current == null) null else placeOf(current, before, steps)
+        val finished = before.isNotEmpty() && current == null
+        index = if (finished) steps.size else place ?: index.coerceAtMost(steps.lastIndex)
+        val now = steps.getOrNull(index)
+        if (place != null && now != null && current != null && minutesOf(now) == minutesOf(current)) return
+        // Con otros minutos se cuentan los nuevos, sin pararse
+        val goesOn = place != null && now?.instruction == current?.instruction && timer?.running == true
+        timer = timerOf(now)?.apply { running = goesOn }
+    }
+
+    /** Dónde está ahora [step], el paso que se cocinaba, o null si ya no está o no se puede saber. */
+    private fun placeOf(step: RecipeStepEntity, before: List<RecipeStepEntity>, after: List<RecipeStepEntity>): Int? {
+        val known = before.map { it.id }
+        if (after.any { it.id in known }) return after.indexOfFirst { it.id == step.id }.takeIf { it >= 0 }
+
+        // Todos llevan un identificador nuevo: queda lo que dicen. Con el texto repetido, solo si sus tiempos siguen siendo los mismos
+        fun List<RecipeStepEntity>.times(text: String) = filter { it.instruction == text }.map(::minutesOf).sorted()
+        val times = before.times(step.instruction)
+        val timesNow = after.times(step.instruction)
+        if (times.size == 1 && timesNow.size == 1) return after.indexOfFirst { it.instruction == step.instruction }
+        if (timesNow.isNotEmpty()) {
+            if (timesNow != times) return null
+            fun List<RecipeStepEntity>.twins() = indices.filter { this[it].instruction == step.instruction && minutesOf(this[it]) == minutesOf(step) }
+            return after.twins()[before.twins().indexOf(index)] // entre idénticos, el del mismo orden
+        }
+
+        // Su texto ya no está: se lo han corregido si hay uno nuevo, uno solo, justo entre los mismos vecinos
+        fun List<RecipeStepEntity>.around(place: Int) = listOf(place - 1, place + 1).map { getOrNull(it)?.instruction }
+        val around = before.around(index)
+        if (around.filterNotNull().any { before.times(it).size != after.times(it).size }) return null
+        return after.indices.singleOrNull { place -> after.around(place) == around && before.none { it.instruction == after[place].instruction } }
+    }
+
+    /** Sin minutos y con cero es lo mismo: no hay temporizador. */
+    private fun minutesOf(step: RecipeStepEntity) = step.timerMinutes?.takeIf { it > 0 } ?: 0
+
+    private fun timerOf(step: RecipeStepEntity?) = step?.let(::minutesOf)?.takeIf { it > 0 }?.let { StepTimer(it * 60) }
 }
 
 internal class StepTimer(seconds: Int) {

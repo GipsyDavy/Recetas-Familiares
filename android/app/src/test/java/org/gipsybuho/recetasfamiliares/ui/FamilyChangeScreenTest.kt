@@ -1,21 +1,27 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -25,8 +31,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import io.mockk.coEvery
@@ -48,6 +57,7 @@ import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
@@ -57,6 +67,7 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageHistoryDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -65,6 +76,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
 private const val NOW = "2026-12-25T10:00:00Z"
 
@@ -472,13 +490,154 @@ class FamilyChangeScreenTest {
         val viewModel = RecetasViewModel(container)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                FamilyScreen(0, 0, {}, {}, Modifier) { NotesScreen(emptyList(), Modifier, viewModel) }
+                NotesScreen(emptyList(), Modifier, viewModel) { FamilyChats(0, 0, {}, {}) }
             }
         }
         compose.onNodeWithContentDescription("Nueva nota").performClick()
 
         compose.onNodeWithText("Guardar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Cancelar").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Entre las dos barras, lo que va encima de cada lista no dejaba sitio para verla. Se aparta también si el gesto empieza en la lista. */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun conElMovilGiradoYLetraGrandeSeLlegaACadaLista() {
+        longLists()
+        compose.setContent { RecetasApp(RecetasViewModel(container)) }
+
+        fun reach(top: String, item: String) {
+            compose.onNodeWithText(top).assertIsDisplayed().performTouchInput { swipeUp(startY = 0f, endY = -900f) }
+            val name = compose.onNodeWithText(item, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+            assertTrue("$item se ve cortado", name.boundsInRoot.height >= name.size.height)
+        }
+        compose.onNodeWithText("Familia").performClick()
+        reach("Chat familiar", "Truco 0")
+        compose.onNodeWithText("Despensa").performClick()
+        reach("Buscar en la despensa", "Harina 0")
+        openMarket()
+        reach("Quedan 12 por comprar", "Pan 0")
+    }
+
+    /** La lista entera pasaba por la franja que dejaba libre la cabecera, y para volver a ella «actualizar» se quedaba el gesto. */
+    @Test
+    @Config(qualifiers = "w640dp-h360dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun conElMovilGiradoLaCabeceraSeApartaYVuelveDesdeLaLista() {
+        longLists()
+        compose.setContent { RecetasApp(RecetasViewModel(container)) }
+
+        fun awayAndBack(top: String, item: String, reach: Dp = 0.dp) {
+            fun drag(by: Dp) = compose.onNodeWithText(item).performTouchInput { swipe(center, center + Offset(0f, by.toPx()), 400) }
+            compose.onNodeWithText(top).assertIsDisplayed().performTouchInput { if (reach > 0.dp) swipe(center, center - Offset(0f, reach.toPx()), 400) }
+            drag((-60).dp)
+            compose.onNodeWithText(item).assertIsDisplayed() // se ha movido la cabecera, no la lista
+            drag((-60).dp)
+            drag((-60).dp)
+            compose.onNodeWithText(top).assertIsNotDisplayed()
+            repeat(6) { compose.onNode(hasScrollToIndexAction()).performTouchInput { swipe(center, center + Offset(0f, 60.dp.toPx()), 400) } }
+            compose.onNodeWithText(top).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Familia").performClick()
+        awayAndBack("Chat familiar", "Truco 0")
+        compose.onNodeWithText("Despensa").performClick()
+        awayAndBack("Buscar en la despensa", "Harina 0")
+        openMarket()
+        awayAndBack("Quedan 12 por comprar", "Pan 0", reach = 120.dp) // su cabecera es más alta: la lista empieza fuera de la vista
+    }
+
+    /** Al subir, primero la cabecera y luego la lista; al bajar, la lista, la cabecera y, solo entonces, «actualizar». */
+    @Test
+    fun laCabeceraSeMueveAntesQueLaListaYVuelveAntesDeActualizar() {
+        val list = LazyListState()
+        var refreshed = 0
+        var height by mutableStateOf(200.dp)
+        compose.setContent {
+            PullToRefreshBox(false, { refreshed++ }, Modifier.requiredHeight(height)) {
+                HeaderAndList(header = { Text("Cabecera", Modifier.height(100.dp)) }) {
+                    LazyColumn(Modifier.fillMaxSize(), list) { items(500) { Text("Fila $it", Modifier.fillMaxWidth().height(48.dp)) } }
+                }
+            }
+        }
+        fun drag(by: Dp, millis: Long = 400) {
+            compose.onNode(hasScrollToIndexAction()).performTouchInput { swipe(topCenter + Offset(0f, 20f), topCenter + Offset(0f, 20f + by.toPx()), millis) }
+            compose.waitForIdle()
+        }
+        fun position() = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+
+        drag((-60).dp)
+        assertEquals("La lista se ha movido con la cabecera a la vista", 0 to 0, position())
+        compose.onNodeWithText("Cabecera").assertIsDisplayed()
+
+        drag((-30).dp, millis = 48) // de un tirón corto: el dedo se levanta con la cabecera a la vista, y la inercia llega a la lista
+        assertTrue("La inercia se ha quedado en la cabecera", list.firstVisibleItemIndex + list.firstVisibleItemScrollOffset > 0)
+
+        drag((-300).dp, millis = 60)
+        compose.onNodeWithText("Cabecera").assertIsNotDisplayed()
+        assertTrue("La lista no se ha movido", list.firstVisibleItemIndex > 5)
+
+        val reading = position()
+        for (turned in listOf(600.dp, 200.dp)) {
+            height = turned
+            compose.waitForIdle()
+            assertEquals("Al girar se pierde por dónde se iba", reading, position())
+        }
+
+        compose.runOnIdle { list.requestScrollToItem(0) }
+        repeat(3) { drag(60.dp) }
+        compose.onNodeWithText("Cabecera").assertIsDisplayed()
+        assertEquals("Ha actualizado antes de enseñar la cabecera", 0, refreshed)
+        drag(400.dp)
+        assertEquals(1, refreshed)
+    }
+
+    private fun longLists() {
+        every { container.familyNoteRepository.notes } returns
+            MutableStateFlow(List(12) { FamilyNoteEntity("n-$it", "fam-a", null, null, "Truco $it", "Un secreto", false, NOW, NOW, 1, false) })
+        every { container.stockRepository.stockItems } returns
+            MutableStateFlow(List(12) { StockItemEntity("s-$it", "fam-a", "Harina $it", null, null, null, null, null, NOW, NOW, 1, false) })
+        every { container.shoppingListRepository.shoppingLists } returns
+            MutableStateFlow(listOf(ShoppingListEntity("l-1", "fam-a", "Mercado", null, null, null, false, NOW, NOW, 1, false)))
+        every { container.shoppingListRepository.itemsFor("l-1") } returns
+            flowOf(List(12) { ShoppingListItemEntity("i-$it", "l-1", it, "Pan $it", null, null, false, null, NOW, NOW, 1, false) })
+    }
+
+    private fun openMarket() {
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Compra").performClick()
+        compose.onNodeWithText("Mercado").performClick()
+    }
+
+    /** Al girar o al salir el teclado cambia el sitio de lo que va encima, y no puede perderse lo que se escribe ni dejar de verse. */
+    @Test
+    fun alCambiarElAltoNoSePierdeLoQueSeEscribe() {
+        val viewModel = RecetasViewModel(container)
+        var height by mutableStateOf(600.dp)
+        var created = 0
+        compose.setContent {
+            HeaderAndList(Modifier.requiredHeight(height), header = { ShoppingAddBar("l-1", viewModel) {} }) {
+                remember { created++ }
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("Croquetas")
+
+        for (turned in listOf(200.dp, 600.dp)) {
+            height = turned
+            compose.onNode(hasText("Croquetas") and hasSetTextAction()).assertIsFocused().assertIsDisplayed()
+        }
+        assertEquals("La lista se ha creado de nuevo", 1, created)
+    }
+
+    /** Al escribir o leer una nota, los chats no le quitan sitio. */
+    @Test
+    fun conUnaNotaAbiertaNoEstanLosChats() {
+        compose.setContent { NotesScreen(emptyList(), Modifier, RecetasViewModel(container)) { FamilyChats(0, 0, {}, {}) } }
+        compose.onNodeWithText("Chat familiar").assertExists()
+
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+
+        compose.onNodeWithText("Chat familiar").assertDoesNotExist()
     }
 
     /** Con la búsqueda delante, el apartado que se toca no se vería y su novedad se daría por vista. */

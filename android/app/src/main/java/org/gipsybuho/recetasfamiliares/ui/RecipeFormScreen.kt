@@ -1,5 +1,6 @@
 package org.gipsybuho.recetasfamiliares.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,16 @@ internal fun RecipeForm(
             initialSteps.map { StepDraft(it.instruction, it.timerMinutes?.toString() ?: "", it) }.toMutableStateList()
         else mutableListOf(StepDraft()).toMutableStateList()
     }
+
+    LeaveFormOnBack(
+        typed = {
+            listOf(title, description, servings, prepMinutes, cookMinutes, difficulty) +
+                ingredients.map { Triple(it.name, it.quantity, it.unit) } + steps.map { it.instruction to it.timerMinutes }
+        },
+        onLeave = onCancel
+    )
+    // Mientras guarda no se sale: el resultado cierra el formulario o explica por qué no se pudo
+    if (saving) BackHandler {}
 
     val difficulties = listOf("EASY" to "Fácil", "MEDIUM" to "Media", "HARD" to "Difícil")
 
@@ -323,7 +334,7 @@ internal fun RecipeForm(
                     if (initial == null) viewModel.createRecipe(input, owner, onSaved, onError)
                     else viewModel.updateRecipe(initial, initialIngredients, initialSteps, input, onSaved, onError)
                 }) { Text(if (initial == null) "Guardar receta" else "Guardar cambios") }
-                OutlinedButton(onClick = onCancel) { Text("Cancelar") }
+                OutlinedButton(onClick = onCancel, enabled = !saving) { Text("Cancelar") }
             }
         }
     }
