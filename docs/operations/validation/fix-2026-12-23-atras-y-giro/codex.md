@@ -1,217 +1,255 @@
-Commit: 5bd17ac0629c276321fc6ad5cf8d97f6e2d9a076
-Evidencia-SHA256: d4324ad03cab26060e93f3da6e238ac7401f56b7712157acb094addeb20b5ba4
+Commit: 6970fdbb9c2de55882bd725f812427ffc68da06d
+Evidencia-SHA256: 90a855c2c418f7f656efa272401cdf1f97f5389ea69dc53efd9314d421fc3ecf
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-23-atras-y-giro`. Ronda 1 de 3.
+**Tarea:** `fix-2026-12-23-atras-y-giro`. Ronda 2 de 3.
 
-**Impiden aprobar R351 y R352.** Ambos permiten perder el estado correcto de una operación iniciada por el usuario. Las demás reservas son aplazables.
+**Impide aprobar R357.** La corrección del temporizador todavía permite transmitir la marcha a otro paso y detener una cuenta atrás legítima. R358 y R359 son aplazables.
 
 ## 1. Hallazgos
 
-### R351 — Alta — El temporizador puede arrancar automáticamente en otro paso tras sincronizar
+### R357 — Alta — El temporizador compara una instrucción desactualizada
 
-**Regresión introducida. Impide aprobar.**
-
-Archivos afectados
-
-- `ui/CookingScreen.kt:130-136,158-167`
-- `ui/BackAndRotationTest.kt:312-327,374`
-- `data/local/Daos.kt:101-107`
-
-El estado `ticking` se conserva mediante `remember(index)`. El temporizador se reconstruye mediante `remember(index, step?.timerMinutes)`. Ninguna de las dos claves identifica el paso concreto.
-
-Escenario reproducible por inspección del código:
-
-1. Se inicia el temporizador de cinco minutos del primer paso.
-2. Otra persona reordena los pasos o elimina el primero.
-3. La sincronización coloca en la primera posición otro paso de ocho minutos.
-4. El índice sigue siendo cero. El temporizador nuevo hereda `running = true` y comienza a contar ocho minutos sin intervención del usuario.
-
-También puede conservarse la intención de estar en marcha cuando desaparecen los minutos y reaparecen posteriormente.
-
-La base ya confundía pasos distintos que coincidían en índice y duración. **La regresión consiste en transmitir ahora la marcha incluso cuando cambia la duración y se construye otro temporizador.**
-
-La prueba nueva presenta además un problema significativo. Su función auxiliar construye el identificador con `"paso-$minutes"`. Cambiar de cinco a ocho minutos cambia también la identidad del paso. Por tanto, la prueba exige que continúe funcionando precisamente en un caso que debería distinguirse de la edición del mismo paso.
-
-**Propuesta mínima.** Incorporar `step?.id` a las claves de la marcha y del temporizador. Reiniciar la marcha cuando desaparezca un temporizador válido. Mantener el identificador estable en la prueba de edición de minutos y añadir otra prueba que sustituya el paso por otro identificador en la misma posición.
-
-### R352 — Alta — «Atrás» descarta el mensaje que se está escribiendo en ambos chats
-
-**Regresión en la navegación del sistema. Impide aprobar.**
+**Introducido por la corrección de esta ronda. Impide aprobar. R351 permanece parcialmente abierto.**
 
 Archivos afectados
 
-- `ui/ChatSheet.kt:180,188,257-264`
-- `ui/ConversationsScreen.kt:62-72`
-- `ui/RecetasApp.kt:501-513`
-- `ui/BackAndRotationTest.kt:118-134`
+- `ui/CookingScreen.kt:134-143,165-174,247-250`
+- `ui/BackAndRotationTest.kt:329-361,381-403`
 
-El nuevo `BackHandler(onBack = onClose)` cierra directamente la conversación. El borrador reside exclusivamente en un `remember` de `ChatSheet`.
+He comprobado que `RecipeContentService.java:88-103,195-209` crea entidades nuevas al reemplazar los pasos. Retiro la propuesta de utilizar exclusivamente `step.id` de la primera ronda.
 
-Escenario:
+El problema está en que la instrucción se guarda al construir `StepTimer`, pero la construcción depende únicamente de estas claves.
 
-1. Se escribe un mensaje familiar o privado sin enviarlo.
-2. Se oculta el teclado.
-3. Se pulsa «Atrás».
-4. Se vuelve a abrir la conversación.
+```kotlin
+val timer = remember(index, step?.timerMinutes) {
+```
 
-El mensaje ha desaparecido sin confirmación.
+Cuando cambia únicamente la instrucción, se conserva el objeto anterior, incluida su instrucción original e inmutable. La siguiente modificación de minutos compara contra ese texto antiguo.
 
-La flecha de cierre ya tenía ese comportamiento. El cambio lo extiende al botón y al gesto del sistema. En Android 12 y posteriores, la salida predeterminada desde una actividad raíz de lanzamiento puede dejar la tarea en segundo plano conservando su estado. El nuevo manejador desmonta expresamente el chat. [Comportamiento documentado por Android](https://developer.android.com/guide/components/activities/tasks-and-back-stack).
+**Escenario A. El temporizador se para solo.**
 
-Las dos pruebas nuevas comprueban el cierre de conversaciones vacías mediante un contador. No escriben mensajes ni comprueban qué queda al volver.
+| Operación | Paso visible | Instrucción guardada | Marcha |
+|---|---|---|---|
+| Abrir receta | Batir, 5 min | Batir | Parado |
+| Corregir únicamente el texto | Batir bien, 5 min | Batir | Parado |
+| Pulsar «Empezar» | Batir bien, 5 min | Batir | En marcha |
+| Cambiar únicamente los minutos | Batir bien, 8 min | Batir bien | **Parado** |
 
-**Propuesta mínima.** Aplicar la confirmación de salida al borrador no vacío, reutilizando `LeaveFormOnBack` o una guarda equivalente. Mantener la salida inmediata cuando esté vacío. Probar ambos chats con «Seguir editando» y «Salir sin guardar».
+La última edición solo modifica los minutos del paso que el usuario acaba de iniciar. El temporizador debería continuar.
 
-Esto es independiente del problema anterior de edición de mensajes reservado para el sprint 3.2.
+**Escenario B. Otro paso recibe una marcha que no le corresponde.**
 
-### R353 — Media — La barra de navegación puede recuperar colores incorrectos al cambiar el modo del sistema
+1. Se muestra «Batir», cinco minutos, con el temporizador parado.
+2. Una sincronización sustituye la instrucción por «Hornear», también cinco minutos.
+3. El usuario inicia expresamente «Hornear».
+4. Otra sincronización coloca «Batir», ocho minutos, en esa posición.
+5. La comparación encuentra «Batir» en el temporizador antiguo. El nuevo temporizador comienza a contar automáticamente, aunque el usuario había iniciado «Hornear».
 
-**Consecuencia nueva de gestionar `uiMode` sin recrear la actividad. Aplazable.**
+Este segundo escenario reproduce la clase de regresión que R351 pretendía eliminar.
 
-Archivos afectados
+No coincide con el límite declarado de corregir simultáneamente texto y minutos. Aquí hay dos actualizaciones independientes y una intervención del usuario entre ellas.
 
-- `AndroidManifest.xml:22`
-- `ui/theme/Theme.kt:36-55,69-85`
-- `ui/theme/Pizarra.kt:92-99,127-140`
-- `ui/RecetasApp.kt:591-600`
-- `ui/RecipeDetailScreen.kt:141-161`
+**Por qué las pruebas actuales no lo detectan**
 
-El tema Compose sí consulta `isSystemInDarkTheme()` y actualiza su paleta.
+- La prueba de las líneas 331-344 modifica la instrucción manteniendo los minutos, pero termina antes de la siguiente edición.
+- La prueba de las líneas 348-361 cambia los minutos sin una modificación previa del texto.
+- Las pruebas de las líneas 381-403 cubren correctamente la sustitución directa con distinta duración y la retirada del temporizador.
+- Ninguna combina las dos transiciones que provocan el defecto.
 
-El problema está en los efectos que escriben sobre la ventana. `RecetasTheme` vuelve a configurar las barras al cambiar el modo. Sin embargo, `BoardSystemBar` conserva un `DisposableEffect(window, color, darkIcons)` cuyos argumentos pueden permanecer idénticos, porque la pizarra sigue siendo oscura también durante el día.
+He contrastado ambas secuencias mediante inspección del código y una simulación independiente de sus condiciones de conservación y reconstrucción del estado. No he ejecutado Compose.
 
-Al pasar de oscuro a claro con la navegación principal visible, el efecto general puede imponer iconos oscuros y sobrescribir la configuración específica de la pizarra. En el detalle también se restauran valores de la ventana capturados antes del cambio de tema.
+**Propuesta mínima.** Conservar en el temporizador la instrucción vigente después de cada composición confirmada, incluso cuando se mantienen el índice y los minutos. Puede hacerse actualizando esa referencia mediante `SideEffect`, manteniendo el comportamiento actual de la cuenta atrás cuando solo cambia el texto.
 
-**Propuesta mínima.** Hacer que la configuración específica de las barras se reaplique al cambiar el modo efectivo y comprobar que al abandonar el detalle se restaura el tema vigente.
+Añadir dos pruebas independientes que reproduzcan los escenarios A y B, dejando que se procese cada actualización antes de emitir la siguiente.
 
-Hallazgo estático, sin reproducción visual independiente. Conviene comprobarlo antes de publicar Android.
+No bastaría con añadir la instrucción a las claves de `remember` sin contemplar la conservación de la cuenta atrás. Eso rompería el comportamiento que ya exige la prueba de las líneas 331-344.
 
-### R354 — Baja — El umbral de desplazamiento de la portada conserva la densidad anterior
+Queda además una limitación de la identificación por texto. Dos pasos distintos con instrucciones literalmente idénticas resultan indistinguibles para esta heurística. No la contabilizo como otro bloqueante independiente, pero conviene documentarla.
 
-**Consecuencia nueva de gestionar `density` sin recrear la actividad. Aplazable.**
+### R358 — Media — La confirmación de salida puede permanecer abierta después de enviarse el mensaje
 
-Archivos afectados
-
-- `AndroidManifest.xml:22`
-- `ui/RecipeDetailScreen.kt:201-204,301`
-
-`pastPhoto` captura `density` dentro de un `remember` sin claves.
-
-Si cambia la densidad con una receta abierta, los elementos se vuelven a medir, pero el cálculo que decide cuándo mostrar el fondo de la barra superior puede seguir convirtiendo los 220 dp con la densidad anterior.
-
-**Propuesta mínima.** Utilizar `remember(list, density)` para el estado derivado o calcular el umbral en píxeles antes de recordarlo y emplearlo como clave.
-
-### R355 — Media — En Familia, el gesto descendente sobre las notas puede activar la actualización antes de recuperar los chats
-
-**Riesgo introducido por el desplazamiento anidado. Aplazable.**
+**Introducido por la nueva confirmación del chat. Aplazable.**
 
 Archivos afectados
 
-- `ui/SharedComposables.kt:125-133`
-- `ui/MainSections.kt:75-85`
-- `ui/NotesScreens.kt:99-101,151-152`
-- `ui/FamilyChangeScreenTest.kt:492-517`
+- `ui/ChatSheet.kt:186-188,196-200,257-265`
+- `ui/SharedComposables.kt:153-168`
+- `ui/RecetasViewModel.kt:1677-1683,1865-1871`
+- `ui/ChatSheetScreenTest.kt:45-54,98-112`
 
-En Familia, el orden de los componentes es:
+Escenario concreto en cualquiera de los dos chats.
 
-`verticalScroll` exterior → `PullToRefreshBox` → `LazyColumn` de notas.
+1. Se escribe un mensaje y se pulsa «Enviar».
+2. Mientras se espera la respuesta, se pulsa «Atrás» o la flecha.
+3. Se muestra «¿Salir sin enviar?».
+4. El servidor confirma el envío. El callback vacía `draft`.
+5. El diálogo continúa afirmando que se perderán cambios, aunque el mensaje ya se ha enviado y el borrador está vacío.
 
-Con los chats completamente desplazados hacia arriba y la lista de notas en su inicio, el arrastre descendente sobre la lista puede ser consumido por `PullToRefreshBox` antes de alcanzar el desplazamiento exterior. La implementación de [Material 3](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/pulltorefresh/PullToRefresh.kt) consume el desplazamiento descendente disponible durante `onPostScroll`.
+`LeaveFormOnBack` decide abrir el diálogo mediante `asking = true`, pero posteriormente solo consulta `asking`. No vuelve a comprobar si sigue existiendo algo que perder.
 
-La prueba actual solo desplaza hacia arriba desde la cabecera. No comprueba el recorrido inverso.
+La confirmación también puede inducir a pensar que «Salir sin enviar» cancela una petición ya iniciada. El envío pertenece a `viewModelScope` y cerrar el chat no supone esa cancelación.
 
-No he demostrado que los chats resulten completamente inaccesibles. El gesto iniciado fuera de la lista puede permitir recuperarlos.
+No he encontrado pérdida del mensaje ya confirmado, bloqueo permanente de la navegación ni paso de información a otra familia por esta causa.
 
-**Propuesta mínima.** Comprobar el desplazamiento de vuelta desde una nota con la lista en su inicio. Si se reproduce la interferencia, situar la actualización alrededor del conjunto desplazable o impedir que consuma el gesto mientras quede cabecera por recuperar.
+**Propuesta mínima.** Retirar la confirmación pendiente cuando el borrador vuelva a estar vacío tras el envío, sin borrar un mensaje nuevo escrito mientras llegaba la respuesta. Evitar presentar la salida como una cancelación garantizada del envío en curso.
 
-### R356 — Baja — Las pruebas de giro acreditan configuración y recomposición parcial
+`ChatSheetScreenTest` ya dispone de un callback diferido, `answer`, adecuado para probar esta secuencia. Añadir también el caso de respuesta satisfactoria con un segundo borrador diferente.
+
+La edición de mensajes enviados sigue perteneciendo a R336 y queda fuera de este hallazgo.
+
+### R359 — Baja — Las pruebas de desplazamiento no acreditan toda la prioridad del gesto ni la conservación de la posición
 
 **Limitación de las pruebas nuevas. Aplazable.**
 
 Archivos afectados
 
-- `ui/BackAndRotationTest.kt:329-342`
-- `ui/FamilyChangeScreenTest.kt:521-531`
+- `ui/FamilyChangeScreenTest.kt:499-538,558-576`
+- `ui/SharedComposables.kt:132-147`
 
-La primera prueba consulta las banderas del manifiesto mediante `PackageManager`. Detecta correctamente la eliminación de cualquiera de las nueve declaraciones, pero no gira una instancia de `MainActivity`.
+La prueba de ida y vuelta mejora sustancialmente la cobertura. La mutación `f4` confirma que detecta la eliminación completa del desplazamiento prioritario.
 
-La segunda modifica una altura de 600 a 200 dp y vuelve a 600 dp. Comprueba realmente que se conserva el texto y el foco de una nota. No comprueba que el campo enfocado siga visible, la posición desplazada de la cabecera, la apertura real del teclado ni la conservación del formulario de Compra.
+Sin embargo, la aserción posterior al primer arrastre es:
 
-**Propuesta mínima.** Conservar ambas pruebas, precisar sus nombres y añadir una comprobación de visibilidad del campo enfocado y otra de conservación de texto y foco en `ShoppingAddBar` al cruzar el umbral.
+```kotlin
+compose.onNodeWithText(item).assertIsDisplayed()
+```
 
-## 2. Comprobaciones sin hallazgos adicionales
+Que la primera fila siga visible no demuestra que su desplazamiento interno permanezca exactamente en cero. Una implementación que consumiera parcialmente el gesto en la lista podría satisfacer esa comprobación.
 
-| Ámbito | Resultado de la revisión |
+Además:
+
+- Los arrastres de vuelta comprueban que reaparece la cabecera, pero no verifican cuántas veces se solicitó actualizar.
+- No se comprueba la transferencia de inercia mediante un lanzamiento rápido.
+- Compra participa en la prueba de acceso con letra grande, pero no en la prueba de ida y vuelta desde una fila.
+- La prueba del umbral utiliza `remember { created++ }` como contenido de la lista. Demuestra que permanece el punto de composición, pero no conserva ni comprueba una posición real de `LazyColumn`.
+- La prueba anterior de conservación del texto y foco de una nota ha sido sustituida por la de Compra. Ahora el formulario de nota ya no está dentro de `HeaderAndList`, lo que reduce el riesgo correspondiente.
+
+**Propuesta mínima.** Añadir una prueba específica del componente con `LazyListState` observable, una lista suficientemente larga y un contador de actualizaciones. Comprobar el índice y desplazamiento de la lista durante el primer arrastre, la recuperación de la cabecera antes de actualizar y la conservación de una posición desplazada al pasar de 600 a 200 dp y volver.
+
+Mantendría las pruebas actuales. No he demostrado una regresión funcional de inercia o actualización que exija bloquear esta ronda.
+
+## 2. Estado de los hallazgos de la ronda 1
+
+| Hallazgo | Dictamen | Fundamentación |
+|---|---|---|
+| R351 — Temporizador | **Parcialmente abierto** | Corregidos los escenarios directos. R357 demuestra una secuencia adicional que transmite incorrectamente la marcha. |
+| R352 — Borrador del chat | **Cerrado** | Ambos chats protegen el borrador y la flecha utiliza el mismo recorrido. R358 es una consecuencia nueva y separable. |
+| R353 — Barras del sistema | **Cerrado** | Ambos efectos reaccionan al modo efectivo y se separa la gestión de los bordes de la restauración del color. |
+| R354 — Densidad | **Cerrado** | `remember(density)` invalida el cálculo del umbral. La prueba modifica la densidad y comprueba el resultado visible. |
+| R355 — Recuperación de la cabecera | **Cerrado** | `PullToRefreshBox` queda fuera del conjunto desplazable. La prueba ejercita la recuperación desde la lista. |
+| R356 — Alcance de las pruebas de giro | **Cerrado con reserva** | Nombre corregido y cobertura de texto, foco, visibilidad y continuidad de composición en Compra. Persisten los límites de R359. |
+
+## 3. Comprobaciones adicionales del alcance
+
+### Chat, navegación y aislamiento familiar
+
+- `RecetasApp.kt:410-414` conserva la familia activa como clave de apertura de ambos chats. El cambio de familia desmonta la conversación y su confirmación.
+- `ConversationsScreen.kt:62-75` devuelve el control antes de componer el manejador de la lista cuando existe una conversación privada abierta.
+- `ChatSheet.kt:187` registra la protección del borrador antes del contenido del chat.
+- Los diálogos de edición, eliminación y visualización mantienen sus propios recorridos de cierre.
+- El borrador vacío o compuesto exclusivamente por espacios permite salir sin confirmación.
+- Tras un envío confirmado y sin confirmación de salida previamente abierta, el borrador vacío permite salir normalmente.
+
+No he identificado un nuevo recorrido de acceso entre familias ni un chat del que resulte imposible salir. La interacción efectiva entre selección de texto, teclado, diálogos y gesto predictivo de Android no está acreditada por las pruebas suministradas.
+
+### Barras del sistema y configuración
+
+`SystemBarsTest.kt:62-92` constituye una prueba útil. Utiliza `RecetasTheme`, mantiene una personalización de navegación activa, efectúa tres cambios de modo y comprueba la restauración de la barra superior al abandonar el contenido superpuesto.
+
+Las mutaciones `g1`, `g2` y `g3` detectan la retirada de las correspondientes correcciones.
+
+No he encontrado una regresión adicional demostrable de color al cambiar entre claro y oscuro. La prueba no reproduce todas las transiciones reales entre cocina, detalle, navegación principal y chat, ni acredita el comportamiento de Android 15 o posterior.
+
+### Cabeceras, listas y formularios
+
+La estructura revisada es coherente con la corrección de H284 y H285.
+
+- Familia integra `FamilyChats` y la búsqueda en la misma cabecera.
+- El botón de nueva nota permanece fuera de la columna desplazable.
+- Los chats desaparecen al abrir una nota o su formulario.
+- Familia, Despensa y Compra sitúan la actualización por fuera del conjunto desplazable.
+- El desplazamiento ascendente iniciado en la lista ofrece primero el movimiento a la cabecera.
+- Los puntos de composición de cabecera y lista se mantienen al cruzar el umbral.
+
+He inspeccionado las tres hojas de capturas. Las primeras filas son visibles después de apartar la cabecera también en Compra con letra al doble.
+
+En `hoja-Grande.png`, el botón «+ Producto» tapa parcialmente el filtro «Queda poco» en la posición inicial. La cabecera puede desplazarse para despejarlo. No he acreditado que el filtro resulte inalcanzable ni que la superposición sea una regresión de esta ronda.
+
+### Otras correcciones
+
+| Corrección | Resultado |
 |---|---|
-| Nota y producto | El manejador del detalle deja de componerse durante la edición. Cancelar la edición recupera el detalle. |
-| Receta y cocina | El detalle excluye su manejador durante el modo cocina. La salida de cocina conserva la receta abierta. |
-| Guardado de receta | El manejador adicional consume «Atrás» durante el guardado. La prueba cubre esta situación. |
-| Confirmación de salida | Se comparan valores originales y actuales, incluidos ingredientes, pasos, fijación de notas y campos avanzados de despensa. |
-| Conversaciones privadas | El retorno anticipado evita que la lista mantenga simultáneamente su propio manejador con el del chat privado. |
-| Búsqueda y pestañas | La búsqueda tiene prioridad sobre el retorno general a Recetas en el recorrido comprobado. |
-| Avisos descartados | El identificador `occurrence` se genera mediante UUID por aviso en `Repositories.kt:953`. No encontré una ruta normal que produzca claves repetidas. |
-| «Más tarde» | El estado permanece fuera de la composición del diálogo y de los chats. El giro gestionado por el manifiesto conserva dicha composición. |
-| `HeaderAndList` | Mantiene los mismos puntos de composición y proporciona altura finita a la lista interior. No encontré medición vertical infinita. |
-| Recursos y widgets | No encontré recursos alternativos de orientación o modo nocturno que requieran reinflado manual. Los widgets mantienen sus propios receptores. |
-| Activity Result | No encontré cambios que invaliden los registros de selección de imágenes o permisos durante los cambios gestionados. |
-| R350 | Corregida. La prueba distingue los intentos de Bea y Ana y comprueba la secuencia y la identidad final. |
+| H286 | El título participa en el desplazamiento del diálogo. La prueba comprueba la altura visible de un aviso a 568 × 320 con escala 2. |
+| H287 | «Cancelar» queda deshabilitado durante el guardado. Confirmada la asignación conjunta de ingredientes y pasos en `RecipeBookScreen.kt:171-172`. |
+| H288 | La documentación recoge las limitaciones anteriores y la validación pendiente. La afirmación relativa al temporizador deberá ajustarse si R357 permanece sin resolver. |
+| R350 | La prueba sigue distinguiendo los intentos de acceso de Bea y Ana. |
 
-La declaración de `configChanges` es compatible con la actualización de las lecturas reactivas de Compose. No garantiza por sí sola la actualización de valores capturados dentro de efectos o estados recordados, como muestran R353 y R354. [Documentación de Android sobre cambios de configuración](https://developer.android.com/guide/topics/resources/runtime-changes).
+## 4. Problemas anteriores que no bloquean esta revisión
 
-## 3. Reservas anteriores y alcance
+- Pérdida de formularios al cambiar de pestaña o sustituir el contenido por una búsqueda.
+- Edición de mensajes enviados, correspondiente a R336.
+- Pérdida del estado transitorio tras la destrucción del proceso.
+- Recreación de la actividad por cambios de configuración que el manifiesto deja fuera, incluidos idioma y escala de letra.
+- Limitaciones anteriores de los formularios y las sugerencias de Compra cuando su contenido supera el espacio disponible.
 
-- **R348:** la prueba nueva y las capturas aportan evidencia favorable para alcanzar las primeras notas y productos con letra grande. Queda la reserva de interacción inversa de R355. Las hojas de capturas suministradas no incluyen el detalle de Compra.
-- **R350:** corregida sin reservas adicionales.
-- La pérdida de formularios al cambiar de pestaña o introducir una búsqueda que sustituye su contenido es anterior. No la contabilizo como regresión de esta ronda.
-- El botón «Cancelar» durante el guardado de recetas, el formulario de despensa sin desplazamiento propio y la pérdida de estado por destrucción del proceso también son anteriores.
-- No se ha revisado funcionalidad ajena al rango solicitado.
+No los he contabilizado como regresiones introducidas por esta tarea.
 
-## 4. Validación ejecutada
+## 5. Validación ejecutada
 
 | Comprobación | Resultado |
 |---|---|
-| Tabla de modelos, relevo y registro de la tarea | Consultados |
-| Rango Git solicitado | Revisado |
-| Código Android del árbol actual frente al commit solicitado | Idéntico |
-| `diff-tarea.patch` frente al diff Git de sus rutas | Coincidente |
+| Modelo recomendado, relevo, registro y contexto operativo | Consultados |
+| Rango completo desde `6a3c020` | Revisado |
+| Corrección desde `5bd17ac` | Revisada |
+| `diff-tarea.patch` frente a Git en las rutas suministradas | Coincidente |
+| `diff-correccion.patch` frente a Git en las rutas suministradas | Coincidente |
+| Android del árbol de trabajo e índice frente al commit solicitado | Idénticos |
 | SHA-256 de `evidencia.json` | Coincidente |
 | SHA-256 de la evidencia versionada | Coincidente |
-| `git diff --check` sobre Android | Sin errores |
-| Recuento independiente de `tests.txt` | 52 clases, 657 pruebas, 0 omitidas, 0 fallos y 0 errores declarados |
-| Resultados de mutaciones | 34 detecciones registradas de 34 |
-| Inspección de ambas hojas de capturas | Ejecutada |
-| Consulta de las tres colas de revisión | Ejecutada |
-| Validador `--authorship` | Interrumpido por `EPERM` al crear el directorio temporal `recetas-merge-tree-*` |
+| `git diff --check` del rango Android | Sin errores |
+| Recuento independiente de `tests.txt` | 52 clases, 667 pruebas, 0 omitidas, 0 fallos y 0 errores declarados |
+| Resultados de mutaciones | 44 identificadores distintos con detección registrada |
+| Inspección de capturas | Tres hojas revisadas |
+| Simulación lógica independiente de las transiciones del temporizador | Confirma ambos escenarios de R357 |
+| Validación estructural del registro | Correcta, 36 tareas |
+| Consulta de las tres colas | Ejecutada |
+
+El commit de coordinación posterior, `ce3fd1a`, modifica el registro, el relevo y la evidencia. No modifica Android respecto al commit revisado.
 
 El escaneo suministrado declara cero hallazgos de Semgrep y tres detecciones no verificadas de TruffleHog correspondientes a URI de ejemplo. Ningún bloqueante registrado.
 
-La evidencia oficial corresponde al commit solicitado y declara una ejecución de pruebas Android con salida cero. **Las pruebas y mutaciones son evidencia aportada, no ejecuciones independientes de esta revisión.**
+En la revisión acotada de aislamiento familiar no he identificado una vulnerabilidad nueva. No emito una certificación general de cumplimiento OWASP.
 
-## 5. Validación no ejecutada
+**Las 667 pruebas, las 44 mutaciones y los escaneos son evidencia aportada por el implementador. No son ejecuciones independientes de esta revisión.**
 
-- Gradle, Maven, compilaciones y repetición de mutaciones, conforme a la restricción de solo lectura.
+## 6. Validación no ejecutada
+
+- Gradle, Maven, compilaciones y repetición de mutaciones, conforme al encargo.
 - Emulador, teléfono físico, TalkBack y compilación release.
-- Reproducción dinámica de R351 a R355.
-- Nueva ejecución de Semgrep, TruffleHog o auditoría OWASP. El encargo se limita a navegación, configuración, temporizador y pruebas, sin cambios de autorización, servidor o persistencia.
-- Validación completa de autoría, por la restricción del entorno indicada anteriormente.
+- Reproducción dinámica en Android de R357 y R358.
+- Pruebas independientes de inercia, teclado real, selección de texto y navegación predictiva.
+- Semgrep, TruffleHog y auditoría OWASP completa.
+- `--authorship`, porque su comprobación histórica de fusiones crea un directorio temporal mediante `mkdtemp`.
+- `--gate`, al no corresponder a una tarea aprobada.
 
 Sin modificaciones de archivos, commits ni subagentes.
 
-## 6. Condiciones para la segunda ronda
+## 7. Condiciones para la tercera ronda
 
-1. **R351.** Vincular la marcha del temporizador a la identidad del paso y demostrar por separado la edición de minutos y la sustitución del paso.
-2. **R352.** Evitar que «Atrás» descarte silenciosamente un borrador de chat familiar o privado.
-3. Regenerar la evidencia sobre el commit corregido y aportar las pruebas de regresión correspondientes.
+1. **Resolver R357**, manteniendo la instrucción utilizada para decidir la continuidad de la marcha sincronizada con la última instrucción mostrada.
+2. Incorporar las dos pruebas de regresión con actualizaciones consecutivas descritas en R357.
+3. Mantener verdes las pruebas actuales de edición de minutos, sincronización, sustitución y retirada del temporizador.
+4. Regenerar la evidencia sobre el commit corregido.
 
-R353 a R356 pueden registrarse para una tarea posterior.
+R358 y R359 pueden quedar registrados para una tarea posterior. Recomiendo aprovechar la corrección para cubrir R358 mediante el callback diferido que ya existe en las pruebas.
 
-**Revisión independiente pendiente:** Google Antigravity, ronda 1, diseño y riesgo según el registro consultado.
+**Revisión independiente pendiente según el registro consultado:** Google Antigravity, ronda 2, diseño y riesgo.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
-**No recomiendo aprobar esta ronda hasta resolver R351 y R352.**
+**No recomiendo aprobar esta ronda hasta resolver R357.**

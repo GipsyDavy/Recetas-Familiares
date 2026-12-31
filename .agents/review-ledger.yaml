@@ -1577,8 +1577,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: orden de los «Atrás», cambios de configuración que ya no recrean la actividad, temporizador del modo cocina y diálogo de cambios perdidos"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "6970fdbb9c2de55882bd725f812427ffc68da06d"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al volver atrás o girar, pérdida de lo escrito, textos y accesibilidad"
