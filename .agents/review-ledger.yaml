@@ -1598,9 +1598,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
-    validated_commit: "fbc87cd737ecc1b19e20dc36abc64aec91fd3f4b"
-    evidence_sha256: "7ffe2e62dd2d1da8ed5f96c55ad1e359138ce9a37e345fc152b48cb3b33ab5f4"
-    blockers_open: 2
+    validated_commit: "c3d5168764eaceff834c092c9ffab29696de4505"
+    evidence_sha256: "9c8bf4bda652e0d5e9d0465fe0a5c12be4f45c1d3f48e89961acd8e9bb7e84e6"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
@@ -1628,15 +1628,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de su ronda 3 de fix-2026-12-23-atras-y-giro: a qué paso se sigue y qué pasa con su temporizador cuando otra persona cambia la receta que se está cocinando"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "fbc87cd737ecc1b19e20dc36abc64aec91fd3f4b"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué espera la persona al volver atrás, al girar o si le cambian la receta mientras cocina, pérdida de lo escrito, textos, accesibilidad y coherencia de los documentos con el código"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "fbc87cd737ecc1b19e20dc36abc64aec91fd3f4b"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"

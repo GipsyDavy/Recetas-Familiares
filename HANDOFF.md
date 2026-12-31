@@ -31,12 +31,12 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
 - **Ronda 2, sobre `fbc87cd`:** [Codex](docs/operations/validation/fix-2026-12-31-atras-y-giro-temporizador/codex.md) pide cambios y [Antigravity](docs/operations/validation/fix-2026-12-31-atras-y-giro-temporizador/antigravity.md) aprueba con reservas. Corregido:
   - **R366 (Alta):** con dos pasos de igual texto, si les cambiaban las dos duraciones, la cuenta pasaba al otro. **R367 (Alta):** si la descarga llegaba partida, o se cambiaban todas las filas, un paso nuevo podía quedarse con la cuenta.
   - **R368 (Media):** una pulsación justo cuando el paso se ha movido lo reiniciaba. **H293 (Baja):** un comentario anticuado en una prueba.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `c3d5168`:** piloto oficial con 698 pruebas de Android, 0 fallos; 64 errores a propósito de 64 detectados; escaneo con salida 0.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
 - **Para mirar en el emulador antes de publicar:** en las pruebas, un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera. No se pierde nada, pero puede resultar brusco.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
-- **Siguiente paso:** validar y pedir la ronda 3.
+- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
