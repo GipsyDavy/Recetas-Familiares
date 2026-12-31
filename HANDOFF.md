@@ -20,11 +20,11 @@ La tarea anterior, `fix-2026-12-31-cocina-sigue-el-paso`, está en `main` (PR 64
 - **Invitar** ya no afirma que la persona esté en la familia, porque el servidor no lo dice a propósito.
 - **R371, decidido así:** si otra persona quita todos los pasos de la receta que se está cocinando, quien cocina acaba con los que tenía; al salir del modo cocina ya no están. Quitárselos a medio cocinar sería peor, y no se distingue de una descarga a medias.
 - **R372:** la prueba que recorre las recetas de hasta tres pasos dice ahora lo que cubre, y mezcla los tres textos (1.870.176 cambios, sin repetidos).
-- **Validado sobre `PENDIENTE`:** sin validar.
-- **Residuos:** lo escrito en la barra de añadir de la compra se pierde al cambiar de apartado, no al mirar el Menú. Si Android cierra la aplicación en segundo plano se pierde lo que hubiera a medias (anterior).
+- **Validado sobre `dff8166`:** piloto oficial con 735 pruebas de Android, 0 fallos; 65 errores a propósito de 65 detectados (tres, tras añadir dos pruebas que faltaban); escaneo con salida 0.
+- **Residuos:** lo escrito en la barra de añadir de la compra se pierde al cambiar de apartado, no al mirar el Menú. Tampoco preguntan el nombre que se está cambiando en Perfil ni la valoración a medias: son campos dentro de la pantalla, no formularios aparte (anterior). Si Android cierra la aplicación en segundo plano se pierde lo que hubiera a medias (anterior).
 - **Para mirar en el emulador antes de publicar** (de la tarea anterior): un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. El recorrido en el emulador (Android 13) es del 24-12, antes de unirlo con el 3.1 y de H288 y R349.
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
