@@ -1827,6 +1827,7 @@ tasks:
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ConcurrentEditSyncTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FormOwnerTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ShoppingListRepositoryOfflineTest.kt"
+      - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/BackAndRotationTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/DetailsAndDialogsTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyChangeScreenTest.kt"
