@@ -102,7 +102,8 @@ class DetailsAndDialogsTest {
         every { userRecipeRankings } returns MutableStateFlow(emptyList())
         every { familyInfo } returns MutableStateFlow(FamilyDto("fam-1", "Los de casa", role = "OWNER"))
         every { familyStats } returns MutableStateFlow(null)
-        every { teller() } returns { told += it }
+        val said = told // sin «this»: MockK guarda el doble, y con él se quedaría cada pantalla en memoria
+        every { teller() } returns { said += it }
     }
 
     // ── Borrar ──
