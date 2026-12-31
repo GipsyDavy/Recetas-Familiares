@@ -533,7 +533,8 @@ class DetailsAndDialogsTest {
         val family = MutableStateFlow("fam-1")
         every { viewModel.activeFamilyId } returns family
         compose.setContent {
-            PlanScreen(Modifier, menu = { Text("Semana") }) { ShoppingListScreen(shopping.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
+            var showShopping by remember { mutableStateOf(false) }
+            PlanScreen(showShopping, { showShopping = it }, Modifier, menu = { Text("Semana") }) { ShoppingListScreen(shopping.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
         }
         fun write(list: String) {
             compose.onNodeWithText(list).performClick()
@@ -564,7 +565,8 @@ class DetailsAndDialogsTest {
     fun loEscritoEnUnaListaBorradaNoApareceEnOtra() {
         val shopping = MutableStateFlow(listOf(list("l1", "fam-1", "Cena"), list("l2", "fam-1", "Fiesta")))
         compose.setContent {
-            PlanScreen(Modifier, menu = { Text("Semana") }) { ShoppingListScreen(shopping.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
+            var inShopping by remember { mutableStateOf(false) }
+            PlanScreen(inShopping, { inShopping = it }, Modifier, menu = { Text("Semana") }) { ShoppingListScreen(shopping.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
         }
         compose.onNodeWithText("Compra").performClick()
         compose.onNodeWithText("Fiesta").performClick()
