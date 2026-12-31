@@ -1748,10 +1748,12 @@ tasks:
     name: "En Android, al borrar una valoración se borra la que se tenía delante y los fallos al enviar se dicen siempre; con todo lo de feat-2026-12-31-borrados-y-formularios"
     risk: "H"
     subsystem: "Android"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e0291bdd9b3b0b02593c86b65c30682bd1779d4b"
-    blockers_open: 1
+    validated_commit: "726d925089c65c4edf34f63b83e89f12b68d1572"
+    evidence_sha256: "7fbea8bbdc6fd564b91d726cb72c19674ba6ce4b312cbe7f94c5953e8af0d583"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/build.gradle.kts"

@@ -28,11 +28,12 @@ La tarea anterior, `fix-2026-12-31-cocina-sigue-el-paso`, está en `main` (PR 64
   - **R385:** borrar la valoración espera la respuesta, como guardarla: si falla, dice por qué y lo que se estaba escribiendo sigue ahí.
   - **R386 y H304:** si el fallo del nombre o de la valoración llegaba detrás de la búsqueda, o lejos del formulario, y se salía sin volver, no se decía. Ahora, al salir con un fallo sin resolver, lo dice el aviso de siempre. Si ya se había visto junto al botón, se repite al salir, a propósito: no se ha guardado.
   - **R387:** «Editar» no se puede pulsar con el formulario abierto: borraba lo escrito. **H305:** ese aviso no sale si entretanto ha entrado otra persona (`teller`).
-- **Validado sobre `PENDIENTE`:** sin validar.
+  - **Memoria de las pruebas:** la suite de Android acababa con 485 MB ocupados de 512, también antes de esta tarea. El límite pasa a 1 GB (`maxHeapSize`). Si vuelve a faltar, buscar dobles de MockK cuya respuesta guarde la prueba entera.
+- **Validado sobre `726d925`:** piloto oficial con 761 pruebas de Android, 0 fallos; 122 errores a propósito de 122 detectados; escaneo con salida 0.
 - **Residuos:** lo escrito en la barra de añadir de la compra se pierde al cambiar de apartado, no al mirar el Menú ni al buscar. Tampoco preguntan el nombre que se está cambiando en Perfil ni, al salir de la receta, la valoración a medias: son campos dentro de la pantalla, no formularios aparte (anterior). Si Android cierra la aplicación en segundo plano se pierde lo que hubiera a medias (anterior).
 - **Para mirar en el emulador antes de publicar** (de la tarea anterior): un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. El recorrido en el emulador (Android 13) es del 24-12, antes de unirlo con el 3.1 y de H288, R329, R336, R337, R349 y lo corregido en la revisión.
-- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** ronda 1 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
