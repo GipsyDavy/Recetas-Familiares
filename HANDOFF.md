@@ -37,11 +37,11 @@ La tarea anterior, `fix-2026-12-31-cocina-sigue-el-paso`, está en `main` (PR 64
   - **R391:** la prueba de la valoración obliga a redibujar, y cubre que cambie solo la versión.
   - **H306:** al borrar dice «Eliminando…». Que el fallo se repita al salir sigue así, a propósito (R386). **H307:** el lápiz del nombre no se puede pulsar con el nombre abierto.
   - Los errores a propósito eran 121 distintos, no 122: dos casos hacían el mismo cambio. Ya no se repite.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `5d6c0a3`:** piloto oficial con 773 pruebas de Android, 0 fallos; 155 errores a propósito de 155 detectados; escaneo con salida 0.
 - **Residuos:** lo escrito en la barra de añadir de la compra se pierde al cambiar de apartado, no al mirar el Menú ni al buscar. Tampoco preguntan el nombre que se está cambiando en Perfil ni, al salir de la receta, la valoración a medias: son campos dentro de la pantalla, no formularios aparte (anterior). Si otra persona cambia las raciones de la receta abierta, el selector sigue contando desde las de antes hasta volver a abrirla (anterior). Si Android cierra la aplicación en segundo plano se pierde lo que hubiera a medias (anterior).
 - **Para mirar en el emulador antes de publicar** (de la tarea anterior): un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera.
 - **Sin probar:** teléfono real, Android 15 o posterior, TalkBack y versión de publicación. El recorrido en el emulador (Android 13) es del 24-12, antes de unirlo con el 3.1 y de H288, R329, R336, R337, R349 y lo corregido en la revisión.
-- **Siguiente paso:** validar y pedir la ronda 2.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

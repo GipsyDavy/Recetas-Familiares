@@ -1751,9 +1751,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "e0291bdd9b3b0b02593c86b65c30682bd1779d4b"
-    validated_commit: "726d925089c65c4edf34f63b83e89f12b68d1572"
-    evidence_sha256: "7fbea8bbdc6fd564b91d726cb72c19674ba6ce4b312cbe7f94c5953e8af0d583"
-    blockers_open: 2
+    validated_commit: "5d6c0a34490ce3fc1ef76ee40f96913eb716e985"
+    evidence_sha256: "c06e4247369abfd242452e826035e888170af1c3a13dd11058bd4ed04d12e455"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/build.gradle.kts"
@@ -1786,15 +1786,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de su ronda 3 de feat-2026-12-31-borrados-y-formularios: que solo se borre lo que se ha confirmado y que ningún envío falle en silencio ni pierda lo escrito"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "726d925089c65c4edf34f63b83e89f12b68d1572"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué espera la persona al borrar, buscar, guardar o irse a otra parte con algo a medias; textos, accesibilidad y coherencia de los documentos con el código"
-        status: "REVISADA"
-        round: 1
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "726d925089c65c4edf34f63b83e89f12b68d1572"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
