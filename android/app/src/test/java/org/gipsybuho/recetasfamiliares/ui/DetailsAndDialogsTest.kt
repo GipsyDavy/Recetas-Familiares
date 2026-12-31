@@ -266,6 +266,28 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("Pan de Fiesta").assertDoesNotExist()
     }
 
+    /** Si alguien borra la lista mientras se mira el Menú, lo que se apuntaba en ella no aparece en la siguiente que se abra. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun loEscritoEnUnaListaBorradaNoApareceEnOtra() {
+        val shopping = MutableStateFlow(listOf(list("l1", "fam-1", "Cena"), list("l2", "fam-1", "Fiesta")))
+        compose.setContent {
+            PlanScreen(Modifier, menu = { Text("Semana") }) { ShoppingListScreen(shopping.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
+        }
+        compose.onNodeWithText("Compra").performClick()
+        compose.onNodeWithText("Fiesta").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Globos")
+        compose.onNodeWithText("Menú").performClick()
+        compose.onNodeWithText("Semana").assertExists()
+        shopping.value = shopping.value.take(1)
+
+        compose.onNodeWithText("Compra").performClick()
+        compose.onNodeWithText("Cena").performClick()
+
+        compose.onNode(hasSetTextAction()).assertExists()
+        compose.onNodeWithText("Globos").assertDoesNotExist()
+    }
+
     /** Quien deja de administrar la familia no se queda con una pregunta que el servidor va a rechazar (R349). */
     @Test
     @Config(qualifiers = SMALL)

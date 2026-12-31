@@ -498,6 +498,28 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText("Guardar").assertExists()
     }
 
+    @Test
+    fun unChatQueTardaEnAbrirseNoTapaLaBusquedaNiLaApariencia() {
+        val answers = List(2) { CompletableDeferred<PrivateConversationDto>() }
+        coEvery { container.privateChatRepository.createOrGetConversation("fam-a", "ana") } coAnswers { answers[0].await() } coAndThen { answers[1].await() }
+        val conversation = PrivateConversationDto("c-1", "ana", "Ana", null, null, null)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Perfil").performClick()
+        fun ask() = compose.onNodeWithContentDescription("Enviar mensaje privado a Ana").performScrollTo().performClick()
+
+        ask()
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        answers[0].complete(conversation)
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cerrar búsqueda").performClick()
+
+        ask()
+        compose.onNodeWithText("Tema, sonido y hápticos").performScrollTo().performClick()
+        answers[1].complete(conversation)
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+    }
+
     /** Con la letra grande los chats ocupan dos filas y el formulario no cabía entero. */
     @Test
     @Config(qualifiers = "w320dp-h568dp")
