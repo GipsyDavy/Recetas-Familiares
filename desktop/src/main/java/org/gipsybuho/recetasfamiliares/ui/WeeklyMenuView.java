@@ -7,12 +7,14 @@ import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
@@ -25,11 +27,14 @@ import javafx.scene.shape.Line;
 import javafx.stage.FileChooser;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.MenuDtos.MenuItemDto;
+import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
 import org.gipsybuho.recetasfamiliares.core.AppContext;
+import org.gipsybuho.recetasfamiliares.data.repository.ShoppingListRepository;
 import org.gipsybuho.recetasfamiliares.ui.Pizarra.Icon;
 import org.gipsybuho.recetasfamiliares.ui.state.MenuPlan;
 import org.gipsybuho.recetasfamiliares.ui.state.MenuPlan.Slot;
 import org.gipsybuho.recetasfamiliares.ui.state.RecipeBook;
+import org.gipsybuho.recetasfamiliares.ui.state.ShoppingSuggestions;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.File;
@@ -45,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 /** La semana entera escrita en una pizarra, con hoy recuadrado en oro. El mes se ve igual, en pequeño. */
@@ -56,10 +62,14 @@ public class WeeklyMenuView extends ScrollPane {
     private static final DateTimeFormatter LONG_DAY = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", SPANISH);
     private static final int MONTH_DISHES = 3;
     private static final int RECIPE_CACHE_PAGE_SIZE = 100;
+    private static final String GENERATE = "Generar lista de la compra";
+    private static final ButtonType OPEN_EXISTING = new ButtonType("Abrir lista", ButtonBar.ButtonData.OK_DONE);
+    private static final ButtonType CREATE_ANOTHER = new ButtonType("Crear otra", ButtonBar.ButtonData.OTHER);
 
     private final AppContext context;
     private final Runnable onSync;
     private final Consumer<RecipeDto> onOpenRecipe;
+    private final Consumer<ShoppingListDto> onOpenShoppingList;
 
     private final VBox content = new VBox();
     private final GridPane grid = new GridPane();
@@ -71,6 +81,7 @@ public class WeeklyMenuView extends ScrollPane {
     private final Button nextBtn = Pizarra.iconButton(Icon.NEXT, "Semana siguiente", () -> move(1));
     private final ToggleButton weekBtn = new ToggleButton("Semana");
     private final ToggleButton monthBtn = new ToggleButton("Mes");
+    private final Button shoppingBtn = new Button(GENERATE, Pizarra.icon(Icon.BASKET, 18));
 
     private LocalDate weekStart = currentMonday();
     private YearMonth month = YearMonth.now();
@@ -80,10 +91,12 @@ public class WeeklyMenuView extends ScrollPane {
     /** Lo que hay escrito ahora: otra familia u otras fechas empiezan con la pizarra limpia. */
     private String written;
 
-    public WeeklyMenuView(AppContext context, Runnable onSync, Consumer<RecipeDto> onOpenRecipe) {
+    public WeeklyMenuView(AppContext context, Runnable onSync, Consumer<RecipeDto> onOpenRecipe,
+                          Consumer<ShoppingListDto> onOpenShoppingList) {
         this.context = context;
         this.onSync = onSync;
         this.onOpenRecipe = onOpenRecipe;
+        this.onOpenShoppingList = onOpenShoppingList;
         build();
     }
 
@@ -99,7 +112,12 @@ public class WeeklyMenuView extends ScrollPane {
         Label title = new Label("Menú semanal");
         title.getStyleClass().add("book-title");
         title.setMinWidth(Region.USE_PREF_SIZE);
-        HBox head = new HBox(10, title, spacer(), segments(), moreActions());
+        shoppingBtn.getStyleClass().add("action-button-primary");
+        shoppingBtn.setMinWidth(Region.USE_PREF_SIZE);
+        shoppingBtn.setTooltip(new Tooltip("Junta los ingredientes de lo planificado esta semana"));
+        shoppingBtn.managedProperty().bind(shoppingBtn.visibleProperty());
+        shoppingBtn.setOnAction(e -> generateShoppingList());
+        HBox head = new HBox(10, title, spacer(), shoppingBtn, segments(), moreActions());
         head.setAlignment(Pos.CENTER_LEFT);
 
         periodLabel.getStyleClass().add("menu-period");
@@ -202,6 +220,7 @@ public class WeeklyMenuView extends ScrollPane {
 
         periodLabel.setText(asMonth ? MenuPlan.monthLabel(shownMonth) : MenuPlan.weekLabel(monday));
         todayBtn.setVisible(asMonth ? !YearMonth.now().equals(shownMonth) : !currentMonday().equals(monday));
+        showRole();
         Pizarra.name(previousBtn, asMonth ? "Mes anterior" : "Semana anterior");
         Pizarra.name(nextBtn, asMonth ? "Mes siguiente" : "Semana siguiente");
         say("Cargando…", false);
@@ -232,6 +251,11 @@ public class WeeklyMenuView extends ScrollPane {
                 onScreen(started, family, () -> say("No se ha podido cargar el menú. " + UserText.error(ex), true));
             }
         });
+    }
+
+    /** La lista se hace de una semana, y el servidor solo se la acepta a quien administra la familia. */
+    void showRole() {
+        shoppingBtn.setVisible(!monthView && context.getSession().isAdmin());
     }
 
     private void onScreen(int started, String family, Runnable action) {
@@ -469,6 +493,80 @@ public class WeeklyMenuView extends ScrollPane {
                 });
             }
         });
+    }
+
+    // ── Lista de la compra ─────────────────────────────────────────────────────
+
+    /** Lo que hay antes de crear la lista: si la semana está vacía o ya tiene la suya, no se crea a ciegas. */
+    private record WeekState(boolean planned, ShoppingListDto list) {}
+
+    private void generateShoppingList() {
+        LocalDate monday = weekStart;
+        shoppingBtn.setDisable(true);
+        shoppingBtn.setText("Preparando la lista…");
+        ShoppingListRepository lists = context.getShoppingListRepository();
+        ShoppingListRepository.Scope scope = lists.scope();
+        shoppingStep(scope, () -> new WeekState(
+                context.getMenuRepository().loadForWeek(monday).stream().anyMatch(item -> item.recipeId() != null),
+                ShoppingSuggestions.listOfWeek(lists.loadAll(), monday).orElse(null)
+        ), week -> {
+            if (!week.planned()) {
+                shoppingDone();
+                say("Esta semana no tiene recetas. Añade alguna al menú y vuelve a probar.", false);
+                return;
+            }
+            ButtonType choice = week.list() == null ? CREATE_ANOTHER : askAboutExisting(week.list());
+            if (choice != CREATE_ANOTHER) {
+                shoppingDone();
+                if (choice == OPEN_EXISTING) onOpenShoppingList.accept(week.list());
+                return;
+            }
+            shoppingStep(scope, () -> lists.generateFromMenu(
+                    scope, monday, monday.plusDays(6), ShoppingSuggestions.menuListName(monday)), created -> {
+                shoppingDone();
+                onOpenShoppingList.accept(created);
+            });
+        });
+    }
+
+    /** Si entretanto se cambia de familia, de sesión o de apartado, no se sigue: sacaría a la persona de lo que esté haciendo. */
+    private <T> void shoppingStep(ShoppingListRepository.Scope scope, Callable<T> work, Consumer<T> onSuccess) {
+        Thread.ofVirtual().start(() -> {
+            try {
+                T result = work.call();
+                Platform.runLater(() -> {
+                    if (stillHere(scope)) onSuccess.accept(result);
+                    else shoppingDone();
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> {
+                    shoppingDone();
+                    if (stillHere(scope)) {
+                        say(ShoppingListView.errorText(ex, "No hay conexión; la lista no se ha generado. Prueba de nuevo."), false);
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean stillHere(ShoppingListRepository.Scope scope) {
+        return getScene() != null && scope.generation() == context.getShoppingListRepository().generation();
+    }
+
+    private void shoppingDone() {
+        shoppingBtn.setDisable(false);
+        shoppingBtn.setText(GENERATE);
+    }
+
+    private ButtonType askAboutExisting(ShoppingListDto list) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                "Si añades recetas al menú, la lista que ya tienes no cambia sola.",
+                ButtonType.CANCEL, CREATE_ANOTHER, OPEN_EXISTING);
+        alert.setTitle("Lista de la compra");
+        alert.setHeaderText("Ya hay una lista de esta semana: «" + list.name() + "»");
+        ((Button) alert.getDialogPane().lookupButton(ButtonType.CANCEL)).setText("Cancelar");
+        DialogStyler.apply(alert);
+        return alert.showAndWait().orElse(ButtonType.CANCEL);
     }
 
     // ── Guardar en un archivo ─────────────────────────────────────────────────

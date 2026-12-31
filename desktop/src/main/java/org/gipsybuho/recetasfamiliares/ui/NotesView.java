@@ -320,7 +320,7 @@ public class NotesView extends HBox {
         Alert ask = new Alert(Alert.AlertType.CONFIRMATION, name + " tiene cambios sin guardar.", keep, discard, store);
         ask.setTitle("Cambios sin guardar");
         ask.setHeaderText("¿Guardar lo escrito?");
-        ask.initOwner(getScene().getWindow());
+        if (getScene() != null) ask.initOwner(getScene().getWindow()); // desde la búsqueda, la pantalla aún no está puesta
         DialogStyler.apply(ask);
         ButtonType answer = ask.showAndWait().orElse(keep);
         if (answer == store) {

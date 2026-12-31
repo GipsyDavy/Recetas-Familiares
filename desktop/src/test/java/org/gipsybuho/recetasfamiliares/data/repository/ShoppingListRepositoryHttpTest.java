@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.prefs.Preferences;
@@ -89,6 +90,43 @@ class ShoppingListRepositoryHttpTest {
 
         assertNull(repository.createList(scope, "Compra"));
         assertEquals(0, server.getRequestCount());
+    }
+
+    @Test
+    void laListaDelMenuSePideConLasFechasDeLaSemana() throws Exception {
+        server.enqueue(json(201, listJson("l1", "Menú del 21 al 27 de diciembre")));
+
+        ShoppingListDto created = repository.generateFromMenu(repository.scope(),
+                LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 27), "Menú del 21 al 27 de diciembre");
+
+        assertEquals("l1", created.id());
+        RecordedRequest request = server.takeRequest();
+        assertEquals("POST", request.getMethod());
+        assertEquals(BASE + "/generate-from-menu", request.getPath());
+        String body = request.getBody().readUtf8();
+        assertTrue(body.contains("\"startDate\":\"2026-12-21\""), body);
+        assertTrue(body.contains("\"endDate\":\"2026-12-27\""), body);
+        assertTrue(body.contains("\"name\":\"Menú del 21 al 27 de diciembre\""), body);
+    }
+
+    @Test
+    void laListaDelMenuPedidaAntesDeCambiarDeFamiliaNoLlegaALaRed() throws Exception {
+        ShoppingListRepository.Scope scope = repository.scope();
+        session.setFamilyId("fam-2");
+        repository.clearCache();
+
+        assertNull(repository.generateFromMenu(scope, LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 27), "Menú"));
+        assertEquals(0, server.getRequestCount());
+    }
+
+    @Test
+    void laListaDelMenuSeCreaEnLaFamiliaDondeSePidio() throws Exception {
+        ShoppingListRepository.Scope scope = repository.scope();
+        session.setFamilyId("fam-2");
+        server.enqueue(json(201, listJson("l1", "Menú")));
+
+        assertEquals("l1", repository.generateFromMenu(scope, LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 27), "Menú").id());
+        assertEquals(BASE + "/generate-from-menu", server.takeRequest().getPath());
     }
 
     @Test

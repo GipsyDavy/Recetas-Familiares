@@ -240,6 +240,11 @@ public class ShoppingListView extends HBox {
 
     // ── La lista abierta ───────────────────────────────────────────────────────
 
+    /** Abre una lista pedida desde otra pantalla. */
+    void open(ShoppingListDto list) {
+        open(list, null);
+    }
+
     /** Con {@code known} a null los productos se piden al servidor. */
     private void open(ShoppingListDto list, List<ShoppingListItemDto> known) {
         sheet = buildSheet(list, known);
@@ -740,7 +745,7 @@ public class ShoppingListView extends HBox {
     }
 
     /** Mensaje claro sin detalles técnicos: sin red, dato inválido o fallo genérico. */
-    private static String errorText(Throwable ex, String offlineText) {
+    static String errorText(Throwable ex, String offlineText) {
         if (ex instanceof IllegalArgumentException) return UserText.error(ex);
         if (ex instanceof ApiException api && api.getHttpStatus() == 0) return offlineText;
         if (ex instanceof ApiException api && api.getHttpStatus() == 403) return FORBIDDEN;

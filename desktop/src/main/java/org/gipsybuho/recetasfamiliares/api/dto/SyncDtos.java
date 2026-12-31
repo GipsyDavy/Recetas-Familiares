@@ -134,6 +134,10 @@ public final class SyncDtos {
                 String name, String plannedFrom, String plannedTo, String note, boolean completed
         ) {}
 
+        public record GenerateShoppingListRequest(
+                String name, String startDate, String endDate, String note
+        ) {}
+
         public record UpdateShoppingListRequest(
                 String name, String plannedFrom, String plannedTo, String note, boolean completed
         ) {}
