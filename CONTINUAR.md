@@ -7620,22 +7620,23 @@ DESPUES del `204`, en un comando aparte.
 - Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma, ni el del error dice que no exista; junto al correo se avisa de que hace falta tener cuenta. La lista de miembros se vuelve a leer.
 - Mirado en el emulador (Android 13) el 24-12, antes de unirlo con el 3.1. H288, R329, R336, R337, R349 y lo corregido en la revisión solo tienen pruebas. Sin mirar en un teléfono real, con TalkBack ni en Android 15 o posterior. Las cifras de la validación, en `HANDOFF.md`.
 
-## 2026-12-24 - Generar la lista de la compra desde el menú, en Android (5)
+## 2026-12-31 - Generar la lista de la compra desde el menú, en Android (5)
 
 - Nivel H: llama al servidor y cambia el repositorio de la compra. En Planificar, «Generar lista de la compra» junta los ingredientes de las recetas de la semana que se ve y abre la lista en «Compra». Solo lo ve quien administra la familia.
 - Antes sube lo pendiente y después descarga la lista. Si la semana ya tiene una, se elige entre abrirla y crear otra. Sin conexión lo dice y no hace nada.
 - Planificar recuerda si se estaba en «Menú» o en «Compra» al volver de otro apartado.
-- Si la lista se termina mientras se está en otra lista, buscando, en un chat o en otro apartado, no se saca a nadie de allí: se avisa de que está en «Compra». Tampoco si se está eligiendo un plato o hay un formulario abierto.
-- Si queda algo por descargar no se hace la lista: la de esa semana podría existir ya y se repetiría. La petición va con la sesión de quien la pide.
+- Si la lista se termina mientras se está en otra lista, buscando, en un chat o en otro apartado, no se saca a nadie de allí: se avisa de que está en «Compra». Tampoco si se está eligiendo un plato, si hay un formulario abierto, si se mira otra semana o si se ha salido del menú y se ha vuelto.
+- Si queda algo por descargar no se hace la lista: la de esa semana podría existir ya y se repetiría. La petición va con la sesión de quien la pide, y lo que se descarga es de la familia en la que se pidió, aunque se cambie entretanto. Si al descargar resulta que la semana ya no tiene recetas, lo dice y no hace una lista vacía.
 - Planificar una comida desde la pizarra de hoy abre siempre el menú, aunque lo último que se viera fuese la compra.
 - Recorrido en el emulador (Android 13) contra el servidor local el 24-12, antes de los últimos arreglos. Las cifras de la validación, en `HANDOFF.md`.
 
-## 2026-12-24 - Generar la lista de la compra desde el menú, en el escritorio (5)
+## 2026-12-31 - Generar la lista de la compra desde el menú, en el escritorio (5)
 
 - Nivel H, junto con la parte de Android. «Generar lista de la compra» está en la cabecera del menú, en la vista de semana y solo para quien administra la familia. Abre la lista en Compra.
 - Si la semana ya tiene una lista, se elige entre abrirla y crear otra. Sin recetas, sin conexión o sin permiso lo dice.
-- Si entretanto se cambia de apartado, de familia o de sesión, no se abre nada: la lista queda en Compra. Tampoco si se está eligiendo un plato u otro diálogo sigue abierto: se dice en el menú.
-- Para saber si la semana ya tiene lista se miran todas las páginas, no solo las 50 primeras, y de la misma familia aunque se cambie entretanto.
+- Si entretanto se va a otro apartado, busca, mira el mes u otra semana, la lista se hace igual y se dice en la barra de abajo, sin abrir nada. También si falla. Con un diálogo abierto se dice en el menú. Al cambiar de familia o de sesión no se sigue ni se dice nada.
+- La petición va con la cuenta de quien la pidió; también la de crear una lista vacía. Si esa persona sale justo entonces, falla en vez de salir con la de quien entre.
+- Para saber si la semana ya tiene lista se miran todas las páginas, no solo las 50 primeras, y de la misma familia aunque se cambie entretanto. Si otra persona cambia una lista mientras se leen, se leen otra vez; si no se consigue tenerlas enteras, no se hace.
 - Abrir una nota desde la búsqueda con otra a medio escribir fallaba con las animaciones puestas (H260). `DESIGN.md` dice dónde se elige la letra y cómo se marca la ficha elegida (H261).
 - Sin probar con el servidor real ni con el instalador.
 

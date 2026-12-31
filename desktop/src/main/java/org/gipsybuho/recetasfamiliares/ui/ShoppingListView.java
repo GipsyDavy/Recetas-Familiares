@@ -746,10 +746,14 @@ public class ShoppingListView extends HBox {
 
     /** Mensaje claro sin detalles técnicos: sin red, dato inválido o fallo genérico. */
     static String errorText(Throwable ex, String offlineText) {
+        return errorText(ex, offlineText, NOT_SAVED);
+    }
+
+    static String errorText(Throwable ex, String offlineText, String failedText) {
         if (ex instanceof IllegalArgumentException) return UserText.error(ex);
         if (ex instanceof ApiException api && api.getHttpStatus() == 0) return offlineText;
         if (ex instanceof ApiException api && api.getHttpStatus() == 403) return FORBIDDEN;
-        return NOT_SAVED;
+        return failedText;
     }
 
     /** Al cargar no se ha escrito nada: el texto no puede hablar de guardar. */

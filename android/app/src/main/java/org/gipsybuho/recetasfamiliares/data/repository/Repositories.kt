@@ -842,11 +842,11 @@ class SyncRepository(
     /** El worker y «Actualizar» comparten instancia: dos push con la misma cola se pisarían los ACK. */
     private val syncMutex = Mutex()
 
-    /** Una sincronización a la vez, y toda con la sesión con la que empieza. */
-    private suspend fun syncing(block: suspend (familyId: String, session: SyncSession) -> Unit) = syncMutex.withLock {
+    /** Una sincronización a la vez, y toda con la sesión con la que empieza. De [family], o de la que esté puesta al llegarle el turno. */
+    private suspend fun syncing(family: String? = null, block: suspend (familyId: String, session: SyncSession) -> Unit) = syncMutex.withLock {
         sessionStore.asOneSession {
             val session = currentSession() ?: return@asOneSession
-            val familyId = sessionStore.familyId ?: return@asOneSession
+            val familyId = family ?: sessionStore.familyId ?: return@asOneSession
             block(familyId, session)
         }
     }
@@ -1160,7 +1160,7 @@ class SyncRepository(
         return lists.conflict || items.conflict
     }
 
-    suspend fun pushThenPull() = syncing { familyId, session -> pushThenPullLocked(familyId, session) }
+    suspend fun pushThenPull(family: String? = null) = syncing(family) { familyId, session -> pushThenPullLocked(familyId, session) }
 
     /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
     suspend fun hasPending(): Boolean {
@@ -1170,12 +1170,13 @@ class SyncRepository(
 
     /**
      * Para «Actualizar»: tras un corte por el tope de páginas sigue desde el avance guardado. Devuelve
-     * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker.
+     * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker. Quien vaya a decidir algo con
+     * lo descargado dice de qué [family]: mientras espera turno, o entre dos rondas, se puede cambiar de familia.
      */
-    suspend fun syncUntilComplete(): Boolean {
+    suspend fun syncUntilComplete(family: String? = null): Boolean {
         repeat(MAX_SYNC_ROUNDS) {
             try {
-                pushThenPull()
+                pushThenPull(family)
                 return true
             } catch (e: IncompletePullException) {
                 // Sigue la siguiente ronda desde el avance guardado
@@ -1867,6 +1868,12 @@ class MenuItemRepository(
     private val database: RecetasDatabase,
     private val sessionStore: SessionStore
 ) {
+    /** Si en el teléfono queda alguna receta planificada en esa semana. */
+    suspend fun hasRecipes(familyId: String, monday: LocalDate): Boolean {
+        val week = monday.toString()..monday.plusDays(6).toString()
+        return database.menuItemDao().observeMenuItems(familyId).first().any { it.recipeId != null && it.plannedDate.take(10) in week }
+    }
+
     suspend fun assign(recipeId: String, plannedDate: String, mealType: String) {
         val familyId = sessionStore.familyId ?: return
         if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return

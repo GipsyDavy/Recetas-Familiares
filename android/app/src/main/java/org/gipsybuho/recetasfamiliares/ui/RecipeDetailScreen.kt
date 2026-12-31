@@ -186,8 +186,8 @@ internal fun RecipeDetail(
     exists: Boolean = true, // false si otra persona la ha borrado: se sigue viendo lo que había
 ) {
     val context = LocalContext.current
-    val readIngredients by viewModel.ingredientsFor(recipe.id).collectAsState<List<RecipeIngredientEntity>, List<RecipeIngredientEntity>?>(null)
-    val readSteps by viewModel.stepsFor(recipe.id).collectAsState<List<RecipeStepEntity>, List<RecipeStepEntity>?>(null)
+    val readIngredients by remember(recipe.id) { viewModel.ingredientsFor(recipe.id) }.collectAsState<List<RecipeIngredientEntity>, List<RecipeIngredientEntity>?>(null)
+    val readSteps by remember(recipe.id) { viewModel.stepsFor(recipe.id) }.collectAsState<List<RecipeStepEntity>, List<RecipeStepEntity>?>(null)
     val ingredients = readIngredients.orEmpty()
     val steps = readSteps.orEmpty()
     val photos by viewModel.photosFor(recipe.id).collectAsState(initial = emptyList())
@@ -334,7 +334,7 @@ internal fun RecipeDetail(
         // Las fotos se descargan al abrir la receta, y que lleguen no es que alguien la haya cambiado. Cualquier otra, sí
         val known = remember { photos.map { it.seen() } }
         val morePhotos = downloaded?.map { it.seen() }?.let { first -> photos.any { it.seen() !in known && it.seen() !in first } } == true
-        OnlyIfUnchanged(asked to false, (content to morePhotos).takeIf { exists }, onChanged = { confirmingDelete = false; viewModel.teller()(CHANGED_MEANWHILE) }) {
+        OnlyIfUnchanged(asked to false, (content to morePhotos).takeIf { exists }, onChanged = { confirmingDelete = false; viewModel.tellRecipeChanged(recipe.id) }) {
             ConfirmDelete(
                 title = "¿Eliminar receta?",
                 text = "«${recipe.title}» se eliminará para toda la familia.",

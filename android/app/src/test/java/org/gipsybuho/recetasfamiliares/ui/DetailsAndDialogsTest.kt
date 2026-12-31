@@ -108,6 +108,7 @@ class DetailsAndDialogsTest {
         every { familyStats } returns MutableStateFlow(null)
         val said = told // sin «this»: MockK guarda el doble, y con él se quedaría cada pantalla en memoria
         every { teller() } returns { said += it }
+        every { tellRecipeChanged("r1") } answers { said += CHANGED_MEANWHILE }
     }
 
     // ── Borrar ──
@@ -454,9 +455,9 @@ class DetailsAndDialogsTest {
         arrive(listOf(bread))
         compose.onNodeWithText(asked).assertExists()
 
-        // Otro añadido, una cantidad, uno marcado, el orden y uno quitado
+        // Otro igual en su lugar, otro añadido, una cantidad, uno marcado, el orden y uno quitado
         val same = bread.copy(updatedAt = "2026-12-21T10:00:00Z", syncVersion = 2L)
-        for (now in listOf(listOf(same, milk), listOf(same, milk.copy(quantity = 2.0)), listOf(same.copy(checked = true), milk), listOf(milk, same.copy(checked = true)), listOf(milk), emptyList())) {
+        for (now in listOf(listOf(same.copy(id = "i9")), listOf(same, milk), listOf(same, milk.copy(quantity = 2.0)), listOf(same.copy(checked = true), milk), listOf(milk, same.copy(checked = true)), listOf(milk), emptyList())) {
             told.clear()
             arrive(now)
             compose.onNodeWithText(asked).assertDoesNotExist()

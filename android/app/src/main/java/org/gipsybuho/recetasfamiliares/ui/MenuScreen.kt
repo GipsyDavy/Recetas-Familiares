@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,7 +113,11 @@ internal fun MenuScreen(
     var options by remember { mutableStateOf<MenuItemEntity?>(null) }
     // Con el permiso como clave: sin él, «Crear otra» lo rechazaría el servidor
     var alreadyMade by remember(canMakeShoppingList) { mutableStateOf<Pair<LocalDate, ShoppingListEntity>?>(null) }
-    val free = { assigning == null && options == null }
+    // Al salir de aquí y volver, esta pantalla es otra: lo que se pidió desde la de antes ya no sabe qué se está haciendo
+    var here by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { here = false } }
+    fun free(week: LocalDate): () -> Boolean =
+        { here && assigning == null && options == null && week == today.with(DayOfWeek.MONDAY).plusWeeks(weekOffset.toLong()) }
 
     PullToRefreshBox(isRefreshing, onRefresh, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
@@ -143,7 +149,7 @@ internal fun MenuScreen(
             if (canMakeShoppingList) {
                 val hasRecipes = week.any { day -> day.dishes.any { it.recipeId != null } }
                 Button(
-                    onClick = { onMakeShoppingList(monday, false, free) { alreadyMade = monday to it } },
+                    onClick = { onMakeShoppingList(monday, false, free(monday)) { alreadyMade = monday to it } },
                     enabled = hasRecipes && !makingShoppingList,
                     modifier = Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 54.dp),
                     shape = RoundedCornerShape(16.dp)
@@ -179,9 +185,9 @@ internal fun MenuScreen(
                 TextButton(onClick = { alreadyMade = null; onOpenShoppingList(list.id) }) { Text("Abrir lista") }
             },
             dismissButton = {
-                Row {
+                FlowRow(horizontalArrangement = Arrangement.End) { // con la letra grande no caben los dos en una línea
                     TextButton(onClick = { alreadyMade = null }) { Text("Cancelar") }
-                    TextButton(onClick = { alreadyMade = null; onMakeShoppingList(week, true, free) {} }) { Text("Crear otra") }
+                    TextButton(onClick = { alreadyMade = null; onMakeShoppingList(week, true, free(week)) {} }) { Text("Crear otra") }
                 }
             }
         )

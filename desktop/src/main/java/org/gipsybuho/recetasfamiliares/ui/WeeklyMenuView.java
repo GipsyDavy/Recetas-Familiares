@@ -53,7 +53,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** La semana entera escrita en una pizarra, con hoy recuadrado en oro. El mes se ve igual, en pequeño. */
@@ -73,6 +73,8 @@ public class WeeklyMenuView extends ScrollPane {
     private final Runnable onSync;
     private final Consumer<RecipeDto> onOpenRecipe;
     private final Consumer<ShoppingListDto> onOpenShoppingList;
+    private final BooleanSupplier selected;
+    private final Consumer<String> statusBar;
 
     private final VBox content = new VBox();
     private final GridPane grid = new GridPane();
@@ -95,11 +97,13 @@ public class WeeklyMenuView extends ScrollPane {
     private String written;
 
     public WeeklyMenuView(AppContext context, Runnable onSync, Consumer<RecipeDto> onOpenRecipe,
-                          Consumer<ShoppingListDto> onOpenShoppingList) {
+                          Consumer<ShoppingListDto> onOpenShoppingList, BooleanSupplier selected, Consumer<String> statusBar) {
         this.context = context;
         this.onSync = onSync;
         this.onOpenRecipe = onOpenRecipe;
         this.onOpenShoppingList = onOpenShoppingList;
+        this.selected = selected;
+        this.statusBar = statusBar;
         build();
     }
 
@@ -500,77 +504,84 @@ public class WeeklyMenuView extends ScrollPane {
 
     // ── Lista de la compra ─────────────────────────────────────────────────────
 
-    /** Lo que hay antes de crear la lista: si la semana está vacía o ya tiene la suya, no se crea a ciegas. */
-    private record WeekState(boolean planned, ShoppingListDto list) {}
+    /** Cómo ha acabado: la que ya había, la que se acaba de hacer, o ninguna si la semana no tiene recetas. */
+    private record WeekList(ShoppingListDto existing, ShoppingListDto created) {}
 
     private void generateShoppingList() {
-        LocalDate monday = weekStart;
+        makeShoppingList(context.getShoppingListRepository().scope(), weekStart, false);
+    }
+
+    /**
+     * De una vez en segundo plano, para que irse a otro apartado no la deje sin hacer. Con {@code another} se hace aunque la
+     * semana ya tenga la suya, y con la cuenta que la pidió antes de preguntar.
+     */
+    private void makeShoppingList(ShoppingListRepository.Scope scope, LocalDate monday, boolean another) {
         shoppingBtn.setDisable(true);
         shoppingBtn.setText("Preparando la lista…");
         ShoppingListRepository lists = context.getShoppingListRepository();
-        ShoppingListRepository.Scope scope = lists.scope();
-        shoppingStep(scope, () -> new WeekState(
-                context.getMenuRepository().loadForWeek(monday).stream().anyMatch(item -> item.recipeId() != null),
-                ShoppingSuggestions.listOfWeek(lists.loadAll(), monday).orElse(null)
-        ), week -> {
-            if (!week.planned()) {
-                shoppingDone();
-                say("Esta semana no tiene recetas. Añade alguna al menú y vuelve a probar.", false);
-                return;
+        Thread.ofVirtual().start(() -> {
+            Runnable end;
+            try {
+                WeekList made = weekList(lists, scope, monday, another);
+                end = () -> showShoppingList(scope, monday, made);
+            } catch (Exception ex) {
+                String text = ShoppingListView.errorText(ex, "No hay conexión; la lista no se ha generado. Prueba de nuevo.",
+                        "No se ha podido generar la lista. Prueba de nuevo.");
+                end = () -> tellAboutList(monday, text);
             }
-            if (week.list() != null && dialogOpen()) {
-                shoppingDone();
-                say("Esa semana ya tiene lista de la compra. La tienes en Compra.", false);
-                return;
-            }
-            ButtonType choice = week.list() == null ? CREATE_ANOTHER : askAboutExisting(week.list());
-            if (choice != CREATE_ANOTHER) {
-                shoppingDone();
-                if (choice == OPEN_EXISTING) onOpenShoppingList.accept(week.list());
-                return;
-            }
-            shoppingStep(scope, () -> lists.generateFromMenu(
-                    scope, monday, monday.plusDays(6), ShoppingSuggestions.menuListName(monday)), created -> {
-                shoppingDone();
-                if (dialogOpen()) say("La lista de la compra ya está hecha. La tienes en Compra.", false);
-                else onOpenShoppingList.accept(created);
+            Runnable shown = end;
+            Platform.runLater(() -> {
+                shoppingBtn.setDisable(false);
+                shoppingBtn.setText(GENERATE);
+                if (scope.generation() == lists.generation()) shown.run(); // si no, es ya otra familia u otra persona
             });
         });
     }
 
-    /** Si entretanto se cambia de familia, de sesión o de apartado, no se sigue: sacaría a la persona de lo que esté haciendo. */
-    private <T> void shoppingStep(ShoppingListRepository.Scope scope, Callable<T> work, Consumer<T> onSuccess) {
-        Thread.ofVirtual().start(() -> {
-            try {
-                T result = work.call();
-                Platform.runLater(() -> {
-                    if (stillHere(scope)) onSuccess.accept(result);
-                    else shoppingDone();
-                });
-            } catch (Exception ex) {
-                Platform.runLater(() -> {
-                    shoppingDone();
-                    if (stillHere(scope)) {
-                        say(ShoppingListView.errorText(ex, "No hay conexión; la lista no se ha generado. Prueba de nuevo."), false);
-                    }
-                });
-            }
-        });
+    private WeekList weekList(ShoppingListRepository lists, ShoppingListRepository.Scope scope, LocalDate monday, boolean another) {
+        if (context.getMenuRepository().loadForWeek(monday).stream().noneMatch(item -> item.recipeId() != null)) {
+            return new WeekList(null, null);
+        }
+        ShoppingListDto existing = another ? null : ShoppingSuggestions.listOfWeek(lists.loadAllForSure(scope), monday).orElse(null);
+        return new WeekList(existing, existing != null ? null
+                : lists.generateFromMenu(scope, monday, monday.plusDays(6), ShoppingSuggestions.menuListName(monday)));
     }
 
-    private boolean stillHere(ShoppingListRepository.Scope scope) {
-        return getScene() != null && scope.generation() == context.getShoppingListRepository().generation();
+    private void showShoppingList(ShoppingListRepository.Scope scope, LocalDate monday, WeekList made) {
+        if (made.created() != null) {
+            if (watching(monday)) onOpenShoppingList.accept(made.created());
+            else tellAboutList(monday, "La lista de la compra ya está hecha. La tienes en Compra.");
+        } else if (made.existing() == null) {
+            tellAboutList(monday, (inWeek(monday) ? "Esta" : "Esa") + " semana no tiene recetas. Añade alguna al menú y vuelve a probar.");
+        } else if (!watching(monday)) {
+            tellAboutList(monday, "Esa semana ya tiene lista de la compra. La tienes en Compra.");
+        } else {
+            ButtonType choice = askAboutExisting(made.existing());
+            if (choice == CREATE_ANOTHER) makeShoppingList(scope, monday, true);
+            else if (choice == OPEN_EXISTING) onOpenShoppingList.accept(made.existing());
+        }
+    }
+
+    /** En el propio menú si se sigue en esa semana, aunque haya un diálogo encima; si no, en la barra de abajo, que se ve siempre. */
+    private void tellAboutList(LocalDate monday, String text) {
+        if (inWeek(monday)) say(text, false);
+        else statusBar.accept(text);
+    }
+
+    /** Si sigue esperando la lista. Si no, abrirla la sacaría de lo que esté haciendo. */
+    private boolean watching(LocalDate monday) {
+        return inWeek(monday) && !dialogOpen();
+    }
+
+    /** Al irse a otro apartado, el menú sigue en la ventana mientras se desvanece: no basta con mirar si está puesto. */
+    private boolean inWeek(LocalDate monday) {
+        return selected.getAsBoolean() && getScene() != null && !monthView && monday.equals(weekStart);
     }
 
     /** Mientras se elige un plato, por ejemplo: ni se pregunta encima ni se cambia de pantalla por detrás. */
     private static boolean dialogOpen() {
         return Window.getWindows().stream()
                 .anyMatch(w -> w instanceof Stage dialog && dialog.getModality() != Modality.NONE && dialog.isShowing());
-    }
-
-    private void shoppingDone() {
-        shoppingBtn.setDisable(false);
-        shoppingBtn.setText(GENERATE);
     }
 
     private ButtonType askAboutExisting(ShoppingListDto list) {

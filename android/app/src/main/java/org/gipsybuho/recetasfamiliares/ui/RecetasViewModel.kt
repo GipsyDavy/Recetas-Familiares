@@ -123,6 +123,9 @@ internal const val MENU_LIST_FAILED = "No se ha podido hacer la lista de la comp
 internal const val MENU_LIST_READY = "La lista de la compra ya está hecha. La tienes en Planificar, en «Compra»."
 internal const val MENU_LIST_EXISTS = "Esa semana ya tiene lista de la compra. La tienes en Planificar, en «Compra»."
 internal const val MENU_LIST_ON_ITS_WAY = "La lista ya está hecha. La verás en la compra cuando vuelva la conexión."
+internal const val MENU_LIST_DOWNLOADING = "La lista ya está hecha. La verás en la compra cuando termine de descargarse."
+internal const val MENU_LIST_INCOMPLETE = "Aún quedan cambios por descargar. Espera unos minutos y vuelve a pedir la lista."
+internal const val MENU_LIST_EMPTY_WEEK = "Esa semana ya no tiene recetas. Añade alguna al menú y vuelve a probar."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
@@ -727,6 +730,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         return { text -> if (account() == account) viewModelScope.launch { _userMessage.emit(text) } }
     }
 
+    /** Se mira en el teléfono si sigue: al borrarla otra persona, a la pantalla puede llegarle antes que ya no tiene pasos. */
+    fun tellRecipeChanged(recipeId: String) {
+        val tell = teller()
+        viewModelScope.launch { if (container.recipeRepository.recipe(recipeId).first()?.deleted == false) tell(CHANGED_MEANWHILE) }
+    }
+
     fun updateDisplayName(newName: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching { container.userRepository.updateDisplayName(newName) }
@@ -987,36 +996,42 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         _makingShoppingList.value = true
         viewModelScope.launch {
             var created: String? = null
-            try {
+            val problem = try {
                 // En una sola sesión: si a medias sale esta persona y entra otra, la lista no se hace en su nombre
                 val existing = container.sessionStore.asOneSession {
-                    check(container.syncRepository.syncUntilComplete()) { "Queda por descargar: puede haber ya una lista de esa semana" }
+                    // Puede haber ya una lista de esa semana entre lo que queda por descargar
+                    if (!container.syncRepository.syncUntilComplete(family)) throw NoMenuList(MENU_LIST_INCOMPLETE)
+                    if (!container.menuItemRepository.hasRecipes(family, monday)) throw NoMenuList(MENU_LIST_EMPTY_WEEK)
                     val found = if (another) null else container.shoppingListRepository.listOfWeek(family, monday)
                     if (found == null) {
                         created = container.shoppingListRepository.generateFromMenu(family, monday, menuShoppingListName(monday))
-                        check(container.syncRepository.syncUntilComplete()) { "La lista hecha aún no ha llegado" }
+                        check(container.syncRepository.syncUntilComplete(family)) { "La lista hecha aún no ha llegado" }
                     }
                     found
                 }
                 if (stillHere()) {
                     if (existing != null) onExisting(existing) else created?.let(onReady)
                 }
+                null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (stillHere()) _userMessage.emit(
-                    when {
-                        created != null -> MENU_LIST_ON_ITS_WAY
-                        e is java.io.IOException -> MENU_LIST_NEEDS_NETWORK
-                        e is retrofit2.HttpException && e.code() == 403 -> FORBIDDEN_SHOPPING
-                        else -> MENU_LIST_FAILED
-                    }
-                )
+                when {
+                    created != null -> if (e is java.io.IOException) MENU_LIST_ON_ITS_WAY else MENU_LIST_DOWNLOADING
+                    e is NoMenuList -> e.reason
+                    e is java.io.IOException -> MENU_LIST_NEEDS_NETWORK
+                    e is retrofit2.HttpException && e.code() == 403 -> FORBIDDEN_SHOPPING
+                    else -> MENU_LIST_FAILED
+                }
             } finally {
                 _makingShoppingList.value = false
             }
+            // Con el botón ya suelto: si hay otro aviso a la vista, este espera su turno
+            if (problem != null && stillHere()) _userMessage.emit(problem)
         }
     }
+
+    private class NoMenuList(val reason: String) : Exception(reason)
 
     fun createShoppingList(onCreated: (String) -> Unit) {
         viewModelScope.launch {

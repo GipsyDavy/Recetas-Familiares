@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -918,6 +919,36 @@ class SyncRepositoryTest {
 
         assertFalse(repository.syncUntilComplete())
         coVerify(exactly = 150) { api.pullSync(FAMILY_ID, any(), any()) }
+    }
+
+    /** R401: quien decide algo con lo descargado necesita que sea de su familia, aunque se cambie al esperar turno o entre rondas. */
+    @Test
+    fun `sincronizar hasta completar una familia no se va a la que se ponga entretanto`() = runTest {
+        stubNoOtherPending()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val asked = mutableListOf<String>()
+        every { sessionStore.lastSyncTimeFor("fam-2") } returns null
+        every { sessionStore.setLastSyncTime("fam-2", any(), any()) } returns Unit
+        coEvery { api.pullSync(any(), any(), any()) } coAnswers {
+            if (asked.isEmpty()) gate.await()
+            asked += firstArg<String>()
+            if (asked.size == 1) emptyPull(serverTime = "T-OTRA") // la que estaba en marcha
+            else if (asked.size <= 51) emptyPull(serverTime = "2026-07-05T10:00:00Z", hasMore = true, nextSince = "2026-07-04T10:00:00Z")
+            else emptyPull(serverTime = "T-FIN")
+        }
+
+        val running = launch { repository.pushThenPull() }
+        testScheduler.advanceUntilIdle()
+        val whole = async { repository.syncUntilComplete(FAMILY_ID) }
+        testScheduler.advanceUntilIdle()
+        every { sessionStore.familyId } returns "fam-2"
+        gate.complete(Unit)
+
+        assertTrue(whole.await())
+        running.join()
+        assertEquals("tras esperar turno y entre rondas", setOf(FAMILY_ID), asked.toSet())
+        assertEquals("con las dos rondas", 52, asked.size)
+        assertEquals("T-FIN", savedLastSyncTime)
     }
 
     /** El worker y «Actualizar» pueden coincidir: dos push con la misma cola duplicarían o pisarían ACKs. */
