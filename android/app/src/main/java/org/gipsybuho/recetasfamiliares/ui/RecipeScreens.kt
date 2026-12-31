@@ -112,22 +112,29 @@ internal fun RatingsSection(
     myUserId: String?,
     form: RatingForm,
     onSubmit: (stars: Int, comment: String?, existingId: String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
-    onDelete: (ratingId: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
+    onDelete: (ratingId: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
+    onChanged: () -> Unit = {}
 ) {
     val myRating = ratings.firstOrNull { it.userId == myUserId }
     // Se ha preguntado por esta: si llega otra, o cambia, hay que volver a preguntar
-    var confirming by remember(myRating) { mutableStateOf(false) }
+    var asked by remember { mutableStateOf<RecipeRatingDto?>(null) }
+    LaunchedEffect(myRating) {
+        if (asked != null && asked != myRating) {
+            asked = null
+            if (myRating != null) onChanged()
+        }
+    }
     val sending = form.sending
     LaunchedEffect(myRating) { myRating?.let(form::fill) }
 
-    if (confirming && myRating != null) {
+    asked?.takeIf { it == myRating }?.let { mine ->
         ConfirmDelete(
             title = "¿Eliminar tu valoración?",
             text = "Se borrarán tus estrellas y tu comentario.",
-            onDismiss = { confirming = false },
+            onDismiss = { asked = null },
             onConfirm = {
-                confirming = false
-                sending.send(onDone = form::close, doing = "Eliminando…") { onDone, onError -> onDelete(myRating.id, onDone, onError) }
+                asked = null
+                sending.send(onDone = form::close, doing = "Eliminando…") { onDone, onError -> onDelete(mine.id, onDone, onError) }
             }
         )
     }
@@ -142,7 +149,7 @@ internal fun RatingsSection(
                 Text("Tu valoración:", style = MaterialTheme.typography.labelLarge)
                 Row {
                     TextButton(onClick = { form.start(myRating) }, enabled = !form.open && !sending.inProgress) { Text("Editar") }
-                    TextButton(onClick = { confirming = true }, enabled = !sending.inProgress) {
+                    TextButton(onClick = { asked = myRating }, enabled = !sending.inProgress) {
                         Text("Eliminar", color = if (sending.inProgress) LocalContentColor.current else MaterialTheme.colorScheme.error)
                     }
                 }

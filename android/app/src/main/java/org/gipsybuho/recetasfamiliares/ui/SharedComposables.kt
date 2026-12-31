@@ -57,6 +57,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 
 /**
@@ -167,10 +168,14 @@ internal fun <T> OnlyIfUnchanged(asked: T, now: T?, onChanged: () -> Unit, quest
     if (now == null || now == asked) question() else LaunchedEffect(Unit) { onChanged() }
 }
 
+/** Al retirarse sola la pregunta: lo cambiado puede no estar a la vista. */
+internal const val CHANGED_MEANWHILE = "Ha cambiado mientras tanto. Revísalo antes de borrar."
+
 // Lo que se ve de cada cosa, sin lo que cambia solo al sincronizar: al confirmarse en el servidor sigue siendo lo mismo
 internal fun StockItemEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun FamilyNoteEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun ShoppingListEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun ShoppingListItemEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun RecipeEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0, createdByUserId = null, createdByDisplayName = null)
 internal fun RecipeIngredientEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun RecipeStepEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
@@ -205,6 +210,7 @@ internal class Sending {
 }
 
 private const val SENDING = "Enviando…"
+internal const val SAVING = "Guardando…"
 
 /** Para un diálogo que puede quitarse solo, por ejemplo al cambiar de familia: lo que falle entonces lo dice [tell]. */
 @Composable

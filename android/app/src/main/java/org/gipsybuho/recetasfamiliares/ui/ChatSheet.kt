@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -98,6 +99,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 import org.gipsybuho.recetasfamiliares.ui.theme.ShrinkForKeyboard
@@ -195,6 +197,7 @@ internal fun ChatSheet(
 
     // Con un chat abierto no se compone el Scaffold de RecetasApp: los avisos salen aquí
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(notices) { notices.collect { snackbarHostState.showSnackbar(it) } }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -208,7 +211,13 @@ internal fun ChatSheet(
     LaunchedEffect(lines) {
         fun stillThere(line: ChatLine) = lines.any { it.id == line.id && !it.deleted }
         if (editing?.let(::stillThere) == false) editing = null
-        if (deleting?.let { asked -> stillThere(asked) && lines.any { it.id == asked.id && it.body == asked.body } } == false) deleting = null
+        deleting?.let { asked ->
+            if (!stillThere(asked)) deleting = null
+            else if (lines.none { it.id == asked.id && it.body == asked.body }) {
+                deleting = null
+                scope.launch { snackbarHostState.showSnackbar(CHANGED_MEANWHILE) } // aparte: otro mensaje cortaría el aviso
+            }
+        }
     }
 
     FollowNewest(lines, myUserId, listState)

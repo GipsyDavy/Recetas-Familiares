@@ -12,10 +12,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -243,6 +246,42 @@ class BackAndRotationTest {
         show { NoteForm("", "", false, onSave = { _, _, _, _ -> }, onCancel = { closed++ }) }
 
         asksBeforeLosing("Título")
+    }
+
+    /** R393: si se salía antes de saberlo, el motivo no lo decía nadie, y lo añadido entretanto se perdía al cerrarse. */
+    @Test
+    fun `mientras una nota o un producto se guardan no se sale ni se cambian`() {
+        var fail: (String) -> Unit = {}
+        var form by mutableStateOf("nota")
+        show {
+            if (form == "nota") NoteForm("Pan", "Texto", false, onSave = { _, _, _, onProblem -> fail = onProblem }, onCancel = { closed++ })
+            else StockForm(null, onSave = { _, _, _, _, _, _, onProblem -> fail = onProblem }, onCancel = { closed++ })
+        }
+        for ((name, first) in listOf("nota" to "Título", "producto" to "Nombre *")) {
+            form = name
+            compose.waitForIdle()
+            compose.onNodeWithText(first).performTextReplacement("Harina")
+            if (name == "producto") compose.onNodeWithText("Más opciones").performClick()
+            compose.onNodeWithText("Guardar").performClick()
+
+            compose.onNodeWithText("Guardando…").assertExists()
+            val blocked = if (name == "nota") listOf(first, "Contenido", "Guardar", "Cancelar")
+                else listOf(first, "Cantidad", "Unidad", "Fecha de caducidad", "Seleccionar", "Avisar cuando queden", "Notas", "Guardar", "Cancelar")
+            for (text in blocked) compose.onNodeWithText(text).assertIsNotEnabled()
+            if (name == "nota") compose.onNode(isToggleable()).assertIsNotEnabled()
+            back()
+            compose.onNodeWithText("¿Salir sin guardar?").assertDoesNotExist()
+            assertEquals(0, closed)
+
+            compose.runOnUiThread { fail("No vale") }
+            compose.onNodeWithText("No vale").assertExists()
+            compose.onNodeWithText("Guardando…").assertDoesNotExist()
+            compose.onNodeWithText("Harina").assertExists()
+            for (text in blocked) compose.onNodeWithText(text).assertIsEnabled()
+            back()
+            compose.onNodeWithText("¿Salir sin guardar?").assertExists()
+            compose.onNodeWithText("Seguir editando").performClick()
+        }
     }
 
     @Test

@@ -37,11 +37,17 @@ La tarea anterior, `fix-2026-12-31-cocina-sigue-el-paso`, está en `main` (PR 64
   - **R391:** la prueba de la valoración obliga a redibujar, y cubre que cambie solo la versión.
   - **H306:** al borrar dice «Eliminando…». Que el fallo se repita al salir sigue así, a propósito (R386). **H307:** el lápiz del nombre no se puede pulsar con el nombre abierto.
   - Los errores a propósito eran 121 distintos, no 122: dos casos hacían el mismo cambio. Ya no se repite.
-- **Validado sobre `5d6c0a3`:** piloto oficial con 773 pruebas de Android, 0 fallos; 155 errores a propósito de 155 detectados; escaneo con salida 0.
+- **Ronda 2**, sobre `5d6c0a3`: [Codex](docs/operations/validation/feat-2026-12-31-borrar-lo-que-se-ve/codex.md) pide cambios (R392 impide) y [Antigravity](docs/operations/validation/feat-2026-12-31-borrar-lo-que-se-ve/antigravity.md) aprueba con reservas. Corregido todo salvo lo que se dice:
+  - **R392 (Alta):** la pregunta de borrar una lista de la compra se cierra también si cambian sus productos, que se borran con ella. No sale hasta haberlos leído. No cuentan fechas, versión ni identificador, que cambian al confirmarse en el servidor.
+  - **R393:** mientras se guarda una nota o un producto no se cambia nada ni se sale, y dice «Guardando…»; así el fallo siempre tiene dónde salir. Si ya había otro guardado en marcha, se contesta en vez de callar.
+  - **R394 y H311:** el modo cocina enseña el título de ahora. **R395 y H310:** la prueba buscaba el nombre de otra receta.
+  - **H309:** al cerrarse sola una pregunta por un cambio ajeno, se dice: «Ha cambiado mientras tanto. Revísalo antes de borrar.» No al cancelar, al cambiar de familia ni si lo preguntado ya no está.
+  - **H311, las fotos:** no se cuentan, a propósito. Se descargan al abrir la receta y la pregunta se cerraría sin que nadie la hubiera cambiado; una prueba lo fija. A cambio, una foto añadida por otra persona mientras se pregunta se borra con la receta.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Residuos:** lo escrito en la barra de añadir de la compra se pierde al cambiar de apartado, no al mirar el Menú ni al buscar. Tampoco preguntan el nombre que se está cambiando en Perfil ni, al salir de la receta, la valoración a medias: son campos dentro de la pantalla, no formularios aparte (anterior). Si otra persona cambia las raciones de la receta abierta, el selector sigue contando desde las de antes hasta volver a abrirla (anterior). Si Android cierra la aplicación en segundo plano se pierde lo que hubiera a medias (anterior).
 - **Para mirar en el emulador antes de publicar** (de la tarea anterior): un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera.
 - **Sin probar:** teléfono real, Android 15 o posterior, TalkBack y versión de publicación. El recorrido en el emulador (Android 13) es del 24-12, antes de unirlo con el 3.1 y de H288, R329, R336, R337, R349 y lo corregido en la revisión.
-- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** validar y pedir la ronda 3.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

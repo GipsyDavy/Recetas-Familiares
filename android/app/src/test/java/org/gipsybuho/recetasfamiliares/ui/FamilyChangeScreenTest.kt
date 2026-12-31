@@ -247,6 +247,7 @@ class FamilyChangeScreenTest {
 
     @Test
     fun alCambiarLaFamiliaSeCierraLaPreguntaDeBorrar() {
+        every { container.shoppingListRepository.itemsFor(any()) } returns flowOf(emptyList()) // se pregunta cuando se sabe qué lleva
         val viewModel = RecetasViewModel(container)
         val item = StockItemEntity("s-1", "fam-a", "Harina", 1.0, "kg", null, null, null, NOW, NOW, 1, false)
         val note = FamilyNoteEntity("n-1", "fam-a", null, null, "Truco de la abuela", "Un secreto", false, NOW, NOW, 1, false)

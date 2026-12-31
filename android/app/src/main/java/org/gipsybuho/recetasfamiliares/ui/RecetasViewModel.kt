@@ -1184,8 +1184,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         doneMessage: String, forbiddenMessage: String,
         onProblem: (String) -> Unit, onSaved: () -> Unit, write: suspend () -> String?
     ) {
-        // Un segundo toque mientras se guarda crearía otro igual
-        if (saving) return
+        // Un segundo toque mientras se guarda crearía otro igual. Se contesta: el formulario espera respuesta para dejar salir
+        if (saving) {
+            onProblem(NOT_SAVED)
+            return
+        }
         saving = true
         viewModelScope.launch {
             val problem = try {

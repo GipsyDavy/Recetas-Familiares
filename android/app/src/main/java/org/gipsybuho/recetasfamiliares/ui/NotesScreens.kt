@@ -210,7 +210,7 @@ internal fun NotesScreen(
             scope.launch { swiped?.reset() }
             pendingDeleteNote = null; pendingNoteSwipeState = null
         }
-        OnlyIfUnchanged(note.seen(), notes.find { it.id == note.id }?.seen(), onChanged = dismiss) {
+        OnlyIfUnchanged(note.seen(), notes.find { it.id == note.id }?.seen(), onChanged = { dismiss(); viewModel.teller()(CHANGED_MEANWHILE) }) {
             ConfirmDelete(
                 title = "¿Eliminar nota?",
                 text = "«${note.title}» se eliminará de las notas familiares.",
@@ -282,28 +282,29 @@ internal fun NoteForm(
     var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var pinned by remember(initialPinned) { mutableStateOf(initialPinned) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    // Hasta que contesta no se cambia nada ni se sale: el motivo se perdería, o lo añadido. Al guardarse, lo cierra quien lo abrió.
+    val sending = remember { Sending() }
 
     // Al cambiar algo, el motivo ya no habla de lo que hay escrito
-    LaunchedEffect(title, body, pinned) { problem = null }
+    LaunchedEffect(title, body, pinned) { sending.forget() }
 
-    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, onLeave = onCancel)
+    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, busy = sending.inProgress, onLeave = onCancel)
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initialTitle.isEmpty()) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(colors = paperFields(), value = title, onValueChange = { title = it },
+        OutlinedTextField(colors = paperFields(), value = title, onValueChange = { title = it }, enabled = !sending.inProgress,
             label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(colors = paperFields(), value = body, onValueChange = { body = it },
+        OutlinedTextField(colors = paperFields(), value = body, onValueChange = { body = it }, enabled = !sending.inProgress,
             label = { Text("Contenido") }, minLines = 6, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Checkbox(checked = pinned, onCheckedChange = { pinned = it })
+            Checkbox(checked = pinned, onCheckedChange = { pinned = it }, enabled = !sending.inProgress)
             Text("Fijar nota")
         }
-        FormProblem(problem)
+        FormProblem(sending.problem, sending.inProgress, sending.doing)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Button(onClick = { if (title.isNotBlank()) onSave(title.trim(), body.trim(), pinned) { problem = it } },
-                enabled = title.isNotBlank()) { Text("Guardar") }
-            OutlinedButton(onClick = onCancel) { Text("Cancelar") }
+            Button(onClick = { sending.send(onDone = {}, doing = SAVING) { _, onError -> onSave(title.trim(), body.trim(), pinned, onError) } },
+                enabled = title.isNotBlank() && !sending.inProgress) { Text("Guardar") }
+            OutlinedButton(onClick = onCancel, enabled = !sending.inProgress) { Text("Cancelar") }
         }
     }
 }

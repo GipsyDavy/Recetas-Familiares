@@ -220,7 +220,7 @@ internal fun StockList(
             scope.launch { swiped?.reset() }
             pendingDeleteItem = null; pendingDismissState = null
         }
-        OnlyIfUnchanged(item.seen(), stockItems.find { it.id == item.id }?.seen(), onChanged = dismiss) {
+        OnlyIfUnchanged(item.seen(), stockItems.find { it.id == item.id }?.seen(), onChanged = { dismiss(); viewModel.teller()(CHANGED_MEANWHILE) }) {
             ConfirmDelete(
                 title = "¿Quitar de la despensa?",
                 text = "«${item.name}» dejará de estar en la despensa de la familia.",
@@ -315,11 +315,13 @@ internal fun StockForm(
     var quantityError by remember { mutableStateOf(false) }
     var thresholdError by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // Hasta que contesta no se cambia nada ni se sale: el motivo se perdería, o lo añadido. Al guardarse, lo cierra quien lo abrió.
+    val sending = remember { Sending() }
 
     // Al cambiar algo, el motivo ya no habla de lo que hay escrito
-    LaunchedEffect(name, quantity, unit, expiresAt, lowStockThreshold, note) { problem = null }
+    LaunchedEffect(name, quantity, unit, expiresAt, lowStockThreshold, note) { problem = null; sending.forget() }
 
-    LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, onLeave = onCancel)
+    LeaveFormOnBack(typed = { listOf(name, quantity, unit, expiresAt, lowStockThreshold, note) }, busy = sending.inProgress, onLeave = onCancel)
 
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial?.expiresAt?.take(10)?.let {
@@ -344,31 +346,31 @@ internal fun StockForm(
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initial == null) "Nuevo producto" else "Editar producto", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(colors = paperFields(), value = name, onValueChange = { name = it; nameError = false },
+        OutlinedTextField(colors = paperFields(), value = name, onValueChange = { name = it; nameError = false }, enabled = !sending.inProgress,
             label = { Text("Nombre *") }, isError = nameError, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedTextField(colors = paperFields(), value = quantity, onValueChange = { quantity = it; quantityError = false },
+            OutlinedTextField(colors = paperFields(), value = quantity, onValueChange = { quantity = it; quantityError = false }, enabled = !sending.inProgress,
                 label = { Text("Cantidad") }, isError = quantityError, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(colors = paperFields(), value = unit, onValueChange = { unit = it },
+            OutlinedTextField(colors = paperFields(), value = unit, onValueChange = { unit = it }, enabled = !sending.inProgress,
                 label = { Text("Unidad") }, singleLine = true, modifier = Modifier.weight(1f))
         }
         OutlinedTextField(
             colors = paperFields(),
             value = if (expiresAt.isEmpty()) "" else "Caduca: $expiresAt",
-            onValueChange = {}, label = { Text("Fecha de caducidad") }, readOnly = true,
-            trailingIcon = { TextButton(onClick = { showDatePicker = true }) { Text("Seleccionar") } },
+            onValueChange = {}, label = { Text("Fecha de caducidad") }, readOnly = true, enabled = !sending.inProgress,
+            trailingIcon = { TextButton(onClick = { showDatePicker = true }, enabled = !sending.inProgress) { Text("Seleccionar") } },
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
             Text(if (showAdvanced) "Menos opciones" else "Más opciones")
         }
         if (showAdvanced) {
-            OutlinedTextField(colors = paperFields(), value = lowStockThreshold, onValueChange = { lowStockThreshold = it; thresholdError = false },
+            OutlinedTextField(colors = paperFields(), value = lowStockThreshold, onValueChange = { lowStockThreshold = it; thresholdError = false }, enabled = !sending.inProgress,
                 label = { Text("Avisar cuando queden") }, isError = thresholdError, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(colors = paperFields(), value = note, onValueChange = { note = it },
+            OutlinedTextField(colors = paperFields(), value = note, onValueChange = { note = it }, enabled = !sending.inProgress,
                 label = { Text("Notas") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         }
-        FormProblem(problem)
+        FormProblem(problem ?: sending.problem, sending.inProgress, sending.doing)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Button(onClick = {
                 nameError = name.isBlank()
@@ -381,10 +383,12 @@ internal fun StockForm(
                     INVALID_STOCK_THRESHOLD.takeIf { thresholdError }
                 ).joinToString("\n").ifEmpty { null }
                 if (problem != null) return@Button
-                onSave(name.trim(), parseQuantity(quantity), unit.trim().ifBlank { null },
-                    parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null }) { problem = it }
-            }) { Text(if (initial == null) "Guardar" else "Guardar cambios") }
-            OutlinedButton(onClick = onCancel) { Text("Cancelar") }
+                sending.send(onDone = {}, doing = SAVING) { _, onError ->
+                    onSave(name.trim(), parseQuantity(quantity), unit.trim().ifBlank { null },
+                        parseQuantity(lowStockThreshold), expiresAt.ifBlank { null }, note.trim().ifBlank { null }, onError)
+                }
+            }, enabled = !sending.inProgress) { Text(if (initial == null) "Guardar" else "Guardar cambios") }
+            OutlinedButton(onClick = onCancel, enabled = !sending.inProgress) { Text("Cancelar") }
         }
     }
 }

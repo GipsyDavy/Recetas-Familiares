@@ -866,21 +866,28 @@ internal fun ShoppingListScreen(
             renaming = null
         }
     }
-    confirmDelete?.let { list -> OnlyIfUnchanged(list.seen(), lists.find { it.id == list.id }?.seen(), onChanged = { confirmDelete = null }) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("¿Borrar «${list.name}»?") },
-            text = { Text("Se borra la lista con todos sus productos.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.deleteShoppingList(list)
-                    confirmDelete = null
-                }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
-        )
-    } }
+    confirmDelete?.let { list ->
+        // Se borran también sus productos: sin haberlos leído no se pregunta, y si cambian se vuelve a preguntar
+        val products by remember(list.id) { viewModel.itemsFor(list.id) }.collectAsState(initial = null as List<ShoppingListItemEntity>?)
+        val now = products?.map { it.seen() } ?: return@let
+        val asked = remember(list) { now }
+        val current = lists.find { it.id == list.id }
+        OnlyIfUnchanged(list.seen() to asked, current?.let { it.seen() to now }, onChanged = { confirmDelete = null; viewModel.teller()(CHANGED_MEANWHILE) }) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = null },
+                title = { Text("¿Borrar «${list.name}»?") },
+                text = { Text("Se borra la lista con todos sus productos.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.deleteShoppingList(list)
+                        confirmDelete = null
+                    }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
+            )
+        }
+    }
 }
 
 @Composable

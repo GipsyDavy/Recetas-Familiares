@@ -103,6 +103,8 @@ internal fun RecipeList(
         (recipes + allRecipes).find { it.id == openRecipeId }?.let { selectedRecipe = it; onRecipeOpened() }
     }
 
+    fun current(opened: RecipeEntity) = allRecipes.find { it.id == opened.id } ?: opened // como está ahora, no como se abrió
+
     val preparation = remember(selectedRecipe?.id) { selectedRecipe?.let(::Preparation) }
     DisposableEffect(preparation) {
         val tell = viewModel.teller()
@@ -137,7 +139,7 @@ internal fun RecipeList(
                 )
             }
             cookingMode && selectedRecipe != null && preparation != null -> CookingScreen(
-                recipe = selectedRecipe!!, viewModel = viewModel, preparation = preparation,
+                recipe = current(selectedRecipe!!), viewModel = viewModel, preparation = preparation,
                 onExit = { cookingMode = false }
             )
             // Con la familia como clave, lo de la anterior no se despide con la animación
@@ -162,9 +164,8 @@ internal fun RecipeList(
                             cardModifier = { id -> bounds(id)() }
                         )
                     } else {
-                        val current = allRecipes.find { it.id == currentRecipe.id } ?: currentRecipe // como está ahora, no como se abrió
                         RecipeDetail(
-                            recipe = current,
+                            recipe = current(currentRecipe),
                             viewModel = viewModel,
                             // Al pasar de una receta a otra, las barras son solo de la que llega
                             covered = covered || (selectedRecipe != null && selectedRecipe != currentRecipe),
@@ -174,9 +175,9 @@ internal fun RecipeList(
                             onBack = { selectedRecipe = null },
                             onEdit = { ings, stps ->
                                 editingIngredients = ings; editingSteps = stps
-                                editingRecipe = current
+                                editingRecipe = current(currentRecipe)
                             },
-                            onDelete = { viewModel.deleteRecipe(current); selectedRecipe = null },
+                            onDelete = { viewModel.deleteRecipe(current(currentRecipe)); selectedRecipe = null },
                             onCookingMode = { cookingMode = true }
                         )
                     }

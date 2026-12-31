@@ -206,9 +206,11 @@ class DetailsAndDialogsTest {
         ask()
         now.value = listOf(synced)
         compose.onNodeWithText(question).assertExists()
+        assertEquals(emptyList<String>(), told)
         now.value = listOf(changed)
         compose.onNodeWithText(question).assertDoesNotExist()
         deleted(0)
+        assertEquals(listOf(CHANGED_MEANWHILE), told) // lo cambiado puede no estar a la vista (H309)
 
         ask()
         compose.onNode(hasText(confirm) and hasClickAction() and hasConfirm(question)).performClick()
@@ -223,7 +225,7 @@ class DetailsAndDialogsTest {
         compose.setContent { StockList(now.collectAsState().value, Modifier, viewModel) }
         compose.onNodeWithText("Arroz").performClick()
         asksAgainIfChanged("¿Quitar de la despensa?", now, rice.copy(updatedAt = "2026-01-15T00:00:00Z", syncVersion = 2L), milk,
-            { verify(exactly = it) { viewModel.deleteStockItem(milk) } }) {
+            { verify(exactly = it) { viewModel.deleteStockItem(any()) }; verify(exactly = it) { viewModel.deleteStockItem(milk) } }) {
             compose.onNodeWithText("Eliminar").performClick()
         }
     }
@@ -247,7 +249,7 @@ class DetailsAndDialogsTest {
         val other = note.copy(body = "Menos canela", syncVersion = 3L)
         compose.setContent { NotesScreen(now.collectAsState().value, Modifier, viewModel) }
         compose.onNodeWithText("Secreto").performClick()
-        asksAgainIfChanged("¿Eliminar nota?", now, note.copy(syncVersion = 2L), other, { verify(exactly = it) { viewModel.deleteNote(other) } }) {
+        asksAgainIfChanged("¿Eliminar nota?", now, note.copy(syncVersion = 2L), other, { verify(exactly = it) { viewModel.deleteNote(any()) }; verify(exactly = it) { viewModel.deleteNote(other) } }) {
             compose.onNodeWithText("Eliminar").performClick()
         }
     }
@@ -274,6 +276,8 @@ class DetailsAndDialogsTest {
         every { viewModel.recipes } returns now
         every { viewModel.stepsFor(any()) } returns steps
         every { viewModel.ingredientsFor(any()) } returns ingredients
+        val photos = MutableStateFlow(emptyList<RecipePhotoEntity>())
+        every { viewModel.photosFor(any()) } returns photos
         compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
         val ask: () -> Unit = {
             compose.onNodeWithContentDescription("Más opciones").performClick()
@@ -288,18 +292,22 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
         ask()
         compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        photos.value = listOf(photo) // se descargan al abrirla: no la ha cambiado nadie
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
         steps.value = steps.value.map { it.copy(instruction = "Cocer y reposar") }
         compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+        told.clear()
 
         val other = lentils.copy(title = "Lentejas con chorizo", syncVersion = 3L)
         asksAgainIfChanged("¿Eliminar receta?", now, lentils.copy(syncVersion = 2L, createdByUserId = "yo", createdByDisplayName = "Yo"), other,
-            { verify(exactly = it) { viewModel.deleteRecipe(other) } }, ask = ask)
+            { verify(exactly = it) { viewModel.deleteRecipe(any()) }; verify(exactly = it) { viewModel.deleteRecipe(other) } }, ask = ask)
     }
 
     @Test
     fun siCambiaLaListaDeLaCompraLaPreguntaDeBorrarSeCierra() {
         val now = MutableStateFlow(listOf(list("l1", "fam-1", "Compra")))
         val party = now.value.single().copy(name = "Fiesta", syncVersion = 3L)
+        every { viewModel.itemsFor(any()) } returns flowOf(emptyList())
         compose.setContent { ShoppingListScreen(now.collectAsState().value, Modifier, viewModel, SnackbarHostState()) }
         var name = "Compra"
         val ask: () -> Unit = {
@@ -312,10 +320,103 @@ class DetailsAndDialogsTest {
         now.value = listOf(party)
         compose.onNodeWithText("¿Borrar «Compra»?").assertDoesNotExist()
         compose.onNodeWithText("¿Borrar «Fiesta»?").assertDoesNotExist()
+        assertEquals(listOf(CHANGED_MEANWHILE), told)
         name = "Fiesta"
         ask()
         compose.onNode(hasText("Borrar") and hasClickAction() and hasConfirm("¿Borrar «Fiesta»?")).performClick()
         verify(exactly = 1) { viewModel.deleteShoppingList(party) }
+    }
+
+    /** R392: la lista se borra con sus productos, y cambiarlos no cambia la lista. */
+    @Test
+    fun siCambianLosProductosDeLaListaLaPreguntaDeBorrarSeCierra() {
+        val bread = ShoppingListItemEntity("i1", "l1", 0, "Pan", 1.0, "ud", false, null, T0, T0, 1L, false)
+        val milk = bread.copy(id = "i2", position = 1, name = "Leche")
+        val items = MutableSharedFlow<List<ShoppingListItemEntity>>(replay = 1)
+        val others = MutableStateFlow(emptyList<ShoppingListItemEntity>())
+        every { viewModel.itemsFor("l1") } returns items
+        every { viewModel.itemsFor("l2") } returns others
+        val lists = listOf(list("l1", "fam-1", "Compra"), list("l2", "fam-1", "Fiesta"))
+        compose.setContent { ShoppingListScreen(lists, Modifier, viewModel, SnackbarHostState()) }
+        val asked = "¿Borrar «Compra»?"
+        val ask = {
+            compose.onNodeWithContentDescription("Opciones de Compra").performClick()
+            compose.onNodeWithText("Borrar").performClick()
+        }
+        fun arrive(rows: List<ShoppingListItemEntity>) { items.tryEmit(rows); compose.waitForIdle() }
+
+        ask()
+        compose.onNodeWithText(asked).assertDoesNotExist() // aún no se sabe qué lleva
+        arrive(listOf(bread))
+        compose.onNodeWithText(asked).assertExists()
+
+        // Otro añadido, una cantidad, uno marcado, el orden y uno quitado
+        val same = bread.copy(id = "s1", updatedAt = "2026-12-21T10:00:00Z", syncVersion = 2L)
+        for (now in listOf(listOf(same, milk), listOf(same, milk.copy(quantity = 2.0)), listOf(same.copy(checked = true), milk), listOf(milk, same.copy(checked = true)), listOf(milk), emptyList())) {
+            told.clear()
+            arrive(now)
+            compose.onNodeWithText(asked).assertDoesNotExist()
+            assertEquals(listOf(CHANGED_MEANWHILE), told)
+            ask()
+            compose.onNodeWithText(asked).assertExists()
+        }
+
+        // Los mismos, confirmados por el servidor, o los de otra lista: la pregunta sigue
+        arrive(listOf(bread))
+        ask()
+        compose.onNodeWithText(asked).assertExists() // que haya preguntado por los de antes
+        told.clear()
+        arrive(listOf(same))
+        others.value = listOf(milk.copy(shoppingListId = "l2"))
+        compose.onNodeWithText(asked).assertExists()
+        assertEquals(emptyList<String>(), told)
+        verify(exactly = 0) { viewModel.deleteShoppingList(any()) }
+
+        compose.onNode(hasText("Borrar") and hasClickAction() and hasConfirm(asked)).performClick()
+        compose.onNodeWithText(asked).assertDoesNotExist()
+        verify(exactly = 1) { viewModel.deleteShoppingList(lists[0]) }
+    }
+
+    /** H309: y la valoración, que se pregunta desde la receta abierta. */
+    @Test
+    fun siCambiaMiValoracionSeDicePorQueSeHaCerradoLaPregunta() {
+        val ratings = MutableStateFlow(listOf(myRating))
+        every { viewModel.recipeRatings } returns ratings
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText("Tu valoración:"))
+        val ask: () -> Unit = { compose.onNodeWithText("Eliminar").performSemanticsAction(SemanticsActions.OnClick) }
+        ask()
+        ratings.value = listOf(myRating.copy(stars = 1))
+        compose.onNodeWithText("¿Eliminar tu valoración?").assertDoesNotExist()
+        assertEquals(listOf(CHANGED_MEANWHILE), told)
+
+        // Si ya no está, no hay nada que revisar
+        ask()
+        ratings.value = emptyList()
+        compose.onNodeWithText("¿Eliminar tu valoración?").assertDoesNotExist()
+        ratings.value = listOf(myRating.copy(stars = 1))
+        compose.onNodeWithText("¿Eliminar tu valoración?").assertDoesNotExist()
+        assertEquals(listOf(CHANGED_MEANWHILE), told)
+    }
+
+    /** R394: al cocinar volvía el título de cuando se abrió. */
+    @Test
+    fun alCocinarElTituloEsElDeAhora() {
+        val recipes = MutableStateFlow(listOf(lentils))
+        every { viewModel.recipes } returns recipes
+        every { viewModel.stepsFor(any()) } returns flowOf(listOf(RecipeStepEntity("p1", "r1", 1, "Cocer", null, T0, T0, 1L, false)))
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        compose.onNodeWithText("Lentejas").assertExists()
+        recipes.value = listOf(lentils.copy(title = "Potaje"))
+        compose.onNodeWithText("Potaje").assertExists()
+
+        compose.onNodeWithContentDescription("Cocinar").performClick()
+        compose.onNodeWithContentDescription("Salir del modo cocina").assertExists()
+        compose.onNodeWithText("Potaje").assertExists()
+        compose.onNodeWithText("Lentejas").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Salir del modo cocina").performClick()
+        compose.onNodeWithText("Potaje").assertExists()
     }
 
     /** Lo abierto se ve, y se edita, como está ahora: antes salía como estaba al abrirlo. */
@@ -348,8 +449,10 @@ class DetailsAndDialogsTest {
         compose.onNode(hasSetTextAction() and hasText("Truco")).assertExists()
 
         tab = "recetas"
+        compose.onNodeWithText("Lentejas").assertExists()
         recipes.value = listOf(lentils.copy(title = "Potaje"))
-        compose.onNodeWithText("Lentejas de la abuela").assertDoesNotExist()
+        compose.onNodeWithText("Lentejas").assertDoesNotExist()
+        compose.onNodeWithText("Potaje").assertExists()
         compose.onNodeWithContentDescription("Más opciones").performClick()
         compose.onNodeWithText("Editar").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNode(hasSetTextAction() and hasText("Potaje")).assertExists()

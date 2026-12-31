@@ -848,7 +848,10 @@ class RecetasViewModelTest {
         val viewModel = buildViewModel()
         var closed = 0
 
-        repeat(2) { viewModel.createStockItem("Sal", null, null, null, null, null, null, noProblem) { closed++ } }
+        viewModel.createStockItem("Sal", null, null, null, null, null, null, noProblem) { closed++ }
+        val refused = mutableListOf<String>()
+        viewModel.createStockItem("Sal", null, null, null, null, null, null, { refused += it }) { throw AssertionError("se cerró") }
+        assertEquals("se contesta: si no, su formulario no dejaría salir", listOf("No se ha podido guardar. Prueba de nuevo."), refused)
         advanceUntilIdle()
         written.complete(null)
         advanceUntilIdle()

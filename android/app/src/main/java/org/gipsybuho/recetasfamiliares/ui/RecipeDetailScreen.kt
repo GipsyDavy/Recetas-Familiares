@@ -192,8 +192,7 @@ internal fun RecipeDetail(
     val canShop by viewModel.isAdmin.collectAsState()
     val home = household?.takeIf { it.familyId == recipe.familyId } // de otra familia es como sin leer
     var showMenu by remember { mutableStateOf(false) }
-    // Se pregunta por lo que se ve: si entretanto la cambia otra persona, hay que volver a preguntar
-    var confirmingDelete by remember(recipe.seen(), ingredients.map { it.seen() }, steps.map { it.seen() }) { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val paper = colors.surfaceContainerLow
@@ -300,7 +299,8 @@ internal fun RecipeDetail(
                         onSubmit = { stars, comment, existingId, onDone, onError ->
                             viewModel.submitRating(recipe.id, stars, comment, existingId, onDone, onError)
                         },
-                        onDelete = { ratingId, onDone, onError -> viewModel.deleteRating(recipe.id, ratingId, onDone, onError) }
+                        onDelete = { ratingId, onDone, onError -> viewModel.deleteRating(recipe.id, ratingId, onDone, onError) },
+                        onChanged = { viewModel.teller()(CHANGED_MEANWHILE) }
                     )
                 }
             }
@@ -324,12 +324,17 @@ internal fun RecipeDetail(
         }
     }
     if (confirmingDelete) {
-        ConfirmDelete(
-            title = "¿Eliminar receta?",
-            text = "«${recipe.title}» se eliminará para toda la familia.",
-            onDismiss = { confirmingDelete = false },
-            onConfirm = { confirmingDelete = false; onDelete() }
-        )
+        // Las fotos no cuentan: se descargan al abrir la receta, y que lleguen no es que alguien la haya cambiado
+        val now = Triple(recipe.seen(), ingredients.map { it.seen() }, steps.map { it.seen() })
+        val asked = remember { now }
+        OnlyIfUnchanged(asked, now, onChanged = { confirmingDelete = false; viewModel.teller()(CHANGED_MEANWHILE) }) {
+            ConfirmDelete(
+                title = "¿Eliminar receta?",
+                text = "«${recipe.title}» se eliminará para toda la familia.",
+                onDismiss = { confirmingDelete = false },
+                onConfirm = { confirmingDelete = false; onDelete() }
+            )
+        }
     }
     if (showMenu) {
         RecipeMenu(

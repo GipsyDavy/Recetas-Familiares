@@ -284,6 +284,8 @@ class ChatSheetScreenTest {
         lines = listOf(line("1", "ana", "Hola a todos"))
         compose.onNodeWithText("Se borra.").assertDoesNotExist()
         assertEquals(emptyList<String>(), done)
+        lines = lines + line("2", "ana", "Otro") // que llegue otro no se lleva el aviso
+        compose.onNodeWithText(CHANGED_MEANWHILE).assertExists()
     }
 
     @Test
