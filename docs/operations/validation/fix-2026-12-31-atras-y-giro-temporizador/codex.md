@@ -1,310 +1,394 @@
-Commit: ab38c0449fdf3e3eaded277a8fe768f5bdbb31ec
-Evidencia-SHA256: fdde63209ed2411d648cccef812c5e6a51f6b909d7aee330d283036e40e88823
+Commit: fbc87cd737ecc1b19e20dc36abc64aec91fd3f4b
+Evidencia-SHA256: 7ffe2e62dd2d1da8ed5f96c55ad1e359138ce9a37e345fc152b48cb3b33ab5f4
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `fix-2026-12-31-atras-y-giro-temporizador`. Ronda 1 de 3.
+**Tarea** `fix-2026-12-31-atras-y-giro-temporizador`. Ronda 2 de 3.
 
-**Impiden aprobar R362 y R363.** Las secuencias concretas de R360 y R361 están corregidas. Quedan dos regresiones funcionales en el modo cocina y dos reservas aplazables.
+**Impiden aprobar R366 y R367.** Los escenarios concretos de R362 a R365 están corregidos. He encontrado otras dos secuencias en las que la cuenta pasa a un paso que nadie ha iniciado. R368 es una reserva aplazable.
 
 ## 1. Hallazgos
 
-### R362 — Alta — Un paso con texto repetido puede arrancar sin haber sido iniciado
+### R366 — Alta — Dos instrucciones repetidas que cambian de duración pueden intercambiar el temporizador
 
-**Impide aprobar. Regresión respecto a la base.**
+**Impide aprobar. Regresión introducida en la corrección de esta ronda.**
 
 Archivos afectados
 
-- `ui/CookingScreen.kt:257-281`
-- `ui/CookingStepsTest.kt:18-22,143-151`
-- `CONTINUAR.md:7603`
+- `ui/CookingScreen.kt:257-269,273-282`
+- `ui/CookingStepsTest.kt:147-190`
 
-La identificación del paso da prioridad al texto que ocupa el índice anterior, incluso cuando existen varias instrucciones iguales y los identificadores permiten distinguirlas.
+Cuando se renuevan todos los identificadores, `placeOf()` considera suficiente que se conserve el número de coincidencias exactas de texto y minutos del paso actual. Sin embargo, esa coincidencia puede pertenecer ahora a otro paso.
 
-**Escenario concreto**
+#### Escenario concreto
 
-Una receta tiene estos tres pasos. Las letras representan sus identificadores.
+Una receta tiene dos reposos separados por un amasado. Se inicia el primero y transcurren diez segundos.
 
-| Posición | Antes | Después de reordenar |
+Otra persona edita las dos duraciones en el escritorio, sin mover ningún paso.
+
+| Posición | Antes | Después |
 |---|---|---|
-| 1 | A · Reposar · 5 min | B · Reposar · 30 min |
-| 2 | C · Amasar | C · Amasar |
-| 3 | B · Reposar · 30 min | A · Reposar · 5 min |
+| 1 | Reposar · 5 min, en marcha | Reposar · 8 min |
+| 2 | Amasar | Amasar |
+| 3 | Reposar · 30 min | Reposar · 5 min |
 
-1. Se inicia A y transcurren diez segundos. Quedan `04:50`.
-2. Otra persona intercambia los dos pasos «Reposar».
-3. `placeOf()` devuelve inmediatamente el índice 0 porque coincide la instrucción.
-4. Los minutos han cambiado y `goesOn` resulta verdadero.
-5. **B empieza una cuenta de treinta minutos sin que nadie lo haya iniciado.** Se pierde la cuenta de A.
+Los identificadores se renuevan al guardar.
 
-También ocurre al eliminar A y recibir `[C, B]`. En ese caso, `moved.singleOrNull()` identifica B como la única coincidencia restante y transmite la marcha.
+1. `before.twins()` devuelve `[0]`.
+2. `after.twins()` devuelve `[2]`.
+3. Ambos conjuntos tienen tamaño uno.
+4. La línea 280 devuelve el índice 2.
+5. La línea 266 conserva directamente el temporizador porque los minutos coinciden.
 
-La simulación independiente de las condiciones del código produce estos resultados.
+**Resultado: el segundo reposo recibe la cuenta de `04:50` del primero y continúa en marcha.** El primero, al que le han asignado ocho minutos, queda abandonado.
 
-| Secuencia | Base `6a3c020` | Commit revisado |
+También se traslada la cuenta si estaba en pausa. En ese caso, el segundo reposo hereda `04:50` y ofrece continuar una cuenta que no le corresponde.
+
+La siguiente sincronización puede agravar el problema. Si ahora se conserva el identificador del segundo reposo y se cambia su duración a doce minutos, este empieza a contar `12:00` automáticamente.
+
+#### Comparación entre versiones
+
+| Versión | Resultado ante el primer cambio |
+|---|---|
+| Base `6a3c020` | Primer reposo parado en `08:00` |
+| Ronda 1 `ab38c04` | Primer reposo en marcha en `08:00` |
+| Ronda 2 `fbc87cd` | **Segundo reposo en marcha en `04:50`** |
+
+El escenario es viable con el formulario existente de escritorio, que permite modificar las duraciones de las filas individualmente (`RecipeFormDialog.java:128-134,294-299,388-394`). `RecipeContentService.java:88-104,195-209` sustituye todas las entidades.
+
+No hace falta insertar, eliminar ni reordenar ningún paso. Tampoco se trata del límite declarado de dos pasos idénticos. Las duraciones distinguen los dos reposos tanto antes como después.
+
+#### Propuesta mínima
+
+Cuando todos los identificadores sean nuevos y una instrucción esté repetida, comprobar también si se conserva el conjunto de duraciones de **todas** sus apariciones, incluidas las repeticiones.
+
+Si ha cambiado, la coincidencia exacta individual puede ser accidental. Ante esa ambigüedad, dejar la cuenta parada.
+
+Esta comprobación permite conservar el comportamiento actual en una reordenación pura de `Reposar 5` y `Reposar 30`.
+
+Añadir pruebas para el escenario descrito, con temporizador en marcha, en pausa y con una segunda sincronización sobre el paso que habría heredado la cuenta.
+
+---
+
+### R367 — Alta — Sin ningún vecino reconocible, una lista parcial de un solo paso puede apropiarse de la cuenta
+
+**Impide aprobar. Introducido en el rango completo y presente desde `ab38c04`.**
+
+Archivos afectados
+
+- `ui/CookingScreen.kt:257-269,284-287`
+- `ui/CookingStepsTest.kt:265-277`
+- `ui/BackAndRotationTest.kt:351-368`
+
+La búsqueda por vecinos acepta una coincidencia incluso cuando no ha encontrado ningún vecino de la lista anterior.
+
+```kotlin
+val from = ... ?: -1
+val to = ... ?: after.size
+return (from + 1 until to).singleOrNull()?.takeIf { ... }
+```
+
+Cuando la lista recibida contiene un único paso nuevo, el intervalo contiene exactamente ese elemento. La ausencia de referencias anteriores acaba interpretándose como una corrección identificable.
+
+#### Escenario concreto
+
+Se está cocinando el segundo paso.
+
+| Posición | Lista inicial |
+|---|---|
+| 1 | Pelar |
+| 2 | Batir · 5 min, en marcha, quedan `04:50` |
+
+Se reciben sucesivamente estas listas. Las letras representan identificadores nuevos.
+
+| Emisión | Pasos recibidos | Resultado de `CookingSteps` |
 |---|---|---|
-| Intercambiar A y B | B parado en `30:00` | B en marcha en `30:00` |
-| Eliminar A | C sin temporizador | B en marcha en `30:00` |
-| Insertar otro «Reposar» de 8 minutos delante de A, estando A en pausa | Nuevo paso parado | Nuevo paso parado, se pierde la cuenta pausada de A |
+| Inicial | Pelar, Batir 5 | Batir en marcha, `04:50` |
+| Primera | X · Lavar 5 | **Lavar en marcha, `04:50`** |
+| Segunda | X · Lavar 5, Y · Pelar, Z · Batir 5 | **Lavar sigue en marcha** |
 
-**Los identificadores sí aportan información en una vía de sincronización existente.**
+En la primera emisión no coincide ningún identificador, ningún texto ni ningún vecino.
 
-He comprobado las dependencias directas para determinar si el escenario es alcanzable.
+- `from = -1`.
+- `to = 1`.
+- El intervalo contiene únicamente el índice 0.
+- «Lavar» no estaba antes.
+- Coinciden los cinco minutos.
 
-- `RecipeFormScreen.kt:90-93,118-121,329` conserva la entidad original al editar y reordenar pasos.
-- `Repositories.kt:353-387,698-715` conserva los identificadores de las filas existentes.
-- `Repositories.kt:1266-1269` envía esos identificadores.
-- `SyncService.java:488-530,636-646` actualiza la entidad existente y devuelve su identificador.
-- `Repositories.kt:1944-1948` conserva el identificador recibido.
+La línea 266 conserva la cuenta.
 
-La sustitución completa mediante `RecipeContentService.java:88-99,195-209` sí genera entidades nuevas. Ambas vías existen.
+En la segunda emisión, X ya figura entre los identificadores conocidos. La línea 275 consolida la asociación equivocada aunque vuelva a estar disponible «Batir».
 
-Por tanto, la afirmación de que el servidor siempre regenera todos los identificadores es demasiado amplia. El fallo descrito puede corregirse en Android sin modificar el servidor ni el contrato.
+**Si se recibe directamente la lista completa, el mismo algoritmo sigue correctamente a «Batir» en el índice 2.**
 
-**Propuesta mínima**
+La diferencia depende de las emisiones intermedias.
 
-1. Buscar primero el identificador del paso actual cuando siga presente.
-2. Si el identificador ha desaparecido, evitar atribuir su marcha a otro identificador que ya pertenecía a un paso distinto.
-3. Mantener la heurística textual para las sustituciones completas con identificadores regenerados. Ante coincidencias ambiguas, dejar el temporizador parado.
-4. Añadir pruebas de intercambio, eliminación e inserción con instrucciones repetidas, identificadores conservados y temporizador tanto en marcha como en pausa.
+#### Alcanzabilidad
 
-`CookingStepsTest` regenera todos los identificadores en cada llamada a `receive()`. Su prueba de duplicados cubre dos coincidencias desplazadas, pero omite la coincidencia en el índice original y la desaparición de uno de dos pasos previamente iguales.
+He comprobado las dependencias directas de la sincronización.
 
-### R363 — Alta — Los deslizamientos consecutivos pueden utilizar un índice antiguo
+- `SyncService.java:163-165,217-260` pagina los pasos según su fecha de actualización.
+- `Repositories.kt:893-919,940-945,975-981` aplica cada página en una transacción independiente.
+- `Daos.kt:101-107` observa las filas activas de la receta, ordenadas por posición.
+- `RecetasViewModel.kt:844-847` entrega ese flujo a la pantalla.
 
-**Impide aprobar. Regresión introducida en `ab38c044`.**
+No existe en `CookingSteps` una indicación de que la lista recibida sea definitiva.
+
+No he reproducido una distribución concreta de páginas contra el servidor. Sí he comprobado que esas emisiones producen la transferencia y que la arquitectura permite observar estados intermedios.
+
+Hay, además, una vía que no necesita paginación. En Android se pueden eliminar todas las filas anteriores y añadir una nueva. El formulario permite añadir, eliminar y omitir instrucciones en blanco (`RecipeFormScreen.kt:246,290-291,315,329`). `Repositories.kt:353-387,698-715` asigna identificadores nuevos a las filas añadidas y marca las retiradas.
+
+También se reproduce con esta secuencia de guardados independientes.
+
+```text
+[Pelar, Batir 5] → [] → [Lavar 5]
+```
+
+La lista vacía se ignora correctamente para R364, pero después «Lavar» recibe la cuenta de «Batir».
+
+Por tanto, el límite de sustitución completa tampoco es exclusivo del escritorio.
+
+#### Diferencia respecto al límite declarado
+
+El paso original estaba en la segunda posición. El nuevo está en la primera, tiene otro texto y no conserva ninguno de los vecinos anteriores.
+
+No se cumple siquiera la condición de un reemplazo en su mismo sitio.
+
+La afirmación del encargo de que una actualización partida puede perder la cuenta, pero nunca trasladarla, queda contradicha por esta secuencia.
+
+#### Propuesta mínima
+
+No aceptar la identificación por vecinos cuando la lista anterior contenía varios pasos y no se ha reconocido ninguno de los vecinos que delimitaban al actual.
+
+Por ejemplo, incorporar una condición equivalente a esta antes de aceptar el intervalo.
+
+```kotlin
+if (before.size > 1 && from == -1 && to == after.size) return null
+```
+
+La propuesta evita el caso demostrado y conserva la corrección de texto de una receta de un único paso, cuyo límite de identificación ya está declarado.
+
+Añadir pruebas para las dos emisiones parciales, para el guardado con lista vacía intermedia y para la entrega directa de la lista completa. Comprobar expresamente que «Lavar» no recibe la cuenta ni en marcha ni en pausa.
+
+---
+
+### R368 — Media — Una pulsación durante una sincronización puede reiniciar el temporizador del mismo paso
+
+**Aplazable. Riesgo introducido por la separación entre el estado de `CookingSteps` y los valores capturados por la composición.**
 
 Archivo afectado
 
-- `ui/CookingScreen.kt:129-132,145-151,183-191`
+- `ui/CookingScreen.kt:129-135,145-152,176-178,252-255`
 
-Antes, `index` era una propiedad delegada sobre `mutableIntStateOf`. El detector de gestos podía consultar el valor vigente.
+Los gestos ya calculan el desplazamiento mediante `cooking.index`. Sin embargo, `go()` sigue validando el destino contra `index` y `steps` obtenidos durante la composición anterior, y los botones también calculan su destino con esos valores.
 
-Ahora se obtiene una copia del entero durante la composición:
+`CookingSteps.go()` sustituye incondicionalmente el temporizador, incluso si el destino coincide con el índice actual del objeto.
 
-```kotlin
-val index = cooking.index
-```
+#### Escenario concreto
 
-El detector sigue instalado mediante `pointerInput(Unit)` y calcula el destino con ese entero capturado.
+1. La pantalla muestra `[Batir 5, Hornear 8]`. Se está batiendo y quedan `04:50`.
+2. El flujo entrega `[Hornear 8, Batir 5]`. `CookingSteps.update()` mueve correctamente el índice a 1 y conserva la cuenta.
+3. Antes de que la recomposición sustituya el controlador anterior, llega una pulsación de «Siguiente».
+4. El controlador anterior calcula `go(1)` y lo admite porque su copia de `index` todavía vale 0.
+5. `CookingSteps.go(1)` vuelve a seleccionar «Batir» y crea un temporizador parado de `05:00`.
 
-```kotlin
-if (drag < -SwipeThreshold.toPx() / 2) goTo(index + 1)
-else if (drag > SwipeThreshold.toPx() / 2) goTo(index - 1)
-```
+La pérdida de la cuenta se deduce de los valores de ambas funciones. La existencia de esa ventana temporal es relevante porque la actualización del objeto y la sustitución de los controladores de la interfaz son operaciones distintas.
 
-`rememberUpdatedState(::go)` mantiene actualizada la función receptora. El argumento se calcula antes de invocarla, utilizando el índice capturado por el detector.
+**No he reproducido la intercalación de eventos en Compose.** Por esa razón la clasifico como reserva y no la utilizo para impedir la aprobación.
 
-El comportamiento de las claves y los valores capturados está documentado en el [código oficial de AndroidX Compose](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/SuspendingPointerInputFilter.kt).
+#### Propuesta mínima
 
-**Escenario concreto**
-
-Con tres pasos y el detector iniciado en el primero:
-
-1. Deslizar hacia la izquierda solicita el índice 1. Se muestra el segundo paso.
-2. Deslizar nuevamente hacia la izquierda puede volver a solicitar el índice 1.
-3. `go()` descarta la petición porque ya está en ese índice.
-4. Deslizar hacia la derecha puede solicitar `-1`, que también se descarta.
-
-Una reordenación recibida durante la sesión puede producir igualmente destinos incorrectos y provocar que `cooking.go()` sustituya el temporizador del paso que se estaba cocinando.
-
-**Propuesta mínima**
-
-Leer `cooking.index` dentro de `onDragEnd`, o utilizar una clave de `pointerInput` que reinicie el detector cuando cambie el índice.
-
-Añadir una prueba de pantalla con tres pasos y gestos consecutivos que recorra `1 → 2 → 3 → 2 → 1`, además de un desplazamiento después de una reordenación sincronizada.
-
-La regresión se fundamenta en la inspección del código y el comportamiento documentado de Compose. No he ejecutado el gesto en un dispositivo.
-
-### R364 — Media — Una lista vacía transitoria suspende la cuenta atrás
-
-**Aplazable. Corrección parcial de un problema anterior.**
-
-Archivos afectados
-
-- `ui/CookingScreen.kt:131-135,157-166,257-259`
-- `ui/CookingStepsTest.kt:165-176`
-
-`CookingSteps.update()` conserva el objeto `StepTimer` cuando recibe una lista vacía. Sin embargo, antes de regresar asigna esa lista a `list`.
-
-La pantalla obtiene entonces un paso nulo y también un temporizador nulo:
+Centralizar en `CookingSteps.go()` la validación del índice vigente y evitar que seleccionar el mismo índice sustituya el temporizador.
 
 ```kotlin
-val timer = cooking.timer.takeIf { step != null }
+if (to == index || to !in 0..list.size || list.isEmpty()) return
 ```
 
-Esto cambia la clave de `LaunchedEffect` y cancela la corrutina que descuenta segundos.
+Conviene que los botones también calculen los desplazamientos sobre el estado vigente y que el sonido y la vibración solo se emitan cuando realmente se cambie de paso.
 
-**Escenario concreto**
+Una prueba unitaria de `update()` seguida de `go(cooking.index)` puede proteger la conservación de la cuenta independientemente de la planificación de Compose.
 
-- Quedan `04:50` en un temporizador en marcha.
-- La sincronización entrega una lista vacía que permanece cinco segundos.
-- Vuelve el mismo paso con idéntica duración.
-
-Si Compose ha procesado el estado vacío, durante ese intervalo la cuenta no avanza. El temporizador reaparece aproximadamente en `04:50`, cuando debería quedar aproximadamente `04:45`.
-
-La versión anterior podía perder completamente el temporizador. El cambio actual mejora ese comportamiento, aunque sigue existiendo una interrupción temporal.
-
-**Propuesta mínima**
-
-Separar el temporizador que mantiene la cuenta del que se muestra en pantalla. Añadir una prueba Compose con reloj controlado que mantenga la emisión vacía durante varios segundos y compruebe el tiempo restante tras recuperarse.
-
-La prueba unitaria actual demuestra que se conserva la referencia al objeto. No demuestra que siga descontando segundos.
-
-### R365 — Baja — Una receta terminada puede volver a quedar abierta tras dos sincronizaciones
-
-**Aplazable. Regresión acotada introducida por el nuevo ajuste del índice.**
-
-Archivos afectados
-
-- `ui/CookingScreen.kt:134,257-269`
-- `ui/CookingStepsTest.kt:178-188`
-
-**Escenario concreto**
-
-1. Se termina una receta de dos pasos. El índice vale 2.
-2. Otra persona elimina el segundo paso. El índice se ajusta a 1 y continúa apareciendo «¡Buen provecho!».
-3. Otra sincronización vuelve a entregar dos pasos.
-4. El índice sigue valiendo 1, que vuelve a ser una posición válida. La pantalla abandona el estado de receta terminada y muestra el segundo paso.
-
-El temporizador reaparece parado. No se transmite una marcha indebida.
-
-En la base, para esta secuencia concreta el índice permanecía en 2 y la receta seguía terminada después de recuperar los dos pasos.
-
-**Propuesta mínima**
-
-Si la intención es conservar la finalización, detectar que el índice anterior representaba el final de una lista conocida y trasladarlo al tamaño de la lista nueva. Extender la prueba existente con una segunda actualización que vuelva a aumentar el número de pasos.
-
-## 2. Dictamen sobre los hallazgos anteriores
+## 2. Dictamen de los hallazgos de la ronda 1
 
 | Hallazgo | Dictamen | Fundamentación |
 |---|---|---|
-| R360 | **Cerrado en su escenario original** | Al intercambiar «Batir» y «Hornear», se sigue a «Batir» y se conserva su cuenta. Cambiar después los minutos de «Hornear» no lo pone en marcha. |
-| H290 | **Cerrado en su escenario original** | Al eliminar «Batir», «Hornear» ya figuraba en la lista anterior y queda parado, aunque coincidan los minutos. |
-| R361 | **Cerrado** | El nuevo gesto corto y la mutación `f7` aportan evidencia específica de transferencia de la inercia. |
-| R358 | **Se mantiene corregido** | El diálogo desaparece cuando se confirma el envío y permanece cuando existe otro borrador. |
-| R350 | **Se mantiene corregido** | El segundo y tercer acceso utilizan usuarios distintos y permiten identificar cuál llega a ejecutarse. |
+| R362 · Identificación con textos repetidos | **Cerrado el escenario original** | Cuando existe algún identificador compartido, se sigue al paso por su identificador y se evita transmitir la marcha si desaparece. R366 afecta a otra secuencia con identificadores renovados. |
+| R363 · Deslizamientos consecutivos | **Cerrado** | El detector utiliza el desplazamiento relativo y consulta `cooking.index`. La prueba recorre los pasos en ambos sentidos, reordena y combina botón y gesto. |
+| R364 · Lista vacía transitoria | **Cerrado** | `update()` regresa antes de sustituir la lista. El temporizador continúa siendo la clave del efecto que descuenta segundos. |
+| R365 · Receta terminada | **Cerrado** | La condición de terminada se conserva al menguar y crecer la lista. Retirar el último paso activo deja visible el anterior, parado. |
+| H291 · Gestos | **Cerrado** | Mismo defecto y corrección que R363. |
+| H292 · Precisión documental | **Cerrado en su alcance original** | `CONTINUAR.md:7607` distingue lo probado en emulador de lo corregido posteriormente. |
 
-R362 identifica otra secuencia de transmisión indebida de la marcha. El cierre del ejemplo original de R360 no permite dar por satisfecha todavía la garantía general del temporizador.
+La consecuencia aceptada de R364, mantener los pasos anteriores cuando se eliminan todos, está implementada.
 
-## 3. Revisión del rango completo
+También he comprobado que `RecipeBookScreen.kt:90-97` mantiene `selectedRecipe` y `cookingMode` vinculados a la familia activa, y que `RecetasApp.kt:148-169` abandona la pantalla principal al cerrar sesión.
 
-### «Atrás», formularios y chats
+No he encontrado una regresión demostrable de aislamiento familiar causada por esa conservación.
 
-He revisado los manejadores y sus consumidores en `RecetasApp.kt`, `ConversationsScreen.kt`, `ChatSheet.kt`, `NotesScreens.kt`, `StockScreens.kt`, `RecipeFormScreen.kt` y `SharedComposables.kt`.
+## 3. Evaluación de las pruebas nuevas
 
-- La búsqueda dispone de su propio retorno y limpia la consulta.
-- Desde otros apartados se vuelve a Recetas.
-- Los detalles de nota y producto tienen retorno específico.
-- Los formularios comparan los valores presentes con los iniciales, incluidos ingredientes y pasos.
-- Mientras se guarda una receta, se intercepta «Atrás» y se desactiva «Cancelar».
-- Ambos chats protegen el borrador y la flecha utiliza el mismo mecanismo de retorno.
-- La confirmación de un envío pendiente retira la pregunta cuando ya no queda texto por perder.
-- Se mantienen las claves de familia y conversación relevantes para la separación de los chats.
-
-No he identificado otra regresión demostrable en estos cambios ni una nueva vía de acceso entre familias.
-
-### Giro, configuración y barras
-
-El manifiesto declara los nueve cambios de configuración que comprueba `BackAndRotationTest.kt:463-476`.
-
-`RecipeDetailScreen.kt:142-167,206-210` y `theme/Pizarra.kt:129-145` incorporan la actualización de las barras al cambiar el modo visual y la reevaluación del umbral de desplazamiento cuando cambia la densidad.
-
-Las pruebas de `SystemBarsTest` comprueban el cambio sucesivo de modo y la restauración de la barra superior al abandonar la pantalla.
-
-**Límite de la evidencia.** La comprobación de los indicadores del manifiesto demuestra su declaración. Por sí sola no demuestra la conservación de todos los estados durante una rotación física, con todas las versiones de Android y combinaciones de configuración.
-
-### Cabeceras, listas y cambios descartados
-
-`SharedComposables.kt:133-150` conserva la composición de cabecera y lista al cambiar la altura disponible. La conexión de desplazamiento consume primero el recorrido necesario para apartar la cabecera.
-
-La prueba `FamilyChangeScreenTest.kt:552-593` comprueba:
-
-- Posición inicial de la lista mientras se aparta la cabecera.
-- Transferencia de la inercia mediante el gesto corto de 30 dp en 48 ms.
-- Desplazamiento posterior de la lista.
-- Conservación de la posición al cambiar la altura.
-- Recuperación de la cabecera antes de activar la actualización.
-
-La mutación `f7`, que consume la velocidad disponible en `onPreFling`, hace fallar precisamente esta prueba según los resultados aportados. Considero resuelta R361.
-
-También he inspeccionado las tres hojas de capturas. Respaldan que las listas pueden recuperarse al desplazar la cabecera y que los chats dejan sitio al formulario de nota. Son representaciones de prueba con datos ficticios.
-
-El diálogo de cambios descartados emplea una lista diferida, incluye el título dentro del contenido desplazable y conserva el filtrado por familia. Las pruebas aportan evidencia del recuento y del acceso al último aviso entre mil elementos.
-
-La diferencia de recorrido por inercia registrada en el relevo continúa pendiente de comprobación en emulador. No dispongo de evidencia de una pérdida funcional que la convierta en impedimento para esta revisión.
-
-## 4. Alcance real de las pruebas nuevas
+### Cobertura del temporizador
 
 | Comportamiento | Evaluación |
 |---|---|
-| Reordenar dos instrucciones distintas | Cubierto en lógica y pantalla |
-| Insertar delante del paso actual | Cubierto en lógica |
-| Corregir texto y posteriormente cambiar minutos | Cubierto |
-| Eliminar un paso y dejar otro conocido | Cubierto |
+| Reordenar instrucciones distintas | Cubierto |
+| Insertar delante del paso actual | Cubierto |
+| Seguir un identificador conservado aunque cambie la posición | Cubierto |
+| Eliminar el paso activo entre identificadores conservados | Cubierto |
+| Identificadores nuevos mezclados con anteriores | Cubierto en los escenarios incluidos |
+| Reordenar instrucciones repetidas con distintas duraciones | Cubierto |
+| Temporizador en pausa durante una reordenación | Cubierto |
+| Dos pasos completamente idénticos conservando su orden relativo | Cubierto según el criterio declarado |
+| Corrección de texto seguida de cambio de minutos | Cubierto |
 | Retirar y recuperar el temporizador | Cubierto |
-| Dos coincidencias textuales fuera del índice original | Cubierto |
-| Instrucción repetida en el índice original | **Falta cobertura, R362** |
-| Identificadores conservados durante la sincronización | **Falta cobertura, R362** |
-| Pausa durante una reordenación ambigua | **Falta cobertura** |
-| Deslizamientos consecutivos en cocina | **Falta cobertura, R363** |
-| Tiempo transcurrido durante una lista vacía | **Falta cobertura, R364** |
-| Receta terminada que disminuye y vuelve a crecer | **Falta cobertura, R365** |
-| Transferencia de inercia de cabecera a lista | Cubierto, incluida la mutación `f7` |
+| Diez segundos transcurridos y conservación de la referencia | Cubierto |
+| Gestos consecutivos, reordenación y botón | Cubierto |
+| Lista vacía durante setenta segundos | Cubierto en pantalla |
+| Receta terminada que disminuye y vuelve a crecer | Cubierto |
+| Retirar el último paso activo | Cubierto |
+| Dos instrucciones repetidas cuyas duraciones cambian simultáneamente | **Falta cobertura, R366** |
+| Lista parcial no vacía sin vecinos reconocibles | **Falta cobertura, R367** |
+| Sustituir todas las filas desde Android | **Falta cobertura, R367** |
+| Seleccionar nuevamente el índice vigente tras una actualización | **Falta cobertura, R368** |
 
-Hay además una diferencia entre los datos de las dos suites del temporizador. `BackAndRotationTest.kt:509` construye el identificador a partir de los minutos, por lo que dos pasos de cinco minutos pueden compartir identificador en la prueba. `CookingStepsTest.kt:19-22` genera identificadores distintos, pero siempre nuevos en cada emisión.
+Las dos fábricas de identificadores han quedado corregidas. `CookingStepsTest.kt:18-26` permite distinguir entre identificadores conservados y renovados. `BackAndRotationTest.kt:555-557` genera identificadores distintos para cada entidad creada.
 
-Conviene corregir ambas fábricas al incorporar las pruebas de R362.
+La prueba de los setenta segundos comprueba que se alcanza el intervalo de tres minutos restantes y que continúa apareciendo «Pausa». Es una comprobación válida de que el reloj sigue avanzando durante la ausencia de pasos. No mide la precisión exacta al segundo.
 
-## 5. Límites conocidos y problemas anteriores
+La prueba de gestos de `BackAndRotationTest.kt:370-391` demuestra el recorrido solicitado. Las teclas físicas de volumen comparten la función corregida, aunque esa prueba no inyecta eventos de volumen.
 
-No los contabilizo como regresiones nuevas.
+### Mutaciones
 
-- H288, pérdida de formularios al cambiar de pestaña o abrir la búsqueda.
-- R336, edición de mensajes enviados.
-- Destrucción del proceso en segundo plano.
-- Recreación al cambiar idioma o tamaño de letra.
-- Imposibilidad de distinguir con certeza una corrección de texto de una sustitución completa cuando desaparecen todos los identificadores y coinciden las demás características observables.
+He contrastado los dieciséis cambios deliberados de cocina de `mutaciones/errores.mjs` con `mutaciones/resultados.txt`.
 
-Este último límite es real para las sustituciones completas. No justifica ignorar identificadores que continúan presentes en la sincronización ordinaria.
+Destaco las siguientes comprobaciones.
 
-La afirmación absoluta de `CONTINUAR.md:7603` sobre los pasos que nunca arrancan solos debe ajustarse a las garantías que realmente proporcione la corrección.
+| Mutación | Comportamiento detectado |
+|---|---|
+| `c3` | Atribuir a un paso nuevo la identidad de otro eliminado entre identificadores conocidos |
+| `c5` | Ignorar el identificador |
+| `c6` | Elegir arbitrariamente entre pasos idénticos |
+| `c8` | Reabrir una receta terminada |
+| `c11` | Arrancar el temporizador de otra instrucción repetida |
+| `c13` | Elegir incorrectamente un vecino repetido |
+| `c14` | Dar por terminada una receta al retirar el último paso activo |
+| `c15` | Utilizar el índice antiguo en los gestos |
+| `c16` | Detener la cuenta durante la lista vacía |
+
+Los resultados aportados muestran fallos de pruebas coherentes con esas mutaciones.
+
+Especialmente `c15` y `c16` respaldan las correcciones de R363 y R364. No he ejecutado personalmente la suite contra `ab38c04`, por lo que no certifico esa ejecución retrospectiva.
+
+Las 61 mutaciones detectadas constituyen evidencia favorable sobre los comportamientos elegidos. Ninguna de las dieciséis de cocina reproduce R366 o R367.
+
+## 4. Dictamen del rango completo
+
+He revisado los cambios de producto comprendidos entre `6a3c020` y `fbc87cd`, incluida la tarea sustituida.
+
+### Navegación y formularios
+
+- La jerarquía de «Atrás» contempla búsqueda, pestañas, conversaciones, chats, detalles y formularios.
+- El borrador del chat se protege también desde la flecha de navegación.
+- La llegada de la confirmación de envío mientras está abierta la pregunta de salida cuenta con pruebas tanto para el borrador enviado como para el modificado posteriormente.
+- El formulario de receta intercepta «Atrás» durante el guardado y deshabilita «Cancelar».
+- La comparación de los valores iniciales incluye ingredientes y pasos con su orden.
+
+No he identificado otro impedimento para aprobar en estos cambios.
+
+### Giro, cabeceras y barras del sistema
+
+- El manifiesto declara los nueve cambios de configuración comprobados por la prueba.
+- `RecipeDetailScreen.kt` actualiza el cálculo dependiente de la densidad.
+- Las barras del sistema vuelven a aplicar el estado correspondiente al tema.
+- `HeaderAndList` mantiene la estructura de composición al variar la altura.
+- La prueba de inercia de `FamilyChangeScreenTest.kt` contempla el lanzamiento con la cabecera parcialmente visible.
+
+La prueba del manifiesto verifica las opciones declaradas. Por sí sola no acredita todos los comportamientos de una rotación física, del cambio de configuración del fabricante o de una recreación del proceso.
+
+Mantengo como reserva previa a la publicación la comprobación de la inercia en emulador y dispositivo real.
+
+### Avisos de cambios descartados
+
+El cambio a `LazyColumn` conserva el filtrado por familia y el lote de avisos mostrado. Las pruebas comprueban el recuento, el acceso al último aviso entre mil elementos y la presentación con poca altura y letra grande.
+
+No he encontrado una regresión nueva en este apartado.
+
+### Seguridad y aislamiento
+
+Revisión OWASP acotada a las superficies modificadas.
+
+- [x] Identificación de entradas y límites de confianza afectados.
+- [x] Consulta de las referencias aplicables.
+- [x] Revisión de navegación, chat, configuración y datos familiares.
+- [x] Contraste de posibles problemas con los controles existentes.
+- [x] Clasificación y comunicación de los hallazgos.
+
+No he encontrado un hallazgo nuevo de seguridad demostrable en el diff revisado. Las modificaciones no cambian el servidor, los contratos de API, las migraciones ni los mecanismos de autenticación.
+
+`owasp-compliance-checker` no está disponible en esta sesión. No emito una certificación de cumplimiento OWASP.
+
+### Documentación
+
+La corrección de H292 es adecuada.
+
+Queda por ajustar, junto con R366 y R367, el alcance real de la garantía del temporizador en `CONTINUAR.md:7603` y `HANDOFF.md:16-18`. La sustitución de todas las filas también puede producirse desde Android y una lista parcial puede transmitir la cuenta.
+
+## 5. Problemas anteriores y reservas aplazables
+
+No los contabilizo como regresiones nuevas de esta tarea.
+
+| Problema | Tratamiento |
+|---|---|
+| H288 · Pérdida de formularios al cambiar de pestaña o abrir la búsqueda | Sprint 3.2 |
+| R336 · Edición de mensajes enviados | Sprint 3.2 |
+| Destrucción del proceso en segundo plano | Limitación anterior |
+| Recreación por cambio de idioma o tamaño de letra | Limitación declarada |
+| Sustitución indistinguible de una corrección en el mismo hueco y con la misma duración | Límite inherente cuando faltan identificadores estables |
+| Orden relativo entre instrucciones completamente idénticas | Criterio declarado |
+| Inercia de las cabeceras | Comprobación pendiente antes de publicar |
+| R368 · Intercalación entre sincronización y pulsación | Reserva aplazable |
+
+R366 y R367 son distintos de estos límites. Ambos admiten una protección conservadora localizada en Android.
 
 ## 6. Validación ejecutada
 
 | Comprobación | Resultado |
 |---|---|
-| Base y commit solicitados | Coinciden con el registro y la evidencia |
-| `diff-tarea.patch` frente a Git | Coincidente, normalizando finales de línea |
-| `diff-correccion.patch` frente a Git | Coincidente, normalizando finales de línea |
-| Android del árbol de trabajo e índice frente al commit revisado | Sin diferencias |
+| Commit y base solicitados | Coinciden con el registro y la evidencia |
+| SHA-256 de `evidencia.json` | Coincide |
+| SHA-256 de la evidencia versionada | Coincide |
+| `diff-tarea.patch` frente a Git sobre los `owned_paths` | Coincidente, 2.237 líneas normalizadas |
+| `diff-correccion.patch` frente a Git sobre los `owned_paths` | Coincidente, 343 líneas normalizadas |
+| Android del árbol de trabajo e índice frente al commit solicitado | Sin diferencias |
 | `git diff --check` del rango Android completo | Salida 0 |
-| `git diff --check` desde `5a4ec67` para Android | Salida 0 |
-| SHA-256 de la evidencia entregada y versionada | Ambas coinciden con la huella solicitada |
+| `git diff --check` de la corrección Android | Salida 0 |
 | Validación estructural del registro | Correcta, 37 tareas |
 | Consulta de las tres colas | Ejecutada |
-| Recuento independiente de `tests.txt` | 53 clases, 685 pruebas, 0 omitidas, 0 fallos y 0 errores declarados |
-| Recuento de mutaciones | 55 identificadores distintos con detección registrada |
-| Comparación lógica independiente del temporizador | Confirma el cierre de R360 y H290, además de R362 y R365 |
-| Inspección de capturas | Tres hojas revisadas |
-| Revisión OWASP acotada a los cambios | Sin nuevos hallazgos de seguridad demostrables |
+| Recuento independiente de `tests.txt` | 53 clases, 694 pruebas, 0 omitidas, 0 fallos y 0 errores declarados |
+| Recuento de mutaciones | 61 identificadores distintos con detección registrada |
+| Simulación independiente en memoria de las decisiones del temporizador | Confirma R366 y R367 |
+| Simulación de la validación con un controlador anterior | Confirma la pérdida condicional de R368 |
+| Revisión estática OWASP del cambio | Sin nuevos hallazgos demostrables |
 
-El commit de coordinación posterior `8dcd7893` modifica el registro, el relevo y la evidencia. Android coincide con el commit solicitado.
+El commit de coordinación posterior `7c6ba0a0` modifica únicamente el registro, el relevo y la evidencia. El código Android coincide con el commit solicitado.
+
+La simulación independiente reproduce las condiciones de decisión de `CookingSteps`. No constituye una ejecución del código Kotlin ni de Compose.
 
 El escaneo suministrado declara cero hallazgos de Semgrep y tres detecciones no verificadas de TruffleHog correspondientes a URI de ejemplo. Ningún bloqueante registrado.
 
-### Validación no ejecutada o no confirmada
+### Validación no ejecutada o no completada
 
-- Gradle, Maven, compilación y ejecución de las pruebas Android, por la restricción expresa de solo lectura.
+- Gradle, Maven, compilación y ejecución directa de las pruebas Android, por la restricción expresa de solo lectura.
 - Reejecución de las mutaciones, Semgrep y TruffleHog.
 - Robolectric, emulador, teléfono real, TalkBack y compilación release.
-- Validación completa de `--authorship`, cuyo resultado final no he podido confirmar.
-- `owasp-compliance-checker`, no disponible en esta sesión. No emito una certificación de cumplimiento OWASP.
-
-La simulación independiente reproduce las condiciones de decisión del temporizador. No constituye una ejecución del código Kotlin ni de Compose.
+- Reproducción del corte de paginación contra un servidor real.
+- Reproducción de la intercalación temporal de R368 en Compose.
+- Inspección visual propia de las hojas de capturas de la tarea anterior.
+- `--authorship` se intentó y terminó con `EPERM` al solicitar un directorio temporal `recetas-merge-tree-*`. La validación estructural sí terminó correctamente.
+- `owasp-compliance-checker`, no disponible.
 
 No he modificado archivos, realizado commits ni lanzado subagentes.
 
@@ -312,13 +396,12 @@ No he modificado archivos, realizado commits ni lanzado subagentes.
 
 | Hallazgo | Severidad | Decisión |
 |---|---|---|
-| R362 | Alta | Corregir antes de aprobar |
-| R363 | Alta | Corregir antes de aprobar |
-| R364 | Media | Aplazable |
-| R365 | Baja | Aplazable |
+| R366 | Alta | Corregir antes de aprobar |
+| R367 | Alta | Corregir antes de aprobar |
+| R368 | Media | Aplazable |
 
-**Revisión pendiente:** Google Antigravity, ronda 1, diseño, riesgo y coherencia documental de la tarea sucesora, según el registro consultado.
+**Revisión pendiente:** Google Antigravity, ronda 2, diseño, riesgo y coherencia documental, según el registro consultado.
 
-La siguiente ronda de Codex debe comprobar especialmente los identificadores conservados y regenerados, las instrucciones repetidas, la cuenta pausada y los gestos consecutivos.
+Para la tercera ronda recomiendo mantener las pruebas actuales y añadir las dos secuencias bloqueantes, incluyendo sus variantes en pausa y con sincronizaciones consecutivas.
 
-**No recomiendo integrar este commit mientras permanezcan R362 y R363.** Ambos admiten una corrección limitada a Android, sin migración ni cambio de contrato.
+**No recomiendo integrar `fbc87cd` mientras permanezcan R366 y R367.** La corrección puede limitarse a `CookingSteps` y sus pruebas, sin migración ni cambio de contrato.
