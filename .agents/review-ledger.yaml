@@ -1551,7 +1551,7 @@ tasks:
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
     validated_commit: "6970fdbb9c2de55882bd725f812427ffc68da06d"
     evidence_sha256: "90a855c2c418f7f656efa272401cdf1f97f5389ea69dc53efd9314d421fc3ecf"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
@@ -1569,6 +1569,7 @@ tasks:
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/theme/Pizarra.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/remote/RequestSessionTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/BackAndRotationTest.kt"
+      - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/ChatSheetScreenTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/DiscardedChangesDialogTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyChangeScreenTest.kt"
       - "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/SpokenOnceTest.kt"
