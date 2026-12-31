@@ -163,8 +163,11 @@ internal class Sending {
         private set
     private var tell: ((String) -> Unit)? = null
 
-    /** Quien lo pidió ya no está en pantalla: si falla, que no se quede sin decir. */
-    fun leave(tell: (String) -> Unit) { this.tell = tell }
+    /** Quien lo pidió se va de la pantalla: si ha fallado, o falla después, que no se quede sin decir. */
+    fun leave(tell: (String) -> Unit) {
+        this.tell = tell
+        problem?.let(tell)
+    }
 
     fun send(onDone: () -> Unit, ask: (onDone: () -> Unit, onError: (String) -> Unit) -> Unit) {
         if (inProgress) return // un segundo toque lo pediría dos veces

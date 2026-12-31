@@ -104,7 +104,10 @@ internal fun RecipeList(
     }
 
     val preparation = remember(selectedRecipe?.id) { selectedRecipe?.let(::Preparation) }
-    DisposableEffect(preparation) { onDispose { preparation?.rating?.sending?.leave(viewModel::showMessage) } }
+    DisposableEffect(preparation) {
+        val tell = viewModel.teller()
+        onDispose { preparation?.rating?.sending?.leave(tell) }
+    }
 
     // La receta abierta y el modo cocina ocupan la pantalla entera, sin las barras de la aplicación
     val fullScreen = !covered && selectedRecipe != null && editingRecipe == null && !showCreateForm

@@ -299,7 +299,7 @@ internal fun RecipeDetail(
                         onSubmit = { stars, comment, existingId, onDone, onError ->
                             viewModel.submitRating(recipe.id, stars, comment, existingId, onDone, onError)
                         },
-                        onDelete = { ratingId -> viewModel.deleteRating(recipe.id, ratingId) }
+                        onDelete = { ratingId, onDone, onError -> viewModel.deleteRating(recipe.id, ratingId, onDone, onError) }
                     )
                 }
             }

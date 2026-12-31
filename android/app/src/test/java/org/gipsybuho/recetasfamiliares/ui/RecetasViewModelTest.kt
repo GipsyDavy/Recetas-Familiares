@@ -734,7 +734,8 @@ class RecetasViewModelTest {
             "No se pudo actualizar el miembro" to { viewModel.updateMember("fam-1", "ana", "Ana", "ana@example.test", null, null, onDone, onError) },
             "Error al actualizar el nombre" to { viewModel.updateDisplayName("Yo", onDone, onError) },
             "El código no es válido o ha caducado" to { viewModel.confirmEmailVerification("ABC", onDone, onError) },
-            "No se pudo guardar la valoración" to { viewModel.submitRating("r1", 4, null, null, onDone, onError) }
+            "No se pudo guardar la valoración" to { viewModel.submitRating("r1", 4, null, null, onDone, onError) },
+            "No se pudo eliminar la valoración" to { viewModel.deleteRating("r1", "v1", onDone, onError) }
         )
 
         asked.forEachIndexed { index, (_, ask) ->
@@ -753,6 +754,7 @@ class RecetasViewModelTest {
         coEvery { users.updateDisplayName(any()) } throws IllegalStateException("HTTP 500")
         coEvery { auth.confirmEmailVerification(any()) } throws IllegalStateException("HTTP 500")
         coEvery { ratings.create(any(), any(), any()) } throws IllegalStateException("HTTP 500")
+        coEvery { ratings.delete(any(), any()) } throws IllegalStateException("HTTP 500")
         asked.forEach { (_, ask) -> ask() }
         advanceUntilIdle()
         runCurrent()
@@ -762,14 +764,39 @@ class RecetasViewModelTest {
 
         // Si entretanto se ha quedado sin familia, el formulario tampoco se queda enviando
         familyIdFlow.value = null
-        asked.last().second()
+        asked.first { it.first == "No se pudo guardar la valoración" }.second()
         assertEquals(asked.size + 1, errors.size)
 
-        // Y si ya no hay formulario, se dice en el aviso de siempre
-        viewModel.showMessage(errors.last())
+        // Y si ya no hay formulario, se dice en el aviso de siempre; pero no a otra persona que haya entrado después
+        val tell = viewModel.teller()
+        tell("No ha podido ser")
         advanceUntilIdle()
         runCurrent()
-        assertEquals(listOf(errors.last()), messages)
+        assertEquals(listOf("No ha podido ser"), messages)
+        every { sessionStore.userId } returns "luis"
+        tell("Tampoco")
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf("No ha podido ser"), messages)
+    }
+
+    @Test
+    fun `lo que borra una persona no se le dice a la siguiente`() = runTest(mainDispatcherRule.dispatcher) {
+        val ratings = mockk<org.gipsybuho.recetasfamiliares.data.repository.RecipeRatingRepository>(relaxed = true)
+        every { container.recipeRatingRepository } returns ratings
+        coEvery { ratings.delete(any(), any()) } coAnswers { kotlinx.coroutines.delay(50) }
+        every { sessionStore.userId } returns "ana"
+        val viewModel = buildViewModel()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        var done = 0
+        viewModel.deleteRating("r1", "v1", { done++ }) {}
+        kotlinx.coroutines.delay(10)
+        every { sessionStore.userId } returns "luis"
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(0, done)
+        assertEquals(emptyList<String>(), messages)
     }
 
     /** El servidor no dice si ese correo tiene cuenta: la aplicación tampoco puede darlo por hecho. */

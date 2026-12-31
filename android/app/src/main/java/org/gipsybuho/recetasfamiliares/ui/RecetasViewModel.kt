@@ -709,8 +709,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleStockFilter() { _filterByStock.value = !_filterByStock.value }
 
-    fun showMessage(text: String) {
-        viewModelScope.launch { _userMessage.emit(text) }
+    /** Avisos para quien está ahora: si al darlos ya hay otra persona, no son para ella. */
+    fun teller(): (String) -> Unit {
+        val account = account()
+        return { text -> if (account() == account) viewModelScope.launch { _userMessage.emit(text) } }
     }
 
     fun updateDisplayName(newName: String, onDone: () -> Unit, onError: (String) -> Unit) {
@@ -1307,14 +1309,18 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun deleteRating(recipeId: String, ratingId: String) {
+    fun deleteRating(recipeId: String, ratingId: String, onDone: () -> Unit, onError: (String) -> Unit) {
+        val account = account()
         viewModelScope.launch {
             runCatching { container.recipeRatingRepository.delete(recipeId, ratingId) }
                 .onSuccess {
+                    if (account() != account) return@onSuccess
                     _recipeRatings.value = _recipeRatings.value.filter { it.id != ratingId }
+                    onDone()
                     loadUserRecipeRankings()
                     _userMessage.emit("Valoración eliminada")
                 }
+                .onFailure { onError("No se pudo eliminar la valoración") }
         }
     }
 

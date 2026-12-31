@@ -100,7 +100,10 @@ internal class RatingForm {
         if (open && stars == 0 && comment.isEmpty()) start(mine)
     }
 
-    fun close() { open = false }
+    fun close() {
+        open = false
+        sending = Sending()
+    }
 }
 
 @Composable
@@ -109,10 +112,11 @@ internal fun RatingsSection(
     myUserId: String?,
     form: RatingForm,
     onSubmit: (stars: Int, comment: String?, existingId: String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
-    onDelete: (ratingId: String) -> Unit
+    onDelete: (ratingId: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit
 ) {
     val myRating = ratings.firstOrNull { it.userId == myUserId }
-    var confirming by remember { mutableStateOf(false) }
+    // Se ha preguntado por esta: si llega otra, o cambia, hay que volver a preguntar
+    var confirming by remember(myRating) { mutableStateOf(false) }
     val sending = form.sending
     LaunchedEffect(myRating) { myRating?.let(form::fill) }
 
@@ -121,7 +125,10 @@ internal fun RatingsSection(
             title = "¿Eliminar tu valoración?",
             text = "Se borrarán tus estrellas y tu comentario.",
             onDismiss = { confirming = false },
-            onConfirm = { confirming = false; form.close(); onDelete(myRating.id) }
+            onConfirm = {
+                confirming = false
+                sending.send(onDone = form::close) { onDone, onError -> onDelete(myRating.id, onDone, onError) }
+            }
         )
     }
 
@@ -134,7 +141,7 @@ internal fun RatingsSection(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text("Tu valoración:", style = MaterialTheme.typography.labelLarge)
                 Row {
-                    TextButton(onClick = { form.start(myRating) }, enabled = !sending.inProgress) { Text("Editar") }
+                    TextButton(onClick = { form.start(myRating) }, enabled = !form.open && !sending.inProgress) { Text("Editar") }
                     TextButton(onClick = { confirming = true }, enabled = !sending.inProgress) {
                         Text("Eliminar", color = if (sending.inProgress) LocalContentColor.current else MaterialTheme.colorScheme.error)
                     }
@@ -142,6 +149,7 @@ internal fun RatingsSection(
             }
             StarRow(stars = myRating.stars, interactive = false)
             myRating.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (!form.open) FormProblem(sending.problem, sending.inProgress) // al borrarla sin tener el formulario abierto
         }
         if (form.open) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {

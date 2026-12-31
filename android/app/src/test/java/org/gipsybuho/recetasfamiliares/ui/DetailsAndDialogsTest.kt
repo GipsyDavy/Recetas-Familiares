@@ -83,6 +83,7 @@ class DetailsAndDialogsTest {
     private val myRating = RecipeRatingDto("v1", "r1", "yo", "Yo", 4, "Muy rica", T0, T0, 1L, false)
     private val photo = RecipePhotoEntity("f1", "r1", 0, "", null, "Foto del plato", null, null, "", "", 1L, false)
     private val ana = FamilyMemberDto("ana", "Ana", "ana@example.test", role = "MEMBER")
+    private val told = mutableListOf<String>() // lo que sale en el aviso de siempre
     private val viewModel = shellViewModel().apply {
         every { recipes } returns MutableStateFlow(listOf(lentils, stew))
         every { filteredRecipes } returns MutableStateFlow(listOf(lentils)) // con el filtro de la despensa puesto
@@ -101,6 +102,7 @@ class DetailsAndDialogsTest {
         every { userRecipeRankings } returns MutableStateFlow(emptyList())
         every { familyInfo } returns MutableStateFlow(FamilyDto("fam-1", "Los de casa", role = "OWNER"))
         every { familyStats } returns MutableStateFlow(null)
+        every { teller() } returns { told += it }
     }
 
     // ── Borrar ──
@@ -128,9 +130,9 @@ class DetailsAndDialogsTest {
     @Test
     fun borrarMiValoracionPregunta() {
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", RatingForm(), onSubmit = { _, _, _, _, _ -> }, onDelete = { viewModel.deleteRating("r1", it) })
+            RatingsSection(listOf(myRating), "yo", RatingForm(), onSubmit = { _, _, _, _, _ -> }, onDelete = { id, onDone, onError -> viewModel.deleteRating("r1", id, onDone, onError) })
         }
-        asksBeforeDeleting("¿Eliminar tu valoración?", { verify(exactly = it) { viewModel.deleteRating("r1", "v1") } }) {
+        asksBeforeDeleting("¿Eliminar tu valoración?", { verify(exactly = it) { viewModel.deleteRating("r1", "v1", any(), any()) } }) {
             compose.onNodeWithText("Eliminar").performClick()
         }
     }
@@ -637,7 +639,7 @@ class DetailsAndDialogsTest {
     fun valorarNoSeCierraHastaQueSale() {
         val answer = Answer()
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) }, onDelete = {})
+            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) }, onDelete = { _, _, _ -> })
         }
         compose.onNodeWithText("Editar").performClick()
         staysOpen(answer, "Comentario (opcional)", "Le falta sal", "Guardar", dialog = false) {
@@ -686,7 +688,7 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("No ha podido ser").assertExists()
         compose.onNode(hasSetTextAction() and hasText("Le falta sal")).assertExists()
         assertEquals(1, answer.asked)
-        verify(exactly = 0) { viewModel.showMessage(any()) }
+        assertEquals(emptyList<String>(), told)
     }
 
     @Test
@@ -695,8 +697,67 @@ class DetailsAndDialogsTest {
         rate("Le falta sal")
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Buscar receta o ingrediente").assertExists()
+        assertEquals(emptyList<String>(), told)
         compose.runOnUiThread { answer.failed("No ha podido ser") }
-        verify(exactly = 1) { viewModel.showMessage("No ha podido ser") }
+        assertEquals(listOf("No ha podido ser"), told)
+    }
+
+    /** H304: el fallo llega con las valoraciones fuera de la vista, y se sale sin volver a ellas. */
+    @Test
+    fun siElFalloAlValorarNoSeHaVistoSeDiceAlSalir() {
+        val (answer, _) = longRecipe()
+        rate("Le falta sal")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), told)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(listOf("No ha podido ser"), told)
+    }
+
+    @Test
+    fun siSeCancelaLaValoracionQueFalloAlSalirNoSeDiceNada() {
+        val (answer, _) = longRecipe()
+        rate("Le falta sal")
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNodeWithText("Cancelar").performSemanticsAction(SemanticsActions.OnClick)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), told)
+    }
+
+    /** R386: la búsqueda tapa el perfil, y de ella se va a otro apartado sin volver a verlo. */
+    @Test
+    fun siElFalloDelNombreLlegaDetrasDeLaBusquedaSeDiceAlIrse() {
+        val answer = Answer()
+        every { viewModel.updateDisplayName(any(), any(), any()) } answers { answer.take(arg(1), arg(2)) }
+        compose.setContent { MainShell(viewModel) }
+        compose.onNodeWithText("Perfil").performClick()
+        compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
+        compose.onAllNodes(hasText("Guardar") and hasClickAction() and isEnabled()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, answer.asked)
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), told)
+        compose.onNode(hasText("Despensa") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("No ha podido ser"), told)
+    }
+
+    @Test
+    fun siSeCancelaElNombreQueFalloAlSalirNoSeDiceNada() {
+        every { viewModel.updateDisplayName(any(), any(), any()) } answers { arg<(String) -> Unit>(2)("No ha podido ser") }
+        var open by mutableStateOf(true)
+        compose.setContent { if (open) ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
+        compose.onAllNodes(hasText("Guardar") and hasClickAction() and isEnabled()).onFirst().performClick()
+        compose.onNodeWithText("No ha podido ser").assertExists()
+        compose.onAllNodes(hasText("Cancelar") and hasClickAction()).onFirst().performClick()
+        open = false
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), told)
     }
 
     /** R382: el motivo sale junto al botón; si ya no hay botón, en el aviso de siempre. */
@@ -710,13 +771,13 @@ class DetailsAndDialogsTest {
         compose.onAllNodes(hasText("Guardar") and hasClickAction() and isEnabled()).onFirst().performClick()
         compose.runOnUiThread { answer.failed("No ha podido ser") }
         compose.onNodeWithText("No ha podido ser").assertExists()
-        verify(exactly = 0) { viewModel.showMessage(any()) }
+        assertEquals(emptyList<String>(), told)
 
         compose.onAllNodes(hasText("Guardar") and hasClickAction()).onFirst().performClick()
         open = false
         compose.waitForIdle()
         compose.runOnUiThread { answer.failed("Tampoco") }
-        verify(exactly = 1) { viewModel.showMessage("Tampoco") }
+        assertEquals(listOf("Tampoco"), told)
     }
 
     /** Una receta sin valorar y tan larga que las valoraciones no caben con el principio. */
@@ -743,19 +804,83 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("Guardar").performClick()
     }
 
+    /** R385: el formulario solo se cierra si se ha borrado. */
     @Test
-    fun alBorrarMiValoracionSeCierraElFormulario() {
-        compose.setContent { RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = {}) }
+    fun siFallaElBorradoDeMiValoracionSeDiceYNoSePierdeLoEscrito() {
+        val answer = deletingMyRating()
         compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Le falta sal. ")
+        deleteMyRating()
+        assertEquals(1, answer.asked)
+        compose.onNodeWithText("Enviando…").assertExists()
+        compose.onNodeWithText("Eliminar").assertIsNotEnabled()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNodeWithText("No ha podido ser").assertExists()
+        compose.onNode(hasSetTextAction() and hasText("Le falta sal. ", substring = true)).assertExists()
+
+        deleteMyRating()
+        compose.runOnUiThread { answer.done() }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun siFallaElBorradoSinElFormularioAbiertoTambienSeDice() {
+        val answer = deletingMyRating()
+        deleteMyRating()
+        compose.onNodeWithText("Enviando…").assertExists()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNodeWithText("No ha podido ser").assertExists()
+
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNodeWithText("No ha podido ser").assertDoesNotExist()
+    }
+
+    /** R384: se pregunta por una valoración; si llega otra, o cambia, no se borra sin volver a preguntar. */
+    @Test
+    fun siCambiaMiValoracionLaPreguntaDeBorrarSeCierra() {
+        val asked = "¿Eliminar tu valoración?"
+        var mine by mutableStateOf(myRating)
+        val deleted = mutableListOf<String>()
+        compose.setContent { RatingsSection(listOf(mine), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = { id, _, _ -> deleted += id }) }
+        for (other in listOf(myRating.copy(id = "v2"), myRating.copy(id = "v2", stars = 1, syncVersion = 9L))) {
+            compose.onNodeWithText("Eliminar").performClick()
+            mine = mine.copy() // la misma, otra vez: la pregunta sigue
+            compose.onNodeWithText(asked).assertExists()
+            mine = other
+            compose.onNodeWithText(asked).assertDoesNotExist()
+        }
+        assertEquals(emptyList<String>(), deleted)
+        deleteMyRating()
+        assertEquals(listOf("v2"), deleted)
+    }
+
+    /** R387: volvía a empezar, y se perdía lo escrito. */
+    @Test
+    fun conElFormularioAbiertoNoSePuedeVolverAEditar() {
+        deletingMyRating()
+        compose.onNodeWithText("Editar").assertIsEnabled().performClick()
+        compose.onNodeWithText("Editar").assertIsNotEnabled()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText("Editar").assertIsEnabled()
+    }
+
+    private fun deletingMyRating(): Answer {
+        val answer = Answer()
+        compose.setContent {
+            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = { _, onDone, onError -> answer.take(onDone, onError) })
+        }
+        return answer
+    }
+
+    private fun deleteMyRating() {
         compose.onNodeWithText("Eliminar").performClick()
         compose.onNode(hasText("Eliminar") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-        compose.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
     @Test
     fun alVolverAValorarNoSigueElErrorDeAntes() {
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, onError -> onError("No ha podido ser") }, onDelete = {})
+            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, onError -> onError("No ha podido ser") }, onDelete = { _, _, _ -> })
         }
         compose.onNodeWithText("Editar").performClick()
         compose.onNodeWithText("Guardar").performClick()

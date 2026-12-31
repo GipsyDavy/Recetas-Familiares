@@ -98,8 +98,11 @@ internal fun ProfileScreen(
     val serverBaseUrl by viewModel.serverBaseUrl.collectAsState()
     var editing     by remember { mutableStateOf(false) }
     var editName    by remember { mutableStateOf("") }
-    val sendingName = remember(editing) { Sending() }
-    DisposableEffect(sendingName) { onDispose { sendingName.leave(viewModel::showMessage) } }
+    var sendingName by remember { mutableStateOf(Sending()) }
+    DisposableEffect(Unit) {
+        val tell = viewModel.teller()
+        onDispose { sendingName.leave(tell) }
+    }
     var serverUrlInput by remember(serverBaseUrl) { mutableStateOf(serverBaseUrl) }
     var serverUrlError by remember { mutableStateOf<String?>(null) }
     // Con la familia como clave: si cambia, no queda abierto un diálogo sobre gente de la anterior.
@@ -336,7 +339,7 @@ internal fun ProfileScreen(
             Spacer(Modifier.height(Spacing.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { editing = false },
+                    onClick = { editing = false; sendingName = Sending() },
                     enabled = !sendingName.inProgress,
                     modifier = Modifier.weight(1f)
                 ) {
