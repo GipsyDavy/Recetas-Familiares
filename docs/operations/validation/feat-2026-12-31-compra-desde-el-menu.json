@@ -1,6 +1,6 @@
 {
-  "commit": "d4924b7d9702ecfd2b65818f3eed845e40bebda3",
-  "ran_at": "2026-12-31T21:49:59.418Z",
+  "commit": "752b2ffa9be1d8c055cd640cd33831b2d28b41f9",
+  "ran_at": "2026-12-31T23:07:07.802Z",
   "scope": {
     "base_commit": "f8ecd1f891d2911dc645fe0e8bd7213141d316cb",
     "owned_paths": [
@@ -22,6 +22,7 @@
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ConcurrentEditSyncTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/FormOwnerTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ShoppingListRepositoryOfflineTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/SyncRepositoryTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/BackAndRotationTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/DetailsAndDialogsTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyChangeScreenTest.kt",
@@ -48,13 +49,13 @@
       "profile": "desktop",
       "command": "mvn -B -f desktop/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 8829
+      "duration_ms": 9622
     },
     {
       "profile": "android",
       "command": "gradle testDebugUnitTest --rerun-tasks",
       "exit_code": 0,
-      "duration_ms": 307787
+      "duration_ms": 315680
     }
   ]
 }
