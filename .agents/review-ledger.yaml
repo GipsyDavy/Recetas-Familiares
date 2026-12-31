@@ -1754,6 +1754,7 @@ tasks:
     blockers_open: 1
     owned_paths:
       - "CONTINUAR.md"
+      - "android/app/build.gradle.kts"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatScreen.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/CookingScreen.kt"
