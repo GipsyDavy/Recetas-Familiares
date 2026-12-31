@@ -1915,11 +1915,13 @@ class RecipePhotoRepository(
     fun photosFor(recipeId: String): Flow<List<RecipePhotoEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.recipePhotoDao().observePhotos(recipeId, familyId) }
 
-    suspend fun loadPhotos(recipeId: String) {
-        val familyId = sessionStore.familyId ?: return
-        if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
-        val dtos = api.photos(familyId, recipeId)
-        database.recipePhotoDao().upsertAll(dtos.filter { !it.deleted }.map { it.toEntity() })
+    /** Descarga las de la receta y dice cuáles son. */
+    suspend fun loadPhotos(recipeId: String): List<RecipePhotoEntity> {
+        val familyId = sessionStore.familyId ?: return emptyList()
+        if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return emptyList()
+        val photos = api.photos(familyId, recipeId).filter { !it.deleted }.map { it.toEntity() }
+        database.recipePhotoDao().upsertAll(photos)
+        return photos
     }
 
     suspend fun upload(familyId: String, recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {

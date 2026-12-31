@@ -53,16 +53,19 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
+internal fun PhotoThumbnail(photo: RecipePhotoEntity, onChanged: () -> Unit, onDelete: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     if (confirming) {
-        ConfirmDelete(
-            title = "¿Eliminar foto?",
-            text = "Se eliminará de la receta para toda la familia.",
-            onDismiss = { confirming = false },
-            onConfirm = { confirming = false; onDelete() }
-        )
+        val asked = remember { photo.seen() }
+        OnlyIfUnchanged(asked, photo.seen(), onChanged = { confirming = false; onChanged() }) {
+            ConfirmDelete(
+                title = "¿Eliminar foto?",
+                text = "Se eliminará de la receta para toda la familia.",
+                onDismiss = { confirming = false },
+                onConfirm = { confirming = false; onDelete() }
+            )
+        }
     }
     Box {
         AsyncImage(

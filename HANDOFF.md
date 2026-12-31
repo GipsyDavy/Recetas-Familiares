@@ -13,7 +13,7 @@ La tarea anterior, `feat-2026-12-31-borrar-lo-que-se-ve`, está en `main` (PR 65
 - **Qué hace:** en el menú, «Generar lista de la compra» junta los ingredientes de las recetas de la semana que se ve y abre la lista en Compra. Solo lo ve quien administra la familia. El servidor ya lo admitía.
 - **No repite listas:** antes de pedirla se sube lo pendiente y se descarga todo. Si la semana ya tiene una, se elige entre abrirla y crear otra. Si queda algo por descargar, no se hace, porque podría haber ya una. En el escritorio se miran todas las páginas de listas, de la misma familia aunque se cambie entretanto.
 - **De quién es:** la petición entera va con la sesión de quien la pide (`asOneSession` en Android, `scope` en el escritorio). Si entra otra persona a medias, no se hace en su nombre.
-- **No interrumpe:** si al acabar se está en otra lista, en un formulario, eligiendo un plato, buscando, en un chat o en otro apartado, no se abre nada: se avisa de que está en Compra. En el escritorio, igual si se cambia de apartado, de familia o de sesión.
+- **No interrumpe:** si al acabar se está en otra lista, en un formulario, eligiendo un plato, buscando, en un chat o en otro apartado, no se abre nada: se avisa de que está en Compra. En el escritorio, con un diálogo abierto se dice en el propio menú; si se cambia de apartado, de familia o de sesión no se abre ni se dice nada, y la lista queda en Compra.
 - **Planificar** recuerda si se estaba en Menú o en Compra; planificar una comida desde la pizarra de hoy abre siempre el menú.
 - **Escritorio, además:** abrir una nota desde la búsqueda con otra a medio escribir fallaba si las animaciones estaban puestas (H260), y `DESIGN.md` queda al día (H261).
 - **Reservas de la tarea anterior:**

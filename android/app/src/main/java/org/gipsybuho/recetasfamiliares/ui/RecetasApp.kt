@@ -704,7 +704,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         onRecipeOpened = { navigateToRecipeId = null },
                         filterByStock = filterByStock,
                         onToggleStockFilter = viewModel::toggleStockFilter,
-                        onPlan = { tab = MainTab.PLAN },
+                        onPlan = { planShowsShopping = false; tab = MainTab.PLAN },
                         onFullScreen = { recipeFullScreen = it },
                         covered = searchActive || tab != MainTab.RECIPES
                     )

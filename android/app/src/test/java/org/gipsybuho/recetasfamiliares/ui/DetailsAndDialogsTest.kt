@@ -125,7 +125,7 @@ class DetailsAndDialogsTest {
 
     @Test
     fun borrarUnaFotoPregunta() {
-        compose.setContent { PhotoThumbnail(photo, onDelete = { viewModel.deletePhoto(photo) }) }
+        compose.setContent { PhotoThumbnail(photo, onChanged = {}, onDelete = { viewModel.deletePhoto(photo) }) }
         asksBeforeDeleting("¿Eliminar foto?", { verify(exactly = it) { viewModel.deletePhoto(photo) } }) {
             compose.onNodeWithContentDescription("Foto del plato", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
             compose.onNodeWithText("Eliminar foto").performClick()
@@ -277,8 +277,6 @@ class DetailsAndDialogsTest {
         every { viewModel.recipes } returns now
         every { viewModel.stepsFor(any()) } returns steps
         every { viewModel.ingredientsFor(any()) } returns ingredients
-        val photos = MutableStateFlow(emptyList<RecipePhotoEntity>())
-        every { viewModel.photosFor(any()) } returns photos
         compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
         val ask: () -> Unit = {
             compose.onNodeWithContentDescription("Más opciones").performClick()
@@ -294,8 +292,6 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
         ask()
         compose.onNodeWithText("¿Eliminar receta?").assertExists()
-        photos.value = listOf(photo) // se descargan al abrirla: no la ha cambiado nadie
-        compose.onNodeWithText("¿Eliminar receta?").assertExists()
         steps.value = steps.value.map { it.copy(instruction = "Cocer y reposar") }
         compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
         told.clear()
@@ -303,6 +299,110 @@ class DetailsAndDialogsTest {
         val other = lentils.copy(title = "Lentejas con chorizo", syncVersion = 3L)
         asksAgainIfChanged("¿Eliminar receta?", now, lentils.copy(syncVersion = 2L, createdByUserId = "yo", createdByDisplayName = "Yo"), other,
             { verify(exactly = it) { viewModel.deleteRecipe(any()) }; verify(exactly = it) { viewModel.deleteRecipe(other) } }, ask = ask)
+    }
+
+    /** R396: la receta se borra con sus fotos. Las que se descargan al abrirla no las acaba de añadir nadie. */
+    @Test
+    fun siOtraPersonaAnadeUnaFotoLaPreguntaDeBorrarLaRecetaSeCierra() {
+        every { viewModel.recipeRatings } returns MutableStateFlow(emptyList())
+        val photos = MutableStateFlow(emptyList<RecipePhotoEntity>())
+        every { viewModel.photosFor(any()) } returns photos
+        var downloaded: (List<RecipePhotoEntity>) -> Unit = {}
+        every { viewModel.loadPhotos("r1", any()) } answers { downloaded = secondArg() }
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        val added = photo.copy(id = "f2")
+
+        askToDeleteRecipe()
+        compose.onNodeWithText("¿Eliminar receta?").assertExists() // ya dibujada: si no, contaría como una de las de antes
+        photos.value = listOf(photo) // llega antes de que acabe la descarga
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        compose.runOnIdle { downloaded(listOf(photo, photo.copy(id = "f3"))) }
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        photos.value = listOf(photo, photo.copy(id = "f3")) // o después
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        photos.value = listOf(photo) // con una menos se borra menos
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        assertEquals(emptyList<String>(), told)
+
+        photos.value = listOf(photo, added)
+        compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+        assertEquals(listOf(CHANGED_MEANWHILE), told)
+        askToDeleteRecipe() // al volver a preguntar, ya se veía
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        photos.value = listOf(photo, added.copy(url = "/otra.jpg"))
+        compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+        verify(exactly = 0) { viewModel.deleteRecipe(any()) }
+    }
+
+    /** H312 y R398: si ya no está, no se dice que ha cambiado. */
+    @Test
+    fun siOtraPersonaBorraLaRecetaNoSeDiceQueHaCambiado() {
+        every { viewModel.recipeRatings } returns MutableStateFlow(emptyList())
+        val now = MutableStateFlow(listOf(lentils))
+        val steps = MutableStateFlow(listOf(RecipeStepEntity("p1", "r1", 1, "Cocer", null, T0, T0, 1L, false)))
+        every { viewModel.recipes } returns now
+        every { viewModel.stepsFor(any()) } returns steps
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        askToDeleteRecipe()
+        now.value = emptyList()
+        compose.waitForIdle()
+        steps.value = emptyList()
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        assertEquals(emptyList<String>(), told)
+    }
+
+    /** R398: que ingredientes y pasos tarden en leerse no es que hayan cambiado. */
+    @Test
+    fun laRecetaNoPreguntaHastaSaberSusPasos() = asksOnceRead(stepsFirst = false)
+
+    @Test
+    fun laRecetaNoPreguntaHastaSaberSusIngredientes() = asksOnceRead(stepsFirst = true)
+
+    private fun asksOnceRead(stepsFirst: Boolean) {
+        every { viewModel.recipeRatings } returns MutableStateFlow(emptyList())
+        val steps = MutableSharedFlow<List<RecipeStepEntity>>(replay = 1)
+        val ingredients = MutableSharedFlow<List<RecipeIngredientEntity>>(replay = 1)
+        every { viewModel.stepsFor(any()) } returns steps
+        every { viewModel.ingredientsFor(any()) } returns ingredients
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        askToDeleteRecipe()
+        compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+        val arrive = listOf(
+            { ingredients.tryEmit(listOf(RecipeIngredientEntity("i1", "r1", 1, "Lentejas", 400.0, "g", null, T0, T0, 1L, false))) },
+            { steps.tryEmit(listOf(RecipeStepEntity("p1", "r1", 1, "Cocer", null, T0, T0, 1L, false))) }
+        ).let { if (stepsFirst) it.reversed() else it }
+        arrive.first()()
+        compose.onNodeWithText("¿Eliminar receta?").assertDoesNotExist()
+        arrive.last()()
+        compose.onNodeWithText("¿Eliminar receta?").assertExists()
+        assertEquals(emptyList<String>(), told)
+    }
+
+    /** R397: el servidor puede cambiar la imagen de una foto sin cambiar su identificador. */
+    @Test
+    fun siCambiaLaImagenLaPreguntaDeBorrarLaFotoSeCierra() {
+        val photos = MutableStateFlow(listOf(photo))
+        every { viewModel.photosFor(any()) } returns photos
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        val ask = {
+            compose.onNodeWithContentDescription("Foto del plato. Opciones", substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnLongClick)
+            compose.onNodeWithText("Eliminar foto").performClick()
+        }
+        for (other in listOf(photo.copy(url = "/otra.jpg"), photo.copy(url = "/otra.jpg", thumbnailUrl = "/otra-pequena.jpg"))) {
+            told.clear()
+            ask()
+            photos.value = photos.value.map { it.copy(syncVersion = it.syncVersion + 1, updatedAt = "2026-12-21T10:00:00Z") }
+            compose.onNodeWithText("¿Eliminar foto?").assertExists()
+            photos.value = listOf(other)
+            compose.onNodeWithText("¿Eliminar foto?").assertDoesNotExist()
+            assertEquals(listOf(CHANGED_MEANWHILE), told)
+        }
+        verify(exactly = 0) { viewModel.deletePhoto(any()) }
+    }
+
+    private fun askToDeleteRecipe() {
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Eliminar").performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @Test
@@ -324,6 +424,7 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText("¿Borrar «Compra»?").assertDoesNotExist()
         compose.onNodeWithText("¿Borrar «Fiesta»?").assertDoesNotExist()
         assertEquals(listOf(CHANGED_MEANWHILE), told)
+        verify(exactly = 0) { viewModel.deleteShoppingList(any()) }
         name = "Fiesta"
         ask()
         compose.onNode(hasText("Borrar") and hasClickAction() and hasConfirm("¿Borrar «Fiesta»?")).performClick()
@@ -354,7 +455,7 @@ class DetailsAndDialogsTest {
         compose.onNodeWithText(asked).assertExists()
 
         // Otro añadido, una cantidad, uno marcado, el orden y uno quitado
-        val same = bread.copy(id = "s1", updatedAt = "2026-12-21T10:00:00Z", syncVersion = 2L)
+        val same = bread.copy(updatedAt = "2026-12-21T10:00:00Z", syncVersion = 2L)
         for (now in listOf(listOf(same, milk), listOf(same, milk.copy(quantity = 2.0)), listOf(same.copy(checked = true), milk), listOf(milk, same.copy(checked = true)), listOf(milk), emptyList())) {
             told.clear()
             arrive(now)

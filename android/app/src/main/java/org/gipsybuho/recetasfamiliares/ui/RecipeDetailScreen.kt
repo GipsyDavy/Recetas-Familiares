@@ -119,6 +119,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestions
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
@@ -182,10 +183,13 @@ internal fun RecipeDetail(
     onDelete: () -> Unit,
     onCookingMode: () -> Unit,
     covered: Boolean = false,
+    exists: Boolean = true, // false si otra persona la ha borrado: se sigue viendo lo que había
 ) {
     val context = LocalContext.current
-    val ingredients by viewModel.ingredientsFor(recipe.id).collectAsState(initial = emptyList())
-    val steps by viewModel.stepsFor(recipe.id).collectAsState(initial = emptyList())
+    val readIngredients by viewModel.ingredientsFor(recipe.id).collectAsState<List<RecipeIngredientEntity>, List<RecipeIngredientEntity>?>(null)
+    val readSteps by viewModel.stepsFor(recipe.id).collectAsState<List<RecipeStepEntity>, List<RecipeStepEntity>?>(null)
+    val ingredients = readIngredients.orEmpty()
+    val steps = readSteps.orEmpty()
     val photos by viewModel.photosFor(recipe.id).collectAsState(initial = emptyList())
     val ratings by viewModel.recipeRatings.collectAsState()
     val household by viewModel.household.collectAsState()
@@ -198,8 +202,9 @@ internal fun RecipeDetail(
     val paper = colors.surfaceContainerLow
     val today = LocalDate.now()
 
+    var downloaded by remember(recipe.id) { mutableStateOf<List<RecipePhotoEntity>?>(null) } // null: aún no ha acabado
     LaunchedEffect(recipe.id) {
-        viewModel.loadPhotos(recipe.id)
+        viewModel.loadPhotos(recipe.id) { downloaded = it }
         viewModel.loadRatings(recipe.id)
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -287,7 +292,7 @@ internal fun RecipeDetail(
                 item(key = "fotos") {
                     Section("Fotos", "${photos.size}")
                     LazyRow(contentPadding = PaddingValues(horizontal = SheetPadding, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                        items(photos, key = { it.id }) { photo -> PhotoThumbnail(photo, onDelete = { viewModel.deletePhoto(photo) }) }
+                        items(photos, key = { it.id }) { photo -> PhotoThumbnail(photo, onChanged = { viewModel.teller()(CHANGED_MEANWHILE) }, onDelete = { viewModel.deletePhoto(photo) }) }
                     }
                 }
             }
@@ -323,11 +328,13 @@ internal fun RecipeDetail(
             )
         }
     }
-    if (confirmingDelete) {
-        // Las fotos no cuentan: se descargan al abrir la receta, y que lleguen no es que alguien la haya cambiado
-        val now = Triple(recipe.seen(), ingredients.map { it.seen() }, steps.map { it.seen() })
-        val asked = remember { now }
-        OnlyIfUnchanged(asked, now, onChanged = { confirmingDelete = false; viewModel.teller()(CHANGED_MEANWHILE) }) {
+    if (confirmingDelete && readIngredients != null && readSteps != null) {
+        val content = Triple(recipe.seen(), ingredients.map { it.seen() }, steps.map { it.seen() })
+        val asked = remember { content }
+        // Las fotos se descargan al abrir la receta, y que lleguen no es que alguien la haya cambiado. Cualquier otra, sí
+        val known = remember { photos.map { it.seen() } }
+        val morePhotos = downloaded?.map { it.seen() }?.let { first -> photos.any { it.seen() !in known && it.seen() !in first } } == true
+        OnlyIfUnchanged(asked to false, (content to morePhotos).takeIf { exists }, onChanged = { confirmingDelete = false; viewModel.teller()(CHANGED_MEANWHILE) }) {
             ConfirmDelete(
                 title = "¿Eliminar receta?",
                 text = "«${recipe.title}» se eliminará para toda la familia.",

@@ -678,6 +678,22 @@ class FamilyChangeScreenTest {
         assertEquals(1, refreshed)
     }
 
+    /** Planificar recuerda si se estaba en la compra, pero planificar una comida de hoy es ir al menú. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun planificarDesdeHoyAbreElMenuAunqueSeEstuvieraEnLaCompra() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Compra").performClick()
+        compose.onNodeWithContentDescription("Semana siguiente").assertDoesNotExist()
+        compose.onNodeWithText("Recetas").performClick()
+
+        compose.onAllNodesWithContentDescription("sin planificar. Planificar", substring = true)[0].performClick()
+
+        compose.onNodeWithContentDescription("Semana siguiente").assertExists()
+    }
+
     private fun longLists() {
         every { container.familyNoteRepository.notes } returns
             MutableStateFlow(List(12) { FamilyNoteEntity("n-$it", "fam-a", null, null, "Truco $it", "Un secreto", false, NOW, NOW, 1, false) })

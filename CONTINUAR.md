@@ -7619,3 +7619,28 @@ DESPUES del `204`, en un comando aparte.
 - Si otra persona quita todos los pasos de la receta que se está cocinando, quien cocina acaba con los que tenía (R371, decidido así).
 - Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma, ni el del error dice que no exista; junto al correo se avisa de que hace falta tener cuenta. La lista de miembros se vuelve a leer.
 - Mirado en el emulador (Android 13) el 24-12, antes de unirlo con el 3.1. H288, R329, R336, R337, R349 y lo corregido en la revisión solo tienen pruebas. Sin mirar en un teléfono real, con TalkBack ni en Android 15 o posterior. Las cifras de la validación, en `HANDOFF.md`.
+
+## 2026-12-24 - Generar la lista de la compra desde el menú, en Android (5)
+
+- Nivel H: llama al servidor y cambia el repositorio de la compra. En Planificar, «Generar lista de la compra» junta los ingredientes de las recetas de la semana que se ve y abre la lista en «Compra». Solo lo ve quien administra la familia.
+- Antes sube lo pendiente y después descarga la lista. Si la semana ya tiene una, se elige entre abrirla y crear otra. Sin conexión lo dice y no hace nada.
+- Planificar recuerda si se estaba en «Menú» o en «Compra» al volver de otro apartado.
+- Si la lista se termina mientras se está en otra lista, buscando, en un chat o en otro apartado, no se saca a nadie de allí: se avisa de que está en «Compra». Tampoco si se está eligiendo un plato o hay un formulario abierto.
+- Si queda algo por descargar no se hace la lista: la de esa semana podría existir ya y se repetiría. La petición va con la sesión de quien la pide.
+- Planificar una comida desde la pizarra de hoy abre siempre el menú, aunque lo último que se viera fuese la compra.
+- Recorrido en el emulador (Android 13) contra el servidor local el 24-12, antes de los últimos arreglos. Las cifras de la validación, en `HANDOFF.md`.
+
+## 2026-12-24 - Generar la lista de la compra desde el menú, en el escritorio (5)
+
+- Nivel H, junto con la parte de Android. «Generar lista de la compra» está en la cabecera del menú, en la vista de semana y solo para quien administra la familia. Abre la lista en Compra.
+- Si la semana ya tiene una lista, se elige entre abrirla y crear otra. Sin recetas, sin conexión o sin permiso lo dice.
+- Si entretanto se cambia de apartado, de familia o de sesión, no se abre nada: la lista queda en Compra. Tampoco si se está eligiendo un plato u otro diálogo sigue abierto: se dice en el menú.
+- Para saber si la semana ya tiene lista se miran todas las páginas, no solo las 50 primeras, y de la misma familia aunque se cambie entretanto.
+- Abrir una nota desde la búsqueda con otra a medio escribir fallaba con las animaciones puestas (H260). `DESIGN.md` dice dónde se elige la letra y cómo se marca la ficha elegida (H261).
+- Sin probar con el servidor real ni con el instalador.
+
+## 2026-12-31 - Reservas de los borrados en Android (3.2)
+
+- La pregunta de borrar una receta se cierra también si otra persona añade una foto mientras tanto. No cuentan las que trae la primera descarga, al abrir la receta (R396).
+- La de borrar una foto se cierra si cambia su imagen (R397). En los productos de una lista de la compra cuenta también el identificador, que el servidor conserva (R399).
+- Si otra persona ya ha borrado la receta, no se dice que ha cambiado; y no se pregunta hasta saber qué ingredientes y pasos lleva (R398, H312).

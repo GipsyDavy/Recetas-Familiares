@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeIngredientEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
@@ -175,10 +176,11 @@ internal const val CHANGED_MEANWHILE = "Ha cambiado mientras tanto. Revísalo an
 internal fun StockItemEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun FamilyNoteEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun ShoppingListEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
-internal fun ShoppingListItemEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun ShoppingListItemEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun RecipeEntity.seen() = copy(createdAt = "", updatedAt = "", syncVersion = 0, createdByUserId = null, createdByDisplayName = null)
 internal fun RecipeIngredientEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
 internal fun RecipeStepEntity.seen() = copy(id = "", createdAt = "", updatedAt = "", syncVersion = 0)
+internal fun RecipePhotoEntity.seen() = Triple(id, url, thumbnailUrl) // el servidor puede cambiar la imagen de una foto
 
 /** Un formulario que espera al servidor: se cierra cuando ha salido y, si no, dice por qué y conserva lo escrito. */
 internal class Sending {

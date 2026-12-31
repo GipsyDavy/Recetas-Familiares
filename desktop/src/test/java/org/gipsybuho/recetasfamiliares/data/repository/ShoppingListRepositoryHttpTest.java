@@ -304,6 +304,35 @@ class ShoppingListRepositoryHttpTest {
         assertEquals(4, server.getRequestCount());
     }
 
+    /** La lista de una semana puede ser antigua: si no se mira en todas, se haría otra igual. */
+    @Test
+    void seCarganLasListasDeTodasLasPaginas() throws Exception {
+        server.enqueue(json(200, page(listJson("l1", "Semana")).replaceFirst("\"totalPages\":\\d+", "\"totalPages\":2")));
+        server.enqueue(json(200, page(listJson("l2", "Fiesta")).replaceFirst("\"totalPages\":\\d+", "\"totalPages\":2")));
+
+        assertEquals(List.of("l1", "l2"), repository.loadAll().stream().map(ShoppingListDto::id).toList());
+
+        assertEquals(BASE + "?page=0&size=50", server.takeRequest().getPath());
+        assertEquals(BASE + "?page=1&size=50", server.takeRequest().getPath());
+    }
+
+    @Test
+    void cambiarDeFamiliaAMediasNoMezclaLasListas() throws Exception {
+        server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+            @Override
+            public MockResponse dispatch(okhttp3.mockwebserver.RecordedRequest request) {
+                session.setFamilyId("fam-2");
+                return json(200, page(listJson("l1", "Semana")).replaceFirst("\"totalPages\":\\d+", "\"totalPages\":2"));
+            }
+        });
+
+        repository.loadAll();
+
+        assertEquals(2, server.getRequestCount());
+        assertEquals(BASE + "?page=0&size=50", server.takeRequest().getPath());
+        assertEquals(BASE + "?page=1&size=50", server.takeRequest().getPath());
+    }
+
     @Test
     void elHistorialIgnoraListasDeOtraFamilia() throws Exception {
         server.enqueue(json(200, page(listJson("l1", "Semana").replace("\"fam-1\"", "\"fam-2\""))));

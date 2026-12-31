@@ -990,11 +990,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 // En una sola sesión: si a medias sale esta persona y entra otra, la lista no se hace en su nombre
                 val existing = container.sessionStore.asOneSession {
-                    container.syncRepository.syncUntilComplete()
+                    check(container.syncRepository.syncUntilComplete()) { "Queda por descargar: puede haber ya una lista de esa semana" }
                     val found = if (another) null else container.shoppingListRepository.listOfWeek(family, monday)
                     if (found == null) {
                         created = container.shoppingListRepository.generateFromMenu(family, monday, menuShoppingListName(monday))
-                        container.syncRepository.syncUntilComplete()
+                        check(container.syncRepository.syncUntilComplete()) { "La lista hecha aún no ha llegado" }
                     }
                     found
                 }
@@ -1308,9 +1308,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun photosFor(recipeId: String): Flow<List<RecipePhotoEntity>> =
         container.recipePhotoRepository.photosFor(recipeId)
 
-    fun loadPhotos(recipeId: String) {
+    /** [onEnd] recibe las descargadas; ninguna, si falla. */
+    fun loadPhotos(recipeId: String, onEnd: (List<RecipePhotoEntity>) -> Unit) {
         viewModelScope.launch {
-            runCatching { container.recipePhotoRepository.loadPhotos(recipeId) }
+            onEnd(runCatching { container.recipePhotoRepository.loadPhotos(recipeId) }.getOrDefault(emptyList()))
         }
     }
 

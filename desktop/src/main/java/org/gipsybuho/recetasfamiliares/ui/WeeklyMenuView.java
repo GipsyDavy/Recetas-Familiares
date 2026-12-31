@@ -25,6 +25,9 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Line;
 import javafx.stage.FileChooser;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.gipsybuho.recetasfamiliares.api.dto.RecipeDtos.RecipeDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.MenuDtos.MenuItemDto;
 import org.gipsybuho.recetasfamiliares.api.dto.SyncDtos.ShoppingDtos.ShoppingListDto;
@@ -515,6 +518,11 @@ public class WeeklyMenuView extends ScrollPane {
                 say("Esta semana no tiene recetas. Añade alguna al menú y vuelve a probar.", false);
                 return;
             }
+            if (week.list() != null && dialogOpen()) {
+                shoppingDone();
+                say("Esa semana ya tiene lista de la compra. La tienes en Compra.", false);
+                return;
+            }
             ButtonType choice = week.list() == null ? CREATE_ANOTHER : askAboutExisting(week.list());
             if (choice != CREATE_ANOTHER) {
                 shoppingDone();
@@ -524,7 +532,8 @@ public class WeeklyMenuView extends ScrollPane {
             shoppingStep(scope, () -> lists.generateFromMenu(
                     scope, monday, monday.plusDays(6), ShoppingSuggestions.menuListName(monday)), created -> {
                 shoppingDone();
-                onOpenShoppingList.accept(created);
+                if (dialogOpen()) say("La lista de la compra ya está hecha. La tienes en Compra.", false);
+                else onOpenShoppingList.accept(created);
             });
         });
     }
@@ -551,6 +560,12 @@ public class WeeklyMenuView extends ScrollPane {
 
     private boolean stillHere(ShoppingListRepository.Scope scope) {
         return getScene() != null && scope.generation() == context.getShoppingListRepository().generation();
+    }
+
+    /** Mientras se elige un plato, por ejemplo: ni se pregunta encima ni se cambia de pantalla por detrás. */
+    private static boolean dialogOpen() {
+        return Window.getWindows().stream()
+                .anyMatch(w -> w instanceof Stage dialog && dialog.getModality() != Modality.NONE && dialog.isShowing());
     }
 
     private void shoppingDone() {
