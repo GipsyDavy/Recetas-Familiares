@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-23-atras-y-giro`
+**Tarea activa:** `fix-2026-12-31-atras-y-giro-temporizador`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-31
 
@@ -14,16 +14,19 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
 - **Formularios:** si se ha escrito algo, «Atrás» pregunta antes de perderlo; en los dos chats también, y también con su flecha. Mientras se guarda una receta no se sale.
 - **Girar:** el manifiesto se queda con los cambios de orientación, tamaño, densidad, teclado y tema, así que la pantalla no se crea de nuevo: siguen el paso y el
   temporizador del modo cocina, los formularios y el «Más tarde» de los cambios perdidos (R193).
-- **Temporizador:** si alguien cambia los minutos del paso que se está cocinando, cuenta los nuevos sin pararse. Que es el mismo paso se sabe por el texto que se está viendo: el servidor da identificadores nuevos a todos al guardar la receta. Si cambian a la vez el texto y los minutos, se para; dos pasos con el mismo texto no se distinguen.
+- **Temporizador:** si alguien cambia la receta que se está cocinando, la pantalla sigue en el mismo paso, también si lo mueven, y con su cuenta; si le cambian los minutos, cuenta los nuevos sin pararse (`CookingSteps`).
+  Que es el mismo paso se sabe por su texto y por sus vecinos: el servidor da identificadores nuevos a todos al guardar la receta. Si no se puede saber cuál es, o cambian a la vez el texto y los minutos, espera parado. Límite: si lo sustituyen por uno nuevo con los mismos minutos, parece una corrección del texto y sigue contando.
 - **Cambios perdidos:** el aviso dice cuántos son (H180) y solo pinta los que se ven (R201).
 - **De la ronda 3 de la tarea anterior:** con poca altura (el móvil girado), lo que va encima de las notas, de la despensa y de una lista de la compra se aparta al desplazar, antes de que la lista empiece a pasar, y deja sitio a la lista (R348); y la prueba de tres accesos seguidos distingue el segundo del tercero (R350).
-- **Ronda 1 (Codex y Antigravity), sobre `5bd17ac`:** cambios requeridos. Corregidos los cuatro bloqueantes (R351, R352, H284 y H285) y también R353 a R356 y H286 a H288.
-- **Ronda 2, sobre `6970fdb`:** Codex pidió cambios por el temporizador (R357) y Antigravity aprobó con reservas. Corregidos también R358, R359 y H289.
-- **Validado sobre `5a4ec67`:** piloto oficial con 672 pruebas de Android, 0 fallos; 49 errores a propósito de 49 detectados; escaneo con salida 0.
+- **Tarea sucesora.** `fix-2026-12-23-atras-y-giro` agotó sus tres rondas, sobre `5a4ec67` ([Codex](docs/operations/validation/fix-2026-12-23-atras-y-giro/codex.md) pide cambios por R360 y
+  [Antigravity](docs/operations/validation/fix-2026-12-23-atras-y-giro/antigravity.md) aprueba con reservas). Claude Code decide corregir. Los informes de las rondas 1 y 2, en el historial de Git de esos archivos. Corregido:
+  - **R360 (Alta):** al reordenar los pasos, la cuenta del que se cocinaba pasaba a otro. Ahora se sigue al paso por la lista nueva. Con ello queda resuelto también **H290**.
+  - **R361 (Baja):** la prueba de la inercia levanta el dedo con la cabecera todavía a la vista.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
-- **Sin probar:** teléfono real, TalkBack y versión de publicación. El encabezado que se aparta (R348) y las barras al cambiar de claro a oscuro, solo con pruebas y capturas, no en el emulador.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
+- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
