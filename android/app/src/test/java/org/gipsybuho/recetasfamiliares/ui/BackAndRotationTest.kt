@@ -144,14 +144,14 @@ class BackAndRotationTest {
     fun `un mensaje a medias en el chat familiar pregunta antes de perderlo`() {
         show { ChatScreen(viewModel, onClose = { closed++ }) }
 
-        asksBeforeLosing("Escribe un mensaje…", leave = "Salir sin enviar")
+        asksBeforeLosing("Escribe un mensaje…", leave = "Salir del chat", stay = "Seguir escribiendo")
     }
 
     @Test
     fun `un mensaje a medias en un chat privado pregunta antes de perderlo`() {
         show { PrivateChatScreen(viewModel, mockk(relaxed = true), onClose = { closed++ }) }
 
-        asksBeforeLosing("Escribe un mensaje…", leave = "Salir sin enviar")
+        asksBeforeLosing("Escribe un mensaje…", leave = "Salir del chat", stay = "Seguir escribiendo")
     }
 
     @Test
@@ -162,7 +162,7 @@ class BackAndRotationTest {
         compose.onNodeWithContentDescription("Cerrar chat").performClick()
 
         assertEquals(0, closed)
-        compose.onNodeWithText("Salir sin enviar").performClick()
+        compose.onNodeWithText("Salir del chat").performClick()
         assertEquals(1, closed)
     }
 
@@ -386,6 +386,40 @@ class BackAndRotationTest {
     fun `si el temporizador se quita y se vuelve a poner no arranca solo`() =
         stopsWith(listOf(step("Batir los huevos", null)), listOf(step("Batir los huevos", 8)))
 
+    /** Primero cambia solo el texto; después, solo los minutos. El que se empezó era ya el del texto nuevo. */
+    @Test
+    fun `con el texto corregido antes de empezar tambien sigue al cambiar los minutos`() {
+        startsAfter(step("Batir bien los huevos", 5))
+
+        steps.value = listOf(step("Batir bien los huevos", 8))
+        compose.mainClock.advanceTimeBy(10_500)
+
+        compose.onNodeWithContentDescription("Quedan 7 minutos", substring = true).assertExists()
+        compose.onNodeWithText("Pausa").assertExists()
+    }
+
+    /** Se empezó el que había puesto otra persona en ese sitio, no el de antes. */
+    @Test
+    fun `si vuelve el paso de antes no arranca con la marcha del otro`() {
+        startsAfter(step("Hornear", 5))
+
+        steps.value = listOf(step("Batir los huevos", 8))
+        compose.mainClock.advanceTimeBy(3_500)
+
+        compose.onNodeWithContentDescription("Quedan 8 minutos y 0 segundos").assertExists()
+        compose.onNodeWithText("Empezar").assertExists()
+    }
+
+    private fun startsAfter(change: RecipeStepEntity) {
+        compose.mainClock.autoAdvance = false
+        show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
+        compose.mainClock.advanceTimeBy(500)
+        steps.value = listOf(change)
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Empezar").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(2_500)
+    }
+
     private fun stopsWith(vararg changes: List<RecipeStepEntity>) {
         compose.mainClock.autoAdvance = false
         show { CookingScreen(recipe(), viewModel, Preparation(recipe()), onExit = {}) }
@@ -417,14 +451,14 @@ class BackAndRotationTest {
         )) assertEquals(change, handled and change)
     }
 
-    private fun asksBeforeLosing(field: String, leave: String = "Salir sin guardar") {
+    private fun asksBeforeLosing(field: String, leave: String = "Salir sin guardar", stay: String = "Seguir editando") {
         val input = hasText(field) and hasSetTextAction()
         compose.onNode(input).performTextInput("Canela")
 
         back()
 
         assertEquals("No se sale sin preguntar", 0, closed)
-        compose.onNodeWithText("Seguir editando").performClick()
+        compose.onNodeWithText(stay).performClick()
         compose.onNode(hasText("Canela") and hasSetTextAction()).assertExists()
         assertEquals(0, closed)
 

@@ -40,6 +40,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * Solo lo de la familia [active]: al cambiarla, y al volver a mirar tras un rato, la lista sigue siendo
@@ -148,23 +149,32 @@ internal fun HeaderAndList(modifier: Modifier = Modifier, header: @Composable Co
     }
 }
 
-/** «Atrás» donde se escribe: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. [leave], lo que se haría. */
+/** «Atrás» donde se escribe: si [typed] ya no es lo que había al abrirlo, pregunta antes de perderlo. */
 @Composable
-internal fun LeaveFormOnBack(typed: () -> Any, leave: String = "Salir sin guardar", onLeave: () -> Unit) {
+internal fun LeaveFormOnBack(
+    typed: () -> Any,
+    leave: String = "Salir sin guardar",
+    detail: String = "Se perderán los cambios.",
+    stay: String = "Seguir editando",
+    onLeave: () -> Unit
+) {
     val opened = remember { typed() }
     var asking by remember { mutableStateOf(false) }
     BackHandler { if (typed() == opened) onLeave() else asking = true }
-    if (asking) {
+    val nothingToLose = asking && typed() == opened
+    // Lo que se estaba enviando ha llegado con la pregunta puesta
+    LaunchedEffect(nothingToLose) { if (nothingToLose) asking = false }
+    if (asking && !nothingToLose) {
         AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text("¿$leave?") },
-            text = { Text("Se perderán los cambios.") },
+            text = { Text(detail) },
             confirmButton = {
                 TextButton(onClick = { asking = false; onLeave() }) {
                     Text(leave, color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Seguir editando") } }
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stay) } }
         )
     }
 }

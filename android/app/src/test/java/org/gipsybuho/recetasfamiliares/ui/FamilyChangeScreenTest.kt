@@ -76,6 +76,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
 private const val NOW = "2026-12-25T10:00:00Z"
 
@@ -521,9 +528,9 @@ class FamilyChangeScreenTest {
         longLists()
         compose.setContent { RecetasApp(RecetasViewModel(container)) }
 
-        fun awayAndBack(top: String, item: String) {
+        fun awayAndBack(top: String, item: String, reach: Dp = 0.dp) {
             fun drag(by: Dp) = compose.onNodeWithText(item).performTouchInput { swipe(center, center + Offset(0f, by.toPx()), 400) }
-            compose.onNodeWithText(top).assertIsDisplayed()
+            compose.onNodeWithText(top).assertIsDisplayed().performTouchInput { if (reach > 0.dp) swipe(center, center - Offset(0f, reach.toPx()), 400) }
             drag((-60).dp)
             compose.onNodeWithText(item).assertIsDisplayed() // se ha movido la cabecera, no la lista
             drag((-60).dp)
@@ -536,6 +543,50 @@ class FamilyChangeScreenTest {
         awayAndBack("Chat familiar", "Truco 0")
         compose.onNodeWithText("Despensa").performClick()
         awayAndBack("Buscar en la despensa", "Harina 0")
+        openMarket()
+        awayAndBack("Quedan 12 por comprar", "Pan 0", reach = 120.dp) // su cabecera es más alta: la lista empieza fuera de la vista
+    }
+
+    /** Al subir, primero la cabecera y luego la lista; al bajar, la lista, la cabecera y, solo entonces, «actualizar». */
+    @Test
+    fun laCabeceraSeMueveAntesQueLaListaYVuelveAntesDeActualizar() {
+        val list = LazyListState()
+        var refreshed = 0
+        var height by mutableStateOf(200.dp)
+        compose.setContent {
+            PullToRefreshBox(false, { refreshed++ }, Modifier.requiredHeight(height)) {
+                HeaderAndList(header = { Text("Cabecera", Modifier.height(100.dp)) }) {
+                    LazyColumn(Modifier.fillMaxSize(), list) { items(500) { Text("Fila $it", Modifier.fillMaxWidth().height(48.dp)) } }
+                }
+            }
+        }
+        fun drag(by: Dp, millis: Long = 400) {
+            compose.onNode(hasScrollToIndexAction()).performTouchInput { swipe(topCenter + Offset(0f, 20f), topCenter + Offset(0f, 20f + by.toPx()), millis) }
+            compose.waitForIdle()
+        }
+        fun position() = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+
+        drag((-60).dp)
+        assertEquals("La lista se ha movido con la cabecera a la vista", 0 to 0, position())
+        compose.onNodeWithText("Cabecera").assertIsDisplayed()
+
+        drag((-300).dp, millis = 60) // de un tirón: la inercia pasa de la cabecera a la lista
+        compose.onNodeWithText("Cabecera").assertIsNotDisplayed()
+        assertTrue("La lista no se ha movido", list.firstVisibleItemIndex > 5)
+
+        val reading = position()
+        for (turned in listOf(600.dp, 200.dp)) {
+            height = turned
+            compose.waitForIdle()
+            assertEquals("Al girar se pierde por dónde se iba", reading, position())
+        }
+
+        compose.runOnIdle { list.requestScrollToItem(0) }
+        repeat(3) { drag(60.dp) }
+        compose.onNodeWithText("Cabecera").assertIsDisplayed()
+        assertEquals("Ha actualizado antes de enseñar la cabecera", 0, refreshed)
+        drag(400.dp)
+        assertEquals(1, refreshed)
     }
 
     private fun longLists() {

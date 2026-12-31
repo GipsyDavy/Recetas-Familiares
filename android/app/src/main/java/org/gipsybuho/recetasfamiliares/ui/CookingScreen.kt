@@ -116,6 +116,7 @@ import org.gipsybuho.recetasfamiliares.core.SoundPlayer
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
+import androidx.compose.runtime.SideEffect
 
 private val SwipeThreshold = 80.dp
 
@@ -141,6 +142,8 @@ internal fun CookingScreen(
             }
         }.also { previous.value = it }
     }
+    // Si solo cambia el texto, el temporizador es el mismo: se queda con el que se está viendo, que es con el que se comparará
+    SideEffect { if (step != null) timer?.instruction = step.instruction }
 
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -244,7 +247,7 @@ internal fun CookingScreen(
     if (showIngredients) IngredientsSheet(recipe, viewModel, preparation) { showIngredients = false }
 }
 
-internal class StepTimer(seconds: Int, val instruction: String = "") {
+internal class StepTimer(seconds: Int, var instruction: String = "") {
     var total by mutableIntStateOf(seconds)
     var left by mutableIntStateOf(seconds)
     var running by mutableStateOf(false)

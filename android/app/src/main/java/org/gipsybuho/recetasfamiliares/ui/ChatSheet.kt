@@ -184,7 +184,11 @@ internal fun ChatSheet(
     var deleting by remember { mutableStateOf<ChatLine?>(null) }
     var viewing by remember { mutableStateOf<ChatPicture?>(null) }
     var draft by remember { mutableStateOf("") }
-    LeaveFormOnBack(typed = { draft.trim() }, leave = "Salir sin enviar", onLeave = onClose)
+    // Vale también con un mensaje de camino: salir no lo anula
+    LeaveFormOnBack(
+        typed = { draft.trim() }, leave = "Salir del chat", detail = "Lo que no se haya enviado se perderá.",
+        stay = "Seguir escribiendo", onLeave = onClose
+    )
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val rows = remember(lines, myUserId) { chatRows(lines, myUserId, LocalDate.now(), ZoneId.systemDefault()) }
     val listState = rememberLazyListState()

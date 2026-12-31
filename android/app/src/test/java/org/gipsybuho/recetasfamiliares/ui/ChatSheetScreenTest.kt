@@ -59,7 +59,7 @@ class ChatSheetScreenTest {
                 export = { },
                 savePicture = { }
             ),
-            onClose = { }
+            onClose = { done += "close" }
         )
     }
 
@@ -106,6 +106,41 @@ class ChatSheetScreenTest {
 
         compose.runOnIdle { answer!!() }
         compose.onNodeWithText(" Hola ").assertDoesNotExist()
+    }
+
+    /** El mensaje llega con la pregunta puesta: ya no hay nada que perder. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun siElMensajeLlegaMientrasSePreguntaLaPreguntaSeQuita() {
+        show()
+        compose.onNode(hasSetTextAction()).performTextInput("Hola")
+        compose.onNodeWithContentDescription("Enviar mensaje").performClick()
+        compose.onNodeWithContentDescription("Cerrar").performClick()
+        compose.onNodeWithText("Lo que no se haya enviado se perderá.").assertExists()
+
+        compose.runOnIdle { answer!!() }
+
+        compose.onNodeWithText("Lo que no se haya enviado se perderá.").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("Otro") // y no vuelve sola al escribir
+        compose.onNodeWithText("Lo que no se haya enviado se perderá.").assertDoesNotExist()
+        assertEquals(listOf("send Hola"), done)
+    }
+
+    /** Lo escrito después de enviar no ha llegado: la pregunta sigue. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun siHayOtroMensajeAMediasLaPreguntaSigue() {
+        show()
+        compose.onNode(hasSetTextAction()).performTextInput("Hola")
+        compose.onNodeWithContentDescription("Enviar mensaje").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput(" a todos")
+        compose.onNodeWithContentDescription("Cerrar").performClick()
+
+        compose.runOnIdle { answer!!() }
+
+        compose.onNodeWithText("Lo que no se haya enviado se perderá.").assertExists()
+        compose.onNodeWithText("Salir del chat").performClick()
+        assertEquals(listOf("send Hola", "close"), done)
     }
 
     @Test
