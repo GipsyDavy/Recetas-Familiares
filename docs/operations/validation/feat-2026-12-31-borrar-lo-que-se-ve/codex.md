@@ -1,451 +1,326 @@
-Commit: 5d6c0a34490ce3fc1ef76ee40f96913eb716e985
-Evidencia-SHA256: c06e4247369abfd242452e826035e888170af1c3a13dd11058bd4ed04d12e455
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: 2a19f8d69fd1e85875a80d8cf38728f3136523a2
+Evidencia-SHA256: 436e66a9fdca3fd8addd862d2441adc403fa37156930f13604713e500b06880e
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea** `feat-2026-12-31-borrar-lo-que-se-ve` · Ronda 2 de 3.
-
-**Impide aprobar R392**, de severidad Alta. La confirmación de borrado de una lista de la compra sobrevive a modificaciones de sus productos, incluso cuando Android ya ha recibido esos cambios. El borrado en cascada puede eliminar las modificaciones sin conflicto de versión.
-
-R393, R394 y R395 son aplazables.
+**Ronda 3 de 3. Ningún hallazgo impide aprobar el rango completo.** R392, R393, R394 y R395 quedan cerrados. Identifico cuatro reservas aplazables, una de severidad Media y tres de severidad Baja.
 
 ## 1. Dictamen sobre la ronda anterior
 
 | Hallazgo | Dictamen | Fundamentación |
 |---|---|---|
-| R388 — Alta | **Cerrado** | `RecipeScreens.kt:135-168` deshabilita añadir, editar, eliminar, guardar y cancelar según el estado del envío. El formulario nuevo que podía cerrar la respuesta anterior queda protegido. |
-| R389 — Alta | **Cerrado en las tres superficies originales** | Receta, nota y despensa invalidan la confirmación cuando cambia el contenido observado. La extensión de esta protección a Compra queda incompleta por R392. |
-| R390 — Media | **Cerrado** | `rememberSending` comunica el fallo al desmontarse el diálogo y `forget()` evita repetirlo tras cancelar. |
-| R391 — Baja | **Cerrado** | La prueba fuerza la sustitución por una instancia equivalente, comprueba la recomposición del contenido de prueba y distingue cambios exclusivos de versión. |
-
-También considero corregido H308, resuelto H307 y atendida la parte del rótulo de H306.
-
-Mantengo favorable la decisión de repetir al salir un error pendiente de resolución. Es coherente con R386 y evita silenciar fallos recibidos detrás de la búsqueda o fuera de la zona visible.
+| R392 — Alta | **Cerrado** | La confirmación espera la primera lectura de productos y compara su contenido ordenado con las emisiones posteriores. |
+| R393 — Media | **Cerrado** | Los formularios permanecen abiertos durante el guardado. El rechazo por otro guardado simultáneo también recibe respuesta. |
+| R394 — Baja | **Cerrado** | La ficha y el modo cocina reciben la receta vigente y conservan el mismo `Preparation`. |
+| R395 — Baja | **Cerrado** | La prueba comprueba el título original, su desaparición y el título actualizado en ficha y edición. |
+| H309 | **Corregido con reserva** | Se comunica la retirada de la confirmación. Queda una imprecisión al desaparecer una receta, recogida en R398. |
+| H310 | **Cerrado** | Corresponde a R395. |
+| H311 | **Parcialmente corregido** | El título queda resuelto. Acepto aplazar el tratamiento de fotografías con la reserva R396. |
 
 ## 2. Hallazgos
 
-### R392 — Alta · Se pueden borrar productos modificados después de abrir la confirmación de una lista
+### R396 — Media · Una fotografía añadida durante la confirmación puede borrarse con la receta
 
-**Impide aprobar.**
+**Localización**
 
-El riesgo de borrado en cascada es anterior al rango. La protección incorporada en esta ronda cubre los campos propios de la lista, pero deja fuera el contenido que también se elimina.
+- `RecipeDetailScreen.kt:187-203,326-335`
+- `Repositories.kt:723-730,1023,1904-1909`
+- `RecipeEntity.java:234-240`
+- `SyncService.java:390-407,555-562`
 
-**Ubicaciones**
+**Escenario**
 
-| Archivo | Líneas | Función |
-|---|---:|---|
-| `RecetasApp.kt` | 809-813, 845-847, 869-883 | Captura y confirmación de la lista |
-| `SharedComposables.kt` | 164-173 | Comparación mediante `OnlyIfUnchanged` y `seen()` |
-| `RecetasViewModel.kt` | 849-851, 865-866, 1011-1013 | Flujos independientes de listas y productos |
-| `Repositories.kt` | 1114-1158, 1313-1315, 1639-1646 | Descarga, versión de borrado y escritura local |
-| `ShoppingListEntity.java` | 152-159 | Los cambios de productos conservan la versión de la lista |
-| `SyncService.java` | 761-778, 821-829, 856 | Comprobación de versión y borrado en cascada |
-| `DetailsAndDialogsTest.kt` | 300-319 | Cobertura actual |
-| `CONTINUAR.md` | 7613 | Comportamiento declarado |
+1. Una persona abre la confirmación para eliminar una receta.
+2. Otra persona añade una fotografía.
+3. Android recibe la fotografía mientras mantiene abierta la confirmación.
+4. La comparación conserva la igualdad porque incluye la receta, sus ingredientes y sus pasos, pero excluye las fotografías.
+5. La primera persona confirma y el servidor elimina también la fotografía nueva.
 
-**Escenario concreto**
+He comprobado que `RecipeEntity.markContentChanged()` modifica `updatedAt` sin incrementar `syncVersion`. La versión de la receta, por tanto, no garantiza un conflicto que impida este borrado.
 
-1. La lista «Compra» contiene arroz y leche.
-2. Una persona abre su menú y pulsa «Borrar».
-3. Mientras permanece abierto el diálogo, otro miembro añade un producto o modifica la cantidad de uno existente.
-4. Una sincronización en curso incorpora ese cambio a Room.
-5. La lista conserva su identificador, nombre, fechas planificadas, nota y estado de completada.
-6. La confirmación permanece abierta.
-7. La primera persona confirma y el servidor puede eliminar la lista con los productos actualizados.
+**Origen.** El borrado en cascada y la política de versiones son anteriores a la tarea. La nueva confirmación deja expresamente fuera las fotografías.
 
-La causa está en la combinación de tres decisiones comprobadas en el código.
+**Dictamen.** Acepto aplazarlo. La descarga inicial mediante `loadPhotos()` justifica evitar que la mera llegada de fotografías cierre una confirmación válida. Incluir indiscriminadamente todas las emisiones produciría cierres injustificados.
 
-La comparación de la interfaz utiliza exclusivamente la entidad padre.
+El riesgo residual es real y merece conservarse documentado. La prueba añadida acredita el comportamiento elegido, pero también fija su limitación.
 
-```kotlin
-OnlyIfUnchanged(
-    list.seen(),
-    lists.find { it.id == list.id }?.seen(),
-    onChanged = { confirmDelete = null }
-)
-```
+**Propuesta mínima.** En una tarea posterior, distinguir la carga inicial de fotografías de los cambios posteriores. Una vez establecida la referencia inicial, invalidar la confirmación ante altas, sustituciones o eliminaciones relevantes. Mantener el comportamiento seguro cuando la descarga inicial falle o no haya conexión.
 
-Su representación normalizada elimina precisamente la fecha que cambia al modificar sus productos.
+### R397 — Baja · La confirmación de una fotografía individual sobrevive a una sustitución de imagen con el mismo identificador
 
-```kotlin
-internal fun ShoppingListEntity.seen() =
-    copy(createdAt = "", updatedAt = "", syncVersion = 0)
-```
+**Localización**
 
-Además, el servidor conserva deliberadamente la versión de la lista cuando cambia un producto.
+- `RecipeScreens.kt:56-76`
+- `RecipeDetailScreen.kt:286-290`
+- `Repositories.kt:1920-1924`
+- `RecipePhotoController.java:77-85`
+- `RecipePhotoService.java:80-100`
 
-`ShoppingListEntity.java:157-159`:
+**Escenario**
 
-```java
-public void markItemsChanged() {
-    updatedAt = Instant.now();
-}
-```
+Se pregunta por una fotografía y, antes de confirmar, llega otra versión del mismo registro con una URL de imagen diferente.
 
-Por último, `SyncService.java:761-778` comprueba la versión de la lista y, al aceptar el borrado, ejecuta `softDeleteShoppingListItems`.
+La clave de `LazyRow` conserva el componente por `photo.id`. El estado `confirming` utiliza `remember` sin claves adicionales. La confirmación permanece abierta y el borrado se dirige al mismo identificador, cuya imagen ya puede ser distinta.
 
-Por tanto, **el control de concurrencia del servidor tampoco garantiza que este caso termine en conflicto**.
+El servidor admite esa actualización mediante `PUT`. No he encontrado una llamada equivalente en los clientes actuales de Android, escritorio o iOS.
 
-La pregunta avisa expresamente de que se borrarán todos los productos. La protección debe contemplar también esos productos.
+**Origen.** La capacidad de modificar los metadatos de la fotografía y el borrado por identificador son anteriores. El estado de confirmación que sobrevive a esa sustitución se introduce en esta tarea.
 
-**Diferencia respecto a H26 y a la ventana entre dibujo y toque**
+**Dictamen.** Aplazable. No encuentro un recorrido ordinario en los clientes actuales que produzca la sustitución descrita. No lo clasifico como Alta.
 
-Este escenario puede mantenerse indefinidamente después de que Android haya recibido y procesado el cambio. No requiere falta de conexión ni una escritura concurrente durante el toque.
+**Propuesta mínima.** Vincular la confirmación individual al identificador y a la identidad visual de la fotografía, incluyendo `url` y `thumbnailUrl`. Añadir una prueba que mantenga el identificador, cambie la imagen y compruebe que no se llama a `deletePhoto`.
 
-La interfaz puede recomponerse todas las veces necesarias y seguir considerando equivalente la lista.
+Esto es independiente de R396. Una fotografía individual ya se encuentra en pantalla cuando se solicita eliminarla.
 
-Por eso no considero que la aceptación de H26 cubra este caso.
+### R398 — Baja · Una receta desaparecida puede generar el aviso de modificación
 
-**Propuesta mínima**
+**Localización**
 
-Incorporar a la confirmación una instantánea del contenido de la lista obtenida mediante el flujo existente `viewModel.itemsFor(list.id)`.
+- `RecipeBookScreen.kt:106,167-180`
+- `RecipeDetailScreen.kt:187-188,326-330`
+- `Repositories.kt:982-992,1107-1111`
 
-Comparar los productos por identificador y contenido relevante, incluyendo nombre, cantidad, unidad, nota, marcado y posición, excluyendo metadatos de sincronización.
+**Escenario**
 
-Conviene distinguir una lista de productos todavía sin cargar de una lista ya cargada y vacía. La confirmación debe quedar vinculada a una lectura válida.
+1. Se abre la confirmación para eliminar una receta con ingredientes o pasos.
+2. Otro dispositivo elimina la receta.
+3. La sincronización retira la receta de la colección activa y marca como eliminado su contenido.
+4. `current(opened)` conserva la receta inicial mediante `?: opened`.
+5. La comparación recibe esa receta junto con las nuevas colecciones vacías.
 
-No recomiendo utilizar únicamente `updatedAt`, porque introduciría cancelaciones ante cambios exclusivamente técnicos y dejaría la protección dependiendo de cómo se actualice la entidad padre.
+El resultado puede ser la retirada de la confirmación y el aviso «Ha cambiado mientras tanto. Revísalo antes de borrar.», aunque la receta haya desaparecido.
 
-La corrección se puede realizar en Android sin modificar el contrato ni el servidor.
+Hay otra variante menor. Una primera emisión tardía de ingredientes o pasos puede invalidar la comparación iniciada con `emptyList()` sin que nadie haya editado la receta.
 
-**Pruebas necesarias**
+**Origen.** La conservación de la ficha abierta y la carga asíncrona tienen antecedentes. La comparación del contenido y el aviso automático introducen el comportamiento observado.
 
-- Añadir un producto manteniendo idéntica la entidad padre.
-- Modificar la cantidad o el nombre de un producto existente.
-- Retirar un producto.
-- Recibir los mismos productos con fechas y versiones distintas.
-- Comprobar que una actualización de otra lista no cierra la pregunta.
-- Verificar que la confirmación invalidada no ejecuta `deleteShoppingList` y que una nueva confirmación sí permite borrar.
+**Impacto.** Una interrupción y un aviso impreciso. No provoca un borrado indebido.
 
-La prueba actual modifica la versión de la lista y después su nombre. Ambos casos son útiles, pero ninguno modifica sus productos.
+**Propuesta mínima.** Conservar por separado la existencia actual de la receta y la copia utilizada para mostrar la ficha. Aplicar la excepción de `OnlyIfUnchanged` cuando haya desaparecido. Distinguir también la primera lectura de ingredientes y pasos de una colección realmente vacía.
 
----
+Añadir pruebas de desaparición con contenido y de primera emisión tardía.
 
-### R393 — Media · Un fallo tardío del guardado local de notas o despensa puede quedarse sin destinatario
+### R399 — Baja · La justificación para excluir el identificador del producto de Compra no coincide con la sincronización actual
 
-**Aplazable. Regresión parcial introducida en el rango.**
+**Localización**
 
-**Ubicaciones**
+- `SharedComposables.kt:178`
+- `DetailsAndDialogsTest.kt:357-375`
+- `Repositories.kt:1289-1294,1483-1488,1661-1663`
+- `SyncService.java:838-847`
+- `ShoppingListItemEntity.java:75-85`
 
-- `NotesScreens.kt:108-125,282-306`.
-- `StockScreens.kt:115-131,306-322,372-387`.
-- `RecetasViewModel.kt:1183-1206`.
-- `Repositories.kt:780-802,1811-1828`.
-- `RecetasViewModelTest.kt:822-839`.
+**Escenario**
 
-**Escenario concreto**
+La prueba simula que el producto `i1` pasa a ser `s1` al recibir la confirmación del servidor.
 
-1. Se edita una nota o un producto.
-2. Se pulsa «Guardar» mientras otra operación mantiene ocupada la transacción local.
-3. Antes de recibir el resultado, se cancela el formulario o se confirma su salida.
-4. La operación pendiente termina con un rechazo, por ejemplo porque el registro desapareció entretanto.
-5. `onProblem(problem)` actualiza el estado de un formulario que ya se ha desmontado.
+En el recorrido actual que he inspeccionado, Android genera un UUID y lo envía en `SyncShoppingListItemPushItemDto`. El servidor construye el producto con `item.id()` y `prePersist()` únicamente genera otro UUID si el identificador es nulo.
 
-El guardado anterior comunicaba el rechazo mediante `_userMessage.emit(problem)`. El nuevo comportamiento lo entrega exclusivamente al callback local.
+Por tanto, no he encontrado respaldo para afirmar que la confirmación ordinaria de un producto creado sin conexión sustituya su identificador.
 
-El indicador `saving` de `RecetasViewModel.kt:1188-1199` impide duplicar solicitudes, pero los formularios no reciben ese estado para proteger su salida.
+**Origen.** La exclusión del identificador y su prueba se incorporan en esta ronda. El protocolo inspeccionado es anterior.
 
-También continúa siendo posible modificar los campos durante una escritura local pendiente. Un éxito posterior puede cerrar el formulario con cambios posteriores al envío. Esta última posibilidad ya existía antes del rango.
+**Dictamen.** Aplazable. Dos productos con contenido y posición idénticos siguen representando lo mismo ante la persona que confirma. No considero que esta diferencia reabra R392.
 
-**Propuesta mínima**
+**Propuesta mínima.** Corregir la explicación documental y separar en las pruebas la confirmación real, conservando el UUID, de la decisión funcional de considerar equivalentes dos filas visualmente idénticas. Si se exige identidad estricta, conservar `id` en `seen()` para Compra.
 
-Llevar un estado de guardado local al formulario, bloquear temporalmente la edición y la cancelación, y comunicarlo a `LeaveFormOnBack` mediante `busy`.
+## 3. Revisión específica de R392
 
-Si se permite abandonar una escritura pendiente, conservar la comunicación alternativa del fallo mediante el mecanismo ya utilizado en `Sending.leave`.
+**Resultado favorable.**
 
-Añadir una prueba con respuesta diferida y desmontaje del formulario.
+He seguido el recorrido desde la apertura de la pregunta hasta la escritura local.
 
-La prueba actual comprueba que un rechazo llama a `onProblem` y evita `onSaved`. No comprueba que el formulario destinatario siga montado cuando termina la operación.
-
-Lo considero aplazable por tratarse de escrituras locales y requerir una coincidencia temporal considerablemente menos habitual que los envíos al servidor.
-
----
-
-### R394 — Baja · El modo cocina puede recuperar el título antiguo de una receta recién actualizada
-
-**Aplazable. Incoherencia introducida por la actualización parcial de la ficha.**
-
-**Ubicaciones**
-
-- `RecipeBookScreen.kt:92,106,139-142,165-180`.
-- `RecipeDetailScreen.kt:220,228`.
-- `CookingScreen.kt:210`.
-
-**Escenario concreto**
-
-1. Se abre una receta llamada «Lentejas».
-2. Otra persona la renombra como «Potaje».
-3. La ficha abierta recibe la actualización y muestra «Potaje».
-4. Se pulsa «Cocinar».
-5. El modo cocina vuelve a mostrar «Lentejas».
-6. Al salir del modo cocina, la ficha recupera «Potaje».
-
-La ficha utiliza la entidad actual:
-
-```kotlin
-val current = allRecipes.find { it.id == currentRecipe.id } ?: currentRecipe
-```
-
-El modo cocina continúa recibiendo la selección original:
-
-```kotlin
-recipe = selectedRecipe!!
-```
-
-Antes del rango ambas superficies conservaban el título antiguo. La inconsistencia entre ellas aparece ahora que la ficha sí se actualiza.
-
-**Propuesta mínima**
-
-Resolver también la receta vigente por identificador al entrar en `CookingScreen`, manteniendo el mismo `Preparation`.
-
-Añadir una prueba que renombre la receta abierta, entre en cocina y vuelva, comprobando el título en las tres fases.
-
-No propongo reiniciar `Preparation` ni modificar el comportamiento acordado para R371.
-
-El problema de las raciones declarado en `HANDOFF.md` es anterior al rango y queda separado de este hallazgo.
-
----
-
-### R395 — Baja · La prueba de actualización de la ficha comprueba la ausencia del título de otra receta
-
-**Aplazable. Introducido en las pruebas de esta ronda.**
-
-**Ubicación:** `DetailsAndDialogsTest.kt:83-84,323-355`.
-
-Las entidades de prueba son:
-
-```kotlin
-private val lentils = recipe("r1", "Lentejas")
-private val stew = recipe("r2", "Lentejas de la abuela")
-```
-
-La prueba abre `r1`, modifica su título a «Potaje» y comprueba:
-
-```kotlin
-compose.onNodeWithText("Lentejas de la abuela").assertDoesNotExist()
-```
-
-Ese texto corresponde a `r2`, que no es la receta abierta en este recorrido.
-
-Además, la prueba cambia a la pestaña de recetas y actualiza el flujo inmediatamente, sin comprobar primero que se haya presentado la ficha original.
-
-La comprobación posterior del campo de edición con «Potaje» sí tiene valor. Las mutaciones registradas también demuestran sensibilidad frente a utilizar la receta antigua. La reserva afecta a la afirmación específica de que el título visible se actualiza mientras la ficha permanece abierta.
-
-**Propuesta mínima**
-
-1. Esperar a que se muestre la ficha de «Lentejas».
-2. Actualizar el flujo a «Potaje».
-3. Comprobar la desaparición de «Lentejas».
-4. Comprobar la presencia de «Potaje» antes de editar.
-5. Mantener la comprobación del campo de edición.
-6. Cancelar y comprobar de nuevo el título actualizado.
-
-## 3. Revisión específica de R389
-
-### Confirmaciones de borrado
-
-| Superficie | Resultado |
+| Comprobación | Resultado |
 |---|---|
-| Receta | Favorable para los cambios recibidos de sus campos, ingredientes y pasos. |
-| Nota | Favorable para modificaciones del título, cuerpo, fijación y demás campos conservados por `seen()`. |
-| Despensa | Favorable para modificaciones del producto, incluso manteniendo el identificador. |
-| Deslizamiento de nota y producto | Favorable. Se conserva la referencia al estado antes de limpiar la confirmación. |
-| Lista de la compra | Favorable para la entidad padre. Insuficiente para sus productos por R392. |
-| Mensaje | Favorable para cambios del cuerpo, eliminación y desaparición del mensaje. |
-| Valoración | Favorable para sustitución de identificador, cambio de versión y cambio de contenido. |
-| Foto | Favorable para la asociación de la confirmación a la fotografía mediante la clave `photo.id`. |
+| Primera lectura pendiente | No presenta la confirmación. |
+| Lista realmente vacía | Permite preguntar tras recibir la colección vacía. |
+| Producto añadido o eliminado | Invalida la confirmación. |
+| Nombre, cantidad, unidad, nota o marcado modificados | La comparación incluye esos campos. |
+| Posición u orden modificados | La comparación conserva ambos. |
+| Fechas o versión modificadas | Se excluyen correctamente. |
+| Productos de otra lista | La consulta utiliza el identificador solicitado. |
+| Pérdida de permisos | Se descarta el estado de confirmación. |
+| Cambio de familia | Se descarta el estado asociado a la familia anterior. |
 
-### Confirmaciones que se cierran sin motivo
+Referencias principales:
 
-No he encontrado otro cierre injustificado demostrado en los recorridos inspeccionados.
+- `RecetasApp.kt:807-813,869-892`
+- `SharedComposables.kt:165-181`
+- `RecetasViewModel.kt:865-866`
+- `Repositories.kt:414-418,1591-1595,1639-1647`
+- `Daos.kt:223-230`
 
-- `SharedComposables.kt:171-176` excluye fechas y versiones de las entidades locales consideradas.
-- En recetas también excluye la autoría que puede completar el servidor.
-- Los ingredientes y pasos excluyen sus identificadores, conservando el contenido y la posición.
-- `RecipeDetailScreen.kt:196` no incorpora las fotografías ni las valoraciones a las claves de la confirmación de la receta. Su llegada, por sí sola, no invalida esa pregunta.
+La consulta de Room une los productos con su lista y filtra por la familia activa. También ordena por posición e identificador.
 
-La descarga tardía de fotografías está respaldada por la inspección de las claves. No encontré una prueba específica que sustituya el flujo de fotografías mientras permanece abierto el diálogo.
+La confirmación conserva una instantánea del contenido recibido. Al cambiar los productos, el diálogo deja de componerse y se comunica el motivo.
 
-La valoración sigue una política más estricta, coherente con R384 y R391. Un cambio exclusivo de `syncVersion` sí retira la pregunta. La prueba nueva comprueba expresamente ese comportamiento.
+### Límite de concurrencia
 
-### Registro desaparecido
+Permanece la ventana entre la última composición y la transacción local. El repositorio vuelve a leer la entidad vigente al borrar y no compara allí la instantánea confirmada.
 
-Acepto el comportamiento descrito para las entidades locales desaparecidas.
+Es una limitación anterior y declarada. No la considero un impedimento adicional en esta ronda. R392 queda resuelto para los cambios recibidos y representados por la interfaz antes de confirmar.
 
-He comprobado que los repositorios vuelven a buscar la entidad vigente y abandonan la operación cuando ya no existe o está eliminada.
+## 4. Revisión específica de R393
 
-- Receta — `Repositories.kt:723-730`.
-- Despensa — `Repositories.kt:810-817`.
-- Nota — `Repositories.kt:1839-1846`.
-- Lista — `Repositories.kt:1639-1646`.
+**Resultado favorable. No he encontrado un bloqueo sin respuesta en los recorridos ordinarios inspeccionados.**
 
-La prueba `DetailsAndDialogsTest.kt:360-369` cubre el recorrido de despensa con un registro desaparecido.
-
-### Ventana entre la última composición y la transacción
-
-**No la considero un impedimento adicional para aprobar esta ronda.**
-
-La ventana existe y la confirmación de interfaz no garantiza atomicidad. Una modificación incorporada después de la última comparación puede quedar incluida en el borrado.
-
-He comprobado que `ConcurrentEditSyncTest.kt:124-151` contempla deliberadamente utilizar la versión vigente al borrar desde una copia antigua. También he leído la aceptación de H26 en `.agents/review-ledger.yaml:373`.
-
-Exigir ahora una comparación transaccional del contenido supondría modificar la política existente de concurrencia de los repositorios. Es razonable estudiarlo en una tarea H independiente si se desea endurecer esa garantía.
-
-Esta conclusión no amplía la aceptación de H26 a cualquier pérdida concurrente. R392 sigue siendo exigible porque la aplicación dispone de información suficiente para detectar el cambio mucho antes de confirmar.
-
-## 4. Fichas abiertas, edición y navegación
-
-La separación entre entidad visible y entidad capturada para editar está bien planteada.
-
-| Pantalla | Comprobación |
+| Situación | Comportamiento |
 |---|---|
-| Receta | `RecipeBookScreen.kt:165-180` utiliza la versión vigente para mostrar, editar y solicitar el borrado. |
-| Nota | `NotesScreens.kt:98,118-130` conserva la entidad con la que empezó la edición y vuelve a resolver la ficha al cancelar. |
-| Despensa | `StockScreens.kt:107,125-137` aplica el mismo criterio. |
-| Modo cocina | Reserva R394 por el título anterior. |
+| Guardado en curso | `Sending.inProgress` bloquea la edición y la salida ordinaria. |
+| Segundo toque | `Sending.send()` evita duplicar la petición. |
+| Otro guardado activo | `save()` responde inmediatamente mediante `onProblem(NOT_SAVED)`. |
+| Error devuelto por el repositorio | Se presenta el motivo y se recupera la interacción. |
+| Excepción ordinaria de escritura | Se convierte en `NOT_SAVED`. |
+| Guardado correcto | El componente propietario cierra el formulario. |
+| Cambio de familia durante la edición | Se conserva el formulario y el repositorio comprueba la pertenencia correspondiente. |
 
-No he encontrado una regresión que sustituya automáticamente el borrador de edición cuando llegue una actualización de la lista mientras se escribe.
+Referencias:
 
-Los repositorios conservan su tratamiento previo de los campos que no se modificaron durante la edición. Esto es importante para evitar sobrescribir cambios ajenos al guardar.
+- `NotesScreens.kt:108-125,283-308`
+- `StockScreens.kt:115-132,316-391`
+- `SharedComposables.kt:184-209,273-310`
+- `RecetasViewModel.kt:1183-1209,1223-1233`
 
-Tampoco considero que la actualización de la ficha justifique reiniciar las raciones elegidas, los ingredientes marcados o el borrador de valoración ante cualquier emisión nueva de Room.
+El callback de éxito de `Sending` no se utiliza en estos dos formularios. Es coherente con la implementación actual porque el éxito desmonta el formulario mediante `onSaved`.
+
+La cancelación de la corrutina conserva su tratamiento específico. No he encontrado un temporizador o una cancelación ordinaria del repositorio que deje el formulario montado permanentemente en estado de guardado.
+
+El botón «Más opciones» de despensa sigue operativo durante el guardado (`StockScreens.kt:364`). Permite desplegar u ocultar campos deshabilitados, sin modificar los datos enviados. No lo considero un defecto relevante.
+
+La pérdida del borrador por recreación de la actividad sigue siendo una limitación anterior y declarada.
 
 ## 5. Resto del rango completo
 
-| Área | Dictamen |
+| Superficie | Dictamen |
 |---|---|
-| Búsqueda global | Favorable para apertura mediante identificador, filtros, foco inicial y conservación de la pantalla cubierta. |
-| Navegación con formularios | Favorable para `LocalUnfinished`, confirmación de descarte y bloqueo durante el guardado de recetas. Reserva R393 para guardados locales. |
-| Compra y Menú | Favorable para la conservación de lo escrito mediante `SaveableStateProvider` y la clave de la lista. |
-| Pérdida de permisos en Compra | Favorable para el cierre de las operaciones protegidas mediante `canEdit`. |
-| Edición de mensajes | Favorable para conservar lo escrito durante el envío y distinguir respuestas tardías de ediciones diferentes. |
-| Perfil y chat tardío | Favorable para las comprobaciones de pantalla activa y formulario ocupado. |
-| Invitación | Favorable para el mensaje condicionado a la existencia de cuenta y la recarga de miembros. |
-| Nombre de perfil | Favorable para la deshabilitación del lápiz durante la edición y la comunicación de fallos pendientes. |
-| Valoraciones | Favorable para el estado compartido con `Preparation`, la espera, la recuperación del error y el cierre en éxito. |
-| Memoria de pruebas | El aumento a 1 GB queda limitado a las pruebas unitarias. |
-| Aislamiento familiar | No he identificado una nueva operación que permita modificar datos de otra familia en las rutas revisadas. |
+| Recetas, notas y despensa | Favorable para invalidación por cambios de contenido, con R398. |
+| Fotografías | Favorable con las reservas R396 y R397. |
+| Valoraciones | Favorable para sustitución, cambio de versión, desaparición, errores y bloqueo durante el borrado. |
+| Mensajes familiares y privados | Favorable para modificación del cuerpo, desaparición y conservación de lo escrito durante el guardado. |
+| Búsqueda global | Favorable para apertura por identificador, recursos ocultos por filtros y conservación del contenido cubierto. |
+| Navegación con formularios | Favorable para descarte, bloqueo y separación entre ventanas. |
+| Compra | Favorable para R329, R349 y R392, con la precisión R399. |
+| Perfil e invitaciones | Favorable para espera, comunicación de errores y mensaje que evita revelar la existencia de cuentas. |
+| Modo cocina | Favorable. El cambio funcional de esta ronda utiliza el título vigente. |
+| Configuración de pruebas | El aumento de memoria se limita al proceso de pruebas. |
 
-El rango no modifica el servidor, los contratos compartidos, las migraciones ni el código de persistencia. He consultado esas dependencias únicamente para comprobar el efecto de las llamadas modificadas.
+No he identificado una regresión nueva de aislamiento familiar en las rutas modificadas.
 
-## 6. Valoración de las pruebas nuevas
+El rango contiene 26 archivos de Android modificados. Los demás cambios corresponden a documentación, registro y evidencia. No contiene migraciones, cambios de servidor ni modificaciones del contrato compartido.
 
-### Cobertura de esta ronda
+## 6. Valoración de las pruebas
+
+### Pruebas nuevas y corregidas
 
 | Prueba | Valoración |
 |---|---|
-| `DetailsAndDialogsTest.kt:205-229,245-253` | Comprueba conservación ante cambios técnicos, retirada ante cambios de contenido y nueva confirmación con la entidad actualizada. |
-| `DetailsAndDialogsTest.kt:232-242,256-266` | Comprueba la posición horizontal de las tarjetas después de retirar la pregunta. Adecuada. |
-| `DetailsAndDialogsTest.kt:269-297` | Distingue cambios de identificadores, versiones, autoría, cantidades, instrucciones y título. Adecuada para los casos representados. |
-| `DetailsAndDialogsTest.kt:300-319` | Adecuada para renombrado y versión de la lista. Falta R392. |
-| `DetailsAndDialogsTest.kt:323-356` | Comprueba los campos de edición actuales. Reserva R395. |
-| `DetailsAndDialogsTest.kt:924-963` | Comprueba el desmontaje por cambio de familia y la cancelación posterior a un fallo para ambos diálogos. Adecuada para R390. |
-| `DetailsAndDialogsTest.kt:1035-1054` | Comprueba el fallo al borrar con el formulario abierto, la conservación de lo escrito y el rótulo del envío siguiente. |
-| `DetailsAndDialogsTest.kt:1070-1088` | Corrige la debilidad de R391. Incluye una copia equivalente y un cambio exclusivo de versión. |
-| `DetailsAndDialogsTest.kt:1092-1109` | Reproduce la desaparición de la valoración antes de la respuesta pendiente y comprueba tanto fallo como éxito. Adecuada para R388. |
-| `ChatSheetScreenTest.kt:277-287` | Distingue la llegada de otro mensaje de la modificación del mensaje confirmado. |
+| `DetailsAndDialogsTest.kt:205-220` | Comprueba que la pregunta existe antes de modificar los datos y verifica la reapertura posterior. |
+| `DetailsAndDialogsTest.kt:223-269` | Comprueba cambios de despensa y notas, incluidas las tarjetas deslizadas. |
+| `DetailsAndDialogsTest.kt:272-306` | Comprueba ingredientes, pasos, título, metadatos y recepción de fotografías. Quedan fuera R396 y R398. |
+| `DetailsAndDialogsTest.kt:309-331` | Comprueba el renombrado y la reapertura de la lista. |
+| `DetailsAndDialogsTest.kt:335-381` | Demuestra la corrección principal de R392 y distingue la espera inicial de una lista vacía. |
+| `DetailsAndDialogsTest.kt:385-403` | Comprueba el aviso al cambiar la valoración y su ausencia al desaparecer. |
+| `DetailsAndDialogsTest.kt:407-423` | Demuestra R394 mediante ficha, cocina y regreso. |
+| `DetailsAndDialogsTest.kt:427-462` | Demuestra R395 utilizando los títulos correctos. |
+| `BackAndRotationTest.kt:251-285` | Comprueba campos, botones, Atrás, fallo tardío y recuperación de la interacción en ambos formularios. |
+| `RecetasViewModelTest.kt:822-864` | Comprueba los cuatro recorridos de guardado y la respuesta al segundo intento concurrente. |
+| `ChatSheetScreenTest.kt:275-289` | Comprueba que otro mensaje no invalida la pregunta y que una edición sí lo hace, conservando el aviso. |
 
-En las pruebas de R389 convendría reforzar también las verificaciones negativas. El auxiliar `asksAgainIfChanged` recibe comprobaciones de borrado sobre una entidad concreta. Verificar adicionalmente cero llamadas con `any()` antes de volver a preguntar detectaría un borrado accidental de la copia antigua.
+La prueba de productos separa correctamente el cambio de orden de los cambios de contenido. El cambio de marcado podría aislarse mejor, porque en esa transición también cambia la cantidad de otro producto. Nombre, unidad y nota tampoco tienen una transición individual dedicada. La implementación conserva esos campos y no considero imprescindible ampliar esa matriz para aprobar.
+
+La prueba de renombrado de lista, `DetailsAndDialogsTest.kt:309-331`, todavía verifica únicamente el argumento final `party`. Conviene añadir `verify(exactly = 0) { viewModel.deleteShoppingList(any()) }` antes de volver a preguntar. La prueba específica de productos ya contiene esa comprobación.
 
 ### Mutaciones
 
-He contrastado estáticamente las definiciones de `mutaciones/errores.mjs`, los archivos del commit y `mutaciones/resultados.txt`.
+He contrastado las definiciones de `errores.mjs` con el código revisado y con `resultados.txt`, sin ejecutar el programa de mutaciones.
 
-| Comprobación | Resultado |
+| Comprobación independiente | Resultado |
 |---|---:|
-| Casos definidos | 155 |
-| Nombres distintos | 155 |
-| Modificaciones de código distintas | 155 |
-| Patrones aplicables al código revisado | 155 |
-| Casos registrados como detectados | 155 |
-| Casos con al menos una prueba fallida identificable en la clase correspondiente | 155 |
-| Discrepancias encontradas en esas comprobaciones | 0 |
+| Mutaciones definidas | 197 |
+| Transformaciones distintas | 197 |
+| Transformaciones inaplicables detectadas | 0 |
+| Resultados con nombres distintos | 197 |
+| Definiciones sin resultado | 0 |
+| Resultados sin definición | 0 |
+| Resultados sin marcador `FAILED` | 0 |
 
-El caso duplicado señalado en la ronda anterior queda corregido.
+Las 41 mutaciones identificadas específicamente con esta ronda se distribuyen así:
 
-He comprobado también que `8ec528b..5d6c0a3` modifica exclusivamente `DetailsAndDialogsTest.kt`, con seis inserciones y una eliminación. El cambio añade la comprobación del envío posterior al fallo de borrado.
+| Grupo | Cantidad |
+|---|---:|
+| R392 | 9 |
+| R393 | 21 |
+| R394 | 1 |
+| H309 | 9 |
+| H311 | 1 |
 
-El resultado de H306 figura registrado como detectado por `siFallaElBorradoDeMiValoracionSeDiceYNoSePierdeLoEscrito`.
+**El recuento 197/197 es coherente con los artefactos entregados.**
 
-**El recuento 155/155 es coherente con los artefactos entregados.** No he repetido las ejecuciones de las mutaciones. El resultado demuestra sensibilidad frente a los defectos seleccionados y deja fuera combinaciones como R392.
+No puedo certificar una ejecución conjunta de las 197 mutaciones sobre el commit final. Los resultados proceden de las tandas declaradas y no conservan los ocho intentos inicialmente supervivientes. Sí he comprobado que las 197 transformaciones siguen siendo aplicables al código final.
 
 ## 7. Validación ejecutada
 
-He realizado directamente y en solo lectura las siguientes comprobaciones.
+He realizado directamente, en solo lectura:
 
-- Lectura del relevo, registro, instrucciones de gobernanza, contexto operativo y tabla de modelos.
-- Consulta de las tres colas de revisión con Node `v24.24.0`.
-- Comprobación del commit revisado y del rango solicitado.
-- Comparación de `diff-tarea.patch` con Git para los **28 archivos** del ámbito declarado. Coinciden.
-- Comparación de `diff-correccion.patch` con Git desde `726d925089c65c4edf34f63b83e89f12b68d1572` para sus **12 archivos**. Coinciden.
-- Comprobación de que el código Android de `HEAD` coincide con el commit revisado.
-- `git diff --check` sobre Android y los documentos de producto del ámbito, con salida 0.
-- Cálculo SHA-256 de la evidencia entregada y de su copia registrada. Ambas coinciden con la huella solicitada.
-- Comprobación de `base_commit`, `validated_commit`, ámbito y perfil ejecutado.
-- Recuento independiente de las 54 clases consignadas en `tests.txt`.
-- Contraste estático de las 155 mutaciones y sus resultados.
-- Inspección de los recorridos de confirmación, sincronización, navegación, edición y respuestas pendientes.
-- Revisión acotada de aislamiento familiar, tratamiento de datos y mensajes de error con `owasp-security`.
+- Verificación de la existencia del commit solicitado y de su base.
+- Comparación de `diff-tarea.patch` y `diff-correccion.patch` con los respectivos rangos reales de Git. Ambos coinciden en las rutas entregadas y contienen todos los cambios de Android correspondientes.
+- Verificación de que los cambios posteriores hasta `HEAD` no modifican Android.
+- `git diff --check` sobre Android, con salida 0.
+- Comprobación SHA-256 de `evidencia.json` y del archivo oficial versionado. Ambas huellas coinciden con la solicitada.
+- Comprobación del commit, base, ámbito y ejecución de Android registrados en la evidencia.
+- Recuento independiente de los resultados de `tests.txt`.
+- Contraste estático de las 197 mutaciones.
+- Consulta de las tres colas de revisión.
+- Revisión dirigida con `owasp-security` de pertenencia familiar, integridad de las operaciones y tratamiento de errores.
 
 ### Evidencia aportada por el implementador
 
-| Evidencia | Resultado consignado |
+| Validación | Resultado aportado y contrastado |
 |---|---|
-| Piloto Android | Salida 0 |
-| Pruebas | 773 |
+| Android, 54 clases de pruebas | 777 pruebas |
 | Omitidas | 0 |
 | Fallos | 0 |
 | Errores | 0 |
+| Piloto oficial de Android | Salida 0 |
 | Semgrep | 0 hallazgos |
-| TruffleHog | 3 coincidencias no verificadas en ejemplos conocidos |
-| Escaneo conjunto | Sin hallazgos bloqueantes |
-| Mutaciones | 155/155 detectadas |
-
-El recuento de las clases coincide con el total publicado.
+| TruffleHog | 3 URI de ejemplo sin verificar, 0 verificadas |
+| Escaneo conjunto | Sin bloqueantes |
 
 ### Limitación del validador de autoría
 
-Intenté ejecutar `validate-review-ledger.mjs --authorship`. El entorno impidió crear el directorio temporal que necesita la comprobación del árbol de fusión.
+He intentado ejecutar `validate-review-ledger.mjs --authorship`. El proceso terminó con `EPERM` al intentar crear el directorio temporal `recetas-merge-tree-XXXXXX`.
 
-El diagnóstico fue `EPERM: operation not permitted, mkdtemp`.
-
-No considero superada esa comprobación en esta sesión. Las consultas de colas sí terminaron.
+La restricción de solo lectura impide completar esa validación. **No declaro superada la comprobación de autoría.** El error observado tampoco constituye por sí mismo un incumplimiento del registro.
 
 ## 8. Validación no ejecutada
 
-Por la restricción expresa de solo lectura y el alcance del encargo, no he ejecutado:
+- Gradle, Maven, compilación y ejecución independiente de las 777 pruebas.
+- Ejecución o repetición de mutaciones.
+- Semgrep y TruffleHog independientes.
+- Emulador, teléfono físico, TalkBack y Android 15 o posterior.
+- Compilación de publicación.
+- Pruebas de concurrencia contra un servidor real.
+- `--gate` de integración.
+- `owasp-compliance-checker`, no disponible en este entorno. No emito una certificación de cumplimiento OWASP.
 
-- Gradle ni Maven.
-- Compilación debug o release.
-- Pruebas Android, Robolectric o instrumentadas.
-- Mutaciones.
-- Semgrep ni TruffleHog.
-- Emulador, teléfono físico, TalkBack ni Android 15 o posterior.
-- Reproducción dinámica de los hallazgos con dos dispositivos y sincronización real.
-
-Los hallazgos de esta revisión proceden del seguimiento estático de estados, flujos, callbacks y operaciones de persistencia.
-
-No he realizado una auditoría OWASP completa ni dispongo de `owasp-compliance-checker` entre las herramientas de esta sesión. No emito un PASS de cumplimiento.
-
-No he modificado archivos, creado commits ni lanzado subagentes.
+No he modificado archivos, realizado commits, iniciado subagentes ni efectuado operaciones contra producción.
 
 ## 9. Cierre de la ronda
 
-**Para obtener mi aprobación en la ronda 3 es necesario resolver R392** y aportar evidencia vigente que demuestre la invalidación de la confirmación cuando cambian los productos de la lista.
+**Impide aprobar:** ningún hallazgo identificado.
 
-Pueden pasar a una tarea posterior:
+**Puede pasar a una tarea posterior:**
 
-- **R393 — Media.** Comunicación del fallo tardío del guardado local tras abandonar el formulario.
-- **R394 — Baja.** Coherencia del título entre detalle y modo cocina.
-- **R395 — Baja.** Precisión de la comprobación del título visible en la prueba de actualización.
-- La protección transaccional adicional entre la última composición y la escritura.
-- Los residuos anteriores al rango declarados en `HANDOFF.md`.
+- **R396 — Media.** Distinguir la descarga inicial de fotografías de modificaciones posteriores durante el borrado de la receta.
+- **R397 — Baja.** Invalidar la confirmación individual al sustituirse la imagen bajo el mismo identificador.
+- **R398 — Baja.** Evitar avisos de modificación por desaparición de la receta o primera carga tardía de su contenido.
+- **R399 — Baja.** Ajustar la justificación y las pruebas sobre la identidad de productos sincronizados.
 
-**Revisiones pendientes según el registro leído:** Google Antigravity, ronda 2, ámbito de diseño y riesgo. La presente revisión de Codex queda pendiente de incorporación al registro por el agente coordinador.
+R392, que impedía aprobar la ronda anterior, queda cerrado. No encuentro fundamento técnico para exigir otra tarea sucesora por los residuos descritos.
 
-La corrección de R388 a R391 es sustancial y suficiente en sus superficies originales. El impedimento restante es concreto y está localizado en la confirmación del borrado en cascada de Compra.
+**Revisión independiente de Codex favorable con reservas. Cero bloqueantes abiertos por esta revisión.** La integración sigue sujeta al procedimiento de gobernanza y a la autorización correspondiente.
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
