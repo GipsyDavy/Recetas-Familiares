@@ -1,182 +1,247 @@
-Commit: dff8166ef89dd30ddbdf5d3844ad64bbb2107a20
-Evidencia-SHA256: 0c088575cebd7acde27e62b5dd2e8c33ef32d79c6b245de657c880f3d7a9571d
+Commit: 23e58409dd9f686909f2dbeb9f4aa90eb4ea2f24
+Evidencia-SHA256: a323b541948a4bc88f10a23d0b76e1869ab16eef5be1c70d7ddc7110ed72ea47
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `feat-2026-12-31-borrados-y-formularios` · Ronda 1 de 3.
+**Tarea:** `feat-2026-12-31-borrados-y-formularios` · Ronda 2 de 3.
 
-**Impiden aprobar R373, R374, R375 y R376.** R377 y R378 pueden pasar a una tarea posterior. No he identificado una transferencia de datos entre familias introducida por el rango.
+**Impiden aprobar R379 y R380.** Ambos afectan a la conservación de una valoración mientras se espera al servidor. R381, R382 y R383 pueden resolverse posteriormente.
 
-## Hallazgos
+Los seis hallazgos de la ronda anterior quedan corregidos en sus escenarios originales. No he identificado una vulneración del aislamiento familiar introducida por el rango.
 
-### R373 — Alta · Un aviso pendiente puede dejar bloqueada la edición de mensajes
+## 1. Hallazgos que impiden aprobar
 
-**Ubicación:** `RecetasViewModel.kt:245,1743-1752,1933-1942`, `RecetasApp.kt:440-445,505-517`, `ChatSheet.kt:533-554`.
+### R379 — Alta · Una carga tardía puede sustituir la valoración que se está enviando
 
-**Escenario:** se abre el chat mientras todavía se muestra un aviso de la pantalla principal. El `SnackbarHost` principal desaparece, pero su colector continúa suspendido en `showSnackbar`. El flujo compartido admite un único elemento adicional. Una vez ocupado, el siguiente `emit` puede quedar suspendido hasta salir del chat.
+**Ubicación:** `RecipeScreens.kt:86-91,120-133`, `RecipeDetailScreen.kt:189,200-203,293-302`, `RecetasViewModel.kt:1266-1276,1280-1302`.
 
-Tanto en el chat familiar como en el privado, `onEnd` se ejecuta después de ese `emit`, incluso cuando falla la petición. El servidor puede haber contestado y «Guardar» continuar deshabilitado.
+**Escenario concreto**
 
-**Origen:** la suspensión del colector es anterior. El rango introduce la dependencia del desbloqueo del editor respecto a la entrega del aviso.
+1. Abrir una receta que ya tiene una valoración propia.
+2. La consulta de valoraciones tarda en responder. Entretanto, la colección está vacía y se ofrece «Añadir valoración».
+3. Escribir un comentario nuevo, seleccionar estrellas y guardar.
+4. Mientras aparece «Enviando…», llega la consulta inicial con la valoración anterior.
+5. La creación falla porque ya existe una valoración de esa persona.
 
-**Propuesta mínima:** ejecutar `onEnd(true)` o `onEnd(false)` antes de emitir el aviso. Añadir una prueba con un colector suspendido y el búfer ocupado, para ambos chats y ambos resultados.
+`selectedStars` y `commentText` se inicializan mediante `remember(myRating)`. Cuando llega la valoración anterior, cambia la clave y Compose sustituye ambos valores por los recibidos del servidor.
 
-### R374 — Alta · H288 deja una vía para perder el formulario con la búsqueda abierta
+El formulario permanece abierto y muestra el error, pero ha perdido lo que intentaba guardar la persona.
 
-**Ubicación:** `RecetasApp.kt:524-531,573,658-673,742`, `NotesScreens.kt:200-202`, `SharedComposables.kt:231-247`.
+El rechazo de la creación duplicada está contemplado en `RecipeRatingService.java:57-61`. He consultado ese código únicamente para confirmar el comportamiento del contrato existente.
 
-**Escenario:**
+**Origen:** la inicialización mediante `remember(myRating)` es anterior al rango. La nueva conservación del formulario durante el envío deja abierta esta vía para perder el borrador, incluso con todos los controles correctamente deshabilitados.
 
-1. Entrar en Familia y abrir la búsqueda global.
-2. Dejar la consulta vacía o con un carácter.
-3. Pulsar «Nueva nota» y escribir.
-4. Volver al buscador global e introducir dos caracteres.
+**Propuesta mínima:** inicializar el borrador al comenzar explícitamente la edición o el alta y mantenerlo independiente de las actualizaciones de `myRating` mientras el formulario esté abierto.
 
-Al alcanzar el umbral, `GlobalSearchScreen` sustituye al contenido del apartado. El formulario sale de composición y pierde su estado sin consultar `unfinished.leave`.
+Añadir una prueba que retenga las dos respuestas, entregue primero la valoración anterior y después el error de guardado, y compruebe que permanecen las estrellas y el comentario introducidos.
 
-Además, si el formulario se abre después del buscador, registra su `BackHandler` posteriormente. La posición textual del manejador de búsqueda no garantiza entonces su prioridad.
+### R380 — Alta · Desplazar una receta puede perder el formulario y el estado del envío
 
-**Origen:** la sustitución del contenido ya existía. La protección incorporada para H288 cubre la apertura del buscador, pero deja sin proteger la transición posterior a resultados.
+**Ubicación:** `RecipeDetailScreen.kt:215,293-304`, `RecipeScreens.kt:86-91,120-133`, `SharedComposables.kt:159-170`.
 
-**Propuesta mínima:** impedir que el contenido inferior abra formularios mientras la búsqueda esté activa, o someter la transición a resultados a la misma protección. Probar también el orden inverso al actual, abriendo primero la búsqueda y después el formulario.
+**Escenario concreto**
 
-### R375 — Alta · Los formularios permiten modificar datos que se descartan al recibir el éxito
+1. Abrir una receta suficientemente larga.
+2. Desplazarse hasta las valoraciones, editar una y guardar con la respuesta retenida.
+3. Volver hasta la cabecera de la receta, alejando el elemento de valoraciones lo suficiente para que la lista deje de componerlo.
+4. Recibir un error del servidor.
+5. Volver al final de la receta.
 
-**Ubicación:** `SharedComposables.kt:159-169`, `ProfileScreen.kt:322-348,670-699,932-958,1168-1193,1252-1312`, `RecipeScreens.kt:85-90,117-130`.
+`RatingsSection` vive dentro de un elemento de `LazyColumn`. Tanto el borrador como `showForm` y `Sending` pertenecen a esa composición mediante `remember`.
 
-**Escenario:** se guarda una valoración con el comentario «Falta sal». Mientras tarda la respuesta, se cambia por «Falta sal y pimienta». Cuando llega el éxito de la primera petición, el formulario se cierra y se pierde la segunda modificación.
+Cuando el elemento sale de composición, la petición continúa en el `ViewModel`. Su respuesta modifica el estado de la instancia anterior. Al volver a componer el elemento se crean estados nuevos, sin el borrador, el error ni el bloqueo del envío anterior.
 
-Sucede también con el nombre del perfil y los campos editables de los diálogos. En la invitación incluso se puede cambiar el correo o el rol mientras se procesa la solicitud anterior.
+Esto también permite iniciar otro envío si se vuelve antes de que termine el primero.
 
-`Sending` deshabilita los botones, pero los campos siguen admitiendo cambios. La prueba `staysOpen` de `DetailsAndDialogsTest.kt:518-535` comprueba el reintento tras error, sin modificar los datos durante el envío.
+**Origen:** la pérdida del borrador al abandonar el elemento de la lista era posible anteriormente. La pérdida del nuevo estado de envío y de su respuesta afecta directamente a la funcionalidad incorporada en esta tarea.
 
-**Origen:** regresión introducida al mantener abiertos los formularios hasta recibir respuesta. Antes se cerraban inmediatamente.
+**Propuesta mínima:** mantener el estado de edición y el objeto `Sending` en `RecipeDetail`, fuera del elemento de la lista, asociados a la receta y al usuario. Pasarlos a `RatingsSection`.
 
-**Propuesta mínima:** deshabilitar todos los campos y selectores correspondientes mientras `inProgress` sea verdadero. En la valoración, incluir las estrellas y las acciones de editar y eliminar. Añadir pruebas que intenten modificar los datos con la respuesta retenida.
+La prueba debe utilizar el detalle real con una receta larga, desplazar la lista, comprobar el bloqueo mientras la respuesta esté pendiente y verificar la conservación del comentario después del error.
 
-### R376 — Alta · R337 sigue perdiendo lo escrito al salir y volver a Perfil
+`DetailsAndDialogsTest.kt:586-598` monta `RatingsSection` directamente. Por eso su resultado favorable no cubre este recorrido.
 
-**Ubicación:** `ProfileScreen.kt:98-119,467`, `RecetasApp.kt:725-734`, `RecetasViewModel.kt:1588-1599`.
+## 2. Hallazgos aplazables
 
-**Escenario:**
+### R381 — Media · Dos recetas consecutivas pueden interferir en la restauración de las barras
 
-1. Solicitar una conversación privada desde Perfil.
-2. Cambiar a Despensa y esperar a que termine la transición.
-3. Volver a Perfil y empezar a editar el nombre.
-4. Recibir la respuesta de la conversación anterior.
+**Ubicación:** `RecetasApp.kt:677-685,694-704`, `RecipeBookScreen.kt:102-115,140-175`, `RecipeDetailScreen.kt:141-167,212`.
 
-La función `stillWanted` conserva el estado de la instancia anterior de `ProfileScreen`. Esa instancia ya salió de composición. La nueva tiene otro `editing`, que la función antigua desconoce.
+**Escenario concreto**
 
-El apartado vuelve a ser Perfil, no hay búsqueda ni selector de apariencia y `chatVisit` sigue siendo válido porque no se abrió otro chat. La respuesta puede abrir la conversación y destruir el formulario nuevo.
+1. Abrir la receta A y entrar en «Editar».
+2. Abrir la búsqueda global.
+3. Seleccionar una receta B diferente.
+4. Esperar a que termine la transición y volver al recetario.
 
-**Origen:** el problema de la respuesta tardía era anterior. La corrección de esta ronda cubre la permanencia en la misma instancia de Perfil, pero no su recreación.
+Al cerrar la búsqueda, A recupera `covered = false`. La selección de B se aplica mediante `LaunchedEffect`. `AnimatedContent` mantiene temporalmente los dos detalles durante la transición.
 
-**Propuesta mínima:** invalidar la solicitud al abandonar la composición de Perfil mediante una marca de vigencia asociada a esa instancia o un identificador de visita. Añadir el recorrido anterior a `FamilyChangeScreenTest.kt`, esperando expresamente a que termine la animación entre apartados.
+Cada detalle puede instalar su propio `BehindSystemBars` sobre la misma ventana. Al salir A, su `onDispose` restaura los márgenes y el color anteriores, aunque B siga abierta. B puede haber guardado como color anterior el transparente que instaló A.
 
-## Hallazgos aplazables
+En Android anterior a 15 también interviene la restauración de `setDecorFitsSystemWindows` y el consumo de los márgenes.
 
-### R377 — Media · R336 conserva el texto, pero puede impedir volver a guardarlo
+**Origen:** los efectos independientes de las barras ya existían. La conservación del detalle tapado y la apertura directa de otra receta introducen este recorrido.
 
-**Ubicación:** `ChatSheet.kt:286,297-301,531-554`.
+**Propuesta mínima:** conceder el control de las barras exclusivamente al detalle seleccionado, excluyendo al detalle saliente de la animación.
 
-**Escenario:** el mensaje original dice «Pan». Se guarda «Pan y leche» y, antes de recibir respuesta, se vuelve a escribir «Pan». El servidor guarda «Pan y leche» y el diálogo permanece abierto correctamente.
+Añadir una prueba A → búsqueda → B → recetario, comprobando los márgenes y colores al terminar cada transición.
 
-Sin embargo, «Guardar» queda deshabilitado porque compara el borrador con `line.body`, que sigue conteniendo «Pan», aunque el servidor ya tenga «Pan y leche».
+Lo considero un riesgo de presentación deducido del ciclo de vida de los efectos. No he reproducido la manifestación visual en un dispositivo.
 
-**Origen:** caso introducido por la nueva conservación del borrador durante el envío.
+### R382 — Media · El fallo al guardar el nombre puede quedar completamente oculto
 
-**Propuesta mínima:** mantener como referencia el último texto guardado correctamente y actualizarlo al recibir el éxito. Probar expresamente la secuencia A → B → A.
+**Ubicación:** `ProfileScreen.kt:99-101,323-353`, `RecetasViewModel.kt:712-720`, `RecetasApp.kt:621-629,685-692`.
 
-Es aplazable porque el texto permanece visible y se puede recuperar mediante una nueva edición.
+**Escenario concreto**
 
-### R378 — Media · `LocalUnfinished` comparte un registro mutable entre composiciones
+1. Modificar el nombre en Perfil y pulsar «Guardar».
+2. Cambiar a Despensa antes de recibir respuesta.
+3. Esperar a que termine la transición.
+4. Recibir un error del servidor y volver a Perfil.
 
-**Ubicación:** `SharedComposables.kt:214-219,242-247`, `RecetasApp.kt:165-172,503`.
+El fallo se comunica exclusivamente mediante `onError`, que actualiza el `Sending` de la pantalla anterior. La nueva instancia de Perfil desconoce el resultado.
 
-`LocalUnfinished` utiliza como valor predeterminado una instancia mutable de `Unfinished`. No hay un proveedor que cree una instancia propia para cada raíz de la aplicación.
+Antes del rango, `updateDisplayName` emitía el error mediante `_userMessage`. Ahora puede desaparecer toda indicación de que la operación solicitada ha fallado.
 
-**Escenario:** con dos composiciones principales vivas, registrar el formulario de la segunda sustituye al de la primera. Al cerrar el segundo, el registro queda vacío aunque el primero siga abierto. Una navegación desde la primera puede perder su protección.
+**Origen:** la posibilidad de abandonar Perfil con una edición abierta es anterior y está declarada como residuo. La desaparición del aviso de error tras enviar es una regresión del rango.
 
-La comprobación de identidad en `onDispose` evita borrar un registro posterior, pero no recupera el sustituido.
+**Propuesta mínima:** conservar el aviso global como alternativa cuando la instancia que inició el guardado ya haya salido de composición. Evitar duplicarlo cuando el formulario siga visible.
 
-**Origen:** introducido en esta tarea.
+Puede aplazarse porque el nombre anterior permanece guardado y la operación se puede repetir.
 
-**Propuesta mínima:** proporcionar `remember { Unfinished() }` mediante `CompositionLocalProvider` por cada instancia de `MainShell`, abarcando también los chats. Probar dos raíces independientes.
+### R383 — Baja · La afirmación de que todas las pruebas nuevas fallan sobre `dff8166` es demasiado amplia
 
-No he reproducido la coexistencia de dos actividades en un dispositivo. Lo califico como riesgo de aislamiento del estado de interfaz, sin afirmar una fuga de datos familiares.
+**Ubicación:** `DetailsAndDialogsTest.kt:465-473`, `SharedComposables.kt:165-169`, `mutaciones/resultados.txt:98`.
 
-## Dictamen sobre los puntos solicitados
+La prueba `elMotivoDeAntesSeVaAlVolverAEnviar` comprueba que un nuevo envío limpia el error anterior.
 
-| Punto | Resultado de la revisión |
+En `dff8166`, `SharedComposables.kt:165-168` ya ejecutaba `problem = null` antes de llamar a `ask`. La modificación de esta ronda en ese método añade la protección contra el segundo envío.
+
+Por inspección, esa prueba concreta ya satisfacía sus condiciones sobre el código anterior. Sí detecta la mutación que elimina `problem = null`, como indica el registro.
+
+**Propuesta mínima:** distinguir las pruebas que reproducen las regresiones de la ronda 1 de la prueba adicional incorporada para detectar la mutación que escapaba.
+
+No cuestiono el resultado acumulado de 98/98. No he ejecutado la prueba contra `dff8166`.
+
+## 3. Dictamen de R373 a R378
+
+| Hallazgo | Dictamen | Comprobación |
+|---|---|---|
+| R373 | **Cerrado** | Ambos chats llaman a `onEnd` antes del aviso de éxito o error. La prueba retiene el colector y ocupa el búfer. |
+| R374 | **Cerrado** | La búsqueda tapa el contenido desde la consulta vacía. El escenario original ya no permite iniciar el formulario inferior. |
+| R375 | **Cerrado en su escenario original** | Campos, selectores, estrellas, lápiz y acciones de valoración se deshabilitan. `Sending.send` rechaza el segundo envío. Quedan R379 y R380. |
+| R376 | **Cerrado** | `DisposableEffect` invalida la instancia anterior de Perfil. La prueba espera a que termine la transición antes de volver. |
+| R377 | **Cerrado** | El editor conserva el último texto guardado correctamente y permite guardar la secuencia A → B → A. |
+| R378 | **Cerrado** | Cada raíz de `RecetasApp` proporciona su propio `Unfinished`. La prueba utiliza dos raíces simultáneas. |
+
+La protección de R378 queda acreditada para el registro de formularios. La prueba no equivale a ejecutar dos actividades independientes en un dispositivo real.
+
+## 4. Revisión específica de `Modifier.covered`
+
+| Aspecto | Resultado |
 |---|---|
-| Confirmaciones de borrado | Favorable. Los cinco recorridos revisados requieren confirmación. |
-| Cancelación tras deslizar | Favorable. Se conserva la referencia al estado antes de lanzar el restablecimiento. |
-| Búsqueda y filtros | Favorable para abrir el resultado seleccionado. Pendiente R374. |
-| H288 | Parcial. Pendientes R374 y R378. |
-| R329 | Favorable. Se conserva el borrador al alternar Menú y Compra y se distingue la lista mediante su identificador. |
-| R336 | Parcial. Pendientes R373 y R377. |
-| R337 | Parcial. Pendiente R376. |
-| R349 | Favorable para los cuatro elementos de Compra y la recuperación posterior del permiso. |
-| H150 y H152 | Favorable en estructura y semántica. Falta validación real con TalkBack. |
-| Invitación | Favorable. El mensaje condicional concuerda con el comportamiento de `FamilyService.java:289-306`. |
-| R371 | Aceptable como decisión explícita de producto. |
-| R372 | Favorable. El generador combina los tres textos y el recuento es correcto. |
+| Composición y colocación | La medida se conserva y el bloque de colocación queda vacío. El contenido inferior permanece compuesto. |
+| Semántica | `clearAndSetSemantics {}` elimina la exposición semántica inferior en el árbol utilizado por las pruebas. |
+| Foco | El buscador solicita el foco al entrar. Existe una prueba de foco inicial. |
+| Teclado | La entrada de texto está cubierta en Robolectric. Falta comprobar la interacción con un teclado real y la navegación mediante teclado físico. |
+| `BackHandler` | Favorable en los recorridos comprobados de nota abierta y edición de nota abandonada. |
+| Diálogos | Ocultar el diseño no constituye por sí solo una barrera para diálogos en otra ventana. No he identificado un nuevo recorrido ordinario que abra automáticamente un diálogo inferior con consecuencias destructivas. |
+| Avisos | Los avisos generales y `DiscardedChanges` permanecen fuera del contenido tapado. Es coherente con su función global. |
+| Efectos activos | Las consultas y los colectores continúan. La apertura tardía del chat queda protegida. Los efectos de las barras requieren la consideración de R381. |
+| Cambio de familia | Las colecciones de búsqueda continúan filtradas mediante `collectOf`. Las selecciones de detalle conservan sus claves familiares. |
+| Pérdida de permiso | Los cuatro estados afectados de Compra dependen de `canEdit`. La pérdida de permiso los invalida aunque el contenido permanezca compuesto. |
+| Apertura de otro resultado | Los identificadores seleccionan el detalle solicitado. Falta cubrir expresamente la transición entre dos recetas de R381. |
 
-**R371.** Acepto conservar los pasos de la sesión de cocina cuando llega una lista vacía. `CookingScreen.kt:129-130,258-260` mantiene el estado en memoria asociado a la receta y no vuelve a persistir los pasos eliminados. La decisión evita interrumpir una preparación y permite superar una carga transitoriamente vacía.
+### Alcance real de las pruebas de búsqueda
 
-**R372.** He comprobado el cálculo de las combinaciones de `CookingStepsTest.kt:251-279`. Hay 1.288 combinaciones de receta inicial y posición, y 1.452 recetas posteriores. El producto es **1.870.176**. El comentario delimita correctamente que se comprueba la ausencia de continuaciones indebidas del temporizador.
+`DetailsAndDialogsTest.kt:356-415` acredita la conservación de la nota, la prioridad de Atrás y la recuperación de las barras al regresar a la receta anterior.
 
-## Aislamiento familiar y respuestas tardías
+Hay tres límites concretos:
 
-- Las selecciones de recetas, productos y notas mantienen las claves familiares. Las búsquedas trabajan sobre colecciones filtradas por familia.
-- Las altas de notas y productos conservan el propietario original y los repositorios comprueban su correspondencia antes de escribir.
-- En Compra, las nuevas claves de permiso descartan los cuatro estados afectados por R349.
-- La respuesta de una valoración descartada por cambio de familia o cuenta sale de `RecetasViewModel.kt:1292` sin llamar a ninguno de los dos callbacks. Esa protección ya existía. En el recorrido normal, el detalle anterior sale de composición al cambiar de familia. No he acreditado un diálogo visible bloqueado por esa rama y no la considero un bloqueante adicional.
-- Los diálogos administrativos de Perfil siguen vinculados a la familia, pero no todos se cierran al perder el permiso dentro de esa misma familia. Es comportamiento anterior al rango. El servidor mantiene la comprobación de autorización.
+- `assertDoesNotExist()` comprueba el árbol semántico. No demuestra por separado que un toque físico sobre las coordenadas del control inferior resulte inocuo.
+- La mutación de `errores.mjs:48` elimina conjuntamente la protección de colocación y la semántica. Que se detecte no demuestra cuál de las dos protecciones provocó el fallo.
+- La prueba comprueba la consulta vacía y después introduce `"arr"`. No comprueba expresamente el estado intermedio de exactamente un carácter.
 
-No he encontrado evidencia suficiente para afirmar que esta tarea permita escribir datos de una familia en otra.
+Como ampliación posterior, añadiría una mutación que conserve `clearAndSetSemantics` pero vuelva a colocar el contenido, acompañada de una prueba de toque por coordenadas. También probaría el cambio de familia y de permiso con la búsqueda efectivamente abierta.
 
-## Validación
+Estos límites de cobertura no reabren por sí solos R374.
+
+## 5. Dictamen del rango completo
+
+| Ámbito | Resultado |
+|---|---|
+| Confirmación de los cinco borrados | Favorable. Se comprueba cancelación, ausencia de borrado previo y una única llamada al confirmar. |
+| Cancelación tras deslizar | Favorable. Se captura el estado antes de lanzar su restablecimiento. |
+| Apertura desde búsqueda y filtros | Favorable para el resultado seleccionado, con la reserva R381. |
+| H288 | Favorable para los formularios independientes y la navegación protegida durante el guardado de recetas. |
+| H150 y H152 | Favorable en desplazamiento, mensajes locales y estructura semántica. Pendiente TalkBack real. |
+| R329 | Favorable. Se conserva la barra de Compra al consultar Menú y se distingue la lista mediante su identificador. |
+| R336 | Favorable. Se conservan las modificaciones posteriores al envío y se permite reintentar. |
+| R337 | Favorable. Se comprueba la vigencia de la instancia de Perfil y la presencia de búsqueda o apariencia. |
+| R349 | Favorable para los cuatro estados de Compra, incluida la recuperación del permiso. |
+| H295 | Favorable. Los mensajes de invitación evitan afirmar si existe la cuenta. |
+| H299 | Favorable. Los cuatro diálogos tienen desplazamiento y existe una prueba de visibilidad del error con escala de letra 1,5. |
+| R371 y R372 | Favorable. Se respeta la decisión sobre los pasos vacíos y el recuento de 1.870.176 combinaciones es coherente. |
+| Formularios de valoración | **Pendiente R379 y R380.** |
+| Guardado del nombre | Favorable mientras permanece la pantalla, con R382 aplazable. |
+
+No he encontrado cambios de servidor, migraciones, contratos compartidos, dependencias, firma ni publicación. Los cambios funcionales del rango corresponden a Android.
+
+En materia de seguridad, he revisado las transiciones afectadas de autorización, pertenencia familiar, tratamiento de errores y respuestas asíncronas. No he acreditado acceso cruzado entre familias ni exposición de credenciales introducidos por esta tarea.
+
+## 6. Validación
 
 ### Ejecutada directamente
 
-- Revisión estática del rango completo `e0291bdd9b3b0b02593c86b65c30682bd1779d4b..dff8166ef89dd30ddbdf5d3844ad64bbb2107a20`.
-- Comprobación de los 29 archivos modificados, incluidos los cambios documentales y de gobernanza.
-- Comparación de `diff-tarea.patch` con el diff de Git de Android, `CONTINUAR.md` y `docs/roadmap.md`. Coinciden. El parche suministrado excluye `HANDOFF.md` y el registro, consultados por separado.
-- Verificación de la huella SHA-256 de `evidencia.json` y del JSON versionado. Ambas coinciden con la solicitada.
-- `git diff --check` del rango, con salida 0.
-- Consulta de las tres colas de revisión con Node 24.24.0.
-- Recuento independiente de `tests.txt` y de los resultados de mutación.
-- Revisión con criterios OWASP de autorización, aislamiento familiar, tratamiento de errores y respuestas asíncronas.
+- Revisión estática del rango completo `e0291bdd9b3b0b02593c86b65c30682bd1779d4b..23e58409dd9f686909f2dbeb9f4aa90eb4ea2f24`.
+- Comparación con `dff8166` y lectura de los informes de la ronda anterior.
+- Comprobación de los 32 archivos del rango, incluidos 25 archivos Android.
+- Comparación de ambos parches suministrados con los diffs de Git correspondientes a Android, `CONTINUAR.md` y `docs/roadmap.md`. Coinciden tras normalizar los finales de línea.
+- Verificación de la huella SHA-256 de `evidencia.json` y del JSON versionado en `032e9b21`. Coinciden con la solicitada.
+- Comprobación de la correspondencia entre `owned_paths` y las rutas funcionales y documentales revisadas.
+- `git diff --check` del rango completo y de la corrección, ambos con salida 0.
+- Consulta de las tres colas con Node 24.24.0.
+- Recuento independiente de pruebas y correspondencia individual entre las 98 mutaciones declaradas y sus resultados.
+- Comprobación de que `032e9b21` no modifica Android respecto al commit revisado.
 
 ### Evidencia aportada y contrastada
 
 | Comprobación | Resultado registrado |
 |---|---:|
-| Clases de prueba Android | 54 |
-| Pruebas | 735 |
+| Clases de prueba Android distintas | 54 |
+| Pruebas | 745 |
 | Omitidas | 0 |
 | Fallos | 0 |
 | Errores | 0 |
-| Mutaciones detectadas inicialmente | 62/65 |
-| Mutaciones detectadas en la repetición | 3/3 |
-| Total de mutaciones distintas detectadas | 65/65 |
+| Mutaciones distintas declaradas | 98 |
+| Mutaciones con fallo de prueba registrado | 98 |
 | Semgrep | 0 hallazgos |
-| TruffleHog | 3 no verificados, 0 verificados |
+| TruffleHog verificados | 0 |
+| TruffleHog no verificados | 3 |
+| Bloqueantes del escaneo | 0 |
 
-El último commit añade exclusivamente las dos pruebas que cubren las tres mutaciones que escapaban. El código de aplicación permanece idéntico al de la primera pasada. Acepto el recuento acumulado de 65/65. No demuestra los recorridos adicionales descritos en este informe.
+Los tres resultados no verificados de TruffleHog corresponden a URI de ejemplo en archivos ajenos al cambio funcional.
 
-### No ejecutada o incompleta
+La evidencia oficial registra la ejecución de `testDebugUnitTest --rerun-tasks` con salida 0 sobre `23e58409`. El recuento de mutaciones es acumulado e incluye la repetición posterior a la incorporación de la prueba indicada en R383.
 
-- `--authorship` no terminó. El entorno de solo lectura rechazó la creación del directorio temporal `recetas-merge-tree-*` con `EPERM`.
-- No ejecuté Gradle, Maven, compilaciones, mutaciones ni escáneres de seguridad. He revisado sus registros disponibles.
-- No ejecuté pruebas en emulador, teléfono real, TalkBack, Android 15 o posterior ni compilación release.
-- `owasp-compliance-checker` no está disponible entre las skills instaladas. No declaro un resultado de conformidad automática.
-- Los escenarios de los hallazgos se deducen del código y de sus transiciones de estado. No los he reproducido dinámicamente.
+### No ejecutada
 
-**Revisiones pendientes:** corrección de R373–R376 por el implementador, nueva evidencia y siguiente ronda de Codex. Google Antigravity continúa pendiente según el registro consultado.
+- Gradle, Maven, compilaciones, piloto oficial, mutaciones y escáneres. He revisado la evidencia aportada.
+- `--authorship`, porque su implementación necesita crear un directorio temporal para comprobar las fusiones y el encargo exige solo lectura.
+- `--gate`, integración, publicación y despliegue.
+- Emulador, teléfono real, TalkBack, Android 15 o posterior y compilación release.
+- Reproducción dinámica de R379–R382. Los hallazgos proceden del análisis del código y de sus transiciones de estado.
+- `owasp-compliance-checker` no está disponible entre las skills instaladas. No declaro conformidad automática.
 
-**Cierre de ronda:** solicito cambios. No recomiendo integrar este commit mientras permanezcan abiertas las cuatro incidencias que impiden aprobar. No he modificado archivos, creado commits ni lanzado subagentes.
+## 7. Cierre de ronda
+
+**Revisiones pendientes:** corrección de R379 y R380 por el implementador, evidencia actualizada y tercera ronda de Codex. Google Antigravity continúa pendiente de su segunda ronda según el registro consultado.
+
+Recomiendo limitar la corrección obligatoria al ciclo de vida del borrador y del envío de la valoración. R381–R383 pueden registrarse para una tarea posterior.
+
+**No recomiendo integrar el commit revisado mientras permanezcan abiertos R379 y R380.**
+
+No he modificado archivos, creado commits ni lanzado subagentes.

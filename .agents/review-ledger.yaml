@@ -1731,8 +1731,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: confirmaciones de borrado, apertura desde la búsqueda, formularios que esperan al servidor, pregunta al dejar uno a medias, permisos en la compra y mensajes de miembros"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 2
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "23e58409dd9f686909f2dbeb9f4aa90eb4ea2f24"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al borrar, buscar, guardar o irse a otra parte con algo a medias; textos, accesibilidad y coherencia de los documentos con el código"
