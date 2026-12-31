@@ -1,6 +1,6 @@
 # Relevo operativo
 
-**Tarea activa:** `fix-2026-12-31-atras-y-giro-temporizador`
+**Tarea activa:** `fix-2026-12-31-cocina-sigue-el-paso`
 
 > **[Agente: Claude Code | Modelo: claude-opus-5-6 | Esfuerzo: high | Nivel: H]** · 2026-12-31
 
@@ -20,23 +20,18 @@ La tarea anterior, `feat-2026-12-26-pizarra-android-sesion`, está en `main` (PR
   Límites, solo con todos los identificadores nuevos: uno nuevo entre los mismos vecinos y con los mismos minutos parece una corrección y sigue contando, también si es que la descarga ha llegado partida y falta el de verdad; y entre pasos que dicen lo mismo no se distingue cuál era.
 - **Cambios perdidos:** el aviso dice cuántos son (H180) y solo pinta los que se ven (R201).
 - **De la ronda 3 de la tarea anterior:** con poca altura (el móvil girado), lo que va encima de las notas, de la despensa y de una lista de la compra se aparta al desplazar, antes de que la lista empiece a pasar, y deja sitio a la lista (R348); y la prueba de tres accesos seguidos distingue el segundo del tercero (R350).
-- **Tarea sucesora.** `fix-2026-12-23-atras-y-giro` agotó sus tres rondas, sobre `5a4ec67` ([Codex](docs/operations/validation/fix-2026-12-23-atras-y-giro/codex.md) pide cambios por R360 y
-  [Antigravity](docs/operations/validation/fix-2026-12-23-atras-y-giro/antigravity.md) aprueba con reservas). Claude Code decide corregir. Los informes de las rondas 1 y 2, en el historial de Git de esos archivos. Corregido:
-  - **R360 (Alta):** al reordenar los pasos, la cuenta del que se cocinaba pasaba a otro. Ahora se sigue al paso por la lista nueva. Con ello queda resuelto también **H290**.
-  - **R361 (Baja):** la prueba de la inercia levanta el dedo con la cabecera todavía a la vista.
-- **Ronda 1, sobre `ab38c04`:** los dos piden cambios (informes, en el historial de Git de los archivos de la ronda 2). Corregido:
-  - **R363 y H291 (Alta), el mismo fallo:** al deslizar por segunda vez en el modo cocina no se cambiaba de paso, o se iba a otro. Lo introdujo el arreglo de R360.
-  - **R362 (Alta):** con dos pasos de igual texto, la marcha podía pasar al otro. Ahora manda el identificador cuando se conserva.
-  - **R364 (Media):** si los pasos faltaban un momento al sincronizar, la cuenta se detenía. **R365 (Baja):** una receta terminada podía reabrirse. **H292 (Baja):** qué no se ha mirado en el emulador.
-- **Ronda 2, sobre `fbc87cd`:** [Codex](docs/operations/validation/fix-2026-12-31-atras-y-giro-temporizador/codex.md) pide cambios y [Antigravity](docs/operations/validation/fix-2026-12-31-atras-y-giro-temporizador/antigravity.md) aprueba con reservas. Corregido:
-  - **R366 (Alta):** con dos pasos de igual texto, si les cambiaban las dos duraciones, la cuenta pasaba al otro. **R367 (Alta):** si la descarga llegaba partida, o se cambiaban todas las filas, un paso nuevo podía quedarse con la cuenta.
-  - **R368 (Media):** una pulsación justo cuando el paso se ha movido lo reiniciaba. **H293 (Baja):** un comentario anticuado en una prueba.
-- **Validado sobre `c3d5168`:** piloto oficial con 698 pruebas de Android, 0 fallos; 64 errores a propósito de 64 detectados; escaneo con salida 0.
+- **Tercera tarea del mismo sprint.** Las dos anteriores agotaron sus tres rondas, siempre por el temporizador de la cocina cuando otra persona cambia la receta; Claude Code decidió corregir. Los informes de sus otras rondas, en el historial de Git de estos archivos:
+  - `fix-2026-12-23-atras-y-giro`, sobre `5a4ec67` ([Codex](docs/operations/validation/fix-2026-12-23-atras-y-giro/codex.md), [Antigravity](docs/operations/validation/fix-2026-12-23-atras-y-giro/antigravity.md)): R360, la cuenta pasaba a otro paso al reordenar.
+  - `fix-2026-12-31-atras-y-giro-temporizador`, sobre `c3d5168` ([Codex](docs/operations/validation/fix-2026-12-31-atras-y-giro-temporizador/codex.md), [Antigravity](docs/operations/validation/fix-2026-12-31-atras-y-giro-temporizador/antigravity.md)): R362 y R366, pasos con el mismo texto; R363, deslizar solo funcionaba una vez; R367, descarga partida. Todo corregido.
+- **Corregido en esta:**
+  - **R369 (Alta) y H294, el mismo fallo:** con dos pasos de igual texto, si uno pasaba de cero minutos a ninguno, o al revés, la aplicación se cerraba. Ahora los dos valores cuentan igual en toda la pieza.
+  - **R370 (Baja):** las pruebas de descargas seguidas conservan lo ya bajado, y se prueban también en pausa. Además, una prueba recorre todas las recetas de hasta tres pasos (1.174.656 cambios) sobre el código real.
+- **Validado sobre `PENDIENTE`:** sin validar.
 - **Residuos:** cambiar de pestaña o abrir la búsqueda con un formulario a medias pierde lo escrito, y si Android cierra la aplicación en segundo plano se pierde lo que
   hubiera a medias (los dos, anteriores; el primero va al 3.2). Cambiar en los ajustes el tamaño de letra o el idioma sigue creando la pantalla de nuevo.
 - **Para mirar en el emulador antes de publicar:** en las pruebas, un tirón que empieza con la cabecera a la vista lleva la lista unas tres veces más lejos que sin cabecera. No se pierde nada, pero puede resultar brusco.
 - **Sin probar:** teléfono real, TalkBack y versión de publicación. Lo corregido desde la primera revisión (el encabezado que se aparta, las barras al cambiar de claro a oscuro, la pregunta del chat, el temporizador y el aviso de cambios perdidos), solo con pruebas y capturas, no en el emulador.
-- **Siguiente paso:** ronda 3 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
+- **Siguiente paso:** validar y pedir la ronda 1 a los dos. Con las dos favorables, abrir la PR y fusionar con la CI en verde.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2026-12-25.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de
