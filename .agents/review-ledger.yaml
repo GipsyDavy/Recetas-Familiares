@@ -1699,7 +1699,7 @@ tasks:
     base_commit: "e0291bdd9b3b0b02593c86b65c30682bd1779d4b"
     validated_commit: "dff8166ef89dd30ddbdf5d3844ad64bbb2107a20"
     evidence_sha256: "0c088575cebd7acde27e62b5dd2e8c33ef32d79c6b245de657c880f3d7a9571d"
-    blockers_open: 0
+    blockers_open: 8
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatScreen.kt"
