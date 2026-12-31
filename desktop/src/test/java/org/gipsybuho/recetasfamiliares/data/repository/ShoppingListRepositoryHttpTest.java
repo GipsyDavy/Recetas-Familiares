@@ -158,11 +158,11 @@ class ShoppingListRepositoryHttpTest {
         }
     }
 
-    /** Otra persona toca la 51 entre una página y otra: pasa a la primera, que ya se ha leído, y la 50 sale dos veces. */
+    /** Otra persona toca la última entre una página y otra: pasa a la primera, ya leída, y otra sale dos veces. El total no cambia. */
     @Test
     void siLasListasSeMuevenMientrasSeLeenSeVuelveALeer() throws Exception {
-        server.enqueue(json(200, pageOf(51, 2, listJson("l1", "Una"), listJson("l50", "Otra"))));
-        server.enqueue(json(200, pageOf(51, 2, listJson("l50", "Otra"))));
+        server.enqueue(json(200, pageOf(3, 2, listJson("l1", "Una"), listJson("l50", "Otra"))));
+        server.enqueue(json(200, pageOf(3, 2, listJson("l50", "Otra"))));
         server.enqueue(json(200, pageOf(3, 2, listJson("l51", "La de la semana"), listJson("l1", "Una"))));
         server.enqueue(json(200, pageOf(3, 2, listJson("l50", "Otra"))));
 
