@@ -102,6 +102,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -429,6 +431,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     val chatUnread     by viewModel.chatUnread.collectAsState()
     var navigateToRecipeId by remember { mutableStateOf<String?>(null) }
     var recipeFullScreen by remember { mutableStateOf(false) }
+    var navigateToItemId by remember { mutableStateOf<String?>(null) } // de la despensa o de las notas
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Con el chat (familiar o privado) abierto, RecetasApp hace return antes de
@@ -496,7 +499,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     DiscardedChanges(viewModel)
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
-    if (searchActive) BackHandler { searchActive = false; searchQuery = "" }
+    fun closeSearch() { searchActive = false; searchQuery = "" }
+    if (searchActive) BackHandler(onBack = ::closeSearch)
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
@@ -518,6 +522,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             if (searchActive) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 TopAppBar(
                     title = {
                         OutlinedTextField(
@@ -530,11 +536,11 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                                     Icon(Icons.Filled.Clear, contentDescription = "Borrar")
                                 }}
                             } else null,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { searchActive = false; searchQuery = "" }) {
+                        IconButton(onClick = ::closeSearch) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar búsqueda")
                         }
                     }
@@ -604,7 +610,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                searchActive = false; searchQuery = "" // taparía el apartado, y se daría por visto sin verlo
+                                closeSearch() // taparía el apartado, y se daría por visto sin verlo
                                 tab = entry
                                 entry.section?.let(viewModel::markSectionSeen)
                             },
@@ -654,10 +660,10 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                 stockItems = stockItems,
                 notes = notes,
                 modifier = Modifier.padding(padding),
-                onNavigate = { selectedTab ->
-                    searchActive = false
-                    searchQuery = ""
+                onNavigate = { selectedTab, id ->
+                    closeSearch()
                     tab = selectedTab
+                    if (selectedTab == MainTab.RECIPES) navigateToRecipeId = id else navigateToItemId = id
                 }
             )
         } else {
@@ -699,8 +705,14 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         },
                         shopping = { ShoppingListScreen(shoppingLists, Modifier, viewModel, snackbarHostState) }
                     )
-                    MainTab.PANTRY  -> StockList(stockItems, Modifier.padding(padding), viewModel)
-                    MainTab.FAMILY  -> NotesScreen(notes, Modifier.padding(padding), viewModel) {
+                    MainTab.PANTRY  -> StockList(
+                        stockItems, Modifier.padding(padding), viewModel,
+                        openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                    )
+                    MainTab.FAMILY  -> NotesScreen(
+                        notes, Modifier.padding(padding), viewModel,
+                        openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                    ) {
                         FamilyChats(
                             chatUnread, privateChatUnread.values.sum(),
                             onOpenChat = { chatOpen = true },
@@ -710,9 +722,9 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                     MainTab.PROFILE -> ProfileScreen(
                         viewModel,
                         Modifier.padding(padding),
-                        onMessageMember = { familyId, member ->
+                        onMessageMember = { familyId, member, stillWanted ->
                             viewModel.createOrGetConversation(familyId, member.userId) { conversation ->
-                                if (tab == MainTab.PROFILE) { // si no, taparía lo que se esté haciendo en otro apartado
+                                if (tab == MainTab.PROFILE && !searchActive && !showThemePicker && stillWanted()) { // si no, taparía lo que se esté haciendo
                                     initialConversation = conversation
                                     conversationsOpen = true
                                 }
@@ -775,7 +787,7 @@ internal fun ShoppingListScreen(
     // El servidor solo deja escribir listas a OWNER y ADMIN: no se ofrece lo que rechazaría
     val canEdit by viewModel.isAdmin.collectAsState()
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
-    var selectedListId by remember(activeFamilyId) { mutableStateOf<String?>(null) }
+    var selectedListId by rememberSaveable(activeFamilyId) { mutableStateOf<String?>(null) }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
     var renaming by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
     var confirmDelete by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }

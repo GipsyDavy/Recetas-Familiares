@@ -44,7 +44,7 @@ fun ChatScreen(viewModel: RecetasViewModel, onClose: () -> Unit) {
         calls = ChatCalls(
             send = viewModel::sendChat,
             sendPicture = { uri, caption, onDone -> viewModel.sendChatImage(context, uri, caption, onDone) },
-            edit = { id, text, onDone -> message(id)?.let { viewModel.editChatMessage(it, text, onDone) } },
+            edit = { id, text, onEnd -> message(id)?.let { viewModel.editChatMessage(it, text, onEnd) } ?: onEnd(false) },
             delete = { id -> message(id)?.let(viewModel::deleteChatMessage) },
             loadOlder = viewModel::loadOlderChat,
             clear = viewModel::clearChat,

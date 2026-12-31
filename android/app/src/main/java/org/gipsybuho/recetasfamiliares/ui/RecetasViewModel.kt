@@ -369,14 +369,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun confirmEmailVerification(token: String) {
+    fun confirmEmailVerification(token: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching {
                 container.authRepository.confirmEmailVerification(token)
             }.onSuccess {
                 _emailVerified.value = true
+                onDone()
                 _userMessage.emit("Correo verificado correctamente")
-            }.onFailure { _userMessage.emit("El código no es válido o ha caducado") }
+            }.onFailure { onError("El código no es válido o ha caducado") }
         }
     }
 
@@ -547,14 +548,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun createFamily(name: String) {
+    fun createFamily(name: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching { container.familyMemberRepository.createFamily(name) }
                 .onSuccess { created ->
+                    onDone()
                     refreshFamiliesFromServer()
                     _userMessage.emit("Familia creada: ${created.name}")
                 }
-                .onFailure { _userMessage.emit("No se pudo crear la familia") }
+                .onFailure { onError("No se pudo crear la familia") }
         }
     }
 
@@ -652,7 +654,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         displayName: String,
         email: String,
         passwordAction: String?,
-        temporaryPassword: String?
+        temporaryPassword: String?,
+        onDone: () -> Unit,
+        onError: (String) -> Unit
     ) {
         viewModelScope.launch {
             runCatching {
@@ -666,9 +670,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }.onSuccess { updated ->
                 showUpdatedMember(familyId, updated)
+                onDone()
                 _userMessage.emit("Miembro actualizado")
             }.onFailure {
-                _userMessage.emit("No se pudo actualizar el miembro")
+                onError("No se pudo actualizar el miembro")
             }
         }
     }
@@ -704,15 +709,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleStockFilter() { _filterByStock.value = !_filterByStock.value }
 
-    fun updateDisplayName(newName: String) {
+    fun updateDisplayName(newName: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
-            runCatching {
-                val response = container.userRepository.updateDisplayName(newName)
-                _displayName.value = response.displayName
-                _userMessage.emit("Nombre actualizado")
-            }.onFailure {
-                _userMessage.emit("Error al actualizar el nombre")
-            }
+            runCatching { container.userRepository.updateDisplayName(newName) }
+                .onSuccess { response ->
+                    _displayName.value = response.displayName
+                    onDone()
+                    _userMessage.emit("Nombre actualizado")
+                }
+                .onFailure { onError("Error al actualizar el nombre") }
         }
     }
 
@@ -730,15 +735,19 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun inviteMember(familyId: String, email: String, role: String) {
+    fun inviteMember(familyId: String, email: String, role: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             try {
                 container.familyMemberRepository.invite(familyId, email, role)
-                _userMessage.emit("Miembro invitado correctamente")
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
-                _userMessage.emit("No se pudo invitar: usuario no encontrado o sin permisos")
+                onError("No se pudo invitar: usuario no encontrado o sin permisos")
+                return@launch
             }
+            onDone()
+            loadFamilyMembers()
+            // El servidor no dice si ese correo tiene cuenta, para que nadie lo averigüe así
+            _userMessage.emit("Si ese correo ya tiene cuenta, la persona está ahora en la familia")
         }
     }
 
@@ -1145,25 +1154,30 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun createStockItem(
         name: String, quantity: Double?, unit: String?,
-        lowStockThreshold: Double?, expiresAt: String?, note: String?, owner: FormOwner?, onSaved: () -> Unit
-    ) = save("Producto añadido a la despensa", FORBIDDEN_STOCK, onSaved) {
+        lowStockThreshold: Double?, expiresAt: String?, note: String?, owner: FormOwner?,
+        onProblem: (String) -> Unit, onSaved: () -> Unit
+    ) = save("Producto añadido a la despensa", FORBIDDEN_STOCK, onProblem, onSaved) {
         container.stockRepository.create(name, quantity, unit, lowStockThreshold, expiresAt, note, owner)
     }
 
     fun updateStockItem(
         item: StockItemEntity, name: String, quantity: Double?, unit: String?,
-        lowStockThreshold: Double?, expiresAt: String?, note: String?, onSaved: () -> Unit
-    ) = save("Producto de la despensa actualizado", FORBIDDEN_STOCK, onSaved) {
+        lowStockThreshold: Double?, expiresAt: String?, note: String?,
+        onProblem: (String) -> Unit, onSaved: () -> Unit
+    ) = save("Producto de la despensa actualizado", FORBIDDEN_STOCK, onProblem, onSaved) {
         container.stockRepository.update(item, name, quantity, unit, lowStockThreshold, expiresAt, note)
     }
 
     private var saving = false
 
     /**
-     * Guarda en el teléfono y sube enseguida. [write] devuelve por qué no se ha guardado: entonces se dice y no se llama a
-     * [onSaved], para que el formulario conserve lo escrito.
+     * Guarda en el teléfono y sube enseguida. [write] devuelve por qué no se ha guardado: entonces va a [onProblem], para que
+     * lo enseñe el formulario, y no se llama a [onSaved], para que conserve lo escrito.
      */
-    private fun save(doneMessage: String, forbiddenMessage: String, onSaved: () -> Unit, write: suspend () -> String?) {
+    private fun save(
+        doneMessage: String, forbiddenMessage: String,
+        onProblem: (String) -> Unit, onSaved: () -> Unit, write: suspend () -> String?
+    ) {
         // Un segundo toque mientras se guarda crearía otro igual
         if (saving) return
         saving = true
@@ -1178,7 +1192,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 saving = false
             }
             if (problem != null) {
-                _userMessage.emit(problem)
+                onProblem(problem)
                 return@launch
             }
             onSaved()
@@ -1197,11 +1211,17 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun createNote(title: String, body: String, pinned: Boolean, owner: FormOwner?, onSaved: () -> Unit) =
-        save("Nota creada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.create(title, body, pinned, owner) }
+    fun createNote(
+        title: String, body: String, pinned: Boolean, owner: FormOwner?, onProblem: (String) -> Unit, onSaved: () -> Unit
+    ) = save("Nota creada", FORBIDDEN_NOTE, onProblem, onSaved) {
+        container.familyNoteRepository.create(title, body, pinned, owner)
+    }
 
-    fun updateNote(note: FamilyNoteEntity, title: String, body: String, pinned: Boolean, onSaved: () -> Unit) =
-        save("Nota actualizada", FORBIDDEN_NOTE, onSaved) { container.familyNoteRepository.update(note, title, body, pinned) }
+    fun updateNote(
+        note: FamilyNoteEntity, title: String, body: String, pinned: Boolean, onProblem: (String) -> Unit, onSaved: () -> Unit
+    ) = save("Nota actualizada", FORBIDDEN_NOTE, onProblem, onSaved) {
+        container.familyNoteRepository.update(note, title, body, pinned)
+    }
 
     fun deleteNote(note: FamilyNoteEntity) {
         viewModelScope.launch {
@@ -1258,7 +1278,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun submitRating(recipeId: String, stars: Int, comment: String?, existingRatingId: String?,
-                     onError: (String) -> Unit) {
+                     onDone: () -> Unit, onError: (String) -> Unit) {
         val familyId = container.sessionStore.familyId ?: return
         val account = account()
         viewModelScope.launch {
@@ -1276,9 +1296,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     if (idx >= 0) current[idx] = updated else current.add(0, updated)
                     _recipeRatings.value = current
                 }
+                onDone()
                 loadUserRecipeRankings()
                 _userMessage.emit("Valoración guardada")
-            }.onFailure { onError(it.message ?: "Error al guardar valoración") }
+            }.onFailure { onError("No se pudo guardar la valoración") }
         }
     }
 
@@ -1710,23 +1731,25 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun editPrivateMessage(message: PrivateMessageDto, body: String, onDone: () -> Unit = {}) {
-        val chat = privateChat ?: return
+    fun editPrivateMessage(message: PrivateMessageDto, body: String, onEnd: (saved: Boolean) -> Unit = {}) {
+        val chat = privateChat ?: return onEnd(false)
         val text = body.trim()
-        if (message.deleted || message.authorUserId != myUserId) return
-        if (text.isEmpty()) return
+        if (message.deleted || message.authorUserId != myUserId || text.isEmpty()) return onEnd(false)
         if (text.length > PRIVATE_CHAT_MAX_BODY_LENGTH) {
             viewModelScope.launch { _userMessage.emit("El mensaje no puede superar $PRIVATE_CHAT_MAX_BODY_LENGTH caracteres") }
-            return
+            return onEnd(false)
         }
         viewModelScope.launch {
             runCatching { container.privateChatRepository.edit(chat.familyId, chat.conversationId, message.id, text) }
                 .onSuccess { updated ->
                     showPrivate(chat, updated)
                     _userMessage.emit("Mensaje editado")
-                    onDone()
+                    onEnd(true)
                 }
-                .onFailure { _userMessage.emit("No se pudo editar el mensaje") }
+                .onFailure {
+                    _userMessage.emit("No se pudo editar el mensaje")
+                    onEnd(false)
+                }
         }
     }
 
@@ -1898,23 +1921,25 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun editChatMessage(message: ChatMessageDto, body: String, onDone: () -> Unit = {}) {
-        val chat = familyChat ?: return
+    fun editChatMessage(message: ChatMessageDto, body: String, onEnd: (saved: Boolean) -> Unit = {}) {
+        val chat = familyChat ?: return onEnd(false)
         val text = body.trim()
-        if (message.deleted || message.authorUserId != myUserId) return
-        if (text.isEmpty()) return
+        if (message.deleted || message.authorUserId != myUserId || text.isEmpty()) return onEnd(false)
         if (text.length > CHAT_MAX_BODY_LENGTH) {
             viewModelScope.launch { _userMessage.emit("El mensaje no puede superar $CHAT_MAX_BODY_LENGTH caracteres") }
-            return
+            return onEnd(false)
         }
         viewModelScope.launch {
             runCatching { container.chatRepository.edit(chat.familyId, message.id, text) }
                 .onSuccess { updated ->
                     showInChat(chat, updated)
                     _userMessage.emit("Mensaje editado")
-                    onDone()
+                    onEnd(true)
                 }
-                .onFailure { _userMessage.emit("No se pudo editar el mensaje") }
+                .onFailure {
+                    _userMessage.emit("No se pudo editar el mensaje")
+                    onEnd(false)
+                }
         }
     }
 

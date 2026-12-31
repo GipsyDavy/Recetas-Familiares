@@ -151,11 +151,11 @@ internal class ChatWords(
     val delete: String,
 )
 
-/** Lo que se puede hacer en un chat. Lo que recibe `onDone` lo llama solo si ha salido bien. */
+/** Lo que se puede hacer en un chat. Lo que recibe `onDone` lo llama solo si ha salido bien; `onEnd`, siempre, y dice si se ha guardado. */
 internal class ChatCalls(
     val send: (String, onDone: () -> Unit) -> Unit,
     val sendPicture: (Uri, String, onDone: () -> Unit) -> Unit,
-    val edit: (String, String, onDone: () -> Unit) -> Unit,
+    val edit: (String, String, onEnd: (saved: Boolean) -> Unit) -> Unit,
     val delete: (String) -> Unit,
     val loadOlder: () -> Unit,
     val clear: () -> Unit,
@@ -296,7 +296,9 @@ internal fun ChatSheet(
     }
     editing?.let { line ->
         // Una respuesta tardía solo cierra la edición que la pidió: por eso cada una lleva su copia de la línea
-        EditDialog(line, maxLength, onDismiss = { editing = null }) { text -> calls.edit(line.id, text) { if (editing === line) editing = null } }
+        EditDialog(line, maxLength, onDismiss = { editing = null }) { text, onEnd ->
+            calls.edit(line.id, text) { saved -> if (onEnd(saved) && editing === line) editing = null }
+        }
     }
     deleting?.let { line ->
         ConfirmDialog("Eliminar mensaje", words.delete, "Eliminar", onDismiss = { deleting = null }) { calls.delete(line.id) }
@@ -526,8 +528,14 @@ private fun ConfirmDialog(title: String, text: String, action: String, onDismiss
 }
 
 @Composable
-private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, onSave: (String, onEnd: (Boolean) -> Boolean) -> Unit) {
     var draft by remember(line.id) { mutableStateOf(line.body.orEmpty()) }
+    var saving by remember(line.id) { mutableStateOf(false) }
+    // Lo que se añade mientras se guarda no se pierde: se cierra solo si se ha guardado lo que hay escrito
+    fun save(text: String) {
+        saving = true
+        onSave(text) { saved -> saving = false; saved && draft.trim() == text }
+    }
     val text = draft.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -543,7 +551,7 @@ private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, on
             )
         },
         confirmButton = {
-            TextButton(enabled = text.isNotEmpty() && text != line.body.orEmpty(), onClick = { onSave(text) }) { Text("Guardar") }
+            TextButton(enabled = !saving && text.isNotEmpty() && text != line.body.orEmpty(), onClick = { save(text) }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )

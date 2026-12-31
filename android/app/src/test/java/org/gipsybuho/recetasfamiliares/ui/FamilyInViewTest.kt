@@ -115,8 +115,8 @@ class FamilyInViewTest {
         coEvery { api.updateMember(A, ANA.userId, any()) } returns ANA.copy(displayName = "Otro nombre")
 
         viewModel.updateMemberRole(A, ANA.userId, "ADMIN")
-        viewModel.updateMember(A, ANA.userId, "Otro nombre", ANA.email, null, null)
-        viewModel.inviteMember(A, "nueva@example.test", "MEMBER")
+        viewModel.updateMember(A, ANA.userId, "Otro nombre", ANA.email, null, null, {}, {})
+        viewModel.inviteMember(A, "nueva@example.test", "MEMBER", {}, {})
         viewModel.removeMember(A, ANA.userId)
         runCurrent()
 
@@ -247,6 +247,41 @@ class FamilyInViewTest {
             api.exportChat(B)
             api.clearChat(B)
         }
+    }
+
+    /** El formulario espera la respuesta: si no llegara, «Guardar» se quedaría apagado. */
+    @Test
+    fun `editar un mensaje dice siempre si se ha guardado`() = test {
+        val ends = mutableListOf<Boolean>()
+        val mine = message("m-1", A)
+        val private = privateMessage("p-1", "c-1")
+        viewModel.editChatMessage(mine, "Corregido", ends::add) // sin chat abierto
+        viewModel.editPrivateMessage(private, "Corregido", ends::add)
+        assertEquals(listOf(false, false), ends)
+        ends.clear()
+
+        viewModel.openChat()
+        runCurrent()
+        coEvery { api.editChatMessage(A, "m-1", any()) } throws java.io.IOException("sin red") andThen mine
+        viewModel.editChatMessage(mine, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editChatMessage(mine, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editChatMessage(mine, " ", ends::add)
+        viewModel.editChatMessage(mine, "a".repeat(5000), ends::add)
+        assertEquals(listOf(false, true, false, false), ends)
+        ends.clear()
+
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        coEvery { api.editPrivateMessage(A, "c-1", "p-1", any()) } throws java.io.IOException("sin red") andThen private
+        viewModel.editPrivateMessage(private, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editPrivateMessage(private, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editPrivateMessage(private, " ", ends::add)
+        viewModel.editPrivateMessage(private, "a".repeat(5000), ends::add)
+        assertEquals(listOf(false, true, false, false), ends)
     }
 
     @Test

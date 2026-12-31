@@ -96,13 +96,10 @@ internal fun RecipeList(
     var cookingMode by remember(activeFamilyId) { mutableStateOf(false) }
     var filters by remember { mutableStateOf(RecipeFilters()) }
 
-    // Desde el menú se abre aunque el filtro de la despensa la esconda
+    // Desde el menú o la búsqueda se abre aunque el filtro de la despensa la esconda
     val allRecipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     LaunchedEffect(openRecipeId, recipes, allRecipes) {
-        if (openRecipeId != null) {
-            val found = (recipes + allRecipes).find { it.id == openRecipeId }
-            if (found != null) { selectedRecipe = found; onRecipeOpened() }
-        }
+        (recipes + allRecipes).find { it.id == openRecipeId }?.let { selectedRecipe = it; onRecipeOpened() }
     }
 
     val preparation = remember(selectedRecipe?.id) { selectedRecipe?.let(::Preparation) }

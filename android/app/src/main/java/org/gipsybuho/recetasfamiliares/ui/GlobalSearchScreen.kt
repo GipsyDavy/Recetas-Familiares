@@ -30,7 +30,7 @@ internal fun GlobalSearchScreen(
     stockItems: List<StockItemEntity>,
     notes: List<FamilyNoteEntity>,
     modifier: Modifier,
-    onNavigate: (MainTab) -> Unit
+    onNavigate: (tab: MainTab, id: String) -> Unit
 ) {
     val lower = query.lowercase()
     val filteredRecipes = recipes.filter {
@@ -66,7 +66,7 @@ internal fun GlobalSearchScreen(
                         recipe.difficulty?.let(::difficultyLabel)
                     ).joinToString("  ·  "),
                     leading = { RecipeThumb(recipeCovers[recipe.id], size = 56.dp, title = recipe.title) },
-                    onClick = { onNavigate(MainTab.RECIPES) }
+                    onClick = { onNavigate(MainTab.RECIPES, recipe.id) }
                 )
             }
         }
@@ -78,7 +78,7 @@ internal fun GlobalSearchScreen(
                     item.quantity?.let { append(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
                     item.unit?.takeIf { it.isNotBlank() }?.let { append(" $it") }
                 }
-                SearchResultRow(title = item.name, meta = qty, onClick = { onNavigate(MainTab.PANTRY) })
+                SearchResultRow(title = item.name, meta = qty, onClick = { onNavigate(MainTab.PANTRY, item.id) })
             }
         }
 
@@ -89,7 +89,7 @@ internal fun GlobalSearchScreen(
                 SearchResultRow(
                     title = note.title.ifBlank { "Sin título" },
                     meta = if (note.body.length > 80) "$preview…" else preview,
-                    onClick = { onNavigate(MainTab.FAMILY) }
+                    onClick = { onNavigate(MainTab.FAMILY, note.id) }
                 )
             }
         }

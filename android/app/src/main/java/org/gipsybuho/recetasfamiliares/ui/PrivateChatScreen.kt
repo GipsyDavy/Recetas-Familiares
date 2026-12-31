@@ -47,7 +47,7 @@ fun PrivateChatScreen(viewModel: RecetasViewModel, conversation: PrivateConversa
         calls = ChatCalls(
             send = { text, onDone -> viewModel.sendPrivateMessage(id, text, onDone) },
             sendPicture = { uri, caption, onDone -> viewModel.sendPrivateImage(id, context, uri, caption, onDone) },
-            edit = { messageId, text, onDone -> message(messageId)?.let { viewModel.editPrivateMessage(it, text, onDone) } },
+            edit = { messageId, text, onEnd -> message(messageId)?.let { viewModel.editPrivateMessage(it, text, onEnd) } ?: onEnd(false) },
             delete = { messageId -> message(messageId)?.let(viewModel::deletePrivateMessage) },
             loadOlder = viewModel::loadOlderPrivateChat,
             clear = { viewModel.clearPrivateChat(id) },

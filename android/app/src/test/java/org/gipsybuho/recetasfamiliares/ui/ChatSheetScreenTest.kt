@@ -43,6 +43,7 @@ class ChatSheetScreenTest {
     private var loading by mutableStateOf(false)
     private var more by mutableStateOf(false)
     private var answer: (() -> Unit)? = null
+    private var saved: ((Boolean) -> Unit)? = null
     private val done = mutableListOf<String>()
 
     private fun show() = compose.setContent {
@@ -52,7 +53,7 @@ class ChatSheetScreenTest {
             ChatCalls(
                 send = { text, onDone -> done += "send $text"; answer = onDone },
                 sendPicture = { _, _, _ -> },
-                edit = { id, text, onDone -> done += "edit $id $text"; answer = onDone },
+                edit = { id, text, onEnd -> done += "edit $id $text"; saved = onEnd; answer = { onEnd(true) } },
                 delete = { done += "delete $it" },
                 loadOlder = { done += "older" },
                 clear = { done += "clear" },
@@ -185,6 +186,29 @@ class ChatSheetScreenTest {
         openEdit()
         lines = listOf(line("1", "ana", null, deleted = true))
         compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
+    }
+
+    @Test
+    fun loQueSeAnadeMientrasSeGuardaNoSePierde() {
+        lines = listOf(line("1", "ana", "Pan"))
+        show()
+        compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Pan")).performTextReplacement("Pan y leche")
+        compose.onNodeWithText("Guardar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Pan y leche")).performTextReplacement("Pan, leche y huevos")
+        compose.onNodeWithText("Guardar").assertIsNotEnabled() // de uno en uno, para que no se crucen
+
+        compose.runOnIdle { saved!!(true) }
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.runOnIdle { saved!!(false) }
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.runOnIdle { saved!!(true) }
+
+        compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
+        assertEquals(listOf("edit 1 Pan y leche", "edit 1 Pan, leche y huevos", "edit 1 Pan, leche y huevos"), done)
     }
 
     // Con la pantalla ancha, Robolectric no termina de colocar un diálogo con un campo de texto, ni siquiera uno de Material sin más
