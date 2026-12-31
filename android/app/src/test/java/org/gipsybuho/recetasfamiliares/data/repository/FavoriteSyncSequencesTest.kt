@@ -56,7 +56,7 @@ abstract class FavoriteSyncSequences internal constructor(private val start: Sta
     internal enum class Start { NEVER_MARKED, MARKED, REMOVED, MARKED_UNSEEN, REMOVED_UNSEEN }
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
     private lateinit var favorites: FavoriteRepository

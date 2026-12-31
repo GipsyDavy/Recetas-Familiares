@@ -3,6 +3,7 @@ package org.gipsybuho.recetasfamiliares.data.repository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
@@ -18,7 +19,7 @@ import org.junit.Test
 class UserRepositoryTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>(relaxed = true)
+    private val sessionStore = mockk<SessionStore>(relaxed = true) { every { session } returns "sesión" }
 
     @Test
     fun `me guarda en la sesion el avatar que devuelve el servidor`() = runTest {
@@ -44,6 +45,19 @@ class UserRepositoryTest {
             null,
             savedAvatar
         )
+    }
+
+    /** El perfil que llega tras salir no se queda puesto a quien entre después. */
+    @Test
+    fun `lo que llega con la sesion ya terminada no se guarda`() = runTest {
+        coEvery { api.getMe() } answers { every { sessionStore.session } returns "la de otra persona"; userResponse(AVATAR_URL) }
+        coEvery { api.updateMe(any()) } answers { every { sessionStore.session } returns null; userResponse(AVATAR_URL) }
+
+        UserRepository(api, sessionStore).me()
+        UserRepository(api, sessionStore).updateDisplayName("Emma")
+
+        verify(exactly = 0) { sessionStore.avatarUrl = any() }
+        verify(exactly = 0) { sessionStore.displayName = any() }
     }
 
     private fun userResponse(avatarUrl: String?) = UserResponseDto(

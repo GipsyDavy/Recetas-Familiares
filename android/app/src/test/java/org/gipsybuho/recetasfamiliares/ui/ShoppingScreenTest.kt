@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -55,6 +56,7 @@ class ShoppingScreenTest {
             every { note } returns null
         }
         val viewModel = mockk<RecetasViewModel>(relaxed = true) {
+            every { activeFamilyId } returns MutableStateFlow("fam-1")
             every { isRefreshing } returns MutableStateFlow(false)
             every { hapticsEnabled } returns MutableStateFlow(false)
             every { isAdmin } returns MutableStateFlow(true)
@@ -69,7 +71,7 @@ class ShoppingScreenTest {
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
-        compose.onNodeWithText("Nueva lista", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Nueva lista").assertIsDisplayed()
         assertTrue("«Atrás» no debe cerrar la aplicación", !compose.activity.isFinishing)
     }
 

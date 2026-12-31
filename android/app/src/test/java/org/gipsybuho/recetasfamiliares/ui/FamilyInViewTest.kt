@@ -191,7 +191,7 @@ class FamilyInViewTest {
         assertEquals("Solo en el aviso que espera a la pantalla principal", emptyList<String>(), messages)
 
         viewModel.sendChat("Hola")
-        viewModel.sendPrivateMessage("Hola")
+        viewModel.sendPrivateMessage("c-1", "Hola")
         runCurrent()
         coVerify(exactly = 0) { api.sendChatMessage(any(), any()); api.sendPrivateMessage(any(), any(), any()) }
     }
@@ -298,12 +298,12 @@ class FamilyInViewTest {
         runCurrent()
         activeFamily.value = B
 
-        viewModel.sendPrivateMessage("Hola")
+        viewModel.sendPrivateMessage("c-1", "Hola")
         viewModel.editPrivateMessage(mine, "Corregido")
         viewModel.deletePrivateMessage(mine)
         viewModel.loadOlderPrivateChat()
         viewModel.exportPrivateChat {}
-        viewModel.clearPrivateChat()
+        viewModel.clearPrivateChat("c-1")
         runCurrent()
 
         coVerify(exactly = 1) {
@@ -325,7 +325,7 @@ class FamilyInViewTest {
         viewModel.openPrivateChat("c-1")
         opened.single().connected(true)
         runCurrent()
-        viewModel.sendPrivateMessage("Hola")
+        viewModel.sendPrivateMessage("c-1", "Hola")
         runCurrent()
         viewModel.closePrivateChat()
         viewModel.openPrivateChat("c-2")
@@ -337,6 +337,64 @@ class FamilyInViewTest {
 
         assertEquals(emptyList<PrivateMessageDto>(), viewModel.privateMessages.value)
         assertEquals(false, viewModel.privateChatHasMoreOlder.value)
+    }
+
+    /** Dos toques en Miembros: las respuestas pueden llegar al revés, o cuando ya se está en otro chat. */
+    @Test
+    fun `solo se abre la ultima conversacion que se ha pedido`() = test {
+        val answers = List(4) { CompletableDeferred<Unit>() }
+        val withAna = PrivateConversationDto("c-1", "ana", "Ana", null, null, null)
+        val withLuis = PrivateConversationDto("c-2", "luis", "Luis", null, null, null)
+        coEvery { api.createOrGetConversation(A, "ana") } coAnswers { answers[0].await(); withAna } coAndThen
+            { withAna } coAndThen { answers[1].await(); withAna } coAndThen { answers[2].await(); withAna } coAndThen { answers[3].await(); withAna }
+        coEvery { api.createOrGetConversation(A, "luis") } returns withLuis
+        val shown = mutableListOf<String>()
+        fun ask(person: String) {
+            viewModel.createOrGetConversation(A, person) { shown += it.conversationId }
+            runCurrent()
+        }
+        ask("ana")
+        ask("luis")
+        answers[0].complete(Unit)
+        runCurrent()
+        assertEquals(listOf("c-2"), shown)
+
+        ask("ana") // ir después a propósito sigue valiendo
+        assertEquals(listOf("c-2", "c-1"), shown)
+
+        ask("ana")
+        viewModel.openPrivateChat("c-2") // desde la lista de conversaciones
+        answers[1].complete(Unit)
+        runCurrent()
+        ask("ana")
+        viewModel.openChat()
+        answers[2].complete(Unit)
+        runCurrent()
+        assertEquals(listOf("c-2", "c-1"), shown)
+
+        ask("ana")
+        user = "luis" // en el mismo teléfono y la misma familia
+        answers[3].complete(Unit)
+        runCurrent()
+        assertEquals(listOf("c-2", "c-1"), shown)
+    }
+
+    @Test
+    fun `lo decidido en una conversacion no se aplica a la que se abre despues`() = test {
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { messages += it } }
+        viewModel.openPrivateChat("c-2")
+        runCurrent()
+        viewModel.sendPrivateImage("c-1", mockk(), mockk(), "") // sin conexión lo diría
+        opened.single().connected(true)
+        runCurrent()
+
+        viewModel.sendPrivateMessage("c-1", "Hola")
+        viewModel.clearPrivateChat("c-1")
+        runCurrent()
+
+        assertEquals(emptyList<String>(), messages)
+        coVerify(exactly = 0) { api.sendPrivateMessage(any(), any(), any()); api.clearPrivateConversation(any(), any()) }
     }
 
     @Test
@@ -408,6 +466,7 @@ class FamilyInViewTest {
 
     @Test
     fun `lo que mandan los sockets abiertos se ve`() = test {
+        coEvery { api.conversations(A) } returns listOf(PrivateConversationDto("c-9", "ana", "Ana", null, null, null))
         viewModel.startChatBadge()
         runCurrent()
         val badge = opened.single()
@@ -557,7 +616,7 @@ class FamilyInViewTest {
             runCurrent()
             if (it == 0) {
                 viewModel.sendChat("Hola")
-                viewModel.sendPrivateMessage("Hola")
+                viewModel.sendPrivateMessage("c-1", "Hola")
                 runCurrent()
                 viewModel.closeChat()
                 viewModel.closePrivateChat()
@@ -623,7 +682,7 @@ class FamilyInViewTest {
             runCurrent()
             if (it == 0) {
                 viewModel.clearChat()
-                viewModel.clearPrivateChat()
+                viewModel.clearPrivateChat("c-1")
                 runCurrent()
                 viewModel.closeChat()
                 viewModel.closePrivateChat()
@@ -657,7 +716,7 @@ class FamilyInViewTest {
         runCurrent()
         assertEquals(listOf("m-1"), viewModel.chatMessages.value.map { it.id })
         viewModel.clearChat()
-        viewModel.clearPrivateChat()
+        viewModel.clearPrivateChat("c-1")
         viewModel.closeChat()
         viewModel.closePrivateChat()
         clears.forEach { it.complete(Unit) }
@@ -775,7 +834,7 @@ class FamilyInViewTest {
         viewModel.openChat()
         viewModel.openPrivateChat("c-1")
         viewModel.clearChat()
-        viewModel.clearPrivateChat()
+        viewModel.clearPrivateChat("c-1")
         runCurrent()
         viewModel.logout()
         user = "luis"
@@ -835,7 +894,7 @@ class FamilyInViewTest {
         viewModel.openChat()
         viewModel.openPrivateChat("c-1")
         viewModel.clearChat()
-        viewModel.clearPrivateChat()
+        viewModel.clearPrivateChat("c-1")
         runCurrent()
         clears.forEach { it.complete(Unit) }
         runCurrent()
@@ -875,7 +934,7 @@ class FamilyInViewTest {
         coEvery { api.chatMessages(A, any(), any()) } returns ChatHistoryDto(emptyList(), false)
         coEvery { api.privateMessages(A, "c-1", any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
         viewModel.clearChat()
-        viewModel.clearPrivateChat()
+        viewModel.clearPrivateChat("c-1")
         runCurrent()
 
         gate.complete(Unit)

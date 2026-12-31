@@ -47,7 +47,7 @@ internal fun GlobalSearchScreen(
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 "Sin resultados para \"$query\"",
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(Spacing.xxl)
             )
@@ -63,22 +63,22 @@ internal fun GlobalSearchScreen(
                     title = recipe.title,
                     meta = listOfNotNull(
                         recipe.prepMinutes?.let { "$it min" },
-                        recipe.difficulty
+                        recipe.difficulty?.let(::difficultyLabel)
                     ).joinToString("  ·  "),
-                    leading = { RecipeThumb(coverUrl = recipeCovers[recipe.id], size = 56.dp) },
+                    leading = { RecipeThumb(recipeCovers[recipe.id], size = 56.dp, title = recipe.title) },
                     onClick = { onNavigate(MainTab.RECIPES) }
                 )
             }
         }
 
         if (filteredStock.isNotEmpty()) {
-            item { SearchSectionHeader("Stock", filteredStock.size) }
+            item { SearchSectionHeader("Despensa", filteredStock.size) }
             items(filteredStock, key = { "s_${it.id}" }) { item ->
                 val qty = buildString {
                     item.quantity?.let { append(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
                     item.unit?.takeIf { it.isNotBlank() }?.let { append(" $it") }
                 }
-                SearchResultRow(title = item.name, meta = qty, onClick = { onNavigate(MainTab.STOCK) })
+                SearchResultRow(title = item.name, meta = qty, onClick = { onNavigate(MainTab.PANTRY) })
             }
         }
 
@@ -89,7 +89,7 @@ internal fun GlobalSearchScreen(
                 SearchResultRow(
                     title = note.title.ifBlank { "Sin título" },
                     meta = if (note.body.length > 80) "$preview…" else preview,
-                    onClick = { onNavigate(MainTab.NOTES) }
+                    onClick = { onNavigate(MainTab.FAMILY) }
                 )
             }
         }

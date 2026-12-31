@@ -1,10 +1,13 @@
 package org.gipsybuho.recetasfamiliares.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,6 +115,23 @@ class AppThemeTest {
         }
     }
 
+    /** Los diez primeros temas no decían de qué color es su papel y Material ponía el suyo, que es lila. */
+    @Test
+    fun everyThemePaintsItsOwnPaper() {
+        AppTheme.entries.forEach { theme ->
+            listOf(theme.lightColors() to lightColorScheme(), theme.darkColors() to darkColorScheme()).forEach { (colors, material) ->
+                assertNotEquals("${theme.name} papel", material.surfaceContainerLow, colors.surfaceContainerLow)
+                assertNotEquals("${theme.name} diálogos", material.surfaceContainerHigh, colors.surfaceContainerHigh)
+                assertNotEquals("${theme.name} inverso", material.inverseSurface, colors.inverseSurface)
+                listOf(colors.surfaceContainerLow, colors.surfaceContainerHigh).forEach { paper ->
+                    assertTrue(theme.name, contrastRatio(colors.onSurface, paper) >= 4.5f)
+                    assertTrue(theme.name, contrastRatio(colors.onSurfaceVariant, paper) >= 4.5f)
+                }
+                assertTrue(theme.name, contrastRatio(colors.inverseOnSurface, colors.inverseSurface) >= 4.5f)
+            }
+        }
+    }
+
     @Test
     fun everyThemeHasALegibleBoard() {
         AppTheme.entries.forEach { theme ->
@@ -120,6 +140,7 @@ class AppThemeTest {
                 board.chalk to board.slate,
                 board.chalkMuted to board.slate,
                 board.active to board.slate,
+                board.link to board.slate,
                 board.onActive to board.active,
             ).forEach { (text, background) ->
                 val ratio = contrastRatio(text, background)

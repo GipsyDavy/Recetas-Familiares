@@ -11,6 +11,7 @@ import okhttp3.Response
 import okhttp3.Route
 import org.gipsybuho.recetasfamiliares.core.SessionStore
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthResponseDto
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class TokenRefreshAuthenticator(
@@ -32,8 +33,10 @@ class TokenRefreshAuthenticator(
         if (!isApiOrigin(response.request.url)) {
             return null
         }
+        // Solo se renueva la sesión con la que se pidió: la abierta ahora puede ser de otra persona
+        val session = response.request.tag(RequestSession::class.java)?.session ?: return null
         if (responseCount(response) >= 2) {
-            sessionStore.clear()
+            sessionStore.clear(session)
             return null
         }
         // Single-flight: el backend rota el refresh token de forma atomica
@@ -43,46 +46,40 @@ class TokenRefreshAuthenticator(
         val failedAccessToken = response.request.header("Authorization")
             ?.removePrefix("Bearer ")
         synchronized(refreshLock) {
-            val current = sessionStore.accessToken
-            if (!current.isNullOrBlank() && current != failedAccessToken) {
+            // Antes que los tokens: cambiar de servidor cierra primero la sesión, y así no salen hacia el nuevo
+            val baseUrl = baseUrlProvider()
+            val (current, refreshToken) = sessionStore.tokensOf(session) ?: return null
+            if (current != failedAccessToken) {
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer $current")
                     .build()
             }
-            val refreshToken = sessionStore.refreshToken ?: run {
-                sessionStore.clear()
+            if (refreshToken.isNullOrBlank()) {
+                sessionStore.clear(session)
                 return null
             }
 
             val body = gson.toJson(mapOf("refreshToken" to refreshToken))
                 .toRequestBody(jsonType)
 
-            val refreshResponse = runCatching {
-                client.newCall(
-                    Request.Builder()
-                        .url("${baseUrlProvider()}api/v1/auth/refresh")
-                        .post(body)
-                        .build()
-                ).execute()
-            }.getOrNull() ?: run {
-                sessionStore.clear()
-                return null
+            // Sin red o con el servidor caído no se sabe si la sesión vale: la petición falla y la sesión sigue abierta
+            val auth = client.newCall(
+                Request.Builder()
+                    .url("${baseUrl}api/v1/auth/refresh")
+                    .post(body)
+                    .build()
+            ).execute().use { refreshResponse ->
+                if (refreshResponse.code in REFUSED) {
+                    sessionStore.clear(session)
+                    return null
+                }
+                if (!refreshResponse.isSuccessful) throw IOException("No se ha podido renovar la sesión: ${refreshResponse.code}")
+                runCatching {
+                    gson.fromJson(refreshResponse.body?.string(), AuthResponseDto::class.java)
+                        .also { require(it.accessToken.isNotBlank() && it.refreshToken.isNotBlank()) } // Gson deja null lo que falte
+                }.getOrNull() ?: throw IOException("No se ha podido renovar la sesión")
             }
-
-            if (!refreshResponse.isSuccessful) {
-                sessionStore.clear()
-                return null
-            }
-
-            val auth = runCatching {
-                gson.fromJson(refreshResponse.body?.string(), AuthResponseDto::class.java)
-            }.getOrNull() ?: run {
-                sessionStore.clear()
-                return null
-            }
-
-            sessionStore.accessToken = auth.accessToken
-            sessionStore.refreshToken = auth.refreshToken
+            if (!sessionStore.renew(session, auth.accessToken, auth.refreshToken)) return null
 
             return response.request.newBuilder()
                 .header("Authorization", "Bearer ${auth.accessToken}")
@@ -100,5 +97,10 @@ class TokenRefreshAuthenticator(
         var r = response.priorResponse
         while (r != null) { count++; r = r.priorResponse }
         return count
+    }
+
+    private companion object {
+        /** Respuestas con las que el servidor dice que esa sesión ya no vale. */
+        val REFUSED = listOf(400, 401, 403)
     }
 }

@@ -42,7 +42,7 @@ import retrofit2.Response
 class RecipeSaveTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private val server = FakeRecipeServer()
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository

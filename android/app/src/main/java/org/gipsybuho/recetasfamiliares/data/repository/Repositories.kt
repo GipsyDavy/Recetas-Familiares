@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.core.during
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChange
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedChangeEntity
 import org.gipsybuho.recetasfamiliares.data.local.DiscardedKind
@@ -34,6 +35,7 @@ import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.SyncRow
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
@@ -441,20 +443,23 @@ class AuthRepository(
             clearLocalData()
             sessionStore.pendingWipe = false
         }
-        sessionStore.cacheServer  = server
-        sessionStore.accessToken  = response.accessToken
-        sessionStore.refreshToken = response.refreshToken
-        sessionStore.userId       = response.user.id
-        sessionStore.displayName  = response.user.displayName
-        sessionStore.email        = response.user.email
+        val session = sessionStore.open(
+            server, response.accessToken, response.refreshToken, response.user.id, response.user.displayName, response.user.email
+        )
         try {
-            val families = api.families()
-            val active = families.firstOrNull { it.id == response.family.id }
-            sessionStore.setActiveFamily(response.family.id, active?.role)
+            val role = try {
+                api.families().firstOrNull { it.id == response.family.id }?.role
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            currentCoroutineContext().ensureActive() // si ya había fallado cuando se anuló, no se nota de otra forma
+            // Mientras se preguntaba puede haber terminado la sesión: sin ella no se ha entrado
+            if (!sessionStore.during(session) { sessionStore.setActiveFamily(response.family.id, role) }) error("La sesión se ha cerrado. Vuelve a entrar.")
         } catch (e: CancellationException) {
+            sessionStore.clear(session) // anulado: no quedan sus tokens en el teléfono
             throw e
-        } catch (_: Exception) {
-            sessionStore.setActiveFamily(response.family.id, null)
         }
     }
 
@@ -835,6 +840,15 @@ class SyncRepository(
     /** El worker y «Actualizar» comparten instancia: dos push con la misma cola se pisarían los ACK. */
     private val syncMutex = Mutex()
 
+    /** Una sincronización a la vez, y toda con la sesión con la que empieza. */
+    private suspend fun syncing(block: suspend (familyId: String, session: SyncSession) -> Unit) = syncMutex.withLock {
+        sessionStore.asOneSession {
+            val session = currentSession() ?: return@asOneSession
+            val familyId = sessionStore.familyId ?: return@asOneSession
+            block(familyId, session)
+        }
+    }
+
     /**
      * Quién sincroniza y sobre qué contenido de Room. No basta con la persona: cerrar la sesión vacía Room, y si
      * vuelve a entrar con la misma cuenta, una respuesta anterior tomaría por borrado todo lo que ya no está.
@@ -858,11 +872,7 @@ class SyncRepository(
     private fun acceptsAcks(session: SyncSession): Boolean =
         sessionStore.cacheGeneration == session.cacheGeneration && sessionStore.userId.let { it == null || it == session.userId }
 
-    suspend fun pullOnce() = syncMutex.withLock {
-        val session = currentSession() ?: return@withLock
-        val familyId = sessionStore.familyId ?: return@withLock
-        pullOnce(familyId, session, protectPending = true)
-    }
+    suspend fun pullOnce() = syncing { familyId, session -> pullOnce(familyId, session, protectPending = true) }
 
     /** Opera SIEMPRE sobre la familia capturada por el llamador: si el usuario
      *  cambia de familia con un sync en vuelo, ni el cursor ni el pull sin
@@ -1148,11 +1158,7 @@ class SyncRepository(
         return lists.conflict || items.conflict
     }
 
-    suspend fun pushThenPull() = syncMutex.withLock {
-        val session = currentSession() ?: return@withLock
-        val familyId = sessionStore.familyId ?: return@withLock
-        pushThenPullLocked(familyId, session)
-    }
+    suspend fun pushThenPull() = syncing { familyId, session -> pushThenPullLocked(familyId, session) }
 
     /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
     suspend fun hasPending(): Boolean {
@@ -1598,14 +1604,15 @@ class ShoppingListRepository(
     /** Devuelve el id de la lista creada, o null si el nombre no es válido o no hay familia. */
     suspend fun createList(name: String): String? {
         val owner = sessionStore.formOwner() ?: return null
+        return transactor.run { if (sessionStore.formOwner() != owner) null else insertList(owner.familyId, name) }
+    }
+
+    private suspend fun insertList(familyId: String, name: String): String? {
         val cleanName = validShoppingName(name) ?: return null
         val now = Instant.now().toString()
         val id = UUID.randomUUID().toString()
-        return transactor.run {
-            if (sessionStore.formOwner() != owner) return@run null
-            listDao.upsertAll(listOf(ShoppingListEntity(id, owner.familyId, cleanName, null, null, null, false, now, now, 0L, false)))
-            id
-        }
+        listDao.upsertAll(listOf(ShoppingListEntity(id, familyId, cleanName, null, null, null, false, now, now, 0L, false)))
+        return id
     }
 
     suspend fun renameList(list: ShoppingListEntity, name: String): Boolean {
@@ -1642,18 +1649,36 @@ class ShoppingListRepository(
 
     suspend fun addItem(listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
         val familyId = sessionStore.familyId ?: return false
+        return transactor.run { insertItem(familyId, listId, name, quantity, unit, note) }
+    }
+
+    private suspend fun insertItem(familyId: String, listId: String, name: String, quantity: Double?, unit: String?, note: String?): Boolean {
         val cleanName = validShoppingName(name) ?: return false
         if (!validItemFields(unit, note, quantity)) return false
-        return transactor.run {
-            liveList(listId, familyId) ?: return@run false
-            val now = Instant.now().toString()
-            val position = (itemDao.maxPosition(listId) ?: 0) + 1
-            itemDao.upsertAll(listOf(ShoppingListItemEntity(
-                UUID.randomUUID().toString(), listId, position, cleanName, quantity,
-                cleaned(unit), false, cleaned(note), now, now, 0L, false
-            )))
-            true
-        }
+        liveList(listId, familyId) ?: return false
+        val now = Instant.now().toString()
+        val position = (itemDao.maxPosition(listId) ?: 0) + 1
+        itemDao.upsertAll(listOf(ShoppingListItemEntity(
+            UUID.randomUUID().toString(), listId, position, cleanName, quantity,
+            cleaned(unit), false, cleaned(note), now, now, 0L, false
+        )))
+        return true
+    }
+
+    /**
+     * Apunta en [listId] o, si es null, en una lista nueva: las dos cosas o ninguna. Todo va a [familyId], la de quien
+     * lo pidió, sin volver a preguntar a la sesión cuál es la activa. Mientras se espera a escribir, o escribiendo,
+     * pueden cambiar la familia, la cuenta o el permiso: [allowed] se mira antes y después, y si ha cambiado se deshace.
+     */
+    suspend fun addToListOrNew(
+        familyId: String, listId: String?, newListName: String, name: String, quantity: Double?, unit: String?, allowed: () -> Boolean
+    ): Boolean = transactor.run {
+        if (!allowed()) return@run false
+        val target = listId ?: insertList(familyId, newListName) ?: return@run false
+        val added = insertItem(familyId, target, name, quantity, unit, null)
+        check(added || listId != null) { "Sin el producto, la lista recién creada tampoco se queda" }
+        check(allowed()) { "Ha cambiado la familia, la cuenta o el permiso: no se guarda nada" }
+        added
     }
 
     /**
@@ -1883,9 +1908,8 @@ class RecipePhotoRepository(
         database.recipePhotoDao().upsertAll(dtos.filter { !it.deleted }.map { it.toEntity() })
     }
 
-    suspend fun upload(recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {
-        val familyId = sessionStore.familyId ?: return
-        if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
+    suspend fun upload(familyId: String, recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {
+        checkNotNull(database.recipeDao().findByIdForFamily(recipeId, familyId)) { "La receta ya no está" }
         val requestFile = bytes.toRequestBody(contentType.toMediaType())
         val filePart = MultipartBody.Part.createFormData("file", "photo.jpg", requestFile)
         val captionPart = caption?.toRequestBody("text/plain".toMediaType())

@@ -6,11 +6,14 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.gipsybuho.recetasfamiliares.core.SessionStore
@@ -51,7 +54,7 @@ import org.robolectric.RobolectricTestRunner
 class ConcurrentEditSyncTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private lateinit var database: RecetasDatabase
     private lateinit var sync: SyncRepository
     private lateinit var stock: StockRepository
@@ -737,6 +740,54 @@ class ConcurrentEditSyncTest {
         assertEquals(listOf(1L, 1L), listOf(database.shoppingListDao().findByIds(listOf(list.id)).single().syncVersion,
             database.shoppingListItemDao().findByIds(listOf(item.id)).single().syncVersion))
         assertEquals(false, sync.hasPending())
+    }
+
+    /** Otra escritura tiene ocupada la base de datos y, mientras se espera, quien apuntaba deja de administrar. */
+    @Test
+    fun `lo que se apunta desde una receta mira el permiso cuando ya puede escribir`() = runTest {
+        var admin = true
+        val entered = CompletableDeferred<Unit>()
+        val leave = CompletableDeferred<Unit>()
+        launch { RoomTransactor(database).run { entered.complete(Unit); leave.await() } }
+        entered.await()
+        val adding = async { shopping.addToListOrNew(FAMILY_ID, null, "Compra", "Harina", 1.0, "kg") { admin } }
+        runCurrent()
+        admin = false
+        leave.complete(Unit)
+
+        assertEquals(false, adding.await())
+        assertEquals(emptyList<ShoppingListEntity>(), database.shoppingListDao().findPendingUpsert(FAMILY_ID))
+    }
+
+    /** Cambiar de familia no espera a la base de datos: puede pasar con la escritura ya autorizada y a medias. */
+    @Test
+    fun `si la familia cambia escribiendo no se apunta en ninguna de las dos`() = runTest {
+        suspend fun pending() = listOf(FAMILY_ID, "fam-2").flatMap {
+            database.shoppingListDao().findPendingUpsert(it) + database.shoppingListItemDao().findPendingUpsert(it)
+        }
+        fun changing() = (sessionStore.familyId == FAMILY_ID).also { every { sessionStore.familyId } returns "fam-2" }
+
+        assertTrue(runCatching { shopping.addToListOrNew(FAMILY_ID, null, "Compra", "Harina", 1.0, "kg", ::changing) }.isFailure)
+        assertEquals(emptyList<Any>(), pending())
+
+        // Y lo que se escribe es de quien lo pidió, diga lo que diga la sesión
+        assertEquals(true, shopping.addToListOrNew(FAMILY_ID, null, "Compra", "Harina", 1.0, "kg") { true })
+        assertEquals(FAMILY_ID, database.shoppingListDao().findPendingUpsert(FAMILY_ID).single().familyId)
+        assertEquals("Harina", database.shoppingListItemDao().findPendingUpsert(FAMILY_ID).single().name)
+        assertEquals(emptyList<Any>(), database.shoppingListDao().findPendingUpsert("fam-2"))
+    }
+
+    @Test
+    fun `la lista nueva y su primer producto se guardan juntos o no se guardan`() = runTest {
+        runCatching { shopping.addToListOrNew(FAMILY_ID, null, "Compra", " ", null, null) { true } }
+        assertEquals(emptyList<ShoppingListEntity>(), database.shoppingListDao().findPendingUpsert(FAMILY_ID))
+
+        assertEquals(true, shopping.addToListOrNew(FAMILY_ID, null, "Compra", "Harina", 1.0, "kg") { true })
+        val list = database.shoppingListDao().findPendingUpsert(FAMILY_ID).single()
+        assertEquals(true, shopping.addToListOrNew(FAMILY_ID, list.id, "Otra", "Sal", null, null) { true })
+        assertEquals("Compra", database.shoppingListDao().findPendingUpsert(FAMILY_ID).single().name)
+        assertEquals(listOf(list.id to "Harina", list.id to "Sal"),
+            database.shoppingListItemDao().findPendingUpsert(FAMILY_ID).sortedBy { it.position }.map { it.shoppingListId to it.name })
     }
 
     private suspend fun createWithoutResponse(): FakeStockAndNotes {

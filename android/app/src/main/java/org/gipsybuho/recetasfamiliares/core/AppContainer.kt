@@ -9,6 +9,7 @@ import org.gipsybuho.recetasfamiliares.data.local.RecetasDatabase
 import org.gipsybuho.recetasfamiliares.data.remote.AuthInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.DynamicBaseUrlInterceptor
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
+import org.gipsybuho.recetasfamiliares.data.remote.SessionCallFactory
 import org.gipsybuho.recetasfamiliares.data.remote.TokenRefreshAuthenticator
 import org.gipsybuho.recetasfamiliares.data.repository.LEGACY_SYNC_VERSION
 import org.gipsybuho.recetasfamiliares.data.repository.UNRESOLVED_SYNC_VERSION
@@ -67,7 +68,7 @@ class AppContainer(context: Context) {
 
     private val api: RecetasApi = Retrofit.Builder()
         .baseUrl(retrofitBaseUrl)
-        .client(httpClient)
+        .callFactory(SessionCallFactory(httpClient, sessionStore))
         .addConverterFactory(GsonConverterFactory.create())
         .build()
         .create(RecetasApi::class.java)

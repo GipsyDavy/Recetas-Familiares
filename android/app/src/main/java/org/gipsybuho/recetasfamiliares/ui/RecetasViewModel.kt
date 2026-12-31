@@ -2,6 +2,11 @@
 
 package org.gipsybuho.recetasfamiliares.ui
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.flow.first
+import java.math.RoundingMode
+import java.math.BigDecimal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +15,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +45,7 @@ import org.gipsybuho.recetasfamiliares.core.SoundLevel
 import org.gipsybuho.recetasfamiliares.core.SoundPlayer
 import org.gipsybuho.recetasfamiliares.data.local.PendingRow
 import org.gipsybuho.recetasfamiliares.data.remote.ChatSocket
+import org.gipsybuho.recetasfamiliares.data.remote.asOneSession
 import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatMessageDto
 import org.gipsybuho.recetasfamiliares.data.repository.CHAT_MAX_BODY_LENGTH
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
@@ -98,8 +105,8 @@ internal const val INVALID_SHOPPING_ITEM =
     "Revisa el producto: el nombre no puede quedar vacío ni pasar de 180 caracteres, y la cantidad no puede ser negativa"
 internal const val INVALID_SHOPPING_QUANTITY = "La cantidad debe ser un número, por ejemplo 1,5"
 internal const val INVALID_STOCK_QUANTITY = "La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5"
-internal const val INVALID_STOCK_THRESHOLD = "El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5"
-internal const val INVALID_RECIPE_NUMBER = "Las porciones y los minutos deben ser números enteros, por ejemplo 4"
+internal const val INVALID_STOCK_THRESHOLD = "La cantidad para avisar debe ser un número igual o mayor que cero, por ejemplo 1,5"
+internal const val INVALID_RECIPE_NUMBER = "Las raciones y los minutos deben ser números enteros, por ejemplo 4"
 internal const val NOT_SAVED_SHOPPING = NOT_SAVED
 internal const val FORBIDDEN_SHOPPING = "Solo quien administra la familia puede cambiar las listas de la compra"
 internal const val FORBIDDEN_RECIPE =
@@ -138,6 +145,26 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     val stockItems: StateFlow<List<StockItemEntity>> = container.stockRepository.stockItems
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * Lo que una receta compara con la casa, y de qué familia es: al cambiar de familia, o al volver a mirarlo,
+     * lo primero que llega puede ser lo de la anterior. Null mientras no se ha leído: no es lo mismo que vacío.
+     */
+    val household: StateFlow<Household?> = container.sessionStore.familyIdFlow
+        .flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(null)
+            else combine(container.database.stockDao().observeStock(familyId), openListNames(familyId)) { stock, listed ->
+                Household(familyId, stock, listed)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Lo que ya está apuntado, sin comprar, en la lista abierta: normalizado, para compararlo con una receta. */
+    private fun openListNames(familyId: String): Flow<Set<String>> = container.database.shoppingListDao().observeShoppingLists(familyId)
+        .flatMapLatest { lists ->
+            openList(lists)?.let { container.database.shoppingListItemDao().observeItems(it.id, familyId) } ?: flowOf(emptyList())
+        }
+        .map { items -> items.filterNot { it.checked }.map { ShoppingSuggestions.normalize(it.name) }.toSet() }
+
     private val _isLoggedIn = MutableStateFlow(container.authRepository.isLoggedIn)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
@@ -157,11 +184,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     val myUserId: String? get() = container.sessionStore.userId
     val isAdmin: StateFlow<Boolean> = container.sessionStore.familyRoleFlow
-        .map { it == "ADMIN" || it == "OWNER" }
+        .map(::canManage)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Sin copia intermedia: con ella se decide qué se puede enseñar, y no puede ir por detrás de la sesión. */
     val activeFamilyId: StateFlow<String?> = container.sessionStore.familyIdFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), container.sessionStore.familyId)
 
     private val _displayName = MutableStateFlow(container.sessionStore.displayName)
     val displayName: StateFlow<String?> = _displayName.asStateFlow()
@@ -218,9 +245,17 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _userMessage = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
 
+    /** Avisos que nombran algo de una familia: quien los enseña los retira si cambia. No esperan sitio, que sería otra forma de llegar tarde. */
+    private val _familyMessage = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val familyMessage: SharedFlow<String> = _familyMessage.asSharedFlow()
+
+    private var loginJob: Job? = null
+    private val oneLogin = Mutex()
+
     fun login(email: String, password: String, onError: (String) -> Unit) {
-        viewModelScope.launch {
-            runCatching {
+        loginJob?.cancel() // dos toques en «Entrar»: solo vale el último
+        loginJob = viewModelScope.launch {
+            oneLogin.withLock { runCatching { // el anulado puede seguir vaciando el teléfono: hasta que acabe no empieza otro
                 // Un wipe de logout aun en vuelo debe terminar antes de cargar
                 // la sesion nueva: si no, podria borrar datos recien sincronizados.
                 wipeJob?.join()
@@ -234,7 +269,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 _avatarUrl.value = container.sessionStore.avatarUrl
                 _isLoggedIn.value = true
                 refresh()
-            }.onFailure { onError(it.message ?: "No se pudo iniciar sesion") }
+            }.onFailure { if (isActive) onError(it.message ?: "No se pudo iniciar sesion") } }
         }
     }
 
@@ -377,33 +412,32 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             onError(ex.message ?: "URL de servidor no valida")
             return false
         }
-        val before = container.serverUrlStore.baseUrl
-        container.serverUrlStore.baseUrl = normalized
-        _serverBaseUrl.value = normalized
-        if (before != normalized && _isLoggedIn.value) {
-            container.sessionStore.clear()
-            wipeLocalCaches()
-            sessionEnded()
-        } else if (before != normalized && container.sessionStore.cacheServer == null) {
-            // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
-            container.sessionStore.cacheServer = before
-        }
+        useServer(normalized) { container.serverUrlStore.baseUrl = normalized }
         return true
     }
 
-    fun resetServerBaseUrl() {
+    private fun useServer(url: String, save: () -> Unit) {
         val before = container.serverUrlStore.baseUrl
-        container.serverUrlStore.reset()
-        val after = container.serverUrlStore.baseUrl
-        _serverBaseUrl.value = after
-        if (before != after && _isLoggedIn.value) {
-            container.sessionStore.clear()
+        if (before == url) {
+            save()
+            return
+        }
+        val wasLoggedIn = _isLoggedIn.value // clear() ya avisa del cierre, y después sería siempre false
+        loginJob?.cancel() // quien estuviera entrando lo hacía en el servidor anterior
+        container.sessionStore.clear() // antes de cambiarlo: el token de esta sesión no puede salir hacia el servidor nuevo
+        save()
+        _serverBaseUrl.value = url
+        if (wasLoggedIn) {
             wipeLocalCaches()
             sessionEnded()
-        } else if (before != after && container.sessionStore.cacheServer == null) {
+        } else if (container.sessionStore.cacheServer == null) {
             // Sesion iniciada antes de que se guardara este dato: lo que hay en Room es del servidor anterior
             container.sessionStore.cacheServer = before
         }
+    }
+
+    fun resetServerBaseUrl() {
+        useServer(ServerUrlConfig.DEFAULT_API_BASE_URL) { container.serverUrlStore.reset() }
     }
 
     private fun clearFamilyScopedState() {
@@ -541,10 +575,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     // En lo que sigue, familyId es la familia que veía la persona al pedirlo.
 
     fun uploadFamilyAvatar(familyId: String, context: Context, uri: Uri) {
+        val account = account()
         viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { container.familyMemberRepository.uploadFamilyAvatar(familyId, context, uri) }
-            }.onSuccess {
+            val result = runCatching {
+                asOneSession { container.familyMemberRepository.uploadFamilyAvatar(familyId, context, uri) }
+            }
+            if (account() != account) return@launch
+            result.onSuccess {
                 if (isActive(familyId)) _familyInfo.value = it
                 _userMessage.emit("Imagen del grupo actualizada")
             }.onFailure {
@@ -577,6 +614,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 }
         }
     }
+
+    private fun canManage(role: String?) = role == "ADMIN" || role == "OWNER"
 
     private fun isActive(familyId: String) = familyId == container.sessionStore.familyId
 
@@ -678,13 +717,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun uploadAvatar(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val account = account()
+        viewModelScope.launch {
             runCatching {
-                val response = container.userRepository.uploadAvatar(uri, context)
+                val response = asOneSession { container.userRepository.uploadAvatar(uri, context) }
+                if (account() != account) return@launch
                 _avatarUrl.value = response.avatarUrl
                 _userMessage.emit("Foto de perfil actualizada")
             }.onFailure {
-                _userMessage.emit("Error al subir la foto")
+                if (account() == account) _userMessage.emit("Error al subir la foto")
             }
         }
     }
@@ -809,6 +850,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun itemsFor(listId: String): Flow<List<ShoppingListItemEntity>> =
         container.shoppingListRepository.itemsFor(listId)
 
+    val favoriteIds: StateFlow<Set<String>> =
+        container.sessionStore.familyIdFlow.flatMapLatest { familyId ->
+            if (familyId.isNullOrBlank()) flowOf(emptySet())
+            else container.database.favoriteRecipeDao().observeFavorites(familyId).map { list -> list.map { it.recipeId }.toSet() }
+        }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     fun isFavorite(recipeId: String): Flow<Boolean> =
         container.favoriteRepository.isFavorite(recipeId)
 
@@ -829,6 +877,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             if (familyId.isNullOrBlank()) flowOf(emptyList())
             else container.database.recipeIngredientDao().observeAllIngredients(familyId)
         }
+
+    /** Nombres de los ingredientes de cada receta, para buscarla por lo que lleva. */
+    val ingredientNames: StateFlow<Map<String, List<String>>> = familyIngredients
+        .map { list -> list.groupBy({ it.recipeId }, { it.name }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private fun shoppingCatalog(listId: String): Flow<List<ShoppingSuggestion>> = combine(
         container.shoppingListRepository.history,
@@ -854,7 +907,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
      * Escrituras de la lista de la compra: se guardan en el teléfono y se suben enseguida. Si lo
      * escrito no es válido se avisa con [invalidMessage]; devuelve si se ha guardado.
      */
-    private suspend fun shoppingWrite(invalidMessage: String, block: suspend () -> Boolean): Boolean {
+    private suspend fun shoppingWrite(invalidMessage: String, block: suspend () -> Boolean): Boolean =
+        shoppingSaved(block).also { saved -> if (!saved) _userMessage.emit(invalidMessage) }
+
+    private suspend fun shoppingSaved(block: suspend () -> Boolean): Boolean {
         val saved = try {
             block()
         } catch (e: CancellationException) {
@@ -862,7 +918,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         } catch (e: Exception) {
             false
         }
-        if (saved) syncSoon(FORBIDDEN_SHOPPING) else _userMessage.emit(invalidMessage)
+        if (saved) syncSoon(FORBIDDEN_SHOPPING)
         return saved
     }
 
@@ -893,6 +949,43 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             }
             syncSoon(FORBIDDEN_SHOPPING)
             onCreated(id)
+        }
+    }
+
+    private val missingMutex = Mutex()
+
+    private fun openList(lists: List<ShoppingListEntity>) = lists.firstOrNull { !it.completed }
+
+    /**
+     * Lo que falta de una receta va a la última lista sin terminar; si no hay ninguna, se crea.
+     * De uno en uno: dos toques seguidos crearían dos listas o apuntarían lo mismo dos veces.
+     * [familyId], la de la receta: si mientras espera cambia la familia o la cuenta, ni se apunta ni se dice nada.
+     */
+    fun addMissingToShopping(familyId: String, name: String, quantity: Double?, unit: String?) {
+        val account = account() ?: return
+        fun sameOwner() = isActive(familyId) && account() == account
+        // El servidor solo deja escribir listas a OWNER y ADMIN: guardarlo aquí dejaría algo que nunca sube
+        fun allowed() = sameOwner() && canManage(container.sessionStore.familyRoleFlow.value)
+        suspend fun say(text: String) {
+            if (sameOwner()) _familyMessage.emit(if (allowed()) text else FORBIDDEN_SHOPPING)
+        }
+        viewModelScope.launch {
+            missingMutex.withLock {
+                val repository = container.shoppingListRepository
+                val open = openList(repository.shoppingLists.first().filter { it.familyId == familyId })
+                val listed = open != null && repository.itemsFor(open.id).first().any {
+                    !it.checked && ShoppingSuggestions.normalize(it.name) == ShoppingSuggestions.normalize(name)
+                }
+                if (open != null && listed) {
+                    say("$name ya está en la lista «${open.name}»")
+                    return@withLock
+                }
+                val listName = open?.name ?: defaultShoppingListName(LocalDate.now())
+                // El servidor guarda tres decimales, y al cambiar las raciones salen más. Lo que quedaría en cero va con el mínimo
+                val rounded = quantity?.let { BigDecimal.valueOf(it).setScale(3, RoundingMode.HALF_UP).toDouble().coerceAtLeast(if (it > 0) 0.001 else 0.0) }
+                val saved = shoppingSaved { repository.addToListOrNew(familyId, open?.id, listName, name, rounded, unit, ::allowed) }
+                say(if (saved) "$name, en la lista «$listName»" else INVALID_SHOPPING_ITEM)
+            }
         }
     }
 
@@ -1053,14 +1146,14 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun createStockItem(
         name: String, quantity: Double?, unit: String?,
         lowStockThreshold: Double?, expiresAt: String?, note: String?, owner: FormOwner?, onSaved: () -> Unit
-    ) = save("Artículo añadido al stock", FORBIDDEN_STOCK, onSaved) {
+    ) = save("Producto añadido a la despensa", FORBIDDEN_STOCK, onSaved) {
         container.stockRepository.create(name, quantity, unit, lowStockThreshold, expiresAt, note, owner)
     }
 
     fun updateStockItem(
         item: StockItemEntity, name: String, quantity: Double?, unit: String?,
         lowStockThreshold: Double?, expiresAt: String?, note: String?, onSaved: () -> Unit
-    ) = save("Artículo de stock actualizado", FORBIDDEN_STOCK, onSaved) {
+    ) = save("Producto de la despensa actualizado", FORBIDDEN_STOCK, onSaved) {
         container.stockRepository.update(item, name, quantity, unit, lowStockThreshold, expiresAt, note)
     }
 
@@ -1099,7 +1192,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             runCatching { container.stockRepository.delete(item) }
                 .onSuccess {
                     syncSoon(FORBIDDEN_DELETE)
-                    _userMessage.emit("Artículo de stock eliminado")
+                    _userMessage.emit("Producto quitado de la despensa")
                 }
         }
     }
@@ -1130,12 +1223,16 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun launchUploadPhoto(context: Context, recipeId: String, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val account = account()
+        val familyId = container.sessionStore.familyId ?: return
+        viewModelScope.launch {
             runCatching {
-                val (bytes, contentType) = compressImage(context, uri)
-                container.recipePhotoRepository.upload(recipeId, bytes, contentType, null)
-            }.onSuccess { _userMessage.emit("Foto añadida") }
-             .onFailure { _userMessage.emit("Error al subir la foto") }
+                asOneSession {
+                    val (bytes, contentType) = compressImage(context, uri)
+                    container.recipePhotoRepository.upload(familyId, recipeId, bytes, contentType, null)
+                }
+            }.onSuccess { if (account() == account) _userMessage.emit("Foto añadida") }
+             .onFailure { if (account() == account) _userMessage.emit("Error al subir la foto") }
         }
     }
 
@@ -1144,18 +1241,26 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _recipeRatings = MutableStateFlow<List<RecipeRatingDto>>(emptyList())
     val recipeRatings: StateFlow<List<RecipeRatingDto>> = _recipeRatings.asStateFlow()
 
+    private var ratedRecipeId: String? = null
+
     fun loadRatings(recipeId: String) {
+        // Mientras llegan, o sin conexión, no se quedan las de la receta anterior
+        if (ratedRecipeId != recipeId) _recipeRatings.value = emptyList()
+        ratedRecipeId = recipeId
         viewModelScope.launch {
             val familyId = container.sessionStore.familyId ?: return@launch
+            val account = account()
             runCatching { container.recipeRatingRepository.loadRatings(recipeId) }
                 .onSuccess {
-                    if (familyId == container.sessionStore.familyId) _recipeRatings.value = it
+                    if (isActive(familyId) && account() == account && ratedRecipeId == recipeId) _recipeRatings.value = it
                 }
         }
     }
 
     fun submitRating(recipeId: String, stars: Int, comment: String?, existingRatingId: String?,
                      onError: (String) -> Unit) {
+        val familyId = container.sessionStore.familyId ?: return
+        val account = account()
         viewModelScope.launch {
             runCatching {
                 if (existingRatingId == null) {
@@ -1164,10 +1269,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     container.recipeRatingRepository.update(recipeId, existingRatingId, stars, comment)
                 }
             }.onSuccess { updated ->
-                val current = _recipeRatings.value.toMutableList()
-                val idx = current.indexOfFirst { it.id == updated.id }
-                if (idx >= 0) current[idx] = updated else current.add(0, updated)
-                _recipeRatings.value = current
+                if (!isActive(familyId) || account() != account) return@onSuccess
+                if (ratedRecipeId == recipeId) { // si ya se ve otra receta, esta valoración no es suya
+                    val current = _recipeRatings.value.toMutableList()
+                    val idx = current.indexOfFirst { it.id == updated.id }
+                    if (idx >= 0) current[idx] = updated else current.add(0, updated)
+                    _recipeRatings.value = current
+                }
                 loadUserRecipeRankings()
                 _userMessage.emit("Valoración guardada")
             }.onFailure { onError(it.message ?: "Error al guardar valoración") }
@@ -1265,6 +1373,15 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _privateChatUnread = MutableStateFlow<Map<String, Int>>(emptyMap())
     val privateChatUnread: StateFlow<Map<String, Int>> = _privateChatUnread.asStateFlow()
 
+    // El aviso no dice de qué familia es la conversación: se sabe por la lista de esta. Mientras se pregunta
+    // no cuenta; si no se ha podido saber, sí
+    private var unreadOfAll = emptyMap<String, Int>()
+    private val ownConversations = mutableSetOf<String>()
+    private val foreignConversations = mutableSetOf<String>()
+    private val unresolvedConversations = mutableSetOf<String>()
+    private var conversationsAsked = 0
+    private var conversationsShown = 0
+
     private val _privateMessages = MutableStateFlow<List<PrivateMessageDto>>(emptyList())
     val privateMessages: StateFlow<List<PrivateMessageDto>> = _privateMessages.asStateFlow()
 
@@ -1304,35 +1421,48 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     private val _sectionsWithUnseenActivity = MutableStateFlow<Set<String>>(emptySet())
     val sectionsWithUnseenActivity: StateFlow<Set<String>> = _sectionsWithUnseenActivity.asStateFlow()
 
+    /** Orden en que llegó un aviso o se abrió cada sección: una respuesta solo manda sobre lo anterior a su petición. */
+    private val activityChangedAt = mutableMapOf<String, Int>()
+    private var activityAnsweredAt = 0
+    private var activityClock = 0
+
     /** Fetch inicial del estado de avisos; se llama junto a loadFamilyStats(). */
     fun loadFamilyActivity() {
+        val asked = ++activityClock
         viewModelScope.launch {
             val familyId = container.sessionStore.familyId ?: return@launch
             val account = account()
             runCatching { container.familyMemberRepository.familyActivity() }
                 .onSuccess {
-                    if (isActive(familyId) && account() == account) applyActivitySnapshot(it) // lo que se ha visto es de cada persona
+                    if (isActive(familyId) && account() == account) applyActivitySnapshot(it, asked) // lo que se ha visto es de cada persona
                 }
         }
     }
 
-    private fun applyActivitySnapshot(activity: FamilyActivityDto) {
-        val unseen = buildSet {
-            if (activity.recipe) add("RECIPE")
-            if (activity.note) add("NOTE")
-            if (activity.stock) add("STOCK")
+    private fun applyActivitySnapshot(activity: FamilyActivityDto, asked: Int) {
+        if (asked < activityAnsweredAt) return // ya se ha aplicado otra posterior
+        activityAnsweredAt = asked
+        mapOf("RECIPE" to activity.recipe, "NOTE" to activity.note, "STOCK" to activity.stock).forEach { (section, news) ->
+            if ((activityChangedAt[section] ?: 0) <= asked) {
+                _sectionsWithUnseenActivity.update { if (news) it + section else it - section }
+            }
         }
-        _sectionsWithUnseenActivity.value = unseen
     }
 
     private fun handleActivityPing(ping: FamilyActivityPingDto) {
         if (ping.actorUserId != null && ping.actorUserId == myUserId) return // lo propio no es una novedad
+        activityChangedAt[ping.section] = ++activityClock
         _sectionsWithUnseenActivity.update { it + ping.section }
     }
 
-    /** Marca una seccion como vista al navegar a su tab: limpia el aviso local y avisa al servidor. */
+    /**
+     * Marca una sección como vista al ir a su apartado: apaga el aviso y se lo dice al servidor, que da por visto todo lo
+     * que haya en ese momento. Por eso solo cuenta lo que se abre con el aviso a la vista: si la novedad se sabe después,
+     * se enciende y se apaga al volver a entrar. Decirlo más tarde taparía lo publicado entretanto.
+     */
     fun markSectionSeen(section: String) {
-        if (!_sectionsWithUnseenActivity.value.contains(section)) return
+        if (section !in _sectionsWithUnseenActivity.value) return
+        activityChangedAt[section] = ++activityClock
         _sectionsWithUnseenActivity.update { it - section }
         viewModelScope.launch {
             runCatching { container.familyMemberRepository.markSectionSeen(section) }
@@ -1370,10 +1500,22 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun handlePrivateInboxPing(ping: PrivateInboxPingDto) {
-        if (ping.conversationId == privateChat?.conversationId) return
-        _privateChatUnread.update { current ->
-            current + (ping.conversationId to ((current[ping.conversationId] ?: 0) + 1))
-        }
+        if (ping.conversationId == privateChat?.conversationId || ping.conversationId in foreignConversations) return
+        unreadOfAll += ping.conversationId to ((unreadOfAll[ping.conversationId] ?: 0) + 1)
+        showPrivateUnread()
+        if (ping.conversationId !in ownConversations) loadConversations(quiet = true)
+    }
+
+    private fun showPrivateUnread() {
+        _privateChatUnread.value = unreadOfAll.filterKeys { it in ownConversations || it in unresolvedConversations }
+    }
+
+    /** Llega la lista de esta familia, pedida cuando ya se conocían [asked]: las que no trae son de otra. */
+    private fun conversationsListed(asked: Set<String>, listed: List<PrivateConversationDto>) {
+        ownConversations += listed.map { it.conversationId }
+        foreignConversations += asked - ownConversations
+        unresolvedConversations -= ownConversations + foreignConversations
+        showPrivateUnread()
     }
 
     fun stopChatBadge() {
@@ -1382,31 +1524,53 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         chatBadgeSocket = null
         chatBadgeSeenIds.clear()
         _chatUnread.value = 0
-        _privateChatUnread.value = emptyMap()
+        unreadOfAll = emptyMap()
+        ownConversations.clear()
+        foreignConversations.clear()
+        unresolvedConversations.clear()
+        showPrivateUnread()
         _conversations.value = emptyList()
         _sectionsWithUnseenActivity.value = emptySet()
+        activityChangedAt.clear()
     }
 
-    /** Bandeja de conversaciones privadas del usuario en la familia activa. */
-    fun loadConversations() {
+    /** Bandeja de conversaciones privadas del usuario en la familia activa. [quiet]: nadie la ha pedido, no se avisa si falla. */
+    fun loadConversations(quiet: Boolean = false) {
         val family = container.sessionStore.familyId ?: return
         val account = account()
+        val asked = unreadOfAll.keys
+        val request = ++conversationsAsked
         viewModelScope.launch {
             val result = runCatching { container.privateChatRepository.listConversations(family) }
             // También la persona: otra de la misma familia vería con quién habla y qué se dicen
             if (!isActive(family) || account() != account) return@launch
             result
-                .onSuccess { _conversations.value = it }
-                .onFailure { _userMessage.emit("No se pudieron cargar las conversaciones") }
+                .onSuccess {
+                    if (request > conversationsShown) { // una anterior puede no traer la que se acaba de abrir
+                        conversationsShown = request
+                        _conversations.value = it
+                    }
+                    conversationsListed(asked, it)
+                }
+                .onFailure {
+                    unresolvedConversations += asked - ownConversations - foreignConversations
+                    showPrivateUnread()
+                    if (!quiet) _userMessage.emit("No se pudieron cargar las conversaciones")
+                }
         }
     }
+
+    /** Cambia cada vez que se pide o se abre un chat: la respuesta a una petición anterior ya no abre nada. */
+    private var chatVisit = 0
 
     /** Crea o recupera la conversacion con otro miembro. Llamado desde el boton Mensaje en Miembros. */
     fun createOrGetConversation(familyId: String, otherUserId: String, onResult: (PrivateConversationDto) -> Unit) {
         val account = account()
+        val visit = ++chatVisit
         viewModelScope.launch {
             val result = runCatching { container.privateChatRepository.createOrGetConversation(familyId, otherUserId) }
             if (!isActive(familyId) || account() != account) return@launch // ya se ve otra familia: abrirla ahí confundiría
+            if (visit != chatVisit) return@launch // después se ha ido a otro chat: abrir este cambiaría a quién se escribe
             result
                 .onSuccess { conversation ->
                     loadConversations()
@@ -1418,12 +1582,14 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Marca una conversacion como leida (limpia su contador) al abrirla, sin conectar el socket todavia. */
     fun markConversationRead(conversationId: String) {
-        _privateChatUnread.update { it - conversationId }
+        unreadOfAll -= conversationId
+        showPrivateUnread()
     }
 
     /** Abre una conversacion: conexion propia y efimera (a diferencia del chat familiar, sin polling de respaldo). */
     fun openPrivateChat(conversationId: String) {
         closePrivateChat()
+        chatVisit++
         val chat = OpenPrivateChat(container.sessionStore.familyId ?: return, conversationId, account())
         privateChat = chat
         markConversationRead(conversationId)
@@ -1493,8 +1659,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun sendPrivateMessage(body: String, onSent: () -> Unit = {}) {
-        val chat = privateChat ?: return
+    /** Lo que se decide en una conversación no se aplica a otra que se haya abierto después. */
+    private fun privateChatIn(conversationId: String) = privateChat?.takeIf { it.conversationId == conversationId }
+
+    fun sendPrivateMessage(conversationId: String, body: String, onSent: () -> Unit = {}) {
+        val chat = privateChatIn(conversationId) ?: return
         val text = body.trim()
         if (text.isEmpty()) return
         if (!_privateChatConnected.value) {
@@ -1515,8 +1684,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun sendPrivateImage(context: Context, uri: Uri, caption: String, onSent: () -> Unit = {}) {
-        val chat = privateChat ?: return
+    fun sendPrivateImage(conversationId: String, context: Context, uri: Uri, caption: String, onSent: () -> Unit = {}) {
+        val chat = privateChatIn(conversationId) ?: return
         val text = caption.trim()
         if (!_privateChatConnected.value) {
             viewModelScope.launch { _userMessage.emit("Sin conexión en tiempo real") }
@@ -1528,7 +1697,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
+                asOneSession {
                     val image = compressImage(context, uri)
                     container.privateChatRepository.sendImages(chat.familyId, chat.conversationId, text, listOf(image))
                 }
@@ -1536,7 +1705,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 showPrivate(chat, msg)
                 onSent()
             }.onFailure {
-                _userMessage.emit("No se pudo enviar la imagen")
+                if (account() == chat.account) _userMessage.emit("No se pudo enviar la imagen")
             }
         }
     }
@@ -1574,8 +1743,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun clearPrivateChat() {
-        val chat = privateChat ?: return
+    fun clearPrivateChat(conversationId: String) {
+        val chat = privateChatIn(conversationId) ?: return
         viewModelScope.launch {
             runCatching { container.privateChatRepository.clear(chat.familyId, chat.conversationId) }
                 .onSuccess {
@@ -1632,6 +1801,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun openChat() {
         val chat = OpenFamilyChat(container.sessionStore.familyId ?: return, account())
         familyChat = chat
+        chatVisit++
         _chatUnread.value = 0
         loadRecentChat(chat)
         chatSocket = container.chatRepository.openRealtime(
@@ -1715,7 +1885,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
+                asOneSession {
                     val image = compressImage(context, uri)
                     container.chatRepository.sendImages(chat.familyId, text, listOf(image))
                 }
@@ -1723,7 +1893,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 showInChat(chat, msg)
                 onSent()
             }.onFailure {
-                _userMessage.emit("No se pudo enviar la imagen")
+                if (account() == chat.account) _userMessage.emit("No se pudo enviar la imagen")
             }
         }
     }
@@ -1915,6 +2085,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         closePrivateChat()
         super.onCleared()
     }
+
+    /** Preparar una foto tarda: si la sesión termina entretanto, no se sube con la de otra persona. */
+    private suspend fun <T> asOneSession(block: suspend () -> T): T =
+        container.sessionStore.asOneSession { withContext(Dispatchers.IO) { block() } }
 
     private fun compressImage(context: Context, uri: Uri): Pair<ByteArray, String> {
         val maxDim = 1080

@@ -28,12 +28,17 @@ import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthFamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthResponseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.AuthUserDto
+import org.gipsybuho.recetasfamiliares.data.remote.RequestSession
+import org.gipsybuho.recetasfamiliares.data.remote.SessionCallFactory
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.gipsybuho.recetasfamiliares.data.remote.dto.StockItemDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPullDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.SyncPushRequestDto
 import org.gipsybuho.recetasfamiliares.ui.RecetasViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -212,6 +217,30 @@ class SessionChangeSyncTest {
     }
 
     /** Con el cursor avanzado y Room vacía, lo anterior no volvería a bajar. */
+    /** Entre comprobar la sesión y preparar la petición puede entrar otra persona: no puede salir con su cuenta. */
+    @Test
+    fun `lo que pide una sincronizacion va con la sesion con la que empezo`() = runTest {
+        val calls = SessionCallFactory(OkHttpClient(), sessionStore)
+        var prepared: RequestSession? = null
+        coEvery { api.pullSync(any(), any(), any()) } coAnswers {
+            sessionStore.clear()
+            sessionStore.open(HOME, "otro", "otro", "user-2", null, null)
+            prepared = calls.newCall(Request.Builder().url(HOME).build()).request().tag(RequestSession::class.java)
+            throw IOException()
+        }
+
+        for (work in listOf<suspend () -> Unit>({ sync.pullOnce() }, { sync.pushThenPull() })) {
+            sessionStore.clear()
+            logIn("user-1")
+            val session = sessionStore.session
+            prepared = null
+
+            runCatching { work() }
+
+            assertSame(session, prepared?.session)
+        }
+    }
+
     @Test
     fun `tras cerrar la sesion una descarga anterior no deja su cursor`() = runTest {
         logIn("user-1")

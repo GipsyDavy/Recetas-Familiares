@@ -1,34 +1,72 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.work.Configuration
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.gipsybuho.recetasfamiliares.core.AppContainer
 import org.gipsybuho.recetasfamiliares.core.SessionStore
+import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
+import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
+import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
 import org.gipsybuho.recetasfamiliares.data.remote.RecetasApi
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyMemberDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PlatformReleaseDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateConversationDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.PrivateMessageHistoryDto
 import org.gipsybuho.recetasfamiliares.data.repository.FamilyMemberRepository
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val NOW = "2026-12-25T10:00:00Z"
 
 /** Lo que se tenía abierto sobre una familia se cierra si la activa pasa a ser otra. */
 @RunWith(RobolectricTestRunner::class)
@@ -64,6 +102,16 @@ class FamilyChangeScreenTest {
         every { familyMemberRepository } returns FamilyMemberRepository(api, session)
         coEvery { privateChatRepository.listConversations("fam-b") } returns listOf(PrivateConversationDto("c-1", "ana", "Ana", null, null, null))
     }
+
+    /** RecetasApp programa la sincronización al entrar. Con el WorkManager de verdad, sus hilos seguían en la prueba siguiente. */
+    @Before
+    fun withoutWorkManager() {
+        mockkObject(WorkManager.Companion)
+        every { WorkManager.getInstance(any()) } returns mockk(relaxed = true)
+    }
+
+    @After
+    fun restoreWorkManager() = unmockkObject(WorkManager.Companion)
 
     @Test
     fun alCambiarLaFamiliaSeCierraLoAbiertoSobreUnaPersona() {
@@ -109,36 +157,159 @@ class FamilyChangeScreenTest {
         coVerify(exactly = 1) { api.removeMember("fam-a", "ana") }
     }
 
+    private val recipe = RecipeEntity("r-1", "fam-a", "Lentejas de Ana", null, 4, null, null, null, NOW, NOW, 1, false)
+
+    /** Cambia la familia y comprueba que ya no se ve [text]. */
+    private fun assertGoneInFamilyB(text: String) {
+        compose.onNodeWithText(text).assertExists()
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText(text).assertDoesNotExist()
+    }
+
+    private fun openRecipe() {
+        val step = RecipeStepEntity("p-1", "r-1", 1, "Remojar las lentejas", null, NOW, NOW, 1, false)
+        every { container.database.recipeStepDao().observeSteps("r-1", any()) } returns flowOf(listOf(step))
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecipeList(listOf(recipe), Modifier, viewModel, onRefresh = {}) }
+        compose.onNodeWithText("Lentejas de Ana").performClick()
+        compose.onNodeWithContentDescription("Cocinar").assertExists()
+    }
+
     @Test
-    fun alCambiarLaFamiliaSeCierranLosChats() {
-        // RecetasApp programa la sincronización al entrar
-        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
+    fun alCambiarLaFamiliaSeCierraLaRecetaAbierta() {
+        openRecipe()
+
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Cocinar").assertDoesNotExist()
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeSaleDelModoCocina() {
+        openRecipe()
+        compose.onNodeWithContentDescription("Cocinar").performClick()
+        compose.onNodeWithContentDescription("Salir del modo cocina").assertExists()
+
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Salir del modo cocina").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cocinar").assertDoesNotExist()
+
+        compose.onNodeWithText("Lentejas de Ana").performClick() // la siguiente se abre para leerla, no cocinando
+        compose.onNodeWithContentDescription("Salir del modo cocina").assertDoesNotExist()
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierraLaNotaAbierta() {
+        val viewModel = RecetasViewModel(container)
+        val note = FamilyNoteEntity("n-1", "fam-a", null, null, "Truco de la abuela", "Un secreto", false, NOW, NOW, 1, false)
+        compose.setContent { NotesScreen(listOf(note), Modifier, viewModel) }
+        compose.onNodeWithText("Truco de la abuela").performClick()
+
+        assertGoneInFamilyB("Editar")
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierraElProductoAbierto() {
+        val viewModel = RecetasViewModel(container)
+        val item = StockItemEntity("s-1", "fam-a", "Harina", 1.0, "kg", null, null, null, NOW, NOW, 1, false)
+        compose.setContent { StockList(listOf(item), Modifier, viewModel) }
+        compose.onNodeWithText("Harina").performClick()
+
+        assertGoneInFamilyB("Editar")
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierraLaPreguntaDeBorrar() {
+        val viewModel = RecetasViewModel(container)
+        val item = StockItemEntity("s-1", "fam-a", "Harina", 1.0, "kg", null, null, null, NOW, NOW, 1, false)
+        val note = FamilyNoteEntity("n-1", "fam-a", null, null, "Truco de la abuela", "Un secreto", false, NOW, NOW, 1, false)
+        val list = ShoppingListEntity("l-1", "fam-a", "Compra de Ana", null, null, null, false, NOW, NOW, 1, false)
+        var screen by mutableStateOf(0)
+        compose.setContent {
+            when (screen) {
+                0 -> StockList(listOf(item), Modifier, viewModel)
+                1 -> NotesScreen(listOf(note), Modifier, viewModel)
+                else -> ShoppingListScreen(listOf(list), Modifier, viewModel, SnackbarHostState())
+            }
+        }
+        compose.onNodeWithText("Harina").performTouchInput { swipeLeft() }
+        assertGoneInFamilyB("¿Quitar de la despensa?")
+
+        activeFamily.value = "fam-a"; screen = 1
+        compose.onNodeWithText("Truco de la abuela").performTouchInput { swipeLeft() }
+        assertGoneInFamilyB("¿Eliminar nota?")
+
+        activeFamily.value = "fam-a"; screen = 2
+        compose.onNodeWithContentDescription("Opciones de Compra de Ana").performClick()
+        compose.onNodeWithText("Borrar").performClick()
+        assertGoneInFamilyB("¿Borrar «Compra de Ana»?")
+
+        activeFamily.value = "fam-a"
+        compose.onNodeWithContentDescription("Opciones de Compra de Ana").performClick()
+        compose.onNodeWithText("Renombrar").performClick()
+        assertGoneInFamilyB("Cancelar")
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierraElPlatoDelMenu() {
+        val dish = MenuItemEntity("m-1", "fam-a", null, "Cocido de Ana", java.time.LocalDate.now().toString(), "LUNCH", null, NOW, NOW, 1, false)
+        every { container.database.menuItemDao().observeMenuItems("fam-a") } returns flowOf(listOf(dish))
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
-        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithContentDescription("Cocido de Ana", substring = true).performScrollTo().performClick()
+
+        assertGoneInFamilyB("Quitar del menú")
+    }
+
+    @Test
+    fun enElMenuTodoSePuedeTocarConElDedo() {
+        val today = java.time.LocalDate.now().toString()
+        val names = listOf("Cocido", "Ensalada")
+        val dishes = names.map { MenuItemEntity("m-$it", "fam-a", null, it, today, "LUNCH", null, NOW, NOW, 1, false) }
+        every { container.database.menuItemDao().observeMenuItems("fam-a") } returns flowOf(dishes)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Planificar").performClick()
+
+        for (name in names) compose.onNodeWithContentDescription(name, substring = true).performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onAllNodesWithContentDescription("desayuno y merienda", substring = true)[0].performScrollTo()
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun alCambiarLaFamiliaSeCierranLosChats() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
         compose.onNodeWithContentDescription("Cerrar chat").assertExists()
 
         activeFamily.value = "fam-b"
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Cerrar chat").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+        compose.onNodeWithText("Chat familiar").assertExists()
 
-        compose.onNodeWithContentDescription("Chat privado").performClick()
+        compose.onNodeWithText("Chat privado").performClick()
         compose.onNodeWithText("Ana").performClick()
-        compose.onNodeWithContentDescription("Cerrar conversacion").assertExists()
+        compose.onNodeWithContentDescription("Cerrar conversación").assertExists()
         activeFamily.value = "fam-a"
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Cerrar conversacion").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chat familiar").assertExists()
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+        compose.onNodeWithText("Chat familiar").assertExists()
     }
 
     @Test
     fun siLaFamiliaCambiaSolaConElChatAbiertoSeExplicaAlVolver() {
-        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val viewModel = RecetasViewModel(container)
         compose.setContent { RecetasApp(viewModel) }
-        compose.onNodeWithContentDescription("Chat familiar").performClick()
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
         compose.onNodeWithContentDescription("Cerrar chat").assertExists()
         coEvery { api.families() } returns listOf(FamilyDto("fam-b", "Los de B", role = "MEMBER"))
 
@@ -152,7 +323,6 @@ class FamilyChangeScreenTest {
     /** El de versión nueva no se quita solo: si no cede el sitio, no se sabe por qué ha cambiado la familia. */
     @Test
     fun elCambioDeFamiliaSeExplicaAunqueHayaAvisoDeVersionNueva() {
-        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val update = "Hay una versión nueva: 9.9.9"
         coEvery { container.updateRepository.latestAndroidRelease() } returns PlatformReleaseDto("9.9.9", "https://recetas.test/app")
         coEvery { container.syncRepository.syncUntilComplete() } returns true // sin su aviso de por medio
@@ -171,10 +341,209 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText(update).assertExists()
     }
 
+    /** La consulta de la familia nueva tarda: hasta que contesta, las listas siguen siendo las de la anterior. */
+    @Test
+    @Config(qualifiers = "w400dp-h1600dp") // con todo a la vista: lo que queda por debajo no se compone
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // sin él, tocar «Compra» no cambia de vista
+    fun mientrasLlegaLoDeLaFamiliaNuevaNoSeVeLoDeLaAnterior() {
+        val today = java.time.LocalDate.now()
+        fun recipeOf(family: String, title: String) = recipe.copy(id = "r-$family", familyId = family, title = title)
+        fun dish(family: String, meal: String) = MenuItemEntity("m-$family-$meal", family, "r-$family", null, today.toString(), meal, null, NOW, NOW, 1, false)
+        val recipes = MutableStateFlow(listOf(recipeOf("fam-a", "Lentejas de Ana")))
+        val stock = MutableStateFlow(listOf(StockItemEntity("s-1", "fam-a", "Nata de Ana", 1.0, null, null, null, null, NOW, NOW, 1, false).copy(expiresAt = today.plusDays(1).toString())))
+        val notes = MutableStateFlow(listOf(FamilyNoteEntity("n-1", "fam-a", null, null, "Truco de Ana", "Un secreto", false, NOW, NOW, 1, false)))
+        val lists = MutableStateFlow(listOf(ShoppingListEntity("l-1", "fam-a", "Compra de Ana", null, null, null, false, NOW, NOW, 1, false)))
+        val menuOfB = MutableSharedFlow<List<MenuItemEntity>>()
+        val step = RecipeStepEntity("p-1", "r-fam-b", 1, "Picar la verdura", null, NOW, NOW, 1, false)
+        every { container.database.recipeStepDao().observeSteps("r-fam-b", any()) } returns flowOf(listOf(step))
+        every { container.recipeRepository.recipes } returns recipes
+        every { container.stockRepository.stockItems } returns stock
+        every { container.familyNoteRepository.notes } returns notes
+        every { container.database.recipeIngredientDao().observeAllIngredients(any()) } returns flowOf(emptyList())
+        every { container.shoppingListRepository.shoppingLists } returns lists
+        every { container.database.menuItemDao().observeMenuItems("fam-a") } returns
+            flowOf(listOf(dish("fam-a", "LUNCH"), dish("fam-a", "DINNER").copy(recipeId = null, recipeTitle = "Flan de Ana")))
+        every { container.database.menuItemDao().observeMenuItems("fam-b") } returns menuOfB
+        coEvery { api.familyStats(any()) } throws java.io.IOException("sin red") // Perfil cuenta entonces las recetas de aquí
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        fun assertNothingOfAna(where: String) {
+            val seen = compose.onAllNodesWithText("de Ana", substring = true).fetchSemanticsNodes() +
+                compose.onAllNodesWithContentDescription("de Ana", substring = true).fetchSemanticsNodes()
+            assertTrue("$where: ${seen.map { it.config }}", seen.isEmpty())
+        }
+        // Primero se comprueba que todo esto se vería
+        compose.onAllNodesWithText("Lentejas de Ana", substring = true).assertCountEquals(2) // en la pizarra y su ficha
+        for (seen in listOf("Flan de Ana", "Nata de Ana")) compose.onNodeWithText(seen, substring = true).assertExists()
+        for ((tab, seen) in listOf("Planificar" to "", "Compra" to "Compra de Ana", "Despensa" to "Nata de Ana", "Familia" to "Truco de Ana", "Perfil" to "receta")) { // «1 receta»
+            compose.onNodeWithText(tab).performClick()
+            if (seen.isNotEmpty()) compose.onNodeWithText(seen).assertExists()
+        }
+        compose.onNodeWithText("Planificar").performClick()
+        compose.onNodeWithText("Menú").performClick()
+        compose.onNodeWithContentDescription("Flan de Ana", substring = true).assertExists()
+        compose.onNodeWithText("Recetas").performClick()
+        compose.waitForIdle()
+
+        activeFamily.value = "fam-b" // y ninguna de sus consultas ha contestado
+        compose.waitForIdle()
+
+        assertNothingOfAna("Recetas")
+        for (tab in listOf("Planificar", "Compra", "Despensa", "Familia", "Perfil")) {
+            compose.onNodeWithText(tab).performClick()
+            compose.waitForIdle()
+            if (tab == "Compra") compose.onNodeWithText("Sin listas de la compra").assertExists() // se ha llegado a la lista
+            if (tab == "Perfil") compose.onNodeWithText("receta").assertDoesNotExist()
+            assertNothingOfAna(tab)
+        }
+
+        recipes.value = listOf(recipeOf("fam-b", "Sopa de Bea"))
+        runBlocking { menuOfB.emit(listOf(dish("fam-b", "LUNCH"), dish("fam-b", "DINNER"))) }
+        compose.onNodeWithText("Recetas").performClick()
+        compose.onAllNodesWithText("Sopa de Bea")[0].performClick()
+        compose.onNodeWithContentDescription("Cocinar").assertExists()
+    }
+
+    /** Desvanecerse es para cambiar de pantalla; lo de otra familia se quita sin esperar. */
+    @Test
+    fun alCambiarLaFamiliaLaRecetaNoSeDesvanece() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent {
+            val family by viewModel.activeFamilyId.collectAsState()
+            RecipeList(listOf(recipe).filter { it.familyId == family }, Modifier, viewModel, onRefresh = {})
+        }
+        compose.onNodeWithText("Lentejas de Ana").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+
+        activeFamily.value = "fam-b"
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+
+        compose.onAllNodesWithText("Lentejas de Ana", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Un borrador, una foto a medio elegir o «¿Borrar?» son de la conversación en la que se empezaron. */
+    @Test
+    fun alCambiarDeConversacionNoPasaNadaDeLaAnterior() {
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val ana = PrivateConversationDto("c-1", "ana", "Ana", null, null, null)
+        var open by mutableStateOf(ana)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { ConversationsScreen(viewModel, open) {} }
+        compose.onNode(hasSetTextAction()).performTextInput("Solo para Ana")
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Borrar chat para mí").performClick()
+        compose.onNodeWithText("Borrar chat para ti").assertExists()
+
+        open = ana.copy(conversationId = "c-2", otherUserId = "luis", otherUserDisplayName = "Luis")
+
+        compose.onNodeWithText("Luis").assertExists()
+        compose.onNodeWithText("Borrar chat para ti").assertDoesNotExist()
+        compose.onNodeWithText("Solo para Ana").assertDoesNotExist()
+    }
+
+    @Test
+    fun unChatQueTardaEnAbrirseNoTapaOtroApartado() {
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val answers = List(2) { CompletableDeferred<PrivateConversationDto>() }
+        coEvery { container.privateChatRepository.createOrGetConversation("fam-a", "ana") } coAnswers { answers[0].await() } coAndThen { answers[1].await() }
+        val conversation = PrivateConversationDto("c-1", "ana", "Ana", null, null, null)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        fun ask() {
+            compose.onNodeWithText("Perfil").performClick()
+            compose.onNodeWithContentDescription("Enviar mensaje privado a Ana").performScrollTo().performClick()
+        }
+        ask()
+        compose.onNodeWithText("Despensa").performClick()
+        answers[0].complete(conversation)
+        compose.onNodeWithContentDescription("Cerrar conversación").assertDoesNotExist()
+
+        ask()
+        answers[1].complete(conversation)
+        compose.onNodeWithContentDescription("Cerrar conversación").assertExists()
+    }
+
+    /** Con la letra grande los chats ocupan dos filas y el formulario no cabía entero. */
+    @Test
+    @Config(qualifiers = "w320dp-h568dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun conLetraGrandeSePuedeLlegarAGuardarUnaNota() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                FamilyScreen(0, 0, {}, {}, Modifier) { NotesScreen(emptyList(), Modifier, viewModel) }
+            }
+        }
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+
+        compose.onNodeWithText("Guardar").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Con la búsqueda delante, el apartado que se toca no se vería y su novedad se daría por vista. */
+    @Test
+    fun alCambiarDeApartadoSeCierraLaBusqueda() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.onNodeWithText("Buscar en recetas, despensa y notas").performTextInput("zz")
+        compose.onNodeWithText("Chat familiar").assertDoesNotExist()
+
+        compose.onNodeWithText("Familia").performClick()
+
+        compose.onNodeWithText("Chat familiar").assertExists()
+        compose.onNodeWithContentDescription("Cerrar búsqueda").assertDoesNotExist()
+    }
+
+    /** «Harina, en la lista «Compra de Ana»» nombra algo de una familia: ni a la vista ni esperando turno pasa a la siguiente. */
+    @Test
+    fun loApuntadoEnUnaFamiliaNoSeAnunciaEnLaSiguiente() {
+        coEvery { container.updateRepository.latestAndroidRelease() } returns PlatformReleaseDto("9.9.9", "https://recetas.test/app")
+        coEvery { container.syncRepository.syncUntilComplete() } returns true
+        val list = ShoppingListEntity("l-1", "fam-a", "Compra de Ana", null, null, null, false, NOW, NOW, 1, false)
+        every { container.shoppingListRepository.shoppingLists } returns flowOf(listOf(list))
+        every { container.shoppingListRepository.itemsFor(any()) } returns flowOf(emptyList())
+        coEvery { container.shoppingListRepository.addToListOrNew(any(), any(), any(), any(), any(), any(), any()) } returns true
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.waitForIdle()
+        fun added(name: String) = compose.onNodeWithText("$name, en la lista «Compra de Ana»")
+
+        viewModel.checkForUpdate("1.0.0")
+        compose.onNodeWithText("Hay una versión nueva: 9.9.9").assertExists()
+        viewModel.addMissingToShopping("fam-a", "Harina", null, null)
+        compose.waitForIdle()
+        added("Harina").assertDoesNotExist() // espera a que se quite el otro
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        viewModel.dismissUpdate()
+        compose.waitForIdle()
+        added("Harina").assertDoesNotExist()
+
+        activeFamily.value = "fam-a"
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        viewModel.addMissingToShopping("fam-a", "Leche", null, null)
+        compose.mainClock.advanceTimeBy(500)
+        added("Leche").assertExists()
+        activeFamily.value = "fam-b"
+        compose.mainClock.advanceTimeBy(500)
+        added("Leche").assertDoesNotExist()
+    }
+
+    /** El buscador del recetario solo mira las recetas, y la aplicación se abre ahí. */
+    @Test
+    fun desdeRecetasTambienSeBuscaEnTodo() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
+        compose.onNodeWithText("Buscar en recetas, despensa y notas").assertExists()
+    }
+
     /** Android puede cerrar la aplicación mientras se elige la foto: al volver hay que seguir en Perfil, que es quien la recibe. */
     @Test
     fun alVolverSeSigueEnLaMismaPestana() {
-        if (!WorkManager.isInitialized()) WorkManager.initialize(compose.activity, Configuration.Builder().build())
         val viewModel = RecetasViewModel(container)
         val restoration = StateRestorationTester(compose)
         restoration.setContent { RecetasApp(viewModel) }

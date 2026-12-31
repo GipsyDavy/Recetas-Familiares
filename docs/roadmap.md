@@ -21,12 +21,12 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 | 2.3c | Que invitar, cambiar roles o datos de miembros, expulsar, abrir una conversación privada, la foto del grupo y el chat actúen siempre en la familia que se ve, aunque la activa cambie sola (H151, C1). **Antes de la próxima versión de Android** | Android | H |
 | 2.4 | Que las recetas, la despensa y las notas subidas por la sincronización enciendan el aviso de novedades en el resto de la familia, como ya hace el alta directa. **Antes de la próxima versión de Android**, que solo sube así recetas, despensa y notas | Servidor | H |
 | 3.1 | «Atrás» en recetas, formulario, modo cocina y chats; conservar paso y temporizador al girar, y los formularios abiertos; que «Más tarde» en el aviso de cambios perdidos aguante el giro, y que diga cuántos hay (R193, H180) sin cargar todos a la vez (R201) | Android | H |
-| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que los de despensa y notas se desplacen en pantallas bajas, digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | M |
+| 3.2 | Confirmar los borrados desde el detalle; abrir el resultado pulsado en la búsqueda; no cerrar los formularios antes de guardar (los de recetas, despensa y notas ya lo hacen); que el de despensa se desplace en pantallas bajas (el de notas ya lo hace) y que los dos digan junto al botón por qué no se han guardado y den un solo aviso al lector de pantalla (H150, H152) | Android | M |
 | 4.1 | Contraste, tablas claras con tema oscuro, errores técnicos en inglés, ortografía, y una búsqueda que abra lo elegido | Escritorio | M |
 | 4.2 | Lo mismo, errores y ortografía, en los chats, los miembros de la familia y la dirección del servidor. La **1.6.0** queda en espera | Escritorio | H |
 | 5 | Generar la lista de la compra desde el menú: el servidor ya lo admite y la ayuda ya lo anuncia | Android, escritorio | H |
 | 6.1 | Reconexión en bucle del chat tras el cierre 1008 | Android, escritorio | H |
-| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, que una petición preparada para una persona no salga con la sesión de otra (R10) y que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
+| 6.2 | Cortar el chat al borrar una cuenta; revocar la sesión al salir en escritorio; en Android, (que una petición preparada para una persona no salga con la sesión de otra, R10, ya está: se adelantó con las pantallas de Pizarra) que una descarga de recetas o despensa que llegue tarde no guarde nada tras cerrar sesión (R18), tampoco lo creado sin red (R25); que un vaciado fallido no descarte respuestas válidas (R23); y un solo acceso a la vez (R26; en Android, dentro de la pantalla de entrada, ya está). Que guardar en el teléfono una imagen del chat no use la cuenta de quien entre después (R340); que la respuesta tardía de una foto de receta no vuelva a escribir en el teléfono ya vaciado (R345); y que los avisos de foto subida no salgan en otra familia (R346). La **1.7.0** queda en espera | Servidor, escritorio, Android | H |
 | 7 | Pizarra de Obrador, base: `DESIGN.md`, colores, tipografía y componentes | Android, escritorio | M |
 | 8.0a | Pizarra: el menú lateral pasa de catorce entradas a los cinco apartados de la maqueta (nota abajo) | Escritorio | H |
 | 8.0b | Pizarra: los mismos cinco apartados en la barra de pestañas. Va antes del 3.1, que se rehace encima | Android | H |
@@ -41,13 +41,13 @@ no compilar la 1.6.0 ni la 1.7.0 hasta tener la interfaz nueva o hasta que él l
 Notas:
 
 - **Los cinco apartados (8.0).** Pedido por el usuario el 2026-12-23: el menú lateral enseñaba demasiadas funciones. *Recetas* («Hoy», que sustituye a Inicio, y el
-  recetario), *Planificar* (menú y compra), *Despensa*, *Familia* (chat familiar, privados, notas y miembros, con un solo aviso de novedades) y *Perfil* (datos, ajustes,
+  recetario), *Planificar* (menú y compra), *Despensa*, *Familia* (chat familiar, privados, notas y, en el escritorio, miembros, con un solo aviso de novedades) y *Perfil* (datos, ajustes,
   ayuda y cerrar sesión). Planificar y Familia llevan pestañas arriba. Sincronizar pasa a una línea abajo que dice cuándo fue la última vez; Salir se quita, porque ya
   cierra la ventana. La búsqueda sigue a la vista y no se pierde ninguna función.
 - **Pizarra (7 a 9.4).** Cada pantalla se compara con su [maqueta](propuestas-interfaz-2026-12-17/README.md) antes de darla por hecha. El 7 deja la paleta, las letras, las barras de navegación y `DESIGN.md`. Cada pieza propia (ficha de receta, etiqueta con ojal, trazo de
   tiza, «Pizarra de hoy») se hace en el primer sprint que la usa; la tabla está en `DESIGN.md` §7. En el escritorio, las versiones anteriores guardaban el tema Bosque
   al arrancar aunque nadie lo eligiera, así que a esas personas no les sale Pizarra sola: desde el 9.4 se les ofrece una vez, al entrar, y si no la quieren
-  conservan el suyo. Hecho en el escritorio, a 2026-12-24: 8.1, 8.2, 8.3, 9.1, 9.2 y, del 9.4, perfil, ajustes y ayuda. La entrada y el 9.3 van con el 8.0a, en la misma tarea.
+  conservan el suyo. En el escritorio están hechas todas. En Android, del 8.0b al 9.3 y el perfil; faltan la entrada, la ayuda, la bienvenida, el selector de tema y la búsqueda en todo, y Miembros sigue en Perfil.
 - **Nivel de los cinco apartados y de las pantallas de Android.** Tocan la sesión, la familia y los chats, así que van como H aunque la tabla diga M.
 - **Antes de corregir, reproducir.** El 2026-12-22 se comprobó en el código que siguen abiertos: «atrás» (solo resuelto en la
   compra), la pérdida al girar, la lista desde el menú sin cliente, «Ano» por «Año» y el color de texto de bajo contraste en

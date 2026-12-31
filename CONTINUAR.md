@@ -7575,3 +7575,22 @@ DESPUES del `204`, en un comando aparte.
 - Las novedades que había al entrar se apagan al abrir su pantalla y ya no se pisan con las que llegan en directo. Era un fallo anterior.
 - Si el servidor no es el de siempre, la entrada enseña su dirección: quien entra ve a quién da su contraseña.
 - La validación está en el [relevo](HANDOFF.md). Sin probar con el servidor real ni en el instalador.
+
+## 2026-12-26 - Pizarra en Android: los cinco apartados (8.0b, 8.1 a 8.3, 9.1 a 9.3 y perfil)
+
+- Nivel H, solo Android. Cinco apartados (Recetas, Planificar, Despensa, Familia y Perfil), «Hoy» y el recetario con fichas, el detalle con tachado, raciones y «+ Lista», el modo
+  cocina en pizarra, la semana del menú en pizarra, y despensa, compra, notas, perfil y chats en papel. Lo escrito en las pizarras parece tiza.
+- Antes eran seis apartados: Lista y Menú pasan a Planificar, y Notas a Familia, con los chats. Miembros sigue en Perfil. «Salir de la aplicación» desaparece, porque Android ya cierra solo. La dirección del servidor queda recogida en Ajustes.
+- Los dos chats comparten la misma hoja (`ChatSheet.kt`); antes eran dos copias casi iguales. Fallos anteriores corregidos: al abrir el teclado desaparecía la cabecera, y el diálogo
+  de editar seguía abierto si el mensaje se eliminaba desde otro dispositivo. En un chat privado ya no pone «En línea» bajo el nombre, porque no hablaba de esa persona.
+- «+ Lista» no se confunde de familia: lo apuntado va siempre a la de la receta y, si algo cambia mientras se escribe, no se guarda nada; los avisos que nombran una lista se retiran al cambiar, y la receta solo compara con la despensa y la compra de la suya. El reloj de cocinar mide lo mismo con cualquier tamaño de letra.
+- Abrir un apartado solo se le cuenta al servidor si su aviso estaba a la vista. Si la novedad se sabe después, el aviso se enciende aunque ya se haya leído y se apaga al volver a entrar: contarlo tarde tapaba lo publicado entretanto. Cambiar de apartado cierra la búsqueda.
+- Al cambiar de familia, cada pantalla enseña solo lo de la que se acaba de abrir: antes, hasta que llegaban sus datos, seguían a la vista los de la anterior. El formulario de notas se desplaza, y la pizarra de hoy se lee entera con la letra al doble.
+- En los chats privados, abrir dos seguidos ya no puede acabar en el que no era, ni llevar de una persona a otra lo escrito, una foto o la pregunta de vaciar. Guardar tarde un mensaje no cierra la edición de otro.
+- Lo que una persona deja a medias no sale con la cuenta de otra. Una foto tarda en prepararse; si entretanto salía una y entraba otra de su familia, se enviaba a nombre de la segunda. Ahora cada petición queda atada a la sesión en la que se preparó, y si ha terminado no sale. También la sincronización (R10 y R335, adelantados del 6.2).
+- Quedarse sin red justo al renovar la sesión ya no obliga a volver a entrar. Al elegir otro servidor se cierra la sesión antes de cambiar la dirección, se vacía el teléfono y se anula el acceso que estuviera a medias. Tocar «Entrar» dos veces no abre dos sesiones.
+- La foto de una receta va a la familia de la receta aunque se cambie mientras se prepara. Antes no se enviaba y aun así decía «Foto añadida».
+- «+ Lista» no apunta cantidades en cero, se puede volver a 100 raciones y se cocina también con una receta que solo tiene ingredientes.
+- La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
+- Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.
+- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), «atrás» y girar en los formularios (3.1) y no perder lo escrito en Compra al mirar el Menú, al guardar un mensaje editado o al abrirse tarde un chat (3.2). No saca versión.

@@ -35,7 +35,9 @@ class NewItemFormsRenderTest {
 
     private val opened = FormOwner("fam-1", "user-1", 0)
     private var active = opened
+    private val family = MutableStateFlow<String?>("fam-1")
     private val viewModel = mockk<RecetasViewModel>(relaxed = true) {
+        every { activeFamilyId } returns family
         every { isRefreshing } returns MutableStateFlow(false)
         every { isAdmin } returns MutableStateFlow(true)
         every { formOwner() } answers { active }
@@ -46,7 +48,7 @@ class NewItemFormsRenderTest {
         compose.setContent { NotesScreen(emptyList(), Modifier, viewModel) }
         compose.onAllNodesWithContentDescription("Nueva nota").onFirst().performClick()
         compose.waitForIdle()
-        active = FormOwner("fam-2", "user-1", 0)
+        active = FormOwner("fam-2", "user-1", 0); family.value = "fam-2"
         compose.onNodeWithText("Título").performTextInput("Comprar")
         compose.onNodeWithText("Contenido").performTextInput("Pan")
 
@@ -58,9 +60,9 @@ class NewItemFormsRenderTest {
     @Test
     fun `un articulo se guarda para la familia que estaba activa al abrir el formulario`() {
         compose.setContent { StockList(emptyList(), Modifier, viewModel) }
-        compose.onNodeWithContentDescription("Nuevo item de stock").performClick()
+        compose.onNodeWithContentDescription("Nuevo producto").performClick()
         compose.waitForIdle()
-        active = FormOwner("fam-2", "user-1", 0)
+        active = FormOwner("fam-2", "user-1", 0); family.value = "fam-2"
         compose.onNodeWithText("Nombre *").performTextInput("Harina")
 
         compose.onNodeWithText("Guardar").performClick()
@@ -78,7 +80,7 @@ class NewItemFormsRenderTest {
         // Escritos aquí: comparados con las constantes, dos avisos iguales o sin el motivo pasarían
         val fields = mapOf(
             "Cantidad" to "La cantidad debe ser un número igual o mayor que cero, por ejemplo 1,5",
-            "Umbral de stock bajo" to "El umbral debe ser un número igual o mayor que cero, por ejemplo 1,5"
+            "Avisar cuando queden" to "La cantidad para avisar debe ser un número igual o mayor que cero, por ejemplo 1,5"
         )
         for ((field, problem) in fields) {
             for (wrong in listOf("1,5,2", "-1")) {
@@ -103,13 +105,13 @@ class NewItemFormsRenderTest {
         var saved = 0
         compose.setContent { StockForm(null, onSave = { _, _, _, _, _, _ -> saved++ }, onCancel = {}) }
         compose.onNodeWithText("Nombre *").performTextInput("Harina")
-        compose.onNodeWithText("Mostrar avanzado ▼").performClick()
-        compose.onNodeWithText("Umbral de stock bajo").performTextInput("poco")
-        compose.onNodeWithText("Ocultar avanzado ▲").performClick()
+        compose.onNodeWithText("Más opciones").performClick()
+        compose.onNodeWithText("Avisar cuando queden").performTextInput("poco")
+        compose.onNodeWithText("Menos opciones").performClick()
 
         compose.onNodeWithText("Guardar").performClick()
 
-        compose.onNodeWithText("Umbral de stock bajo").assertExists()
+        compose.onNodeWithText("Avisar cuando queden").assertExists()
         compose.onNodeWithText(INVALID_STOCK_THRESHOLD).assertExists()
         assertEquals(0, saved)
     }

@@ -40,7 +40,7 @@ class UpgradeSyncTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private var cursor: String? = T1
     private var database: RecetasDatabase? = null
 

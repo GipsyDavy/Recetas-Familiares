@@ -57,7 +57,7 @@ import retrofit2.Response
 class SyncRepositoryRoomTest {
 
     private val api = mockk<RecetasApi>()
-    private val sessionStore = mockk<SessionStore>()
+    private val sessionStore = mockk<SessionStore> { every { session } returns "sesión" }
     private lateinit var database: RecetasDatabase
     private lateinit var repository: SyncRepository
     private var cursor: String? = null
