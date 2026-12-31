@@ -1551,7 +1551,7 @@ tasks:
     base_commit: "6a3c0209536882b190400d87ed5e456be93f9a80"
     validated_commit: "5a4ec670ab3b3332937fdc7a2b95aedf9445ee42"
     evidence_sha256: "4644f7f6bc6803eb61d249956dfb213835d6b8bd108347d2b74d22701baf4f8d"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/AndroidManifest.xml"
@@ -1578,11 +1578,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: orden de los «Atrás», cambios de configuración que ya no recrean la actividad, temporizador del modo cocina y diálogo de cambios perdidos"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "5a4ec670ab3b3332937fdc7a2b95aedf9445ee42"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: una Alta (R360, al reordenar los pasos de una receta que se está cocinando, el temporizador puede arrancar en un paso que nadie ha empezado) y una Baja aplazable (R361). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al volver atrás o girar, pérdida de lo escrito, textos y accesibilidad"
         status: "REVISADA"
