@@ -33,6 +33,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,39 +78,63 @@ internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
     }
 }
 
+/** Lo que se escribe al valorar. Va con la receta abierta, no con su sitio en la lista: al desplazarla se perdería. */
+@Stable
+internal class RatingForm {
+    var open by mutableStateOf(false)
+        private set
+    var stars by mutableStateOf(0)
+    var comment by mutableStateOf("")
+    var sending by mutableStateOf(Sending())
+        private set
+
+    fun start(mine: RecipeRatingDto?) {
+        stars = mine?.stars ?: 0
+        comment = mine?.comment.orEmpty()
+        sending = Sending()
+        open = true
+    }
+
+    /** Mi valoración ha llegado con el formulario ya abierto: solo se copia si no se ha escrito nada. */
+    fun fill(mine: RecipeRatingDto) {
+        if (open && stars == 0 && comment.isEmpty()) start(mine)
+    }
+
+    fun close() { open = false }
+}
+
 @Composable
 internal fun RatingsSection(
     ratings: List<RecipeRatingDto>,
     myUserId: String?,
+    form: RatingForm,
     onSubmit: (stars: Int, comment: String?, existingId: String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
     onDelete: (ratingId: String) -> Unit
 ) {
     val myRating = ratings.firstOrNull { it.userId == myUserId }
-    var selectedStars by remember(myRating) { mutableStateOf(myRating?.stars ?: 0) }
-    var commentText by remember(myRating) { mutableStateOf(myRating?.comment ?: "") }
-    var showForm by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
-    val sending = remember(showForm) { Sending() }
+    val sending = form.sending
+    LaunchedEffect(myRating) { myRating?.let(form::fill) }
 
     if (confirming && myRating != null) {
         ConfirmDelete(
             title = "¿Eliminar tu valoración?",
             text = "Se borrarán tus estrellas y tu comentario.",
             onDismiss = { confirming = false },
-            onConfirm = { confirming = false; onDelete(myRating.id) }
+            onConfirm = { confirming = false; form.close(); onDelete(myRating.id) }
         )
     }
 
     Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         if (myRating == null) {
-            if (!showForm) {
-                OutlinedButton(onClick = { showForm = true }, modifier = Modifier.fillMaxWidth()) { Text("Añadir valoración") }
+            if (!form.open) {
+                OutlinedButton(onClick = { form.start(null) }, modifier = Modifier.fillMaxWidth()) { Text("Añadir valoración") }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text("Tu valoración:", style = MaterialTheme.typography.labelLarge)
                 Row {
-                    TextButton(onClick = { showForm = true; selectedStars = myRating.stars; commentText = myRating.comment ?: "" }, enabled = !sending.inProgress) { Text("Editar") }
+                    TextButton(onClick = { form.start(myRating) }, enabled = !sending.inProgress) { Text("Editar") }
                     TextButton(onClick = { confirming = true }, enabled = !sending.inProgress) {
                         Text("Eliminar", color = if (sending.inProgress) LocalContentColor.current else MaterialTheme.colorScheme.error)
                     }
@@ -117,20 +143,20 @@ internal fun RatingsSection(
             StarRow(stars = myRating.stars, interactive = false)
             myRating.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (showForm) {
+        if (form.open) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(if (myRating == null) "Nueva valoración" else "Editar valoración", style = MaterialTheme.typography.titleSmall)
-                StarRow(stars = selectedStars, interactive = true, enabled = !sending.inProgress, onSelect = { selectedStars = it })
-                OutlinedTextField(value = commentText, onValueChange = { commentText = it }, enabled = !sending.inProgress, colors = paperFields(),
+                StarRow(stars = form.stars, interactive = true, enabled = !sending.inProgress, onSelect = { form.stars = it })
+                OutlinedTextField(value = form.comment, onValueChange = { form.comment = it }, enabled = !sending.inProgress, colors = paperFields(),
                     label = { Text("Comentario (opcional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 FormProblem(sending.problem, sending.inProgress)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Button(onClick = {
-                        sending.send(onDone = { showForm = false }) { onDone, onError ->
-                            onSubmit(selectedStars, commentText.trim().ifBlank { null }, myRating?.id, onDone, onError)
+                        sending.send(onDone = form::close) { onDone, onError ->
+                            onSubmit(form.stars, form.comment.trim().ifBlank { null }, myRating?.id, onDone, onError)
                         }
-                    }, enabled = selectedStars > 0 && !sending.inProgress) { Text("Guardar") }
-                    OutlinedButton(onClick = { showForm = false }, enabled = !sending.inProgress) { Text("Cancelar") }
+                    }, enabled = form.stars > 0 && !sending.inProgress) { Text("Guardar") }
+                    OutlinedButton(onClick = form::close, enabled = !sending.inProgress) { Text("Cancelar") }
                 }
             }
         }
@@ -147,7 +173,7 @@ internal fun RatingsSection(
                 }
             }
         }
-        if (ratings.isEmpty() && !showForm) {
+        if (ratings.isEmpty() && !form.open) {
             Text("Sé el primero en valorar esta receta", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

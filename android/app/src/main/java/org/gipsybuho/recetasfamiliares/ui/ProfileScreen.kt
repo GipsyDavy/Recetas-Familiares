@@ -99,6 +99,7 @@ internal fun ProfileScreen(
     var editing     by remember { mutableStateOf(false) }
     var editName    by remember { mutableStateOf("") }
     val sendingName = remember(editing) { Sending() }
+    DisposableEffect(sendingName) { onDispose { sendingName.leave(viewModel::showMessage) } }
     var serverUrlInput by remember(serverBaseUrl) { mutableStateOf(serverBaseUrl) }
     var serverUrlError by remember { mutableStateOf<String?>(null) }
     // Con la familia como clave: si cambia, no queda abierto un diálogo sobre gente de la anterior.

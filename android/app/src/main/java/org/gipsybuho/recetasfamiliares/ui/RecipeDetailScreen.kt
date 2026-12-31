@@ -129,6 +129,7 @@ internal class Preparation(recipe: RecipeEntity) {
     val written: Int? = recipe.servings?.takeIf { it > 0 }
     var servings: Int? by mutableStateOf(written)
     var ready: Set<String> by mutableStateOf(emptySet())
+    val rating = RatingForm()
 
     fun quantityOf(ingredient: RecipeIngredientEntity): Double? = scaled(ingredient.quantity, written, servings)
     fun toggle(ingredient: RecipeIngredientEntity) {
@@ -294,7 +295,7 @@ internal fun RecipeDetail(
                 Section("Valoraciones", if (ratings.isEmpty()) null else "${ratings.size}")
                 Box(Modifier.padding(horizontal = SheetPadding)) {
                     RatingsSection(
-                        ratings, viewModel.myUserId,
+                        ratings, viewModel.myUserId, preparation.rating,
                         onSubmit = { stars, comment, existingId, onDone, onError ->
                             viewModel.submitRating(recipe.id, stars, comment, existingId, onDone, onError)
                         },

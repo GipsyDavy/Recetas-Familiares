@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,10 +21,12 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,8 +34,10 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -47,6 +52,7 @@ import kotlinx.coroutines.flow.flowOf
 import org.gipsybuho.recetasfamiliares.data.local.FamilyNoteEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity
+import org.gipsybuho.recetasfamiliares.data.local.RecipeStepEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.data.local.ShoppingListItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.StockItemEntity
@@ -122,7 +128,7 @@ class DetailsAndDialogsTest {
     @Test
     fun borrarMiValoracionPregunta() {
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, _, _ -> }, onDelete = { viewModel.deleteRating("r1", it) })
+            RatingsSection(listOf(myRating), "yo", RatingForm(), onSubmit = { _, _, _, _, _ -> }, onDelete = { viewModel.deleteRating("r1", it) })
         }
         asksBeforeDeleting("¿Eliminar tu valoración?", { verify(exactly = it) { viewModel.deleteRating("r1", "v1") } }) {
             compose.onNodeWithText("Eliminar").performClick()
@@ -359,11 +365,15 @@ class DetailsAndDialogsTest {
         compose.setContent { MainShell(viewModel) }
         compose.onNodeWithText("Familia").performClick()
         compose.onNodeWithText("Secreto").performClick()
+        val edit = compose.onNodeWithText("Editar").fetchSemanticsNode().boundsInRoot.center
         compose.onNodeWithContentDescription("Buscar en todo").performClick()
         compose.onNodeWithText("Escribe al menos dos letras").assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("a")
+        compose.onNodeWithText("Escribe al menos dos letras").assertExists()
+        compose.onRoot().performTouchInput { click(edit) } // donde estaba «Editar»
         compose.onNodeWithText("Más canela").assertDoesNotExist()
         compose.onNodeWithText("Editar").assertDoesNotExist()
-        compose.onNode(hasSetTextAction()).performTextInput("arr")
+        compose.onNode(hasSetTextAction()).performTextInput("rr")
         compose.onNodeWithText("Despensa  (1)").assertExists()
         compose.onNodeWithText("Más canela").assertDoesNotExist()
 
@@ -397,6 +407,46 @@ class DetailsAndDialogsTest {
         compose.onNodeWithContentDescription("Cerrar búsqueda").performClick()
         compose.onNodeWithContentDescription("Más opciones").assertIsDisplayed()
         compose.onNodeWithText("Despensa").assertDoesNotExist()
+    }
+
+    /** Cada receta cambia las barras al abrirse y las devuelve al irse: la que se va no se las quita a la que llega (R381). */
+    @Test
+    @Suppress("DEPRECATION")
+    fun deUnaRecetaAOtraLasBarrasSonDeLaQueLlega() {
+        compose.activity.window.statusBarColor = android.graphics.Color.RED
+        compose.setContent { MainShell(viewModel) }
+        searchWhileEditing()
+        compose.onNode(hasSetTextAction()).performTextInput("abuela")
+        compose.onNode(hasText("Lentejas de la abuela") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(android.graphics.Color.TRANSPARENT, compose.activity.window.statusBarColor)
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(android.graphics.Color.RED, compose.activity.window.statusBarColor)
+    }
+
+    /** Mientras se despide, la receta de debajo no vuelve a ocupar la pantalla (H303). */
+    @Test
+    @Suppress("DEPRECATION")
+    fun alIrseDeLaBusquedaAOtroApartadoNoParpadeanLasBarras() {
+        compose.activity.window.statusBarColor = android.graphics.Color.RED
+        compose.setContent { MainShell(viewModel) }
+        searchWhileEditing()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Despensa").performClick()
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(android.graphics.Color.RED, compose.activity.window.statusBarColor)
+            compose.onNode(hasText("Despensa") and hasClickAction()).assertExists()
+        }
+    }
+
+    private fun searchWhileEditing() {
+        compose.onNodeWithText("Lentejas").performClick()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onAllNodesWithText("Editar").onLast().performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("Buscar en todo").performClick()
     }
 
     @Test
@@ -587,7 +637,7 @@ class DetailsAndDialogsTest {
     fun valorarNoSeCierraHastaQueSale() {
         val answer = Answer()
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) }, onDelete = {})
+            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, onDone, onError -> answer.take(onDone, onError) }, onDelete = {})
         }
         compose.onNodeWithText("Editar").performClick()
         staysOpen(answer, "Comentario (opcional)", "Le falta sal", "Guardar", dialog = false) {
@@ -597,10 +647,115 @@ class DetailsAndDialogsTest {
         }
     }
 
+    /** Con mala conexión, la de antes llega cuando ya se ha escrito otra (R379). */
+    @Test
+    fun laValoracionDeAntesNoPisaLaQueSeEstaEnviando() {
+        val (answer, ratings) = longRecipe()
+        rate("Le falta sal")
+        ratings.value = listOf(myRating)
+        compose.onNodeWithText("Muy rica").assertExists()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNode(hasSetTextAction() and hasText("Le falta sal")).assertExists()
+
+        compose.onNodeWithText("Guardar").performSemanticsAction(SemanticsActions.OnClick) // ha quedado más abajo
+        verify { viewModel.submitRating("r1", 2, "Le falta sal", "v1", any(), any()) }
+    }
+
+    @Test
+    fun laValoracionDeAntesSeCopiaSiNoSeHaEscritoNada() {
+        val (_, ratings) = longRecipe()
+        compose.onNodeWithText("Añadir valoración").performClick()
+        ratings.value = listOf(myRating)
+        compose.onNode(hasSetTextAction() and hasText("Muy rica")).assertExists()
+    }
+
+    /** Las valoraciones van al final de una lista: lejos de ellas dejan de existir (R380). */
+    @Test
+    fun alDesplazarLaRecetaNoSePierdeLaValoracion() {
+        val (answer, _) = longRecipe()
+        rate("Le falta sal")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.onNodeWithText("Valoraciones").assertDoesNotExist()
+        toRatings()
+        compose.onNodeWithText("Enviando…").assertExists()
+        compose.onNodeWithText("Guardar").assertIsNotEnabled()
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        toRatings()
+        compose.onNodeWithText("No ha podido ser").assertExists()
+        compose.onNode(hasSetTextAction() and hasText("Le falta sal")).assertExists()
+        assertEquals(1, answer.asked)
+        verify(exactly = 0) { viewModel.showMessage(any()) }
+    }
+
+    @Test
+    fun siSeSaleDeLaRecetaElFalloAlValorarSeDiceIgual() {
+        val (answer, _) = longRecipe()
+        rate("Le falta sal")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Buscar receta o ingrediente").assertExists()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        verify(exactly = 1) { viewModel.showMessage("No ha podido ser") }
+    }
+
+    /** R382: el motivo sale junto al botón; si ya no hay botón, en el aviso de siempre. */
+    @Test
+    fun siSeSaleDelPerfilElFalloAlCambiarElNombreSeDiceIgual() {
+        val answer = Answer()
+        every { viewModel.updateDisplayName(any(), any(), any()) } answers { answer.take(arg(1), arg(2)) }
+        var open by mutableStateOf(true)
+        compose.setContent { if (open) ProfileScreen(viewModel) }
+        compose.onNodeWithContentDescription("Editar nombre").performScrollTo().performClick()
+        compose.onAllNodes(hasText("Guardar") and hasClickAction() and isEnabled()).onFirst().performClick()
+        compose.runOnUiThread { answer.failed("No ha podido ser") }
+        compose.onNodeWithText("No ha podido ser").assertExists()
+        verify(exactly = 0) { viewModel.showMessage(any()) }
+
+        compose.onAllNodes(hasText("Guardar") and hasClickAction()).onFirst().performClick()
+        open = false
+        compose.waitForIdle()
+        compose.runOnUiThread { answer.failed("Tampoco") }
+        verify(exactly = 1) { viewModel.showMessage("Tampoco") }
+    }
+
+    /** Una receta sin valorar y tan larga que las valoraciones no caben con el principio. */
+    private fun longRecipe(): Pair<Answer, MutableStateFlow<List<RecipeRatingDto>>> {
+        val answer = Answer()
+        val ratings = MutableStateFlow(emptyList<RecipeRatingDto>())
+        every { viewModel.recipeRatings } returns ratings
+        every { viewModel.photosFor(any()) } returns flowOf(emptyList())
+        every { viewModel.stepsFor(any()) } returns flowOf(List(40) { RecipeStepEntity("p$it", "r1", it + 1, "Paso número $it", null, T0, T0, 1L, false) })
+        every { viewModel.submitRating(any(), any(), any(), any(), any(), any()) } answers { answer.take(arg(4), arg(5)) }
+        compose.setContent { RecipeList(listOf(lentils), Modifier, viewModel, onRefresh = {}, openRecipeId = "r1") }
+        toRatings()
+        return answer to ratings
+    }
+
+    private fun toRatings() {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Valoraciones"))
+    }
+
+    private fun rate(comment: String) {
+        compose.onNodeWithText("Añadir valoración").performClick()
+        compose.onNodeWithContentDescription("2 estrellas").performClick()
+        compose.onNodeWithText("Comentario (opcional)").performTextInput(comment)
+        compose.onNodeWithText("Guardar").performClick()
+    }
+
+    @Test
+    fun alBorrarMiValoracionSeCierraElFormulario() {
+        compose.setContent { RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, _ -> }, onDelete = {}) }
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNodeWithText("Eliminar").performClick()
+        compose.onNode(hasText("Eliminar") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
     @Test
     fun alVolverAValorarNoSigueElErrorDeAntes() {
         compose.setContent {
-            RatingsSection(listOf(myRating), "yo", onSubmit = { _, _, _, _, onError -> onError("No ha podido ser") }, onDelete = {})
+            RatingsSection(listOf(myRating), "yo", remember { RatingForm() }, onSubmit = { _, _, _, _, onError -> onError("No ha podido ser") }, onDelete = {})
         }
         compose.onNodeWithText("Editar").performClick()
         compose.onNodeWithText("Guardar").performClick()

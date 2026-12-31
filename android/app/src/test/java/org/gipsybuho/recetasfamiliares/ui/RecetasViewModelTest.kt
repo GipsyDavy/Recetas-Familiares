@@ -764,6 +764,12 @@ class RecetasViewModelTest {
         familyIdFlow.value = null
         asked.last().second()
         assertEquals(asked.size + 1, errors.size)
+
+        // Y si ya no hay formulario, se dice en el aviso de siempre
+        viewModel.showMessage(errors.last())
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf(errors.last()), messages)
     }
 
     /** El servidor no dice si ese correo tiene cuenta: la aplicación tampoco puede darlo por hecho. */

@@ -701,7 +701,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         onToggleStockFilter = viewModel::toggleStockFilter,
                         onPlan = { tab = MainTab.PLAN },
                         onFullScreen = { recipeFullScreen = it },
-                        covered = searchActive
+                        covered = searchActive || tab != MainTab.RECIPES
                     )
                     MainTab.PLAN    -> PlanScreen(
                         Modifier.padding(padding),

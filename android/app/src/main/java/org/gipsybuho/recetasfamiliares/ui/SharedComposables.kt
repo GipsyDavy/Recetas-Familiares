@@ -161,12 +161,16 @@ internal class Sending {
         private set
     var problem by mutableStateOf<String?>(null)
         private set
+    private var tell: ((String) -> Unit)? = null
+
+    /** Quien lo pidió ya no está en pantalla: si falla, que no se quede sin decir. */
+    fun leave(tell: (String) -> Unit) { this.tell = tell }
 
     fun send(onDone: () -> Unit, ask: (onDone: () -> Unit, onError: (String) -> Unit) -> Unit) {
         if (inProgress) return // un segundo toque lo pediría dos veces
         inProgress = true
         problem = null
-        ask({ inProgress = false; onDone() }, { inProgress = false; problem = it })
+        ask({ inProgress = false; onDone() }, { inProgress = false; problem = it; tell?.invoke(it) })
     }
 }
 

@@ -709,6 +709,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleStockFilter() { _filterByStock.value = !_filterByStock.value }
 
+    fun showMessage(text: String) {
+        viewModelScope.launch { _userMessage.emit(text) }
+    }
+
     fun updateDisplayName(newName: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching { container.userRepository.updateDisplayName(newName) }
