@@ -7593,7 +7593,7 @@ DESPUES del `204`, en un comando aparte.
 - «+ Lista» no apunta cantidades en cero, se puede volver a 100 raciones y se cocina también con una receta que solo tiene ingredientes.
 - La ayuda decía que planificar una comida ya ocupada sustituía el plato. No es así: se añade otro. Corregido el texto.
 - Mirado en el emulador (Android 13) contra el servidor local: claro, oscuro, letra grande y teclado; enviar, recibir en directo y editar. Sin mirar en un teléfono real ni en Android 15 o posterior.
-- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), «atrás» y girar en los formularios (3.1, abajo) y no perder lo escrito en Compra al mirar el Menú, al guardar un mensaje editado o al abrirse tarde un chat (3.2). No saca versión.
+- Pendiente: la nota media en el listado (la da el servidor receta a receta), «Generar lista de la compra» (sprint 5), «atrás» y girar en los formularios (3.1, abajo) y no perder lo escrito en Compra al mirar el Menú, al guardar un mensaje editado o al abrirse tarde un chat (3.2, abajo). No saca versión.
 
 ## 2026-12-31 - «Atrás» y giro en Android (3.1)
 
@@ -7605,3 +7605,17 @@ DESPUES del `204`, en un comando aparte.
 - Con el móvil girado, lo que va encima de las notas, de la despensa y de una lista de la compra se aparta al desplazar, también si el gesto empieza en la lista: con la letra grande no dejaba sitio (R348). Mientras se escribe o se lee una nota no salen los chats encima.
 - Al pasar de claro a oscuro, o al revés, las barras del móvil siguen con el color de la pantalla.
 - Mirado en el emulador (Android 13) antes de los arreglos de la revisión. Lo cambiado después (cocina al editar la receta, pregunta del chat, aviso de cambios, cabeceras y barras), solo con pruebas y capturas. Sin probar en un teléfono, con TalkBack ni en la versión que se publica. Si Android cierra la aplicación en segundo plano, lo escrito a medias se sigue perdiendo.
+
+## 2026-12-31 - Borrados, búsqueda y formularios en Android (3.2)
+
+- Nivel H, no M como decía la hoja de ruta: cambia la invitación de miembros y una prueba de la familia.
+- Borrar una receta, una foto, una valoración, un producto o una nota pregunta siempre antes. Al cancelar tras deslizar, la tarjeta vuelve a su sitio.
+- Si mientras se pregunta otra persona cambia lo que se iba a borrar (receta, nota, producto, lista de la compra, valoración o mensaje), la pregunta se cierra y se dice, para no borrar algo que no se ha visto. En la lista de la compra cuentan también sus productos; en la receta, los ingredientes y los pasos, pero no las fotos, que se descargan al abrirla. Lo que está abierto se ve y se edita como está ahora, no como se abrió.
+- La búsqueda abre lo que se pulsa, aunque un filtro lo oculte en su lista. Al abrirla ya se puede escribir. Cambiar de apartado la cierra y la dificultad sale en español: las dos cosas estaban ya, y ahora tienen prueba.
+- Los formularios del perfil y la valoración esperan la respuesta: si falla, siguen abiertos con lo escrito y dicen por qué junto al botón. Mientras tanto dicen «Enviando…» y no dejan cambiar los campos. Si se sale del perfil o de la receta con un fallo sin resolver, o falla después de salir, lo dice el aviso de siempre. Lo escrito al valorar sigue ahí aunque se desplace la receta. Borrar la valoración espera igual, con «Eliminando…». Los de despensa y notas se desplazan en pantallas bajas (H150, H152) y tampoco dejan salir ni cambiar nada mientras se guardan, un instante.
+- Ya no se pierde lo escrito en Compra al mirar el Menú (R329), ni lo que se añade a un mensaje mientras se guarda (R336), ni lo empezado en Perfil si un chat tarda en abrirse (R337).
+- Con un formulario a medias, tocar otro apartado, el perfil o la búsqueda pregunta antes de perderlo, como «Atrás» (H288). La búsqueda tapa el apartado sin cerrar lo que hubiera: «Atrás» la quita y la nota o la receta siguen abiertas. Con menos de dos letras pide más, en vez de dejar ver y tocar lo de debajo.
+- Si se deja de administrar la familia, en Compra se cierran las preguntas de borrar y renombrar, la ficha del producto y los habituales (R349).
+- Si otra persona quita todos los pasos de la receta que se está cocinando, quien cocina acaba con los que tenía (R371, decidido así).
+- Invitar decía «Miembro invitado correctamente» aunque el correo no tuviera cuenta. El servidor no lo distingue a propósito, para que nadie averigüe quién está registrado, así que el mensaje ya no lo afirma, ni el del error dice que no exista; junto al correo se avisa de que hace falta tener cuenta. La lista de miembros se vuelve a leer.
+- Mirado en el emulador (Android 13) el 24-12, antes de unirlo con el 3.1. H288, R329, R336, R337, R349 y lo corregido en la revisión solo tienen pruebas. Sin mirar en un teléfono real, con TalkBack ni en Android 15 o posterior. Las cifras de la validación, en `HANDOFF.md`.

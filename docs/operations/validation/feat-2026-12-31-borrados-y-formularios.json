@@ -1,0 +1,45 @@
+{
+  "commit": "047776c64f2d946190b05ee56af2ed25bcc21a38",
+  "ran_at": "2026-12-31T13:10:56.942Z",
+  "scope": {
+    "base_commit": "e0291bdd9b3b0b02593c86b65c30682bd1779d4b",
+    "owned_paths": [
+      "CONTINUAR.md",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/CookingScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/GlobalSearchScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainSections.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/NotesScreens.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/PrivateChatScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ProfileScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeBookScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeDetailScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeFormScreen.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecipeScreens.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/SharedComposables.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ShoppingEditors.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/StockScreens.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/BackAndRotationTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/ChatSheetScreenTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/CookingStepsTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/DetailsAndDialogsTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyChangeScreenTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyInViewTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/NewItemFormsRenderTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt",
+      "docs/roadmap.md"
+    ],
+    "supersedes": []
+  },
+  "runs": [
+    {
+      "profile": "android",
+      "command": "gradle testDebugUnitTest --rerun-tasks",
+      "exit_code": 0,
+      "duration_ms": 404363
+    }
+  ]
+}

@@ -3,6 +3,8 @@ package org.gipsybuho.recetasfamiliares.ui
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -102,6 +104,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -160,7 +164,10 @@ fun RecetasApp(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalUnfinished provides remember { Unfinished() }
+    ) {
         if (!onboardingDone) {
             OnboardingScreen(onFinished = { viewModel.markOnboardingDone() })
         } else if (!isLoggedIn) {
@@ -399,6 +406,12 @@ private fun ForgotPasswordDialog(
     )
 }
 
+/** Sigue montado, con lo que tenga abierto, pero ni se ve, ni se toca, ni lo lee TalkBack. */
+private fun Modifier.covered() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {}
+}.clearAndSetSemantics {}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
@@ -429,6 +442,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     val chatUnread     by viewModel.chatUnread.collectAsState()
     var navigateToRecipeId by remember { mutableStateOf<String?>(null) }
     var recipeFullScreen by remember { mutableStateOf(false) }
+    var navigateToItemId by remember { mutableStateOf<String?>(null) } // de la despensa o de las notas
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Con el chat (familiar o privado) abierto, RecetasApp hace return antes de
@@ -496,7 +510,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     DiscardedChanges(viewModel)
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
-    if (searchActive) BackHandler { searchActive = false; searchQuery = "" }
+    fun closeSearch() { searchActive = false; searchQuery = "" }
+    val unfinished = LocalUnfinished.current
 
     if (chatOpen) {
         ChatScreen(viewModel, onClose = { chatOpen = false })
@@ -518,6 +533,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             if (searchActive) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 TopAppBar(
                     title = {
                         OutlinedTextField(
@@ -530,11 +547,11 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                                     Icon(Icons.Filled.Clear, contentDescription = "Borrar")
                                 }}
                             } else null,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { searchActive = false; searchQuery = "" }) {
+                        IconButton(onClick = ::closeSearch) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cerrar búsqueda")
                         }
                     }
@@ -564,7 +581,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                             tooltip = { PlainTooltip { Text("Buscar en todo") } },
                             state = rememberTooltipState()
                         ) {
-                            IconButton(onClick = { searchActive = true }) {
+                            IconButton(onClick = { unfinished.leave { searchActive = true } }) {
                                 Icon(Icons.Filled.Search, contentDescription = "Buscar en todo")
                             }
                         }
@@ -580,7 +597,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         if (tab != MainTab.PROFILE) {
                             val displayName by viewModel.displayName.collectAsState()
                             val avatarUrl by viewModel.avatarUrl.collectAsState()
-                            IconButton(onClick = { tab = MainTab.PROFILE }) { MyAvatar(displayName, avatarUrl) }
+                            IconButton(onClick = { unfinished.leave { tab = MainTab.PROFILE } }) { MyAvatar(displayName, avatarUrl) }
                         }
                     }
                 )
@@ -604,9 +621,12 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                searchActive = false; searchQuery = "" // taparía el apartado, y se daría por visto sin verlo
-                                tab = entry
-                                entry.section?.let(viewModel::markSectionSeen)
+                                fun open() {
+                                    closeSearch() // taparía el apartado, y se daría por visto sin verlo
+                                    tab = entry
+                                    entry.section?.let(viewModel::markSectionSeen)
+                                }
+                                if (selected) open() else unfinished.leave(::open)
                             },
                             icon = {
                                 BadgedBox(badge = { if (news) UnseenDot(selected) }) {
@@ -646,7 +666,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
             )
         }
 
-        if (searchActive && searchQuery.trim().length >= 2) {
+        if (searchActive) {
             GlobalSearchScreen(
                 query = searchQuery.trim(),
                 recipes = recipes,
@@ -654,13 +674,15 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                 stockItems = stockItems,
                 notes = notes,
                 modifier = Modifier.padding(padding),
-                onNavigate = { selectedTab ->
-                    searchActive = false
-                    searchQuery = ""
+                onNavigate = { selectedTab, id ->
+                    closeSearch()
                     tab = selectedTab
+                    if (selectedTab == MainTab.RECIPES) navigateToRecipeId = id else navigateToItemId = id
                 }
             )
-        } else {
+        }
+        // Detrás de la búsqueda sigue lo que hubiera abierto: al cerrarla se vuelve a ello
+        Box(if (searchActive) Modifier.covered() else Modifier) {
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
@@ -678,7 +700,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         filterByStock = filterByStock,
                         onToggleStockFilter = viewModel::toggleStockFilter,
                         onPlan = { tab = MainTab.PLAN },
-                        onFullScreen = { recipeFullScreen = it }
+                        onFullScreen = { recipeFullScreen = it },
+                        covered = searchActive || tab != MainTab.RECIPES
                     )
                     MainTab.PLAN    -> PlanScreen(
                         Modifier.padding(padding),
@@ -699,8 +722,14 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         },
                         shopping = { ShoppingListScreen(shoppingLists, Modifier, viewModel, snackbarHostState) }
                     )
-                    MainTab.PANTRY  -> StockList(stockItems, Modifier.padding(padding), viewModel)
-                    MainTab.FAMILY  -> NotesScreen(notes, Modifier.padding(padding), viewModel) {
+                    MainTab.PANTRY  -> StockList(
+                        stockItems, Modifier.padding(padding), viewModel,
+                        openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                    )
+                    MainTab.FAMILY  -> NotesScreen(
+                        notes, Modifier.padding(padding), viewModel,
+                        openItemId = navigateToItemId, onItemOpened = { navigateToItemId = null }
+                    ) {
                         FamilyChats(
                             chatUnread, privateChatUnread.values.sum(),
                             onOpenChat = { chatOpen = true },
@@ -710,9 +739,9 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                     MainTab.PROFILE -> ProfileScreen(
                         viewModel,
                         Modifier.padding(padding),
-                        onMessageMember = { familyId, member ->
+                        onMessageMember = { familyId, member, stillWanted ->
                             viewModel.createOrGetConversation(familyId, member.userId) { conversation ->
-                                if (tab == MainTab.PROFILE) { // si no, taparía lo que se esté haciendo en otro apartado
+                                if (tab == MainTab.PROFILE && !searchActive && !showThemePicker && stillWanted()) { // si no, taparía lo que se esté haciendo
                                     initialConversation = conversation
                                     conversationsOpen = true
                                 }
@@ -723,6 +752,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                 }
             }
         }
+        // Detrás del contenido: la nota o la receta que quede abierta debajo no se adelanta
+        if (searchActive) BackHandler(onBack = ::closeSearch)
     }
 }
 
@@ -775,10 +806,11 @@ internal fun ShoppingListScreen(
     // El servidor solo deja escribir listas a OWNER y ADMIN: no se ofrece lo que rechazaría
     val canEdit by viewModel.isAdmin.collectAsState()
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
-    var selectedListId by remember(activeFamilyId) { mutableStateOf<String?>(null) }
+    var selectedListId by rememberSaveable(activeFamilyId) { mutableStateOf<String?>(null) }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
-    var renaming by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
-    var confirmDelete by remember(activeFamilyId) { mutableStateOf<ShoppingListEntity?>(null) }
+    // Con el permiso como clave: sin él, lo que se guardase aquí lo rechazaría el servidor
+    var renaming by remember(activeFamilyId, canEdit) { mutableStateOf<ShoppingListEntity?>(null) }
+    var confirmDelete by remember(activeFamilyId, canEdit) { mutableStateOf<ShoppingListEntity?>(null) }
 
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = modifier) {
         Column(Modifier.fillMaxSize().padding(Spacing.xl)) {
@@ -835,19 +867,26 @@ internal fun ShoppingListScreen(
         }
     }
     confirmDelete?.let { list ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("¿Borrar «${list.name}»?") },
-            text = { Text("Se borra la lista con todos sus productos.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.deleteShoppingList(list)
-                    confirmDelete = null
-                }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
-        )
+        // Se borran también sus productos: sin haberlos leído no se pregunta, y si cambian se vuelve a preguntar
+        val products by remember(list.id) { viewModel.itemsFor(list.id) }.collectAsState(initial = null as List<ShoppingListItemEntity>?)
+        val now = products?.map { it.seen() } ?: return@let
+        val asked = remember(list) { now }
+        val current = lists.find { it.id == list.id }
+        OnlyIfUnchanged(list.seen() to asked, current?.let { it.seen() to now }, onChanged = { confirmDelete = null; viewModel.teller()(CHANGED_MEANWHILE) }) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = null },
+                title = { Text("¿Borrar «${list.name}»?") },
+                text = { Text("Se borra la lista con todos sus productos.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.deleteShoppingList(list)
+                        confirmDelete = null
+                    }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
+            )
+        }
     }
 }
 
@@ -864,9 +903,9 @@ private fun ShoppingListDetail(
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<ShoppingListItemEntity?>(null) }
-    var showHabituales by remember { mutableStateOf(false) }
     val canEdit by viewModel.isAdmin.collectAsState()
+    var editing by remember(canEdit) { mutableStateOf<ShoppingListItemEntity?>(null) }
+    var showHabituales by remember(canEdit) { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
 

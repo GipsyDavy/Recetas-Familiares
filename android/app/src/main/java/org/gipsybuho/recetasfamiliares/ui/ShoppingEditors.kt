@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +70,9 @@ internal fun shoppingDetail(quantity: Double?, unit: String?, note: String?): St
  */
 @Composable
 internal fun ShoppingAddBar(listId: String, viewModel: RecetasViewModel, onOpenHabituales: () -> Unit) {
-    var text by remember(listId) { mutableStateOf("") }
-    val query = remember(listId) { MutableStateFlow("") }
+    // La lista va en la clave: lo escrito en una no aparece en otra
+    var text by rememberSaveable(listId, key = "producto-$listId") { mutableStateOf("") }
+    val query = remember(listId) { MutableStateFlow(text) }
     val suggestions by remember(listId) { viewModel.suggestionsFor(listId, query) }
         .collectAsState(initial = emptyList())
 

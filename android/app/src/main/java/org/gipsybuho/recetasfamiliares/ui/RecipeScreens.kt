@@ -25,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,6 +33,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +55,15 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.RecipeRatingDto
 @Composable
 internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
+    if (confirming) {
+        ConfirmDelete(
+            title = "¿Eliminar foto?",
+            text = "Se eliminará de la receta para toda la familia.",
+            onDismiss = { confirming = false },
+            onConfirm = { confirming = false; onDelete() }
+        )
+    }
     Box {
         AsyncImage(
             model = photo.thumbnailUrl ?: photo.url,
@@ -61,8 +73,36 @@ internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
             contentScale = ContentScale.Crop
         )
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text("Eliminar foto") }, onClick = { showMenu = false; onDelete() })
+            DropdownMenuItem(text = { Text("Eliminar foto") }, onClick = { showMenu = false; confirming = true })
         }
+    }
+}
+
+/** Lo que se escribe al valorar. Va con la receta abierta, no con su sitio en la lista: al desplazarla se perdería. */
+@Stable
+internal class RatingForm {
+    var open by mutableStateOf(false)
+        private set
+    var stars by mutableStateOf(0)
+    var comment by mutableStateOf("")
+    var sending by mutableStateOf(Sending())
+        private set
+
+    fun start(mine: RecipeRatingDto?) {
+        stars = mine?.stars ?: 0
+        comment = mine?.comment.orEmpty()
+        sending = Sending()
+        open = true
+    }
+
+    /** Mi valoración ha llegado con el formulario ya abierto: solo se copia si no se ha escrito nada. */
+    fun fill(mine: RecipeRatingDto) {
+        if (open && stars == 0 && comment.isEmpty()) start(mine)
+    }
+
+    fun close() {
+        open = false
+        sending = Sending()
     }
 }
 
@@ -70,45 +110,69 @@ internal fun PhotoThumbnail(photo: RecipePhotoEntity, onDelete: () -> Unit) {
 internal fun RatingsSection(
     ratings: List<RecipeRatingDto>,
     myUserId: String?,
-    onSubmit: (stars: Int, comment: String?, existingId: String?, onError: (String) -> Unit) -> Unit,
-    onDelete: (ratingId: String) -> Unit
+    form: RatingForm,
+    onSubmit: (stars: Int, comment: String?, existingId: String?, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
+    onDelete: (ratingId: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
+    onChanged: () -> Unit = {}
 ) {
     val myRating = ratings.firstOrNull { it.userId == myUserId }
-    var selectedStars by remember(myRating) { mutableStateOf(myRating?.stars ?: 0) }
-    var commentText by remember(myRating) { mutableStateOf(myRating?.comment ?: "") }
-    var showForm by remember { mutableStateOf(false) }
-    var formError by remember { mutableStateOf<String?>(null) }
+    // Se ha preguntado por esta: si llega otra, o cambia, hay que volver a preguntar
+    var asked by remember { mutableStateOf<RecipeRatingDto?>(null) }
+    LaunchedEffect(myRating) {
+        if (asked != null && asked != myRating) {
+            asked = null
+            if (myRating != null) onChanged()
+        }
+    }
+    val sending = form.sending
+    LaunchedEffect(myRating) { myRating?.let(form::fill) }
+
+    asked?.takeIf { it == myRating }?.let { mine ->
+        ConfirmDelete(
+            title = "¿Eliminar tu valoración?",
+            text = "Se borrarán tus estrellas y tu comentario.",
+            onDismiss = { asked = null },
+            onConfirm = {
+                asked = null
+                sending.send(onDone = form::close, doing = "Eliminando…") { onDone, onError -> onDelete(mine.id, onDone, onError) }
+            }
+        )
+    }
 
     Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         if (myRating == null) {
-            if (!showForm) {
-                OutlinedButton(onClick = { showForm = true }, modifier = Modifier.fillMaxWidth()) { Text("Añadir valoración") }
+            if (!form.open) {
+                OutlinedButton(onClick = { form.start(null) }, enabled = !sending.inProgress, modifier = Modifier.fillMaxWidth()) { Text("Añadir valoración") }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text("Tu valoración:", style = MaterialTheme.typography.labelLarge)
                 Row {
-                    TextButton(onClick = { showForm = true; selectedStars = myRating.stars; commentText = myRating.comment ?: "" }) { Text("Editar") }
-                    TextButton(onClick = { onDelete(myRating.id) }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { form.start(myRating) }, enabled = !form.open && !sending.inProgress) { Text("Editar") }
+                    TextButton(onClick = { asked = myRating }, enabled = !sending.inProgress) {
+                        Text("Eliminar", color = if (sending.inProgress) LocalContentColor.current else MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             StarRow(stars = myRating.stars, interactive = false)
             myRating.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (showForm) {
+        // Al borrarla sin tener el formulario abierto, también si entretanto ha dejado de estar
+        if (!form.open) FormProblem(sending.problem, sending.inProgress, sending.doing)
+        if (form.open) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(if (myRating == null) "Nueva valoración" else "Editar valoración", style = MaterialTheme.typography.titleSmall)
-                StarRow(stars = selectedStars, interactive = true, onSelect = { selectedStars = it })
-                OutlinedTextField(value = commentText, onValueChange = { commentText = it }, colors = paperFields(),
+                StarRow(stars = form.stars, interactive = true, enabled = !sending.inProgress, onSelect = { form.stars = it })
+                OutlinedTextField(value = form.comment, onValueChange = { form.comment = it }, enabled = !sending.inProgress, colors = paperFields(),
                     label = { Text("Comentario (opcional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                FormProblem(sending.problem, sending.inProgress, sending.doing)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Button(onClick = {
-                        if (selectedStars == 0) { formError = "Selecciona entre 1 y 5 estrellas"; return@Button }
-                        onSubmit(selectedStars, commentText.trim().ifBlank { null }, myRating?.id) { err -> formError = err }
-                        showForm = false
-                    }, enabled = selectedStars > 0) { Text("Guardar") }
-                    OutlinedButton(onClick = { showForm = false; formError = null }) { Text("Cancelar") }
+                        sending.send(onDone = form::close) { onDone, onError ->
+                            onSubmit(form.stars, form.comment.trim().ifBlank { null }, myRating?.id, onDone, onError)
+                        }
+                    }, enabled = form.stars > 0 && !sending.inProgress) { Text("Guardar") }
+                    OutlinedButton(onClick = form::close, enabled = !sending.inProgress) { Text("Cancelar") }
                 }
             }
         }
@@ -125,7 +189,7 @@ internal fun RatingsSection(
                 }
             }
         }
-        if (ratings.isEmpty() && !showForm) {
+        if (ratings.isEmpty() && !form.open) {
             Text("Sé el primero en valorar esta receta", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -206,12 +270,12 @@ internal fun familyRoleLabel(role: String?): String = when (role?.uppercase()) {
 }
 
 @Composable
-internal fun StarRow(stars: Int, interactive: Boolean, onSelect: ((Int) -> Unit)? = null) {
+internal fun StarRow(stars: Int, interactive: Boolean, enabled: Boolean = true, onSelect: ((Int) -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         for (i in 1..5) {
             val filled = i <= stars
             if (interactive && onSelect != null) {
-                IconButton(onClick = { onSelect(i) }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { onSelect(i) }, enabled = enabled, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = if (i == 1) "1 estrella" else "$i estrellas",

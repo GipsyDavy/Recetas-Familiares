@@ -32,7 +32,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -48,7 +47,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -62,8 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -76,6 +72,8 @@ internal fun NotesScreen(
     notes: List<FamilyNoteEntity>,
     modifier: Modifier,
     viewModel: RecetasViewModel,
+    openItemId: String? = null,
+    onItemOpened: () -> Unit = {},
     chats: @Composable () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -86,14 +84,18 @@ internal fun NotesScreen(
     var showCreateForm by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val haptic         = LocalHapticFeedback.current
-    val hapticsEnabled = LocalHapticsEnabled.current
     var pendingDeleteNote by remember(activeFamilyId) { mutableStateOf<FamilyNoteEntity?>(null) }
     var pendingNoteSwipeState by remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
     val filtered = if (query.isBlank()) notes
         else notes.filter {
             it.title.contains(query, ignoreCase = true) || it.body.contains(query, ignoreCase = true)
         }
+
+    LaunchedEffect(openItemId, notes) {
+        notes.find { it.id == openItemId }?.let { selectedNote = it; onItemOpened() }
+    }
+
+    val shown = selectedNote?.let { opened -> notes.find { it.id == opened.id } ?: opened } // como está ahora, no como se abrió
 
     if (selectedNote != null && editingNote == null) BackHandler { selectedNote = null }
 
@@ -107,8 +109,8 @@ internal fun NotesScreen(
                     val owner = remember { viewModel.formOwner() }
                     NoteForm(
                         initialTitle = "", initialBody = "", initialPinned = false,
-                        onSave = { title, body, pinned ->
-                            viewModel.createNote(title, body, pinned, owner) { showCreateForm = false }
+                        onSave = { title, body, pinned, onProblem ->
+                            viewModel.createNote(title, body, pinned, owner, onProblem) { showCreateForm = false }
                         },
                         onCancel = { showCreateForm = false }
                     )
@@ -116,16 +118,16 @@ internal fun NotesScreen(
                 editingNote != null -> NoteForm(
                     initialTitle = editingNote!!.title, initialBody = editingNote!!.body,
                     initialPinned = editingNote!!.pinned,
-                    onSave = { title, body, pinned ->
-                        viewModel.updateNote(editingNote!!, title, body, pinned) { editingNote = null; selectedNote = null }
+                    onSave = { title, body, pinned, onProblem ->
+                        viewModel.updateNote(editingNote!!, title, body, pinned, onProblem) { editingNote = null; selectedNote = null }
                     },
                     onCancel = { editingNote = null }
                 )
-                selectedNote != null -> NoteDetail(
-                    note = selectedNote!!,
+                shown != null -> NoteDetail(
+                    note = shown,
                     onBack = { selectedNote = null },
-                    onEdit = { editingNote = selectedNote },
-                    onDelete = { viewModel.deleteNote(selectedNote!!); selectedNote = null }
+                    onEdit = { editingNote = shown },
+                    onDelete = { pendingDeleteNote = shown }
                 )
                 else -> {
                     HeaderAndList(header = {
@@ -202,27 +204,24 @@ internal fun NotesScreen(
     }
 
     pendingDeleteNote?.let { note ->
-        AlertDialog(
-            onDismissRequest = {
-                scope.launch { pendingNoteSwipeState?.reset() }
-                pendingDeleteNote = null; pendingNoteSwipeState = null
-            },
-            title = { Text("¿Eliminar nota?") },
-            text = { Text("\"${note.title}\" se eliminará de las notas familiares.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val dismiss = {
+            // Guardado antes: al arrancar la corrutina ya se ha puesto a null
+            val swiped = pendingNoteSwipeState
+            scope.launch { swiped?.reset() }
+            pendingDeleteNote = null; pendingNoteSwipeState = null
+        }
+        OnlyIfUnchanged(note.seen(), notes.find { it.id == note.id }?.seen(), onChanged = { dismiss(); viewModel.teller()(CHANGED_MEANWHILE) }) {
+            ConfirmDelete(
+                title = "¿Eliminar nota?",
+                text = "«${note.title}» se eliminará de las notas familiares.",
+                onDismiss = dismiss,
+                onConfirm = {
                     viewModel.deleteNote(note)
                     pendingDeleteNote = null; pendingNoteSwipeState = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    scope.launch { pendingNoteSwipeState?.reset() }
-                    pendingDeleteNote = null; pendingNoteSwipeState = null
-                }) { Text("Cancelar") }
-            }
-        )
+                    selectedNote = null
+                }
+            )
+        }
     }
 }
 
@@ -278,28 +277,34 @@ internal fun NoteDetail(note: FamilyNoteEntity, onBack: () -> Unit, onEdit: () -
 @Composable
 internal fun NoteForm(
     initialTitle: String, initialBody: String, initialPinned: Boolean,
-    onSave: (String, String, Boolean) -> Unit, onCancel: () -> Unit
+    onSave: (title: String, body: String, pinned: Boolean, onProblem: (String) -> Unit) -> Unit, onCancel: () -> Unit
 ) {
     var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var pinned by remember(initialPinned) { mutableStateOf(initialPinned) }
+    // Hasta que contesta no se cambia nada ni se sale: el motivo se perdería, o lo añadido. Al guardarse, lo cierra quien lo abrió.
+    val sending = remember { Sending() }
 
-    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, onLeave = onCancel)
+    // Al cambiar algo, el motivo ya no habla de lo que hay escrito
+    LaunchedEffect(title, body, pinned) { sending.forget() }
+
+    LeaveFormOnBack(typed = { Triple(title, body, pinned) }, busy = sending.inProgress, onLeave = onCancel)
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(if (initialTitle.isEmpty()) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(colors = paperFields(), value = title, onValueChange = { title = it },
+        OutlinedTextField(colors = paperFields(), value = title, onValueChange = { title = it }, enabled = !sending.inProgress,
             label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(colors = paperFields(), value = body, onValueChange = { body = it },
+        OutlinedTextField(colors = paperFields(), value = body, onValueChange = { body = it }, enabled = !sending.inProgress,
             label = { Text("Contenido") }, minLines = 6, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Checkbox(checked = pinned, onCheckedChange = { pinned = it })
+            Checkbox(checked = pinned, onCheckedChange = { pinned = it }, enabled = !sending.inProgress)
             Text("Fijar nota")
         }
+        FormProblem(sending.problem, sending.inProgress, sending.doing)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Button(onClick = { if (title.isNotBlank()) onSave(title.trim(), body.trim(), pinned) },
-                enabled = title.isNotBlank()) { Text("Guardar") }
-            OutlinedButton(onClick = onCancel) { Text("Cancelar") }
+            Button(onClick = { sending.send(onDone = {}, doing = SAVING) { _, onError -> onSave(title.trim(), body.trim(), pinned, onError) } },
+                enabled = title.isNotBlank() && !sending.inProgress) { Text("Guardar") }
+            OutlinedButton(onClick = onCancel, enabled = !sending.inProgress) { Text("Cancelar") }
         }
     }
 }

@@ -84,6 +84,7 @@ internal fun RecipeList(
     onToggleStockFilter: () -> Unit = {},
     onPlan: () -> Unit = {},
     onFullScreen: (Boolean) -> Unit = {},
+    covered: Boolean = false, // la tapa la búsqueda, o se está yendo: sigue abierta, pero sin ocupar la pantalla
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     // Con la familia como clave: lo abierto de la anterior no se queda a la vista. Los formularios sí, con lo escrito.
@@ -96,19 +97,22 @@ internal fun RecipeList(
     var cookingMode by remember(activeFamilyId) { mutableStateOf(false) }
     var filters by remember { mutableStateOf(RecipeFilters()) }
 
-    // Desde el menú se abre aunque el filtro de la despensa la esconda
+    // Desde el menú o la búsqueda se abre aunque el filtro de la despensa la esconda
     val allRecipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     LaunchedEffect(openRecipeId, recipes, allRecipes) {
-        if (openRecipeId != null) {
-            val found = (recipes + allRecipes).find { it.id == openRecipeId }
-            if (found != null) { selectedRecipe = found; onRecipeOpened() }
-        }
+        (recipes + allRecipes).find { it.id == openRecipeId }?.let { selectedRecipe = it; onRecipeOpened() }
     }
 
+    fun current(opened: RecipeEntity) = allRecipes.find { it.id == opened.id } ?: opened // como está ahora, no como se abrió
+
     val preparation = remember(selectedRecipe?.id) { selectedRecipe?.let(::Preparation) }
+    DisposableEffect(preparation) {
+        val tell = viewModel.teller()
+        onDispose { preparation?.rating?.sending?.leave(tell) }
+    }
 
     // La receta abierta y el modo cocina ocupan la pantalla entera, sin las barras de la aplicación
-    val fullScreen = selectedRecipe != null && editingRecipe == null && !showCreateForm
+    val fullScreen = !covered && selectedRecipe != null && editingRecipe == null && !showCreateForm
     DisposableEffect(fullScreen) {
         onFullScreen(fullScreen)
         onDispose { onFullScreen(false) }
@@ -135,7 +139,7 @@ internal fun RecipeList(
                 )
             }
             cookingMode && selectedRecipe != null && preparation != null -> CookingScreen(
-                recipe = selectedRecipe!!, viewModel = viewModel, preparation = preparation,
+                recipe = current(selectedRecipe!!), viewModel = viewModel, preparation = preparation,
                 onExit = { cookingMode = false }
             )
             // Con la familia como clave, lo de la anterior no se despide con la animación
@@ -161,17 +165,19 @@ internal fun RecipeList(
                         )
                     } else {
                         RecipeDetail(
-                            recipe = currentRecipe,
+                            recipe = current(currentRecipe),
                             viewModel = viewModel,
+                            // Al pasar de una receta a otra, las barras son solo de la que llega
+                            covered = covered || (selectedRecipe != null && selectedRecipe != currentRecipe),
                             // Al volver, la receta que se va conserva lo suyo mientras dura la animación
                             preparation = remember { preparation ?: Preparation(currentRecipe) },
                             modifier = bounds(currentRecipe.id)(),
                             onBack = { selectedRecipe = null },
                             onEdit = { ings, stps ->
                                 editingIngredients = ings; editingSteps = stps
-                                editingRecipe = currentRecipe
+                                editingRecipe = current(currentRecipe)
                             },
-                            onDelete = { viewModel.deleteRecipe(currentRecipe); selectedRecipe = null },
+                            onDelete = { viewModel.deleteRecipe(current(currentRecipe)); selectedRecipe = null },
                             onCookingMode = { cookingMode = true }
                         )
                     }

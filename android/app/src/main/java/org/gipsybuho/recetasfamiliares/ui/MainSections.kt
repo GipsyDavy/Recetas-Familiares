@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +59,9 @@ internal fun PlanScreen(modifier: Modifier, menu: @Composable () -> Unit, shoppi
                 ) { Text(label) }
             }
         }
-        Crossfade(showShopping, label = "plan") { if (it) shopping() else menu() }
+        // Mirar el menú no cierra la lista abierta ni borra lo que se estaba escribiendo en ella
+        val saved = rememberSaveableStateHolder()
+        Crossfade(showShopping, label = "plan") { saved.SaveableStateProvider(it) { if (it) shopping() else menu() } }
     }
 }
 

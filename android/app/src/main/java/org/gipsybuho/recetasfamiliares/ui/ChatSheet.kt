@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -98,6 +99,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import org.gipsybuho.recetasfamiliares.ui.theme.BoardSystemBar
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 import org.gipsybuho.recetasfamiliares.ui.theme.ShrinkForKeyboard
@@ -151,11 +153,11 @@ internal class ChatWords(
     val delete: String,
 )
 
-/** Lo que se puede hacer en un chat. Lo que recibe `onDone` lo llama solo si ha salido bien. */
+/** Lo que se puede hacer en un chat. Lo que recibe `onDone` lo llama solo si ha salido bien; `onEnd`, siempre, y dice si se ha guardado. */
 internal class ChatCalls(
     val send: (String, onDone: () -> Unit) -> Unit,
     val sendPicture: (Uri, String, onDone: () -> Unit) -> Unit,
-    val edit: (String, String, onDone: () -> Unit) -> Unit,
+    val edit: (String, String, onEnd: (saved: Boolean) -> Unit) -> Unit,
     val delete: (String) -> Unit,
     val loadOlder: () -> Unit,
     val clear: () -> Unit,
@@ -195,6 +197,7 @@ internal fun ChatSheet(
 
     // Con un chat abierto no se compone el Scaffold de RecetasApp: los avisos salen aquí
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(notices) { notices.collect { snackbarHostState.showSnackbar(it) } }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -208,7 +211,13 @@ internal fun ChatSheet(
     LaunchedEffect(lines) {
         fun stillThere(line: ChatLine) = lines.any { it.id == line.id && !it.deleted }
         if (editing?.let(::stillThere) == false) editing = null
-        if (deleting?.let(::stillThere) == false) deleting = null
+        deleting?.let { asked ->
+            if (!stillThere(asked)) deleting = null
+            else if (lines.none { it.id == asked.id && it.body == asked.body }) {
+                deleting = null
+                scope.launch { snackbarHostState.showSnackbar(CHANGED_MEANWHILE) } // aparte: otro mensaje cortaría el aviso
+            }
+        }
     }
 
     FollowNewest(lines, myUserId, listState)
@@ -296,7 +305,9 @@ internal fun ChatSheet(
     }
     editing?.let { line ->
         // Una respuesta tardía solo cierra la edición que la pidió: por eso cada una lleva su copia de la línea
-        EditDialog(line, maxLength, onDismiss = { editing = null }) { text -> calls.edit(line.id, text) { if (editing === line) editing = null } }
+        EditDialog(line, maxLength, onDismiss = { editing = null }) { text, onEnd ->
+            calls.edit(line.id, text) { saved -> if (onEnd(saved) && editing === line) editing = null }
+        }
     }
     deleting?.let { line ->
         ConfirmDialog("Eliminar mensaje", words.delete, "Eliminar", onDismiss = { deleting = null }) { calls.delete(line.id) }
@@ -526,8 +537,20 @@ private fun ConfirmDialog(title: String, text: String, action: String, onDismiss
 }
 
 @Composable
-private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, onSave: (String, onEnd: (Boolean) -> Boolean) -> Unit) {
     var draft by remember(line.id) { mutableStateOf(line.body.orEmpty()) }
+    var saving by remember(line.id) { mutableStateOf(false) }
+    var stored by remember(line.id) { mutableStateOf(line.body.orEmpty()) } // lo último que se ha guardado
+    // Lo que se añade mientras se guarda no se pierde: se cierra solo si se ha guardado lo que hay escrito
+    fun save(text: String) {
+        if (saving) return
+        saving = true
+        onSave(text) { saved ->
+            saving = false
+            if (saved) stored = text
+            saved && draft.trim() == text
+        }
+    }
     val text = draft.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -543,7 +566,7 @@ private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, on
             )
         },
         confirmButton = {
-            TextButton(enabled = text.isNotEmpty() && text != line.body.orEmpty(), onClick = { onSave(text) }) { Text("Guardar") }
+            TextButton(enabled = !saving && text.isNotEmpty() && text != stored, onClick = { save(text) }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )

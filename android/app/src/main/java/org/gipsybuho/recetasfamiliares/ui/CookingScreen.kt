@@ -256,7 +256,8 @@ internal class CookingSteps {
     }
 
     fun update(steps: List<RecipeStepEntity>) {
-        if (steps.isEmpty()) return // al sincronizar pueden faltar un momento: se sigue con los que había
+        // Al sincronizar pueden faltar un momento. Y si se los han quitado todos, quien cocina acaba con los que tenía: al salir ya no están
+        if (steps.isEmpty()) return
         val before = list
         list = steps
         val current = before.getOrNull(index)

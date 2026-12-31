@@ -129,6 +129,7 @@ internal class Preparation(recipe: RecipeEntity) {
     val written: Int? = recipe.servings?.takeIf { it > 0 }
     var servings: Int? by mutableStateOf(written)
     var ready: Set<String> by mutableStateOf(emptySet())
+    val rating = RatingForm()
 
     fun quantityOf(ingredient: RecipeIngredientEntity): Double? = scaled(ingredient.quantity, written, servings)
     fun toggle(ingredient: RecipeIngredientEntity) {
@@ -180,6 +181,7 @@ internal fun RecipeDetail(
     onEdit: (List<RecipeIngredientEntity>, List<RecipeStepEntity>) -> Unit,
     onDelete: () -> Unit,
     onCookingMode: () -> Unit,
+    covered: Boolean = false,
 ) {
     val context = LocalContext.current
     val ingredients by viewModel.ingredientsFor(recipe.id).collectAsState(initial = emptyList())
@@ -190,6 +192,7 @@ internal fun RecipeDetail(
     val canShop by viewModel.isAdmin.collectAsState()
     val home = household?.takeIf { it.familyId == recipe.familyId } // de otra familia es como sin leer
     var showMenu by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val paper = colors.surfaceContainerLow
@@ -207,7 +210,7 @@ internal fun RecipeDetail(
     val list = rememberLazyListState()
     val density = LocalDensity.current
     val pastPhoto by remember(density) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 220.dp.toPx() } } }
-    BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
+    if (!covered) BehindSystemBars(darkIcons = pastPhoto && paper.luminance() > 0.5f)
 
     Box(modifier.fillMaxSize().background(paper)) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 116.dp)) {
@@ -292,9 +295,12 @@ internal fun RecipeDetail(
                 Section("Valoraciones", if (ratings.isEmpty()) null else "${ratings.size}")
                 Box(Modifier.padding(horizontal = SheetPadding)) {
                     RatingsSection(
-                        ratings, viewModel.myUserId,
-                        onSubmit = { stars, comment, existingId, onError -> viewModel.submitRating(recipe.id, stars, comment, existingId, onError) },
-                        onDelete = { ratingId -> viewModel.deleteRating(recipe.id, ratingId) }
+                        ratings, viewModel.myUserId, preparation.rating,
+                        onSubmit = { stars, comment, existingId, onDone, onError ->
+                            viewModel.submitRating(recipe.id, stars, comment, existingId, onDone, onError)
+                        },
+                        onDelete = { ratingId, onDone, onError -> viewModel.deleteRating(recipe.id, ratingId, onDone, onError) },
+                        onChanged = { viewModel.teller()(CHANGED_MEANWHILE) }
                     )
                 }
             }
@@ -317,11 +323,24 @@ internal fun RecipeDetail(
             )
         }
     }
+    if (confirmingDelete) {
+        // Las fotos no cuentan: se descargan al abrir la receta, y que lleguen no es que alguien la haya cambiado
+        val now = Triple(recipe.seen(), ingredients.map { it.seen() }, steps.map { it.seen() })
+        val asked = remember { now }
+        OnlyIfUnchanged(asked, now, onChanged = { confirmingDelete = false; viewModel.teller()(CHANGED_MEANWHILE) }) {
+            ConfirmDelete(
+                title = "¿Eliminar receta?",
+                text = "«${recipe.title}» se eliminará para toda la familia.",
+                onDismiss = { confirmingDelete = false },
+                onConfirm = { confirmingDelete = false; onDelete() }
+            )
+        }
+    }
     if (showMenu) {
         RecipeMenu(
             recipe, ingredients, steps, viewModel, context,
             onAddPhoto = { photoPicker.launch("image/*") },
-            onEdit = { onEdit(ingredients, steps) }, onDelete = onDelete,
+            onEdit = { onEdit(ingredients, steps) }, onDelete = { confirmingDelete = true },
             onDismiss = { showMenu = false }
         )
     }

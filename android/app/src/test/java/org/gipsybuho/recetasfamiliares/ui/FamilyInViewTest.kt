@@ -8,6 +8,7 @@ import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -115,8 +116,8 @@ class FamilyInViewTest {
         coEvery { api.updateMember(A, ANA.userId, any()) } returns ANA.copy(displayName = "Otro nombre")
 
         viewModel.updateMemberRole(A, ANA.userId, "ADMIN")
-        viewModel.updateMember(A, ANA.userId, "Otro nombre", ANA.email, null, null)
-        viewModel.inviteMember(A, "nueva@example.test", "MEMBER")
+        viewModel.updateMember(A, ANA.userId, "Otro nombre", ANA.email, null, null, {}, {})
+        viewModel.inviteMember(A, "nueva@example.test", "MEMBER", {}, {})
         viewModel.removeMember(A, ANA.userId)
         runCurrent()
 
@@ -247,6 +248,69 @@ class FamilyInViewTest {
             api.exportChat(B)
             api.clearChat(B)
         }
+    }
+
+    /** El formulario espera la respuesta: si no llegara, «Guardar» se quedaría apagado. */
+    @Test
+    fun `editar un mensaje dice siempre si se ha guardado`() = test {
+        val ends = mutableListOf<Boolean>()
+        val mine = message("m-1", A)
+        val private = privateMessage("p-1", "c-1")
+        viewModel.editChatMessage(mine, "Corregido", ends::add) // sin chat abierto
+        viewModel.editPrivateMessage(private, "Corregido", ends::add)
+        assertEquals(listOf(false, false), ends)
+        ends.clear()
+
+        viewModel.openChat()
+        runCurrent()
+        coEvery { api.editChatMessage(A, "m-1", any()) } throws java.io.IOException("sin red") andThen mine
+        viewModel.editChatMessage(mine, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editChatMessage(mine, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editChatMessage(mine, " ", ends::add)
+        viewModel.editChatMessage(mine, "a".repeat(5000), ends::add)
+        assertEquals(listOf(false, true, false, false), ends)
+        ends.clear()
+
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        coEvery { api.editPrivateMessage(A, "c-1", "p-1", any()) } throws java.io.IOException("sin red") andThen private
+        viewModel.editPrivateMessage(private, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editPrivateMessage(private, "Corregido", ends::add)
+        runCurrent()
+        viewModel.editPrivateMessage(private, " ", ends::add)
+        viewModel.editPrivateMessage(private, "a".repeat(5000), ends::add)
+        assertEquals(listOf(false, true, false, false), ends)
+    }
+
+    /** Con el chat abierto, los avisos de la pantalla de debajo pueden esperar sin fin: la edición no puede esperarlos (R373). */
+    @Test
+    fun `editar un mensaje contesta aunque los avisos no tengan sitio`() = test {
+        backgroundScope.launch { viewModel.userMessage.collect { awaitCancellation() } }
+        val ends = mutableListOf<Boolean>()
+        val mine = message("m-1", A)
+        val private = privateMessage("p-1", "c-1")
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        runCurrent()
+        repeat(2) { viewModel.editChatMessage(mine, " x".repeat(5000)) } // uno se queda enseñándose y otro llena la cola
+        runCurrent()
+
+        coEvery { api.editChatMessage(A, "m-1", any()) } throws java.io.IOException("sin red") andThen mine
+        coEvery { api.editPrivateMessage(A, "c-1", "p-1", any()) } throws java.io.IOException("sin red") andThen private
+        repeat(2) {
+            viewModel.editChatMessage(mine, "Corregido", ends::add)
+            runCurrent()
+        }
+        assertEquals(listOf(false, true), ends)
+        ends.clear()
+        repeat(2) {
+            viewModel.editPrivateMessage(private, "Corregido", ends::add)
+            runCurrent()
+        }
+        assertEquals(listOf(false, true), ends)
     }
 
     @Test
