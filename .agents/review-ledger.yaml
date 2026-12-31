@@ -1753,7 +1753,7 @@ tasks:
     base_commit: "e0291bdd9b3b0b02593c86b65c30682bd1779d4b"
     validated_commit: "726d925089c65c4edf34f63b83e89f12b68d1572"
     evidence_sha256: "7fbea8bbdc6fd564b91d726cb72c19674ba6ce4b312cbe7f94c5953e8af0d583"
-    blockers_open: 0
+    blockers_open: 2
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/build.gradle.kts"
