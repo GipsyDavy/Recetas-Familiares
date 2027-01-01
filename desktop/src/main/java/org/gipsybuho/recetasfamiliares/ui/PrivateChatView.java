@@ -527,6 +527,10 @@ public class PrivateChatView extends VBox {
             onStatus.accept("Aún se está guardando el cambio anterior de ese mensaje. Espera un momento.");
             return;
         }
+        if (pendingEdits.isEmptying(message.conversationId())) {
+            onStatus.accept("Se está borrando el chat. Espera un momento para cambiar mensajes.");
+            return;
+        }
         Dialog<String> dialog = new Dialog<>();
         dialog.setTitle("Editar mensaje");
         dialog.setHeaderText("Actualiza el texto del mensaje.");
@@ -716,13 +720,15 @@ public class PrivateChatView extends VBox {
             return;
         }
         String targetConversation = conversationId;
+        if (!pendingEdits.emptying(targetConversation)) {
+            return;
+        }
         onStatus.accept("Borrando conversación...");
-        Runnable emptied = pendingEdits.emptying(targetConversation);
         Thread.ofVirtual().start(() -> {
             try {
                 privateChatRepository().clear(scope, targetConversation);
                 Platform.runLater(() -> {
-                    emptied.run();
+                    pendingEdits.emptied(targetConversation);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
@@ -735,7 +741,10 @@ public class PrivateChatView extends VBox {
                     onStatus.accept("Conversación borrada para ti.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se ha podido borrar la conversación. " + UserText.error(ex)));
+                Platform.runLater(() -> {
+                    pendingEdits.notEmptied(targetConversation);
+                    onStatus.accept("No se ha podido borrar la conversación. " + UserText.error(ex));
+                });
             }
         });
     }

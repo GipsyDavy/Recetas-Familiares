@@ -17,6 +17,7 @@ public final class PendingEdits {
 
     private final Map<String, Edit> edits = new LinkedHashMap<>();
     private final Set<String> saving = new HashSet<>();
+    private final Set<String> emptying = new HashSet<>();
     private final ToLongFunction<String> versionOf;
 
     /** @param versionOf la versión que se ve de un mensaje, o 0 si no está a la vista */
@@ -39,14 +40,27 @@ public final class PendingEdits {
         edits.remove(messageId);
     }
 
+    public boolean isEmptying(String chatId) {
+        return emptying.contains(chatId);
+    }
+
     /**
-     * Se pide vaciar el chat: lo que devuelve hay que llamarlo si sale bien. Solo olvida lo que había al pedirlo:
-     * la respuesta puede tardar, y lo escrito entretanto es de mensajes que siguen ahí.
+     * Se pide vaciar el chat. Hasta que se sepa si ha salido bien no se deben cambiar sus mensajes: la respuesta puede
+     * tardar, y lo escrito entretanto se perdería con lo demás.
+     *
+     * @return false si ya se está vaciando
      */
-    public Runnable emptying(String chatId) {
-        Set<String> before = new HashSet<>(edits.keySet());
-        before.removeIf(messageId -> !edits.get(messageId).chatId().equals(chatId));
-        return () -> edits.keySet().removeAll(before);
+    public boolean emptying(String chatId) {
+        return emptying.add(chatId);
+    }
+
+    public void emptied(String chatId) {
+        emptying.remove(chatId);
+        edits.values().removeIf(edit -> edit.chatId().equals(chatId));
+    }
+
+    public void notEmptied(String chatId) {
+        emptying.remove(chatId);
     }
 
     public boolean isSaving(String messageId) {

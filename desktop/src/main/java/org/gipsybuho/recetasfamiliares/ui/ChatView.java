@@ -653,6 +653,10 @@ public class ChatView extends VBox {
             onStatus.accept("Aún se está guardando el cambio anterior de ese mensaje. Espera un momento.");
             return;
         }
+        if (pendingEdits.isEmptying(message.familyId())) {
+            onStatus.accept("Se está borrando el chat. Espera un momento para cambiar mensajes.");
+            return;
+        }
         Dialog<String> dialog = new Dialog<>();
         dialog.setTitle("Editar mensaje");
         dialog.setHeaderText("Actualiza el texto del mensaje.");
@@ -832,8 +836,10 @@ public class ChatView extends VBox {
         if (closed) {
             return; // vaciaría el chat de la otra familia
         }
+        if (!pendingEdits.emptying(scope.familyId())) {
+            return;
+        }
         onStatus.accept("Borrando chat...");
-        Runnable emptied = pendingEdits.emptying(scope.familyId());
         Thread.ofVirtual().start(() -> {
             try {
                 context.getChatRepository().clear(scope);
@@ -841,7 +847,7 @@ public class ChatView extends VBox {
                     if (closed) {
                         return;
                     }
-                    emptied.run();
+                    pendingEdits.emptied(scope.familyId());
                     log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;
@@ -851,7 +857,10 @@ public class ChatView extends VBox {
                     onStatus.accept("Chat borrado para ti.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se ha podido borrar el chat. " + UserText.error(ex)));
+                Platform.runLater(() -> {
+                    pendingEdits.notEmptied(scope.familyId());
+                    onStatus.accept("No se ha podido borrar el chat. " + UserText.error(ex));
+                });
             }
         });
     }
