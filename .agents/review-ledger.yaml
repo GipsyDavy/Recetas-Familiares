@@ -1805,9 +1805,9 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "f8ecd1f891d2911dc645fe0e8bd7213141d316cb"
-    validated_commit: "752b2ffa9be1d8c055cd640cd33831b2d28b41f9"
-    evidence_sha256: "522da591dae2bb081b69b7e2043c1b0d77eb4c1e6bcd635f107a548db1be261e"
-    blockers_open: 1
+    validated_commit: "800114accdbee9bda784cb422a45794d346be102"
+    evidence_sha256: "2fc170cdc33ef5aa57714995d47c7a84520bd6fa1861a5fc7092785b96c303f3"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "DESIGN.md"
@@ -1850,15 +1850,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: petición atada a la sesión y a la familia, listas duplicadas, cambios de cuenta, familia o apartado con la petición en camino, y las reservas R396 a R399"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "752b2ffa9be1d8c055cd640cd33831b2d28b41f9"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al pedir la lista, avisos, permisos, accesibilidad, coherencia entre Android y escritorio, y documentos"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "752b2ffa9be1d8c055cd640cd33831b2d28b41f9"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
