@@ -7650,14 +7650,14 @@ DESPUES del `204`, en un comando aparte.
 
 - Nivel H. Al expulsar a alguien, el servidor corta su chat (cierre 1008) y rechaza sus suscripciones si vuelve. Antes se reconectaba cada 2 segundos sin fin. Ahora cada intento espera más, hasta 30 segundos, y la cuenta solo vuelve a empezar si la conexión aguantó 30 segundos.
 - Al recibir el corte o el rechazo se vuelve a leer la lista de familias, una vez por conexión. Si queda otra, se pasa a ella y se dice. Si no, se cierran los chats, no se abre ninguno hasta volver a tener familia y se dice «Ya no estás en ninguna familia».
-- Lo que se estuviera escribiendo en un chat se enseña para copiarlo: no se guarda ni pasa a la otra familia. Los formularios siguen abiertos con lo escrito, como antes.
-- «Actualizar» mira si ya se está en alguna familia. Al volver, a la misma o a otra, los chats se abren otra vez sin reiniciar. Una respuesta anterior que llega tarde no deshace nada.
-- Validado: 848 pruebas, 0 fallos; los 39 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
+- Lo que se estuviera escribiendo en un chat, también un mensaje que se estuviera cambiando, se enseña para copiarlo: no se guarda ni pasa a la otra familia. El motivo del cierre se dice al cerrar ese aviso. Los formularios siguen abiertos con lo escrito, como antes.
+- «Actualizar» mira si ya se está en alguna familia. Al volver, a la misma o a otra, los chats se abren otra vez sin reiniciar. Una respuesta anterior que llega tarde no deshace nada, tampoco si entretanto se ha elegido otra familia. Si se sale y se vuelve a la misma en un momento, el chat se cierra igual: su conexión ya no valía.
+- Validado: 855 pruebas, 0 fallos; los 49 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
 
 ## 2027-01-01 - El chat deja de reconectar en bucle, en el escritorio (6.1)
 
 - Nivel H. Al expulsar a alguien, el servidor corta su chat (cierre 1008) y rechaza sus suscripciones si vuelve. Antes se reconectaba cada 2 segundos sin fin. Ahora cada intento espera más, hasta 30 segundos, y la cuenta solo vuelve a empezar si la conexión aguantó 30 segundos.
-- Al recibir el corte o el rechazo se vuelve a leer la lista de familias, una vez por conexión. Si queda otra, se pasa a ella y se dice. Si no, se cierran los chats, el menú pone «Sin familia» y abajo se lee «Ya no estás en ninguna familia». Si hay un diálogo abierto, la conexión se corta ya y el resto espera a que se cierre.
-- Lo que se estuviera escribiendo en los chats o en una nota se enseña para copiarlo: no se guarda ni pasa a la otra familia.
+- Al recibir el corte o el rechazo se vuelve a leer la lista de familias, una vez por conexión. Si queda otra, se pasa a ella y se dice. Si no, se cierran los chats, el menú pone «Sin familia» y abajo se lee «Ya no estás en ninguna familia». Si hay un diálogo abierto, los chats dejan ya de conectar y de pedir mensajes, y el resto espera a que se cierre.
+- Lo que se estuviera escribiendo en los chats o en una nota se enseña para copiarlo, con su sitio delante: no se guarda ni pasa a la otra familia. Sin ninguna familia, la nota sigue abierta y no se repite.
 - «Sincronizar» encuentra la familia si no se estaba en ninguna o si falla porque ya no se está en ella. Al volver, a la misma o a otra, se entra sin reiniciar y con el papel que se tenga entonces.
-- Validado: 361 pruebas, 0 fallos, 1 omitida; recorridos con ventana real y servidor simulado; los 36 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
+- Validado: 361 pruebas, 0 fallos, 1 omitida; recorridos con ventana real y servidor simulado; los 50 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
