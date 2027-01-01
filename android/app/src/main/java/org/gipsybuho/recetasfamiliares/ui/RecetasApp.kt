@@ -501,16 +501,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
         }
     }
 
-    // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
     val familyNotice by viewModel.familyNotice.collectAsState()
-    var lost by rememberSaveable { mutableStateOf("") }
-    val covered = chatOpen || conversationsOpen || lost.isNotEmpty()
-    LaunchedEffect(familyNotice, covered) {
-        val notice = familyNotice ?: return@LaunchedEffect
-        if (covered) return@LaunchedEffect
-        snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
-        viewModel.familyNoticeShown(notice)
-    }
 
     // Aviso de version nueva. Una sola consulta por arranque; si el servidor no
     // responde o no hay nada publicado, no se muestra nada.
@@ -550,7 +541,18 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
 
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
+    var lost by rememberSaveable { mutableStateOf("") }
     KeepWritten(activeFamilyId to chatsClosed, lost) { lost = it }
+
+    // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
+    // Detrás de KeepWritten: así ya se sabe si hay algo que enseñar antes
+    val covered = chatOpen || conversationsOpen || lost.isNotEmpty()
+    LaunchedEffect(familyNotice, covered) {
+        val notice = familyNotice ?: return@LaunchedEffect
+        if (covered) return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
+        viewModel.familyNoticeShown(notice)
+    }
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
     fun closeSearch() { searchActive = false; searchQuery = "" }

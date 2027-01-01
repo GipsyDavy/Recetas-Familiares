@@ -521,13 +521,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 if (active != null) {
                     val back = withoutFamily == account // los chats se cerraron: hay que volver a abrirlos
                     if (active.id != currentFamilyId || back) {
-                        enterFamily(active)
+                        enterFamily(active) // pone también su ficha. El aviso puede esperar, y entretanto elegirse otra
                         if (currentFamilyId == null || back) _userMessage.emit("Familia activa: ${active.name}")
                         else _familyNotice.value = "Ya no estás en la familia que veías. Ahora ves ${active.name}"
-                    } else if (active.role != container.sessionStore.familyRole) {
-                        container.familyMemberRepository.setActiveFamily(active)
+                    } else {
+                        if (active.role != container.sessionStore.familyRole) container.familyMemberRepository.setActiveFamily(active)
+                        _familyInfo.value = active
                     }
-                    _familyInfo.value = active
                 } else if (withoutFamily != account) {
                     leaveFamily()
                     withoutFamily = account

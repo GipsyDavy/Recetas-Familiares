@@ -506,8 +506,13 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText("Chat familiar").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("¿Quién trae el pan?")
         coEvery { api.families() } returns emptyList()
+        compose.mainClock.autoAdvance = false
         compose.runOnUiThread { viewModel.loadFamilyInfo() }
-        compose.waitForIdle()
+        repeat(30) { // ni un fotograma
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("Ya no estás en ninguna familia").assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
         compose.mainClock.advanceTimeBy(15_000)
         assertEquals("Ya no estás en ninguna familia", viewModel.familyNotice.value)
 

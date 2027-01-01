@@ -325,6 +325,34 @@ class FamilyInViewTest {
         }
     }
 
+    /** El aviso espera a que se lean otros, y entretanto se puede elegir otra familia. */
+    @Test
+    fun `recuperar una familia no pisa la ficha de la que se elige mientras espera su aviso`() = test {
+        coEvery { api.families() } returns emptyList()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        val reading = CompletableDeferred<Unit>()
+        val reader = launch { viewModel.userMessage.collect { reading.await() } }
+        repeat(2) { // uno se está leyendo y otro espera sitio
+            viewModel.switchActiveFamily("otra")
+            runCurrent()
+        }
+        coEvery { api.families() } returns
+            listOf(FamilyDto(id = A, name = "Los García", role = "OWNER"), FamilyDto(id = B, name = "Los López", role = "OWNER"))
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        assertEquals(A, viewModel.familyInfo.value?.id)
+        viewModel.switchActiveFamily(B)
+        runCurrent()
+
+        reading.complete(Unit)
+        runCurrent()
+
+        assertEquals(B, activeFamily.value)
+        assertEquals(B, viewModel.familyInfo.value?.id)
+        reader.cancel()
+    }
+
     @Test
     fun `una conversacion que se estaba abriendo no se abre si se queda sin familia`() = test {
         val answer = CompletableDeferred<PrivateConversationDto>()
