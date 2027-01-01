@@ -1945,8 +1945,10 @@ tasks:
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/NotesView.java"
       - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/PrivateChatView.java"
+      - "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/state/PendingEdits.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/api/ReconnectDelayTest.java"
       - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRejectedTest.java"
+      - "desktop/src/test/java/org/gipsybuho/recetasfamiliares/ui/state/PendingEditsTest.java"
       - "docs/roadmap.md"
     reviews:
       - agent: "Codex"
