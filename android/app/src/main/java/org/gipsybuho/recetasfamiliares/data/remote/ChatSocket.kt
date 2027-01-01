@@ -2,7 +2,9 @@ package org.gipsybuho.recetasfamiliares.data.remote
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.google.gson.Gson
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -39,7 +41,8 @@ class ChatSocket(
     private val conversationId: String? = null,
     private val onInboxPing: (PrivateInboxPingDto) -> Unit = {},
     private val onPrivateMessage: (PrivateMessageDto) -> Unit = {},
-    private val onActivityPing: (FamilyActivityPingDto) -> Unit = {}
+    private val onActivityPing: (FamilyActivityPingDto) -> Unit = {},
+    private val onRejected: () -> Unit = {}
 ) {
 
     private val wsUrl: String = toWebSocketUrl(baseUrl)
@@ -57,10 +60,13 @@ class ChatSocket(
 
     private var webSocket: WebSocket? = null
     @Volatile private var closedByClient = false
+    private val rejected = AtomicBoolean()
     private var reconnectAttempt = 0
+    @Volatile private var connectedAt: Long? = null
 
     fun connect() {
         closedByClient = false
+        rejected.set(false)
         mainHandler.removeCallbacks(reconnectRunnable)
         val request = Request.Builder().url(wsUrl).build()
         webSocket = httpClient.newWebSocket(request, listener)
@@ -104,6 +110,7 @@ class ChatSocket(
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            if (code == POLICY_VIOLATION) reject()
             webSocket.close(1000, null)
         }
 
@@ -122,8 +129,16 @@ class ChatSocket(
         }
     }
 
+    /** El servidor corta con 1008 al expulsar a alguien, y rechaza sus suscripciones si vuelve. Una vez por conexión. */
+    private fun reject() {
+        if (!closedByClient && rejected.compareAndSet(false, true)) onRejected()
+    }
+
     private fun scheduleReconnect() {
         if (closedByClient) return
+        // CONNECTED no basta: el servidor puede rechazar después las suscripciones, y se volvería cada 2 s sin fin
+        if (connectedAt?.let { SystemClock.elapsedRealtime() - it >= RECONNECT_MAX_MS } == true) reconnectAttempt = 0
+        connectedAt = null
         val delayMillis = minOf(
             RECONNECT_BASE_MS * (1L shl reconnectAttempt.coerceAtMost(RECONNECT_SHIFT_LIMIT)),
             RECONNECT_MAX_MS
@@ -169,7 +184,7 @@ class ChatSocket(
                         NUL
                     webSocket.send(subscribeConversation)
                 }
-                reconnectAttempt = 0
+                connectedAt = SystemClock.elapsedRealtime()
                 onConnectionChange(true)
             }
             "MESSAGE" -> {
@@ -191,6 +206,7 @@ class ChatSocket(
             }
             "ERROR" -> {
                 onConnectionChange(false)
+                reject()
                 webSocket.close(1000, null)
             }
         }
@@ -257,6 +273,7 @@ class ChatSocket(
         const val RECONNECT_BASE_MS = 2_000L
         const val RECONNECT_MAX_MS = 30_000L
         const val RECONNECT_SHIFT_LIMIT = 4
+        const val POLICY_VIOLATION = 1008
     }
 }
 

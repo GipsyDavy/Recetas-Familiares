@@ -43,6 +43,7 @@ public class ChatRepository {
 
     private final java.util.Set<String> sectionsWithUnseenActivity = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile Consumer<java.util.Set<String>> activityListener;
+    private volatile Runnable rejectedListener;
 
     public ChatRepository(ApiClient api, AppSession session) {
         this.api = api;
@@ -55,6 +56,18 @@ public class ChatRepository {
 
     public Set<String> lastOnlineUserIds() {
         return lastOnlineUserIds.get();
+    }
+
+    /** El servidor ha cortado el chat o lo rechaza: puede que la persona ya no esté en la familia. Llega en un hilo de OkHttp. */
+    public void setRejectedListener(Runnable listener) {
+        this.rejectedListener = listener;
+    }
+
+    private void handleRejected() {
+        Runnable listener = rejectedListener;
+        if (listener != null) {
+            listener.run();
+        }
     }
 
     private void handlePresenceUpdate(Set<String> onlineUserIds) {
@@ -283,7 +296,8 @@ public class ChatRepository {
                 online -> whileIn(who, () -> handlePresenceUpdate(online)),
                 ping -> whileIn(who, () -> handleInboxPing(ping)),
                 message -> whileIn(who, () -> handlePrivateMessage(message)),
-                ping -> whileIn(who, () -> handleActivityPing(ping)));
+                ping -> whileIn(who, () -> handleActivityPing(ping)),
+                () -> whileIn(who, this::handleRejected));
         if (activeConversationId != null) {
             socket.subscribeConversation(activeConversationId); // se abrió antes de haber conexión
         }

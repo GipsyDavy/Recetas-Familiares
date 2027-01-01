@@ -260,6 +260,11 @@ public class NotesView extends HBox {
         return sheetOpen && editing != null && editing.id().equals(note.id());
     }
 
+    /** La nota abierta, si tiene algo sin guardar; si no, vacío. */
+    public String unsavedText() {
+        return unsaved() ? (titleField.getText() + "\n" + bodyArea.getText()).strip() : "";
+    }
+
     private boolean unsaved() {
         return sheetOpen && NoteBook.changed(editing, titleField.getText(), bodyArea.getText(), pinnedTag.isSelected());
     }

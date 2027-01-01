@@ -1,6 +1,8 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
+import android.content.ClipboardManager
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,6 +90,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.test.performTextReplacement
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatHistoryDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatMessageDto
 
 private const val NOW = "2026-12-25T10:00:00Z"
 
@@ -345,6 +350,202 @@ class FamilyChangeScreenTest {
     }
 
     /** El de versión nueva no se quita solo: si no cede el sitio, no se sabe por qué ha cambiado la familia. */
+    /** Al quedarse sin familia el identificador no cambia: el chat se cierra igual, y no se vuelve a abrir. */
+    @Test
+    fun alQuedarseSinFamiliaSeCierraElChatYNoSeVuelveAAbrir() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        compose.onNodeWithText("Buscar notas").assertDoesNotExist()
+
+        coEvery { api.families() } returns emptyList()
+        compose.runOnUiThread { viewModel.loadFamilyInfo() }
+        compose.waitUntil(5_000) { viewModel.noFamily.value }
+        compose.onNodeWithText("Buscar notas").assertExists()
+        compose.onNodeWithText("Ya no estás en ninguna familia").assertExists()
+
+        for (chat in listOf("Chat familiar", "Chat privado")) {
+            compose.onNodeWithText(chat).performClick()
+            compose.onNodeWithText("Buscar notas").assertExists()
+        }
+    }
+
+    /** R421: la familia cambia sola mientras se escribe. El texto no va a la familia nueva: se enseña para copiarlo. */
+    @Test
+    fun loQueSeEscribiaEnElChatNoSePierdeSiLaFamiliaCambiaSola() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        for (left in listOf(listOf(FamilyDto("fam-b", "Los de B", role = "OWNER")), emptyList())) {
+            val viewModel = RecetasViewModel(container)
+            activeFamily.value = "fam-a"
+            if (left.isEmpty()) compose.activity.runOnUiThread { compose.activity.setContent { RecetasApp(viewModel) } }
+            else compose.setContent { RecetasApp(viewModel) }
+            compose.waitForIdle()
+            compose.onNodeWithText("Familia").performClick()
+            compose.onNodeWithText("Chat familiar").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("¿Quién trae el pan?")
+            coEvery { api.families() } returns left
+            compose.runOnUiThread { viewModel.loadFamilyInfo() }
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Tenías algo a medio escribir").assertExists()
+            compose.onNodeWithText("¿Quién trae el pan?").assertExists()
+            compose.onNodeWithText("Copiar").performClick()
+            val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+            assertEquals("¿Quién trae el pan?", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            compose.onNodeWithText("Cerrar").performClick()
+            compose.onNodeWithText("¿Quién trae el pan?").assertDoesNotExist()
+            coEvery { api.families() } returns listOf(FamilyDto("fam-a", "Los de A", role = "OWNER"))
+        }
+    }
+
+    @Test
+    fun loQueSeEscribiaEnUnaConversacionPrivadaTampocoSePierde() {
+        coEvery { container.privateChatRepository.listConversations("fam-a") } returns listOf(PrivateConversationDto("c-1", "ana", "Ana", null, null, null))
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat privado").performClick()
+        compose.onNodeWithText("Ana").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Solo para Ana")
+        coEvery { api.families() } returns emptyList()
+        compose.runOnUiThread { viewModel.loadFamilyInfo() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertExists()
+        compose.onNodeWithText("Solo para Ana").assertExists()
+    }
+
+    /** Lo echan y vuelve antes de que la pantalla se pinte: nada de lo que mira ha cambiado, pero su conexión se cerró. */
+    @Test
+    fun siVuelveEnseguidaALaMismaFamiliaNoQuedaUnChatSinConexion() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        coEvery { container.privateChatRepository.listConversations("fam-a") } returns listOf(PrivateConversationDto("c-1", "ana", "Ana", null, null, null))
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        for (chat in listOf("Chat familiar", "Chat privado")) {
+            compose.onNodeWithText(chat).performClick()
+            if (chat == "Chat privado") compose.onNodeWithText("Ana").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("Escrito en $chat")
+            compose.runOnUiThread {
+                coEvery { api.families() } returns emptyList()
+                viewModel.loadFamilyInfo()
+                assertTrue(viewModel.noFamily.value)
+                coEvery { api.families() } returns listOf(FamilyDto("fam-a", "Los de A", role = "OWNER"))
+                viewModel.loadFamilyInfo()
+                assertEquals(false, viewModel.noFamily.value)
+            }
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Escrito en $chat").assertExists()
+            compose.onNodeWithText("Cerrar").performClick()
+            compose.onNodeWithText("Buscar notas").assertExists()
+        }
+    }
+
+    private val mine = ChatMessageDto("m-1", "fam-a", "yo", "Yo", "Pan y leche", emptyList(), NOW, NOW, 1)
+
+    private fun startEditing(text: String) {
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Pan y leche")).performTextReplacement(text)
+    }
+
+    @Test
+    fun elMensajeQueSeEstabaCambiandoTampocoSePierde() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(listOf(mine), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        startEditing("Pan, leche y huevos")
+        coEvery { api.families() } returns emptyList()
+        compose.runOnUiThread { viewModel.loadFamilyInfo() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Editar mensaje").assertDoesNotExist()
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+    }
+
+    @Test
+    fun conUnMensajeNuevoYOtroCambiadoSeDiceCualEsCual() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(listOf(mine), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Voy yo")
+        compose.onNodeWithContentDescription("Opciones del mensaje").performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Pan y leche")).performTextReplacement("Pan")
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("Mensaje nuevo\nVoy yo\n\nMensaje que cambiabas\nPan").assertExists()
+    }
+
+    @Test
+    fun unMensajeAbiertoParaCambiarloSinCambiarNadaNoSeEnsena() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(listOf(mine), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        startEditing("Pan y leche ")
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
+
+    /** El aviso dura unos segundos: debajo del texto recuperado nadie lo vería. */
+    @Test
+    fun porQueSeHaCerradoSeDiceDespuesDeCerrarLoRecuperado() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("¿Quién trae el pan?")
+        coEvery { api.families() } returns emptyList()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { viewModel.loadFamilyInfo() }
+        repeat(30) { // ni un fotograma
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("Ya no estás en ninguna familia").assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.mainClock.advanceTimeBy(15_000)
+        assertEquals("Ya no estás en ninguna familia", viewModel.familyNotice.value)
+
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.onNodeWithText("Ya no estás en ninguna familia").assertExists()
+    }
+
+    @Test
+    fun conElChatVacioNoSeEnsenaNadaAlCambiarLaFamilia() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
+
+    /** Un formulario no se cierra al cambiar: guarda de qué familia era, y el texto sigue donde estaba. */
+    @Test
+    fun laNotaQueSeEscribiaSigueAbiertaSiLaFamiliaCambiaSola() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+        compose.onNodeWithText("Título").performTextInput("El truco del arroz")
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("El truco del arroz").assertExists()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
+
     @Test
     fun elCambioDeFamiliaSeExplicaAunqueHayaAvisoDeVersionNueva() {
         val update = "Hay una versión nueva: 9.9.9"
@@ -814,5 +1015,51 @@ class FamilyChangeScreenTest {
         restoration.emulateSavedInstanceStateRestore()
 
         compose.onNodeWithText("Invitar miembro a la familia").assertExists()
+    }
+
+    /** Android puede cerrar la aplicación con lo recuperado a la vista. [next]: quién entra después, y en qué servidor; null si la sesión sigue. */
+    private fun restoreWithSomethingRecovered(next: String?, server: String = "https://recetas.test/") {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(listOf(mine), false)
+        var viewModel = RecetasViewModel(container)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { RecetasApp(viewModel) }
+        startEditing("Pan, leche y huevos")
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+
+        every { container.authRepository.isLoggedIn } returns (next == null)
+        every { container.serverUrlStore.baseUrl } returns server
+        viewModel = RecetasViewModel(container)
+        restoration.emulateSavedInstanceStateRestore()
+        if (next != null) {
+            compose.onNodeWithText("Pan, leche y huevos").assertDoesNotExist()
+            every { session.userId } returns next
+            every { container.authRepository.isLoggedIn } returns true
+            compose.runOnUiThread { viewModel.login("a@example.test", "clave") {} }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Planificar").assertExists()
+    }
+
+    @Test
+    fun loRecuperadoSigueAlVolverALaAplicacion() {
+        restoreWithSomethingRecovered(next = null)
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+    }
+
+    /** Otro servidor puede haber dado el mismo identificador a otra persona. */
+    @Test
+    fun loRecuperadoNoLoVeElMismoIdentificadorEnOtroServidor() {
+        restoreWithSomethingRecovered(next = session.userId, server = "https://otro.example.test/")
+        compose.onNodeWithText("Pan, leche y huevos").assertDoesNotExist()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
+
+    @Test
+    fun loRecuperadoNoLoVeQuienEntreDespues() {
+        restoreWithSomethingRecovered(next = "otra")
+        compose.onNodeWithText("Pan, leche y huevos").assertDoesNotExist()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
     }
 }

@@ -267,6 +267,9 @@ internal fun HeaderAndList(modifier: Modifier = Modifier, header: @Composable Co
 internal class Unfinished {
     var form: ((then: () -> Unit) -> Unit)? = null
     fun leave(then: () -> Unit) = form?.invoke(then) ?: then()
+
+    /** Lo escrito en él, para no perderlo si la familia cambia sola y se cierra sin preguntar. */
+    var written: () -> String = { "" }
 }
 
 /** RecetasApp da uno a cada ventana: el formulario de una no cuenta para otra. */
@@ -280,6 +283,7 @@ internal fun LeaveFormOnBack(
     leave: String = "Salir sin guardar",
     detail: String = "Se perderán los cambios.",
     stay: String = "Seguir editando",
+    written: () -> String = { "" },
     onLeave: () -> Unit
 ) {
     val opened = remember { typed() }
@@ -292,12 +296,19 @@ internal fun LeaveFormOnBack(
             else -> { next = then; asking = true }
         }
     }
+    val kept by rememberUpdatedState(written)
     BackHandler { leaving {} }
     val unfinished = LocalUnfinished.current
     DisposableEffect(unfinished) {
         val mine = { then: () -> Unit -> leaving(then) }
         unfinished.form = mine
-        onDispose { if (unfinished.form === mine) unfinished.form = null }
+        unfinished.written = { kept() }
+        onDispose {
+            if (unfinished.form === mine) {
+                unfinished.form = null
+                unfinished.written = { "" }
+            }
+        }
     }
     val nothingToLose = asking && typed() == opened
     // Lo que se estaba enviando ha llegado con la pregunta puesta

@@ -15,6 +15,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -36,9 +37,7 @@ import java.util.function.Supplier;
 public class ChatSocket {
 
     private static final String NUL = String.valueOf((char) 0);
-    private static final long RECONNECT_BASE_MS = 2_000L;
-    private static final long RECONNECT_MAX_MS = 30_000L;
-    private static final int RECONNECT_SHIFT_LIMIT = 4;
+    private static final int POLICY_VIOLATION = 1008;
 
     private final ApiClient apiClient;
     private final Supplier<String> tokenSupplier;
@@ -55,6 +54,7 @@ public class ChatSocket {
     private final Consumer<org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos.PrivateInboxPing> onInboxPing;
     private final Consumer<org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos.PrivateMessage> onPrivateMessage;
     private final Consumer<org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos.FamilyActivityPing> onActivityPing;
+    private final Runnable onRejected;
 
     // Conversacion privada actualmente seleccionada (o null); mutable porque el
     // usuario cambia de conversacion sin reabrir el WebSocket.
@@ -70,7 +70,8 @@ public class ChatSocket {
 
     private volatile WebSocket webSocket;
     private volatile boolean closedByClient = false;
-    private int reconnectAttempt = 0;
+    private final AtomicBoolean rejected = new AtomicBoolean();
+    private final ReconnectDelay reconnectDelay = new ReconnectDelay(System::nanoTime);
     private ScheduledFuture<?> reconnectFuture;
 
     public ChatSocket(
@@ -84,7 +85,8 @@ public class ChatSocket {
             Consumer<Set<String>> onPresenceUpdate,
             Consumer<org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos.PrivateInboxPing> onInboxPing,
             Consumer<org.gipsybuho.recetasfamiliares.api.dto.PrivateChatDtos.PrivateMessage> onPrivateMessage,
-            Consumer<org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos.FamilyActivityPing> onActivityPing
+            Consumer<org.gipsybuho.recetasfamiliares.api.dto.FamilyDtos.FamilyActivityPing> onActivityPing,
+            Runnable onRejected
     ) {
         this.apiClient = apiClient;
         this.tokenSupplier = tokenSupplier;
@@ -101,10 +103,12 @@ public class ChatSocket {
         this.onInboxPing = onInboxPing;
         this.onPrivateMessage = onPrivateMessage;
         this.onActivityPing = onActivityPing;
+        this.onRejected = onRejected;
     }
 
     public synchronized void connect() {
         closedByClient = false;
+        rejected.set(false);
         cancelReconnect();
         Request request = new Request.Builder().url(wsUrl).build();
         webSocket = apiClient.newWebSocket(request, listener);
@@ -202,6 +206,9 @@ public class ChatSocket {
 
         @Override
         public void onClosing(WebSocket socket, int code, String reason) {
+            if (code == POLICY_VIOLATION) {
+                reject();
+            }
             socket.close(1000, null);
         }
 
@@ -254,7 +261,7 @@ public class ChatSocket {
                 if (currentConversationTopic != null) {
                     sendConversationSubscribe();
                 }
-                reconnectAttempt = 0;
+                reconnectDelay.connected();
                 onConnectionChange.accept(true);
             }
             case "MESSAGE" -> {
@@ -277,6 +284,7 @@ public class ChatSocket {
             }
             case "ERROR" -> {
                 onConnectionChange.accept(false);
+                reject();
                 socket.close(1000, null);
             }
             default -> {
@@ -355,23 +363,30 @@ public class ChatSocket {
         return null;
     }
 
+    /** El servidor corta con 1008 al expulsar a alguien, y rechaza sus suscripciones si vuelve. Una vez por conexión. */
+    private void reject() {
+        if (!closedByClient && rejected.compareAndSet(false, true)) {
+            onRejected.run();
+        }
+    }
+
     private synchronized void scheduleReconnect() {
         if (closedByClient || scheduler.isShutdown()) {
             return;
         }
-        long delayMillis = Math.min(
-                RECONNECT_BASE_MS * (1L << Math.min(reconnectAttempt, RECONNECT_SHIFT_LIMIT)),
-                RECONNECT_MAX_MS);
-        reconnectAttempt++;
+        long delayMillis = reconnectDelay.nextMillis();
         cancelReconnect();
         try {
-            reconnectFuture = scheduler.schedule(() -> {
-                if (!closedByClient) {
-                    connect();
-                }
-            }, delayMillis, TimeUnit.MILLISECONDS);
+            reconnectFuture = scheduler.schedule(this::reconnect, delayMillis, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException ignored) {
             // Scheduler cerrado por disconnect concurrente: no reintentar.
+        }
+    }
+
+    /** Con el mismo cerrojo que disconnect(): si se cierra mientras tocaba volver, no se abre otra conexión. */
+    private synchronized void reconnect() {
+        if (!closedByClient) {
+            connect();
         }
     }
 
