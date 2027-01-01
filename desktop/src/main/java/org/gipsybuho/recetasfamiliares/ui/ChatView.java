@@ -38,6 +38,7 @@ import org.gipsybuho.recetasfamiliares.core.AppContext;
 import org.gipsybuho.recetasfamiliares.core.AppSession;
 import org.gipsybuho.recetasfamiliares.data.repository.ChatRepository;
 import org.gipsybuho.recetasfamiliares.ui.state.ChatLog;
+import org.gipsybuho.recetasfamiliares.ui.state.PendingEdits;
 import org.gipsybuho.recetasfamiliares.ui.state.UserText;
 
 import java.io.ByteArrayInputStream;
@@ -52,10 +53,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -108,8 +107,7 @@ public class ChatView extends VBox {
     private boolean askingWho = false;
     /** Lo que espera a la consulta en curso de quién es la persona: con una basta para todos. */
     private final List<Runnable> waitingWho = new ArrayList<>();
-    /** Por mensaje, lo cambiado que no consta como guardado. */
-    private final Map<String, String> unsavedEdits = new LinkedHashMap<>();
+    private final PendingEdits pendingEdits = new PendingEdits(this::versionOf);
     private final PauseTransition connectRetry = new PauseTransition(Duration.seconds(10));
     private final PauseTransition whoRetry = new PauseTransition(Duration.seconds(10));
     private java.util.function.IntConsumer unreadListener;
@@ -272,7 +270,7 @@ public class ChatView extends VBox {
         if (input.getText() != null && !input.getText().isBlank()) {
             texts.add("Chat familiar\n" + input.getText().strip());
         }
-        unsavedEdits.values().forEach(text -> texts.add("Chat familiar · mensaje que cambiabas\n" + text));
+        texts.addAll(pendingEdits.texts());
         return texts;
     }
 
@@ -300,7 +298,7 @@ public class ChatView extends VBox {
         updateLoadOlderBtn();
         renderMessages();
         input.clear();
-        unsavedEdits.clear();
+        pendingEdits.clear();
         input.setDisable(true);
         setSending(sending);
         exportItem.setDisable(true);
@@ -651,11 +649,15 @@ public class ChatView extends VBox {
         if (!isOwnMutableMessage(message) || message.body() == null || message.body().isBlank()) {
             return;
         }
+        if (pendingEdits.isSaving(message.id())) {
+            onStatus.accept("Aún se está guardando el cambio anterior de ese mensaje. Espera un momento.");
+            return;
+        }
         Dialog<String> dialog = new Dialog<>();
         dialog.setTitle("Editar mensaje");
         dialog.setHeaderText("Actualiza el texto del mensaje.");
 
-        TextArea editor = new TextArea(unsavedEdits.getOrDefault(message.id(), message.body()));
+        TextArea editor = new TextArea(pendingEdits.textOr(message.id(), message.body()));
         editor.setWrapText(true);
         editor.setPrefRowCount(4);
         editor.setMaxWidth(420);
@@ -677,10 +679,10 @@ public class ChatView extends VBox {
 
         dialog.setResultConverter(type -> { // antes de que se cierre: al cerrarse, la pantalla puede cambiar
             if (type != saveType) {
-                unsavedEdits.remove(message.id());
+                pendingEdits.forget(message.id());
                 return null;
             }
-            unsavedEdits.put(message.id(), editor.getText().trim());
+            pendingEdits.keep(message.familyId(), message.id(), editor.getText().trim(), "Chat familiar · mensaje que cambiabas");
             return editor.getText();
         });
         dialog.showAndWait()
@@ -689,16 +691,22 @@ public class ChatView extends VBox {
                 .ifPresent(text -> editMessage(message, text));
     }
 
+    private long versionOf(String messageId) {
+        ChatDtos.ChatMessage message = log.latest(messageId);
+        return message == null ? 0 : message.syncVersion();
+    }
+
     private void editMessage(ChatDtos.ChatMessage message, String body) {
         if (expelled) {
             return; // con el diálogo abierto ha dejado de estar en la familia: se le enseña para que lo copie
         }
+        pendingEdits.saving(message.id());
         onStatus.accept("Guardando mensaje...");
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().edit(scope, message.id(), body);
                 Platform.runLater(() -> {
-                    unsavedEdits.remove(message.id(), body);
+                    pendingEdits.saved(message.id());
                     if (closed) {
                         return;
                     }
@@ -710,7 +718,10 @@ public class ChatView extends VBox {
                     onStatus.accept("Mensaje editado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex) + " Si lo vuelves a editar, sigue ahí lo que cambiaste."));
+                Platform.runLater(() -> {
+                    pendingEdits.failed(message.id());
+                    onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex) + " Si lo vuelves a editar, sigue ahí lo que cambiaste.");
+                });
             }
         });
     }
@@ -829,6 +840,7 @@ public class ChatView extends VBox {
                     if (closed) {
                         return;
                     }
+                    pendingEdits.clear();
                     log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;

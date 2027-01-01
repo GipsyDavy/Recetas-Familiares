@@ -5,7 +5,6 @@ import javafx.animation.Interpolator;
 import javafx.animation.ScaleTransition;
 import javafx.animation.SequentialTransition;
 import javafx.application.Platform;
-import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
@@ -136,6 +135,9 @@ public class MainWindow {
         root.setBottom(statusBar);
         statusBar.managedProperty().bind(statusBar.textProperty().isNotEmpty());
         BorderPane.setMargin(statusBar, new Insets(0, 12, 4, 12));
+        stage.setOnCloseRequest(e -> {
+            if (!mayLoseWritten("Cerrar la aplicación")) e.consume();
+        });
         stage.show();
         scene.setOnKeyPressed((KeyEvent e) -> {
             if (visit == null) {
@@ -331,7 +333,7 @@ public class MainWindow {
                             refreshSettingsView(null); // pone o quita los apartados de administración
                         }
                     } else {
-                        showMain();
+                        keepingWritten(written(), this::showMain);
                     }
                 });
             }
@@ -409,7 +411,7 @@ public class MainWindow {
             conversationsView.disconnect();
         }
         if (same && !expelled) {
-            asking.showFamilies(families, active, this::switchActiveFamily);
+            asking.showFamilies(families, active, this::chooseFamily);
         } else if (!afterDialog(() -> showFamilies(asking, scope, families, asked))) {
             if (active != null) {
                 String news = same || withoutFamily || scope.familyId() == null ? "Familia activa: "
@@ -417,7 +419,7 @@ public class MainWindow {
                 keepingWritten(written(), () -> enterFamily(active, news));
                 return;
             }
-            asking.showFamilies(families, null, this::switchActiveFamily);
+            asking.showFamilies(families, null, this::chooseFamily);
             if (!withoutFamily) {
                 withoutFamily = true;
                 keepingWritten(unsent(), this::closeChats); // las notas siguen abiertas
@@ -430,9 +432,10 @@ public class MainWindow {
         }
     }
 
-    /** Lo escrito sin guardar ni enviar en las pantallas que se rehacen al cambiar de familia. */
+    /** Lo escrito sin guardar ni enviar en las pantallas que se rehacen al cambiar de familia o salir. */
     private List<String> written() {
         List<String> texts = new ArrayList<>();
+        if (visit == null) return texts; // ya se ha salido. Con la sesión caducada, no: lo escrito sigue a la vista
         String note = notesView.unsavedText();
         if (!note.isEmpty()) texts.add("Nota\n" + note);
         texts.addAll(unsent());
@@ -480,6 +483,27 @@ public class MainWindow {
             }
         }
         return false;
+    }
+
+    /** Si hay algo escrito, pregunta antes de perderlo. */
+    private boolean mayLoseWritten(String leave) {
+        if (written().isEmpty()) return true;
+        SideMenu asking = sideMenu;
+        ButtonType stay = new ButtonType("Seguir aquí", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType lose = new ButtonType(leave, ButtonBar.ButtonData.OTHER);
+        Alert ask = new Alert(Alert.AlertType.CONFIRMATION,
+                "Tienes una nota, un mensaje o un cambio que no consta como guardado, y se perderá.", stay, lose);
+        ask.setTitle("Hay algo a medio escribir");
+        ask.setHeaderText("¿Perder lo que has escrito?");
+        ask.initOwner(stage);
+        DialogStyler.apply(ask);
+        return ask.showAndWait().orElse(stay) == lose && sideMenu == asking; // entretanto puede haberse rehecho sola
+    }
+
+    private void chooseFamily(FamilyDtos.FamilyResponse selected) {
+        if (selected.id().equals(context.getSession().getFamilyId()) || mayLoseWritten("Cambiar de familia")) {
+            switchActiveFamily(selected);
+        }
     }
 
     private void switchActiveFamily(FamilyDtos.FamilyResponse selected) {
@@ -773,6 +797,7 @@ public class MainWindow {
 
     /** El servidor puede tardar en contestar: desde que se pulsa no queda a mano nada de quien sale. */
     private void doLogout() {
+        if (visit == null || !mayLoseWritten("Cerrar sesión")) return;
         AppSession.Scope scope = context.getSession().scope();
         Label wait = new Label("Cerrando sesión…");
         wait.getStyleClass().add("view-header");
@@ -841,7 +866,6 @@ public class MainWindow {
         VBox.setMargin(list, new Insets(0, -8, 0, -8)); // las fichas llevan dentro el hueco de su sombra
         Button help = columnAction(Pizarra.Icon.HELP, "Ayuda", () -> HelpCenterDialog.show(stage));
         Button logout = columnAction(Pizarra.Icon.LOGOUT, "Cerrar sesión", this::doLogout);
-        logout.addEventHandler(ActionEvent.ACTION, e -> logout.setDisable(true)); // basta con pedirlo una vez
         VBox column = new VBox(14, title, list, new VBox(2, help, logout));
         column.getStyleClass().add("book-column");
         column.setPadding(new Insets(24, 22, 16, 22));
@@ -1307,6 +1331,7 @@ public class MainWindow {
         save.setOnAction(e -> {
             try {
                 String after = ServerConfig.checkUserBaseUrl(serverUrl.getText());
+                if (!backendUrl().equals(after) && !mayLoseWritten("Cambiar de servidor")) return;
                 boolean leaving = leaveBeforeChangingTo(after);
                 ServerConfig.saveUserBaseUrl(after);
                 serverUrl.setText(after);
@@ -1328,6 +1353,7 @@ public class MainWindow {
         reset.setDisable(ServerConfig.hasSystemOverride());
         reset.setOnAction(e -> {
             String after = ServerConfig.DEFAULT_API_BASE_URL;
+            if (!backendUrl().equals(after) && !mayLoseWritten("Cambiar de servidor")) return;
             boolean leaving = leaveBeforeChangingTo(after);
             ServerConfig.resetUserBaseUrl();
             serverUrl.setText(after);
