@@ -106,6 +106,8 @@ public class ChatView extends VBox {
     /** Llegados sin saber aún quién es la persona: contarlos ya contaría los suyos. */
     private final Set<String> undecided = new LinkedHashSet<>();
     private boolean askingWho = false;
+    /** Lo que espera a la consulta en curso de quién es la persona: con una basta para todos. */
+    private final List<Runnable> waitingWho = new ArrayList<>();
     /** Por mensaje, lo cambiado que no consta como guardado. */
     private final Map<String, String> unsavedEdits = new LinkedHashMap<>();
     private final PauseTransition connectRetry = new PauseTransition(Duration.seconds(10));
@@ -391,6 +393,10 @@ public class ChatView extends VBox {
             afterReady.run();
             return;
         }
+        waitingWho.add(afterReady);
+        if (waitingWho.size() > 1) {
+            return;
+        }
         Thread.ofVirtual().start(() -> {
             String resolved = null;
             try {
@@ -410,7 +416,9 @@ public class ChatView extends VBox {
                         renderMessages();
                     }
                 }
-                afterReady.run();
+                List<Runnable> ready = List.copyOf(waitingWho);
+                waitingWho.clear();
+                ready.forEach(Runnable::run);
             });
         });
     }
