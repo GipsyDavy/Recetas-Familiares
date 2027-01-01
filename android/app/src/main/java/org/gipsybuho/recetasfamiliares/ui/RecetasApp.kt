@@ -541,12 +541,15 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
 
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
-    var lost by rememberSaveable { mutableStateOf("") }
-    KeepWritten(activeFamilyId to chatsClosed, lost) { lost = it }
+    // Con su dueño: Android puede cerrar la aplicación con esto a la vista y devolverlo cuando ya ha entrado otra persona
+    val me = viewModel.myUserId
+    var kept by rememberSaveable { mutableStateOf(me to "") }
+    fun lost() = if (kept.first == me) kept.second else ""
+    KeepWritten(activeFamilyId to chatsClosed, lost()) { kept = me to it }
 
     // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
     // Detrás de KeepWritten, y preguntando otra vez dentro: así ya se sabe si hay algo que enseñar antes
-    fun covered() = chatOpen || conversationsOpen || lost.isNotEmpty()
+    fun covered() = chatOpen || conversationsOpen || lost().isNotEmpty()
     LaunchedEffect(familyNotice, covered()) {
         val notice = familyNotice ?: return@LaunchedEffect
         if (covered()) return@LaunchedEffect

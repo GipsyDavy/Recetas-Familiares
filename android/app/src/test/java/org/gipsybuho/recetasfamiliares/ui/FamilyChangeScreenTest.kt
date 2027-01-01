@@ -1016,4 +1016,41 @@ class FamilyChangeScreenTest {
 
         compose.onNodeWithText("Invitar miembro a la familia").assertExists()
     }
+
+    /** Android puede cerrar la aplicación con lo recuperado a la vista. [next]: quién entra después; null si la sesión sigue. */
+    private fun restoreWithSomethingRecovered(next: String?) {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(listOf(mine), false)
+        var viewModel = RecetasViewModel(container)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { RecetasApp(viewModel) }
+        startEditing("Pan, leche y huevos")
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+
+        every { container.authRepository.isLoggedIn } returns (next == null)
+        viewModel = RecetasViewModel(container)
+        restoration.emulateSavedInstanceStateRestore()
+        if (next != null) {
+            compose.onNodeWithText("Pan, leche y huevos").assertDoesNotExist()
+            every { session.userId } returns next
+            every { container.authRepository.isLoggedIn } returns true
+            compose.runOnUiThread { viewModel.login("a@example.test", "clave") {} }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Planificar").assertExists()
+    }
+
+    @Test
+    fun loRecuperadoSigueAlVolverALaAplicacion() {
+        restoreWithSomethingRecovered(next = null)
+        compose.onNodeWithText("Pan, leche y huevos").assertExists()
+    }
+
+    @Test
+    fun loRecuperadoNoLoVeQuienEntreDespues() {
+        restoreWithSomethingRecovered(next = "otra")
+        compose.onNodeWithText("Pan, leche y huevos").assertDoesNotExist()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
 }
