@@ -512,22 +512,28 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 val active = families.firstOrNull { it.id == currentFamilyId }
                     ?: families.firstOrNull()
                 if (active != null) {
-                    if (active.id != currentFamilyId) {
+                    val back = withoutFamily == account // los chats se cerraron: hay que volver a abrirlos
+                    if (active.id != currentFamilyId || back) {
                         enterFamily(active)
-                        if (currentFamilyId == null) _userMessage.emit("Familia activa: ${active.name}")
+                        if (currentFamilyId == null || back) _userMessage.emit("Familia activa: ${active.name}")
                         else _familyNotice.value = "Ya no estás en la familia que veías. Ahora ves ${active.name}"
                     } else if (active.role != container.sessionStore.familyRole) {
                         container.familyMemberRepository.setActiveFamily(active)
                     }
                     _familyInfo.value = active
                 } else {
-                    stopChatBadge()
-                    clearFamilyScopedState()
-                    _familyInfo.value = null
+                    // Si se vuelve a preguntar antes de que se vea el aviso, no se pierde
+                    val notice = if (_familyInfo.value != null) "Ya no estás en ninguna familia" else _familyNotice.value
+                    leaveFamily()
+                    _familyNotice.value = notice
+                    withoutFamily = account
                 }
             }
         return _families.value
     }
+
+    /** La cuenta que se ha quedado sin familia, mientras siga así. */
+    private var withoutFamily: Any? = null
 
     private fun leaveFamily() {
         closeChat()
@@ -540,6 +546,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     /** Entra en [family], la haya elegido la persona o sea la que le queda: nada de la anterior sigue abierto. */
     private fun enterFamily(family: FamilyDto) {
         leaveFamily()
+        withoutFamily = null
         container.familyMemberRepository.setActiveFamily(family)
         _familyInfo.value = family
         refresh()
@@ -1611,7 +1618,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             onConnectionChange = {},
             onPresenceUpdate = { online -> whileOpen { _onlineUserIds.value = online } },
             onInboxPing = { ping -> whileOpen { handlePrivateInboxPing(ping) } },
-            onActivityPing = { ping -> whileOpen { handleActivityPing(ping) } }
+            onActivityPing = { ping -> whileOpen { handleActivityPing(ping) } },
+            // Puede que ya no esté en la familia: si es así, se pasa a la que le quede
+            onRejected = { whileOpen { loadFamilyInfo() } }
         )
     }
 

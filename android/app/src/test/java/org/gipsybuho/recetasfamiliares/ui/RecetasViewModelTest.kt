@@ -260,7 +260,7 @@ class RecetasViewModelTest {
         val chat = mockk<org.gipsybuho.recetasfamiliares.data.repository.ChatRepository>(relaxed = true)
         val onPing = io.mockk.slot<(org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityPingDto) -> Unit>()
         every { container.chatRepository } returns chat
-        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), capture(onPing)) } returns mockk(relaxed = true)
+        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), capture(onPing), any()) } returns mockk(relaxed = true)
         every { sessionStore.userId } returns "yo"
         val viewModel = buildViewModel()
         viewModel.startChatBadge()
@@ -569,7 +569,7 @@ class RecetasViewModelTest {
             every { container.chatRepository } returns chat
             every { container.familyMemberRepository } returns members
             every { container.privateChatRepository } returns privates
-            every { chat.openRealtime(any(), any(), any(), any(), any(), capture(onInbox), any(), capture(onActivity)) } returns mockk(relaxed = true)
+            every { chat.openRealtime(any(), any(), any(), any(), any(), capture(onInbox), any(), capture(onActivity), any()) } returns mockk(relaxed = true)
             every { sessionStore.userId } returns "yo"
         }
 

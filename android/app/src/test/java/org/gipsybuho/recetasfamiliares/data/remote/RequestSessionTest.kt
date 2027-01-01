@@ -549,7 +549,7 @@ class RequestSessionTest {
         val api = Retrofit.Builder().baseUrl(url()).callFactory(calls).addConverterFactory(GsonConverterFactory.create()).build()
             .create(RecetasApi::class.java)
         val chat = spyk(ChatRepository(api, client, store, ::url))
-        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+        every { chat.openRealtime(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             arg<(Boolean) -> Unit>(2)(true)
             mockk(relaxed = true)
         }
