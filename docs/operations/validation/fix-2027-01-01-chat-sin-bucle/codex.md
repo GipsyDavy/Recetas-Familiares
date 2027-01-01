@@ -1,238 +1,210 @@
-Commit: 7c797fc0fb0ad089745c1199f9030bab33286b6c
-Evidencia-SHA256: 207a0e22ac9dfc0a977c3d4fafe32c4d6d3ab6b86d0c2d4cf7125086f00817a3
+Commit: abe9fb149a5033894f17fd92ba6cd7d94cd0b1bc
+Evidencia-SHA256: ce44f9325f9017c4fedc14363225fb7db7ae414d1fbc3659671981cc9cbcbfe4
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea** `fix-2027-01-01-chat-sin-bucle` · Ronda 2 de 3.
+**Tarea** `fix-2027-01-01-chat-sin-bucle` · Ronda 3 de 3.
 
-**Rango revisado** `1a029d18c6432788a47cd978f9d4ad8ae4b7751f..7c797fc0fb0ad089745c1199f9030bab33286b6c`.
+**Rango revisado** `1a029d18c6432788a47cd978f9d4ad8ae4b7751f..abe9fb149a5033894f17fd92ba6cd7d94cd0b1bc`.
 
-La espera progresiva, la deduplicación de rechazos y el cierre de conexiones han mejorado. Sin embargo, quedan recorridos que permiten reanudar los intentos después de confirmar una expulsión, dejar inoperativo un chat recuperado o perder texto.
+Las correcciones resuelven los escenarios concretos de R425 a R431. La espera progresiva, el cierre durante una apertura pendiente y la recuperación rápida de la misma familia están correctamente encaminados.
 
-**R425 a R429 impiden aprobar.** R430 y R431 pueden tratarse posteriormente.
+Quedan dos recorridos que impiden aprobar el rango completo. Uno permite mantener indefinidamente una conexión rechazada en escritorio y otro puede perder una edición durante la expulsión.
 
-Los escenarios siguientes proceden del análisis estático del código. No los he reproducido ejecutando las aplicaciones.
+**R432 y R433 impiden aprobar. R434 y R435 pueden tratarse posteriormente.**
+
+Los escenarios nuevos proceden del análisis estático del código y sus dependencias. No los he reproducido ejecutando las aplicaciones.
 
 ## Hallazgos que impiden aprobar
 
-### R425 — Alta — Escritorio puede volver a abrir el socket después de confirmar la expulsión
+### R432 — Alta — El escritorio puede reconectar indefinidamente con una suscripción de bandeja inválida
 
-**Archivos** `MainWindow.java:404-412,594-596,631-653`, `ChatView.java:219-248,262-267,367-392`.
+**Archivos** `ChatView.java:231-248,370-395`, `ChatRepository.java:279-305`, `ChatSocket.java:48,97,249-254,285-289,366-390`, `MainWindow.java:235,404-412`.
 
-**Escenario**
-
-1. Una sesión persistida conserva la familia A, pero todavía necesita recuperar el identificador de usuario mediante `fetchMe()`.
-2. `startRealtime()` queda esperando esa respuesta.
-3. Hay un diálogo modal abierto y la consulta de familias confirma que A ya no pertenece a la cuenta.
-4. `showFamilies()` establece `expelled = true` y llama a `chatView.disconnect()`. Todavía no existe socket que desconectar.
-5. Termina `fetchMe()`. Su continuación comprueba `closed`, que sigue siendo falso mientras se espera al diálogo, y abre el socket de A.
-6. Los siguientes rechazos vuelven a consultar las familias. Como `expelled` ya es verdadero, `showFamilies()` no vuelve a desconectarlo.
-
-Existe otra entrada al mismo problema si queda pendiente el `onShown()` de una transición hacia Chat cuando se produce el corte. `startRealtime()` admite otra apertura porque `socket == null` y `closed == false`.
-
-La recuperación del identificador en sesiones antiguas está prevista expresamente en `UserRepository.java:19-24`.
-
-**Origen.** La apertura diferida es anterior. La nueva separación entre `disconnect()` y `shutdown()` deja una ventana en la que la conexión puede resucitar.
-
-**Propuesta mínima.** Marcar la vista como definitivamente desconectada de esa familia al confirmar la expulsión. Comprobar esa marca tanto al entrar en `startRealtime()` como inmediatamente antes de `openRealtime()`. La ventana reconstruida tendrá una vista nueva.
-
-Añadir al arnés una respuesta de `/users/me` retenida hasta después del corte, con diálogo abierto, y comprobar que el número de conexiones permanece estable.
-
-### R426 — Alta — Android puede quedarse con el chat visible pero desconectado al recuperar rápidamente la misma familia
-
-**Archivos** `RecetasViewModel.kt:521-535,548-569,1773-1782,1985-1997`, `RecetasApp.kt:463-467,551-569`, `ChatScreen.kt:21-24`, `PrivateChatScreen.kt:22-26`.
+**Contrato del servidor** `ChatStompAuthChannelInterceptor.java:150-158`.
 
 **Escenario**
 
-1. Está abierto el chat de A.
-2. Hay dos consultas de familias en vuelo.
-3. La primera devuelve una lista vacía. Se cierran las conexiones y `noFamily` pasa a verdadero.
-4. La segunda devuelve A, recuperada entretanto, antes de que Compose recomponga la pantalla.
-5. `enterFamily(A)` vuelve a establecer `noFamily = false` y abre el socket de avisos.
-6. Compose puede observar directamente el estado final `(A, false)`, idéntico al inicial.
+1. La aplicación arranca con una sesión persistida válida que conserva la familia A, pero todavía carece de identificador de usuario. Este caso está contemplado expresamente en `UserRepository.java:19-24`.
+2. `ensureUserIdThen()` intenta recuperar el identificador mediante `/users/me`. La primera petición falla por una interrupción de red.
+3. La continuación ejecuta igualmente `openRealtime()`, porque la vista sigue perteneciendo a A y `expelled` es falso.
+4. El repositorio construye el socket con `session.getUserId()` nulo. Su destino de bandeja queda fijado como `/topic/users/null/inbox`.
+5. Al recuperarse la red, el servidor admite la conexión, pero rechaza esa suscripción porque el identificador del destino no coincide con el usuario autenticado.
+6. El nuevo manejador de rechazo consulta las familias. La respuesta confirma A, por lo que `showFamilies()` conserva la vista y su socket.
+7. La reconexión reutiliza el mismo objeto y el mismo destino inválido. Aunque posteriormente se recupere el identificador, `inboxTopic` es un campo `final`.
 
-`StateFlow` y la recomposición no garantizan que la interfaz represente cada valor intermedio. En este recorrido, las claves de `remember` no cambian desde la última composición. El chat sigue visible y su `DisposableEffect` no vuelve a ejecutarse.
+La espera llega a 30 segundos, pero el rechazo y la consulta de familias pueden repetirse indefinidamente. La persona sigue perteneciendo a la familia y no recupera una conexión estable.
 
-El resultado es una pantalla sin su conexión propia. En el chat familiar tampoco queda el sondeo de respaldo, porque `closeChat()` lo canceló.
+**Origen.** La construcción del socket sin identificador y la conservación del destino son anteriores a la tarea. Esta tarea añade la consulta de familias en cada rechazo y deja ese ciclo sin una salida efectiva en el propio recorrido que modifica.
 
-**Origen.** Introducido por la recuperación automática de la misma familia y la dependencia de un booleano transitorio para cerrar la navegación.
+**Propuesta mínima.** No abrir el socket con un identificador nulo o vacío. Reintentar la resolución de identidad con espera controlada mientras la vista y la sesión sigan vigentes. Al obtener el identificador, abrir una única conexión. La expulsión, el cambio de cuenta y el cierre local deben cancelar también ese intento.
 
-**Propuesta mínima.** Exponer una generación observable de la navegación del chat que avance cada vez que `leaveFamily()` invalide los chats. Incorporarla a las claves de navegación y recuperación del texto.
+Añadir al arnés una primera respuesta fallida de `/users/me`, seguida de una válida, y hacer que el servidor simulado compruebe el destinatario de la bandeja. Verificar que se recupera una sola conexión estable y cesan las consultas provocadas por el rechazo.
 
-Probar las dos respuestas consecutivas sin permitir una recomposición entre ambas, con el chat familiar y el privado inicialmente abiertos.
+`Arnes72.java:27,43-52` comprueba una respuesta retenida que finalmente tiene éxito después de la expulsión. No reproduce este fallo transitorio con permanencia en la familia.
 
-### R427 — Alta — La selección manual de familia no invalida una consulta anterior en Android
+### R433 — Alta — Guardar una edición durante la expulsión puede perder el texto en escritorio
 
-**Archivos** `RecetasViewModel.kt:506-538,571-582`, `FamilyInViewTest.kt:283-301`.
+**Archivos** `MainWindow.java:406-423,434-469,473-484`, `ChatView.java:257-268,627-679`, `PrivateChatView.java:267-279,515-569`.
 
-**Escenario**
-
-1. La aplicación conserva en memoria una lista con A y B.
-2. Se inicia una consulta de familias F1, cuya respuesta queda retenida.
-3. La persona elige B utilizando la lista existente.
-4. `switchActiveFamily(B)` ejecuta `enterFamily(B)` sin incrementar `familiesAsked` ni modificar `familiesShown`.
-5. Llega F1 con una fotografía anterior que todavía no incluye la reincorporación a B.
-6. La respuesta supera `asked < familiesShown` y puede devolver al usuario a A o cerrar todos los chats si la lista estaba vacía.
-
-La prueba nueva introduce una segunda consulta que devuelve ambas familias **antes** de seleccionar B. Es esa segunda respuesta la que invalida F1. La selección manual por sí sola no produce esa invalidación.
-
-**Origen.** El selector existía anteriormente. La numeración añadida en esta tarea resuelve las respuestas HTTP invertidas, pero deja incompleta la protección solicitada en R418.
-
-**Propuesta mínima.** Invalidar las consultas anteriores al confirmar una selección manual válida, utilizando la misma secuencia o una generación independiente.
-
-La prueba debe precargar A y B, iniciar una única consulta retenida, seleccionar B desde la caché y entregar después la respuesta antigua.
-
-### R428 — Alta — Android pierde el texto de un mensaje que se estaba editando
-
-**Archivos** `ChatSheet.kt:185-193,210-213,306-310,540-570`, `RecetasApp.kt:189-194`.
+**Contrato del servidor** `ChatService.java:185-191,285-288`, `PrivateChatService.java:226-232,358-366`.
 
 **Escenario**
 
-1. La persona abre «Editar mensaje» en un chat familiar o privado.
-2. Modifica el contenido sin pulsar Guardar.
-3. Se confirma la expulsión y se cierra el chat.
-4. `KeepWritten()` recupera exclusivamente el `draft` del campo de composición principal.
-5. El texto modificado en `EditDialog` desaparece. Si el campo principal estaba vacío, tampoco se muestra el aviso de recuperación.
+1. La persona abre «Editar mensaje» en el chat familiar o privado y modifica el contenido.
+2. Se confirma la expulsión mientras el diálogo permanece abierto. `showFamilies()` desconecta los chats y aplaza la transición mediante `afterDialog()`.
+3. La persona pulsa Guardar. El diálogo se cierra y entrega el contenido a `editMessage()`.
+4. La edición familiar comprueba `closed`, pero todavía puede ser falso durante la transición. La privada comprueba que exista `conversationId`. Ninguna conserva el texto modificado como borrador pendiente de confirmación.
+5. Se ejecuta la transición aplazada. `written()` y `unsent()` recogen la nota y los campos de composición, pero no el texto que acaba de salir del editor.
+6. El servidor rechaza la edición por falta de pertenencia. El editor ya no existe y el contenido modificado no aparece en el aviso de recuperación.
 
-El diálogo mantiene un `draft` independiente mediante `remember(line.id)`. Ese contenido nunca llega a `Unfinished.written`.
+Si no había otro texto pendiente, ni siquiera se muestra el aviso de recuperación. Si la transición termina antes de iniciar la edición, las comprobaciones de cierre pueden descartarla igualmente.
 
-**Origen.** La gestión local del editor es anterior. El cambio añade un cierre automático y una protección del texto que solo cubre la composición de mensajes nuevos.
+**Origen.** El editor que cierra antes de recibir la confirmación es anterior. La nueva recuperación automática de lo escrito y el cierre al quedarse sin familia introducen una transición que no conserva ese contenido. Esperar al cierre del diálogo protege el texto únicamente mientras este sigue abierto.
 
-**Propuesta mínima.** Incorporar el borrador modificado del editor a la captura de texto pendiente, distinguiéndolo del mensaje nuevo si existen ambos. Conservar únicamente los cambios que todavía no se hayan confirmado.
+**Propuesta mínima.** Conservar temporalmente la edición pendiente, vinculada al mensaje y a su conversación original, hasta recibir confirmación. Al producirse la expulsión, incorporarla al aviso de recuperación si continúa pendiente. Si ya se conoce la expulsión al pulsar Guardar, evitar enviar una petición que exige pertenencia y ofrecer directamente la recuperación del texto.
 
-Probar la expulsión con una edición abierta, con otra familia disponible y sin ninguna.
+Probar los chats familiar y privado con el editor real, pulsando Guardar después de confirmar la expulsión y también con la petición de edición en vuelo. Comprobar el resultado tanto al pasar a otra familia como al quedarse sin ninguna.
 
-### R429 — Media — Escritorio mantiene los reintentos HTTP del chat privado mientras espera al diálogo
-
-**Archivos** `MainWindow.java:406-422,497-504`, `PrivateChatView.java:97,120,244-256,309-349,661-676`, `PrivateChatService.java:358-366`.
-
-**Escenario**
-
-1. La persona abre una conversación privada y queda pendiente la carga de su historial.
-2. Abre, por ejemplo, la confirmación «Borrar chat para mí».
-3. Es expulsada de la familia.
-4. `showFamilies()` desconecta el WebSocket compartido y aplaza `closeChats()` hasta que termine el diálogo.
-5. El historial privado recibe un error porque el servidor ya no admite su pertenencia.
-6. El manejador de error conserva `open == true` y la sesión continúa iniciada. Programa otro intento a los diez segundos.
-7. Mientras permanezca abierto el diálogo, el mismo error puede repetirse indefinidamente.
-
-La comprobación del servidor devuelve `NOT_FOUND` cuando la persona ya no es miembro. El cliente no distingue ese caso de una caída temporal en esta ruta.
-
-**Origen.** El reintento HTTP privado es anterior. La corrección de R419 detiene el transporte compartido, pero deja activo este segundo mecanismo de reintento durante la transición automática.
-
-**Propuesta mínima.** Detener también los reintentos y las cargas pendientes del chat privado cuando se confirme la expulsión, conservando el texto hasta que pueda mostrarse el aviso. La respuesta HTTP que llegue después debe quedar invalidada.
-
-Añadir al arnés un contador de solicitudes del historial privado y mantener el diálogo abierto durante al menos dos intervalos de reintento.
+Los diálogos genéricos de `Arnes71` y `Arnes72` demuestran que se aplaza la transición, pero no ejercitan el resultado de Guardar en el editor de mensajes.
 
 ## Hallazgos que pueden tratarse posteriormente
 
-### R430 — Media — Android asegura que un mensaje no se envió cuando todavía puede estar en vuelo
+### R434 — Media — El chat familiar cerrado conserva la posibilidad de pedir mensajes anteriores
 
-**Archivos** `RecetasApp.kt:189-203`, `ChatSheet.kt:275-278`, `RecetasViewModel.kt:1808-1825,1999-2018`.
+**Archivos** `ChatView.java:147-157,272-287,422-425,457-489,1031-1035`, `ChatLog.java:67-77,106-115`.
 
-**Escenario.** La persona pulsa Enviar, el servidor acepta el mensaje y la respuesta tarda. Entretanto se confirma la expulsión. El campo todavía contiene el texto porque se vacía al recibir la confirmación.
+**Escenario.** El historial contiene más de una página y el botón «Cargar mensajes anteriores» está visible. La persona se queda sin familia y `shutdown()` vacía el registro, deshabilita la escritura, el envío, los adjuntos, la exportación y el vaciado.
 
-El nuevo aviso afirma «no se ha enviado ni guardado». En ese momento el cliente puede desconocer el resultado real. La persona podría copiarlo y enviarlo otra vez.
+Sin embargo, conserva `hasMoreOlder`, `nextBefore` y la visibilidad del botón de paginación. `loadOlder()` tampoco comprueba `closed` ni `expelled`. `ChatLog.clear()` permite iniciar una carga nueva.
 
-**Origen.** El envío asíncrono es anterior. La afirmación categórica del aviso es nueva.
+La persona puede provocar otra petición del historial de la familia anterior desde una vista que ya anuncia que está cerrada.
 
-**Propuesta mínima.** Utilizar un texto que admita el estado desconocido, por ejemplo «Este texto estaba en el chat cuando se cerró. Si habías pulsado Enviar, comprueba si llegó antes de repetirlo».
+No he encontrado un reintento automático infinito por esta vía ni una forma de eludir la autorización del servidor.
 
-### R431 — Media — Escritorio reúne borradores privados sin identificar sus conversaciones
+**Origen.** La paginación es anterior. El cambio hace que una vista cerrada permanezca accesible al quedarse sin familia, lo que vuelve relevante el estado residual del botón.
 
-**Archivos** `MainWindow.java:432-460`, `PrivateChatView.java:266-276`.
+**Propuesta mínima.** Restablecer `hasMoreOlder` y `nextBefore` al cerrar, actualizar la visibilidad del botón y proteger `loadOlder()` con `expelled`.
 
-**Escenario.** Hay una nota modificada, un mensaje familiar pendiente y borradores para dos conversaciones privadas. Al cambiar de familia, se recuperan como cadenas sin identificación y se concatenan con líneas en blanco en un único campo.
+Añadir un recorrido con `hasMore=true` y cursor válido. Tras la expulsión, comprobar que el botón desaparece y no aumenta el contador de peticiones.
 
-Se conserva el contenido, pero se pierde la asociación visible con cada destinatario. Además, el orden de los borradores almacenados depende de la iteración de un `HashMap`.
+### R435 — Media — Una recuperación de familia en Android puede sobrescribir información posterior al esperar un aviso
 
-No he encontrado un envío automático a otra conversación. El riesgo es confundir los textos al recuperarlos manualmente.
+**Archivos** `RecetasViewModel.kt:262-263,509-530,566-575,587-589`, `RecetasApp.kt:492-495`, `ProfileScreen.kt:371-415`.
 
-**Origen.** Introducido por el mecanismo nuevo de recuperación.
+**Escenario**
 
-**Propuesta mínima.** Presentar bloques identificados como nota, chat familiar y conversación privada correspondiente. Evitar trasladar automáticamente cualquiera de ellos a la familia nueva.
+1. La aplicación está sin familia y tiene avisos pendientes de mostrar.
+2. Una consulta recupera A. `enterFamily(A)` actualiza la sesión y `_familyInfo`.
+3. `_userMessage.emit("Familia activa: …")` puede suspenderse cuando el consumidor continúa mostrando un aviso y el búfer adicional ya está ocupado.
+4. Mientras espera, otra consulta válida o una selección manual establece B.
+5. Al reanudarse la primera consulta, ejecuta `_familyInfo.value = active` con A, sin volver a comprobar la secuencia ni la cuenta.
 
-## Dictamen de la ronda anterior
+La familia activa puede seguir siendo B mientras el perfil muestra el nombre, el papel o la fotografía de A. La comprobación de `familiesShown` ya se realizó antes del punto de suspensión.
 
-| Hallazgo | Estado | Motivo |
+**Origen.** La escritura posterior a `emit()` existía en el caso inicial sin identificador de familia. El cambio amplía ese recorrido mediante `back`, incluida la recuperación de una familia cuyo identificador se conservaba.
+
+No he demostrado que este recorrido traslade un borrador de chat o cambie la conexión a otra cuenta. Su efecto directo comprobable en el código es la incoherencia de la información familiar.
+
+**Propuesta mínima.** Completar todas las escrituras del estado familiar antes del aviso suspendible. `enterFamily()` ya establece `_familyInfo`, por lo que puede evitarse la asignación redundante de esa rama.
+
+Añadir una prueba con el consumidor de avisos retenido y una segunda selección antes de liberar la emisión.
+
+## Dictamen de R425 a R431
+
+| Hallazgo | Estado | Fundamentación |
 |---|---|---|
-| R417 | Parcialmente resuelto | Se bloquean las tres aperturas cuando `noFamily` es verdadero. Queda R426 en la recuperación rápida. |
-| R418 | Parcialmente resuelto | Funciona la ordenación entre consultas terminadas. Falta invalidar las anteriores a una selección manual, R427. |
-| R419 | Parcialmente resuelto | Se corta el socket existente. Quedan la apertura diferida y el reintento privado, R425 y R429. |
-| R420 | Resuelto | `AtomicBoolean` deduplica los rechazos y se restablece al conectar. |
-| R421 | Parcialmente resuelto | Se recuperan los borradores ordinarios. Falta la edición de mensajes en Android, R428. |
-| R422 | Resuelto | La primera respuesta vacía avisa cuando existe un identificador familiar previo. |
-| R423 | Resuelto | `reconnect()` y `disconnect()` utilizan el mismo monitor y se vuelve a comprobar el cierre. |
-| R424 | Resuelto | `onCleared()` desconecta también el socket de avisos. |
+| R425 | Cerrado | `expelled` protege la entrada en `startRealtime()` y la continuación de `/users/me`. `Arnes72` reproduce ambas entradas. R432 corresponde a otro resultado de la consulta. |
+| R426 | Cerrado | `chatsClosed` cambia incluso si la familia y `noFamily` recuperan sus valores iniciales antes de la recomposición. Se prueba con ambos chats. |
+| R427 | Cerrado | La selección válida avanza la secuencia antes de entrar en la familia. La prueba nueva utiliza una sola consulta pendiente y dos respuestas antiguas distintas. R435 ocurre después de superar la comprobación inicial. |
+| R428 | Cerrado en Android | `Editing` conserva el borrador y la última versión guardada. La captura incluye las modificaciones y distingue el mensaje nuevo de la edición. R433 corresponde al escritorio. |
+| R429 | Cerrado | Los dos historiales comprueban `expelled` al iniciar la carga, incluidos los reintentos pendientes. `Arnes72` cuenta las peticiones durante 21 segundos. |
+| R430 | Cerrado | Ambos avisos reconocen que un envío o guardado puede haber llegado. |
+| R431 | Cerrado | Los borradores incluyen su procedencia y el nombre del destinatario. `LinkedHashMap` proporciona un orden estable. |
+
+En cuanto a la observación sobre los arneses, `Arnes71.java:78-79` y `Arnes72.java:63-64` ya terminan con código 1 ante un fallo registrado. `Arnes61.java:47` sigue terminando con código 0, por lo que su salida textual continúa siendo necesaria.
+
+## Evaluación del rango completo
+
+| Comportamiento | Dictamen |
+|---|---|
+| Espera progresiva de 2, 4, 8, 16 y 30 segundos | Favorable en ambos clientes. |
+| Reinicio tras 30 segundos de conexión estable | Favorable, incluida la frontera de 29 segundos. |
+| Varios rechazos y cierre 1008 en una conexión | Favorable. |
+| Rechazo de una conexión posterior | Favorable. |
+| Caída ordinaria de red | Mantiene la espera sin activar directamente la consulta de familias. |
+| Cierre local concurrente con la reconexión de escritorio | Favorable por la sincronización de `reconnect()` y `disconnect()`. |
+| Respuestas de familias cruzadas y selección manual | Favorable para las respuestas pendientes. Queda R435. |
+| Recuperación inmediata de la misma familia | Favorable en los escenarios aportados. |
+| Expulsión con diálogo abierto | Favorable para la desconexión y los reintentos automáticos. Queda R433. |
+| Recuperación de borradores ordinarios | Favorable para los casos ensayados. |
+| Identidad pendiente con fallo de red | Queda R432. |
+| Paginación tras el cierre | Queda R434. |
+| Aislamiento entre familias y cuentas | No he encontrado un envío automático de borradores a otra familia ni una vulneración demostrada de la autorización del servidor en el rango. |
+
+No he encontrado otra apertura duplicada introducida por las correcciones en los recorridos examinados. La separación entre el socket de avisos y los sockets de pantalla de Android ya existía.
+
+La espera progresiva limita la frecuencia de los intentos cuando no puede confirmarse la pertenencia. Por sí sola no garantiza su terminación. La distinción resulta relevante en R432, donde una consulta correcta de familias tampoco soluciona la causa del rechazo.
 
 ## Qué demuestran las pruebas nuevas
 
-| Comportamiento | Evaluación |
-|---|---|
-| Espera progresiva de 2, 4, 8, 16 y 30 segundos | Cubierto en ambos clientes. |
-| Reinicio tras 30 segundos y conservación a los 29 | Cubierto. |
-| Varios `ERROR` y cierre 1008 en una conexión | Cubierto. |
-| Nuevo aviso en la conexión siguiente | Cubierto. |
-| Rechazo posterior al cierre local | Cubierto en los recorridos ensayados. |
-| Respuestas HTTP invertidas en Android | Cubierto. |
-| Segunda consulta fallida y primera respuesta válida | Cubierto. |
-| Selección manual sin otra consulta intermedia | No demostrado. |
-| Bloqueo de chats tras confirmar ausencia de familia | Cubierto. |
-| Recuperación de A sin recomposición intermedia | No demostrado. |
-| Destrucción del ViewModel con conexiones activas | Cubierto. |
-| Expulsión con diálogo y socket ya conectado | Cubierto en `Arnes71.java`. |
-| Expulsión con apertura de socket pendiente | No demostrado. |
-| Reintentos HTTP privados durante el diálogo | No demostrado. |
-| Recuperación del texto ordinario familiar y privado | Cubierto en los casos aportados. |
-| Edición de un mensaje durante la expulsión | No demostrado. |
-| Recuperación de varios borradores privados distintos | No demostrado por el arnés aportado. |
+- **`FamilyChangeScreenTest.kt:422-447`** entrega las dos respuestas en el mismo turno del hilo principal y comprueba los estados intermedios. Verifica la recuperación del texto y el cierre de la pantalla en ambos chats. Es una prueba adecuada para R426.
+- **`FamilyInViewTest.kt:305-326`** precarga las familias, retiene una consulta, selecciona B y entrega después una respuesta antigua con A o vacía. Corrige la insuficiencia detectada en R427.
+- **`FamilyChangeScreenTest.kt:459-497`** cubre una edición modificada, una edición simultánea con un mensaje nuevo y una modificación irrelevante de espacios. La prueba con otra familia modifica directamente `activeFamily`, por lo que su alcance es principalmente la interfaz.
+- **`FamilyChangeScreenTest.kt:501-516`** mantiene abierto el aviso durante 15 segundos y comprueba que el motivo permanece pendiente hasta cerrarlo.
+- **`FamilyInViewTest.kt:328-343`** comprueba que una conversación pendiente no se abre después del cierre.
+- **`Arnes72.java:43-52`** retiene `/users/me`, confirma la expulsión y comprueba que la respuesta tardía y `onShown()` no reabren la conexión.
+- **`Arnes72.java:53-62`** establece una referencia positiva de reintentos dentro de la familia y comprueba su interrupción durante 21 segundos después de salir. Es evidencia adecuada para R429.
+- **`Arnes71.java:44-53,85-86`** comprueba la identificación y el orden de varios borradores privados. La preparación utiliza reflexión sobre `changeConversation()` y el encabezado, por lo que no reproduce íntegramente la navegación real entre conversaciones.
 
-Observaciones sobre la evidencia:
-
-- `ChatRejectedTest.java:101-112` ensaya la carrera de reconexión utilizando el monitor del socket. Los resultados de las mutaciones correspondientes aportan evidencia favorable. La prueba depende de tiempos fijos.
-- `FamilyInViewTest.kt:242-265` comprueba el estado final del ViewModel, pero no mantiene una pantalla de chat Compose abierta durante las respuestas consecutivas.
-- `FamilyChangeScreenTest.kt:375-416` comprueba el contenido recuperado y el portapapeles. La prueba privada utiliza una conversación y una lista final vacía.
-- `Arnes71.java:35-45` establece previamente el identificador de usuario y espera a que se complete la conexión. Por ello no reproduce R425.
-- `Arnes71.java:75` prepara el borrador privado mediante reflexión. No recorre el cambio real entre varias conversaciones con borradores.
-- Ambos arneses imprimen `MAL` y terminan mediante `System.exit(0)`. Para evaluar sus resultados hay que comprobar la salida textual. El código de salida por sí solo resulta insuficiente.
+Las pruebas de espera, rechazo y cierre aportan evidencia favorable. Los arneses dependen de esperas temporales fijas y del comportamiento que implementa el servidor simulado. No validan todos los motivos reales de rechazo de una suscripción.
 
 ## Validación ejecutada
 
-- Lectura del rango completo, las correcciones desde `456298ca`, los informes de la ronda anterior y las dependencias relevantes.
-- Verificación de que `diff-tarea.patch` y `diff-correccion.patch` coinciden con los diffs de Git para las rutas declaradas, normalizando finales de línea.
-- Comparación de las **32 fuentes Java y Kotlin** adjuntas con el commit revisado. Todas coinciden tras normalizar finales de línea.
-- Verificación independiente de la huella SHA-256 de `evidencia.json` y del archivo registrado en `ef2ca270`. Ambas coinciden con la solicitada.
-- Comprobación de que el commit posterior de coordinación solo modifica el registro, el relevo y la evidencia.
-- `git diff --check` sobre el rango solicitado, con salida 0.
-- Consulta de las tres colas de revisión con Node 24.24.0.
-- Recuento independiente de las entradas de `tests.txt`.
+- Lectura del rango completo y de la corrección desde `7c797fc0`, los informes de la ronda 2, el relevo, el registro y las dependencias relevantes.
+- Verificación de la base y del commit revisado. El commit posterior `2fabb756` modifica únicamente el registro, el relevo y la evidencia.
+- Comparación de `diff-tarea.patch` y `diff-correccion.patch` con los diffs de Git correspondientes a las rutas declaradas. Ambos coinciden tras normalizar los finales de línea.
+- Comparación de las **32 fuentes Java y Kotlin** adjuntas con el commit revisado. Todas coinciden.
+- Verificación independiente de la huella SHA-256 de `evidencia.json` y del archivo de evidencia registrado. Ambas coinciden con la solicitada.
+- `git diff --check` sobre el rango completo, con salida 0.
+- Consulta de las tres colas de revisión con Node 24.24.0. Codex y Google Antigravity constan pendientes en la ronda 3.
+- Recuento independiente de los resultados aportados.
 
-| Plataforma | Clases registradas | Pruebas | Omitidas | Fallos | Errores |
-|---|---:|---:|---:|---:|---:|
-| Android | 58 | 848 | 0 | 0 | 0 |
-| Escritorio | 51 | 361 | 1 | 0 | 0 |
+| Evidencia aportada | Resultado cotejado |
+|---|---:|
+| Android | 855 pruebas, 0 omitidas, 0 fallos y errores |
+| Escritorio | 361 pruebas, 1 omitida, 0 fallos y errores |
+| Mutaciones Android | 49 de 49 identificadas como detectadas |
+| Mutaciones escritorio | 50 de 50 identificadas como detectadas |
+| Comprobaciones de expulsión y recuperación | 50 favorables |
+| Recorridos generales | 650 favorables según el resumen aportado |
+| Semgrep | 0 hallazgos según `scan.txt` |
+| TruffleHog | 3 coincidencias no verificadas en ejemplos de prueba, sin bloqueantes según `scan.txt` |
 
-- Cotejo de los nombres de las mutaciones con `resultados.txt`. Las 39 de Android y las 36 de escritorio tienen una entrada de detección cada una. Cuatro resultados corresponden a repeticiones posteriores a la ampliación de las pruebas.
-- Recuento de los recorridos de expulsión y recuperación. Hay **33 comprobaciones `BIEN`** entre ambos arneses.
-- Los recorridos generales registran inicialmente 648 de 650 comprobaciones correctas. `cuenta7` y `cuenta10` fallaron en esa ejecución y figuran correctos en tres repeticiones individuales cada uno. La evidencia no acredita una ejecución conjunta posterior de 650 de 650.
-- Lectura de `scan.txt`. Semgrep registra cero hallazgos. TruffleHog registra tres coincidencias no verificadas en ejemplos ajenos al cambio. Ningún bloqueante registrado.
-- Revisión manual de los controles aplicables de OWASP A01, A06, A07 y A10. No he identificado un envío automático de borradores a otra familia ni una lectura cruzada de mensajes entre cuentas introducida por el rango.
+He cotejado los 99 nombres de las mutaciones de los scripts definitivos con sus resultados de detección. Las cinco que escaparon inicialmente aparecen documentadas junto con las repeticiones y simplificaciones posteriores.
+
+La revisión de seguridad se ha centrado en identidad, aislamiento familiar, tratamiento de respuestas tardías y condiciones de error, aplicando `owasp-security`. No se ha modificado el servidor.
 
 ## Validación no ejecutada
 
-- Gradle, Maven, compilaciones, mutaciones, arneses JavaFX y escáneres de seguridad. Se ha examinado la evidencia aportada sin repetir estas ejecuciones.
-- Reproducción dinámica de R425 a R431.
-- `--authorship`, porque su implementación crea un directorio temporal para comprobar los merges y el encargo exige solo lectura.
-- `owasp-compliance-checker`, no disponible en este entorno. No se declara cumplimiento automático.
-- Expulsión contra servidor real, teléfono real, Android 15 o posterior, TalkBack, versión de publicación e instalador.
+- Gradle, Maven, compilaciones, arneses, mutaciones y escaneos propios, conforme a la restricción de solo lectura.
+- El validador `--authorship` se intentó ejecutar, pero no pudo completar la comprobación por `EPERM` al crear el directorio temporal `C:\tmp\recetas-merge-tree-XXXXXX`. No consta como superado en esta revisión.
+- `owasp-compliance-checker` no está disponible en las ubicaciones consultadas. No se declara conformidad automática.
+- Reproducción dinámica de R432 a R435.
+- Expulsión contra el servidor real, teléfono físico, Android 15 o posterior, TalkBack, versión de publicación e instalador.
+- No se han modificado archivos, realizado commits ni lanzado subagentes.
 
-No he modificado archivos, creado commits ni lanzado subagentes.
+## Cierre de la ronda
 
-Las reservas R410 a R412, R414 a R416, H322, H323 y H325 quedan fuera de este dictamen, conforme al alcance solicitado para el sprint 6.1.
+**Impedimentos para aprobar:** R432 y R433.
 
-**Revisiones pendientes.** Google Antigravity, ronda 2, ámbito de diseño y riesgo según el registro consultado. Codex deberá revisar las correcciones y la evidencia actualizada en la ronda 3.
+**Reservas aplazables:** R434 y R435. Las reservas del sprint anterior asignadas al 6.2 quedan fuera del dictamen.
 
-**Conclusión.** Mantener la tarea sin aprobar hasta resolver R425–R429. La corrección del algoritmo de espera y de R420, R422, R423 y R424 es favorable. Los recorridos pendientes afectan directamente al cierre efectivo de los chats y a la conservación de lo escrito.
+**Revisión pendiente:** Google Antigravity figura pendiente en el registro consultado, en su ámbito de diseño y riesgo.
+
+Esta es la tercera y última ronda de Codex. Conforme a `AGENTS.md §4`, corresponde registrar el resultado y tramitar la intervención prevista para una revisión agotada sin aprobación. No procede abrir una cuarta ronda ordinaria.
+
+> **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
