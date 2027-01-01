@@ -103,6 +103,9 @@ public class PrivateChatView extends VBox {
     /** Cambia con cada letra: solo se quita lo enviado si nadie ha escrito desde entonces. */
     private Object draft = new Object();
 
+    /** Por mensaje, lo cambiado que no consta como guardado. */
+    private final Map<String, Draft> unsavedEdits = new LinkedHashMap<>();
+
     private record Draft(String text, Object id, String who) {}
 
     /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
@@ -111,7 +114,11 @@ public class PrivateChatView extends VBox {
     public PrivateChatView(AppContext context, Consumer<String> onStatus) {
         this.context = context;
         this.scope = context.getSession().scope();
-        this.onStatus = onStatus;
+        this.onStatus = text -> { // lo que acaba tras salir o cambiar de familia ya no se cuenta
+            if (!closed) {
+                onStatus.accept(text);
+            }
+        };
         this.myUserId = context.getSession().getUserId();
         build();
         showEmpty(CHOOSE);
@@ -261,6 +268,7 @@ public class PrivateChatView extends VBox {
         closed = true;
         showEmpty(CHOOSE);
         drafts.clear();
+        unsavedEdits.clear();
     }
 
     /** Ya no se está en la familia. Lo escrito sigue ahí, pero ni se carga ni se reintenta nada. */
@@ -274,8 +282,12 @@ public class PrivateChatView extends VBox {
         if (conversationId != null) {
             all.put(conversationId, new Draft(input.getText(), draft, headerLabel.getText()));
         }
-        return all.values().stream().filter(saved -> saved.text() != null && !saved.text().isBlank())
-                .map(saved -> "Privado · " + saved.who() + "\n" + saved.text().strip()).toList();
+        List<String> texts = new ArrayList<>();
+        all.values().stream().filter(saved -> saved.text() != null && !saved.text().isBlank())
+                .forEach(saved -> texts.add("Privado · " + saved.who() + "\n" + saved.text().strip()));
+        unsavedEdits.values().forEach(saved ->
+                texts.add("Privado · " + saved.who() + " · mensaje que cambiabas\n" + saved.text()));
+        return texts;
     }
 
     private void changeConversation(String next) {
@@ -361,7 +373,7 @@ public class PrivateChatView extends VBox {
     }
 
     private void loadOlder() {
-        Object asked = !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoading();
+        Object asked = expelled || !hasMoreOlder || nextBefore == null || conversationId == null ? null : log.startLoading();
         if (asked == null) {
             return;
         }
@@ -516,7 +528,8 @@ public class PrivateChatView extends VBox {
         dialog.setTitle("Editar mensaje");
         dialog.setHeaderText("Actualiza el texto del mensaje.");
 
-        TextArea editor = new TextArea(message.body());
+        Draft unsaved = unsavedEdits.get(message.id());
+        TextArea editor = new TextArea(unsaved == null ? message.body() : unsaved.text());
         editor.setWrapText(true);
         editor.setPrefRowCount(4);
         editor.setMaxWidth(420);
@@ -536,7 +549,14 @@ public class PrivateChatView extends VBox {
         editor.textProperty().addListener((obs, old, value) -> updateSaveState.run());
         updateSaveState.run();
 
-        dialog.setResultConverter(type -> type == saveType ? editor.getText() : null);
+        dialog.setResultConverter(type -> { // antes de que se cierre: al cerrarse, la pantalla puede cambiar
+            if (type != saveType) {
+                unsavedEdits.remove(message.id());
+                return null;
+            }
+            unsavedEdits.put(message.id(), new Draft(editor.getText().trim(), message.id(), headerLabel.getText()));
+            return editor.getText();
+        });
         dialog.showAndWait()
                 .map(String::trim)
                 .filter(text -> !text.isEmpty())
@@ -544,8 +564,8 @@ public class PrivateChatView extends VBox {
     }
 
     private void editMessage(PrivateChatDtos.PrivateMessage message, String body) {
-        if (conversationId == null) {
-            return;
+        if (conversationId == null || expelled) {
+            return; // con el diálogo abierto ha dejado de estar en la familia: se le enseña para que lo copie
         }
         onStatus.accept("Guardando mensaje...");
         String targetConversation = conversationId;
@@ -554,6 +574,7 @@ public class PrivateChatView extends VBox {
                 PrivateChatDtos.PrivateMessage updated =
                         privateChatRepository().edit(scope, targetConversation, message.id(), body);
                 Platform.runLater(() -> {
+                    unsavedEdits.computeIfPresent(message.id(), (id, saved) -> saved.text().equals(body) ? null : saved);
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }
@@ -564,7 +585,7 @@ public class PrivateChatView extends VBox {
                     onStatus.accept("Mensaje editado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex)));
+                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex) + " Si lo vuelves a editar, sigue ahí lo que cambiaste."));
             }
         });
     }

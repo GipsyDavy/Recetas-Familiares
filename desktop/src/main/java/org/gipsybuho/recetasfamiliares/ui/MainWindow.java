@@ -441,9 +441,7 @@ public class MainWindow {
 
     /** Lo escrito sin enviar en los chats, cada texto con su sitio delante: juntos se confundirían. */
     private List<String> unsent() {
-        List<String> texts = new ArrayList<>();
-        String message = chatView.unsentText();
-        if (!message.isEmpty()) texts.add("Chat familiar\n" + message);
+        List<String> texts = new ArrayList<>(chatView.unsentTexts());
         texts.addAll(conversationsView.unsentTexts());
         return texts;
     }

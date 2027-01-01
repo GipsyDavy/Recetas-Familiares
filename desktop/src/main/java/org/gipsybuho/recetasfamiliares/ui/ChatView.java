@@ -52,8 +52,10 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -104,6 +106,9 @@ public class ChatView extends VBox {
     /** Llegados sin saber aún quién es la persona: contarlos ya contaría los suyos. */
     private final Set<String> undecided = new LinkedHashSet<>();
     private boolean askingWho = false;
+    /** Por mensaje, lo cambiado que no consta como guardado. */
+    private final Map<String, String> unsavedEdits = new LinkedHashMap<>();
+    private final PauseTransition connectRetry = new PauseTransition(Duration.seconds(10));
     private final PauseTransition whoRetry = new PauseTransition(Duration.seconds(10));
     private java.util.function.IntConsumer unreadListener;
     private final PauseTransition retry = new PauseTransition(Duration.seconds(10));
@@ -134,6 +139,7 @@ public class ChatView extends VBox {
     private void build() {
         retry.setOnFinished(e -> loadInitialHistory());
         whoRetry.setOnFinished(e -> askWho());
+        connectRetry.setOnFinished(e -> startRealtime());
         getStyleClass().add("chat-view");
         setPadding(new Insets(24, 28, 20, 28));
         setSpacing(0);
@@ -239,11 +245,15 @@ public class ChatView extends VBox {
             if (expelled) { // tarda en saberse quién es: entretanto puede haber salido
                 return;
             }
-            socket = context.getChatRepository().openRealtime(
-                    message -> Platform.runLater(() -> onRealtimeMessage(message)),
-                    isConnected -> Platform.runLater(() -> setConnected(isConnected)));
-            if (socket == null) {
-                statusLabel.setText("Sin familia en la sesión");
+            if (knowsMyself()) {
+                socket = context.getChatRepository().openRealtime(
+                        message -> Platform.runLater(() -> onRealtimeMessage(message)),
+                        isConnected -> Platform.runLater(() -> setConnected(isConnected)));
+                if (socket == null) {
+                    statusLabel.setText("Sin familia en la sesión");
+                }
+            } else if (context.getSession().isLoggedIn()) { // pediría los avisos de nadie, y el servidor cortaría una y otra vez
+                connectRetry.playFromStart();
             }
             loadInitialHistory();
         });
@@ -254,9 +264,14 @@ public class ChatView extends VBox {
         viewActive = false;
     }
 
-    /** Lo que se está escribiendo y aún no se ha enviado. */
-    public String unsentText() {
-        return input.getText() == null ? "" : input.getText().strip();
+    /** Lo que se está escribiendo y lo cambiado que no consta como guardado, cada texto con su sitio delante. */
+    public List<String> unsentTexts() {
+        List<String> texts = new ArrayList<>();
+        if (input.getText() != null && !input.getText().isBlank()) {
+            texts.add("Chat familiar\n" + input.getText().strip());
+        }
+        unsavedEdits.values().forEach(text -> texts.add("Chat familiar · mensaje que cambiabas\n" + text));
+        return texts;
     }
 
     /** Ya no se está en la familia: el servidor lo rechazaría todo una y otra vez. Lo escrito sigue ahí, y esta vista ya no pide nada más. */
@@ -278,8 +293,12 @@ public class ChatView extends VBox {
         viewActive = false;
         resetUnread();
         log.clear();
+        hasMoreOlder = false;
+        nextBefore = null;
+        updateLoadOlderBtn();
         renderMessages();
         input.clear();
+        unsavedEdits.clear();
         input.setDisable(true);
         setSending(sending);
         exportItem.setDisable(true);
@@ -455,7 +474,7 @@ public class ChatView extends VBox {
     }
 
     private void loadOlder() {
-        Object asked = !hasMoreOlder || nextBefore == null ? null : log.startLoading();
+        Object asked = expelled || !hasMoreOlder || nextBefore == null ? null : log.startLoading();
         if (asked == null) {
             return;
         }
@@ -628,7 +647,7 @@ public class ChatView extends VBox {
         dialog.setTitle("Editar mensaje");
         dialog.setHeaderText("Actualiza el texto del mensaje.");
 
-        TextArea editor = new TextArea(message.body());
+        TextArea editor = new TextArea(unsavedEdits.getOrDefault(message.id(), message.body()));
         editor.setWrapText(true);
         editor.setPrefRowCount(4);
         editor.setMaxWidth(420);
@@ -648,7 +667,14 @@ public class ChatView extends VBox {
         editor.textProperty().addListener((obs, old, value) -> updateSaveState.run());
         updateSaveState.run();
 
-        dialog.setResultConverter(type -> type == saveType ? editor.getText() : null);
+        dialog.setResultConverter(type -> { // antes de que se cierre: al cerrarse, la pantalla puede cambiar
+            if (type != saveType) {
+                unsavedEdits.remove(message.id());
+                return null;
+            }
+            unsavedEdits.put(message.id(), editor.getText().trim());
+            return editor.getText();
+        });
         dialog.showAndWait()
                 .map(String::trim)
                 .filter(text -> !text.isEmpty())
@@ -656,14 +682,15 @@ public class ChatView extends VBox {
     }
 
     private void editMessage(ChatDtos.ChatMessage message, String body) {
-        if (closed) {
-            return; // con el diálogo abierto ha cambiado la familia
+        if (expelled) {
+            return; // con el diálogo abierto ha dejado de estar en la familia: se le enseña para que lo copie
         }
         onStatus.accept("Guardando mensaje...");
         Thread.ofVirtual().start(() -> {
             try {
                 ChatDtos.ChatMessage updated = context.getChatRepository().edit(scope, message.id(), body);
                 Platform.runLater(() -> {
+                    unsavedEdits.remove(message.id(), body);
                     if (closed) {
                         return;
                     }
@@ -675,7 +702,7 @@ public class ChatView extends VBox {
                     onStatus.accept("Mensaje editado.");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex)));
+                Platform.runLater(() -> onStatus.accept("No se ha podido editar el mensaje. " + UserText.messageError(ex) + " Si lo vuelves a editar, sigue ahí lo que cambiaste."));
             }
         });
     }
