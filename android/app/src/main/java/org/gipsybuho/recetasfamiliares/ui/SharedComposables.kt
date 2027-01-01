@@ -296,7 +296,7 @@ internal fun LeaveFormOnBack(
             else -> { next = then; asking = true }
         }
     }
-    val kept by rememberUpdatedState { if (typed() == opened) "" else written() }
+    val kept by rememberUpdatedState(written)
     BackHandler { leaving {} }
     val unfinished = LocalUnfinished.current
     DisposableEffect(unfinished) {

@@ -182,14 +182,14 @@ internal fun ChatSheet(
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<ChatLine?>(null) }
+    var editing by remember { mutableStateOf<Editing?>(null) }
     var deleting by remember { mutableStateOf<ChatLine?>(null) }
     var viewing by remember { mutableStateOf<ChatPicture?>(null) }
     var draft by remember { mutableStateOf("") }
     // Vale también con un mensaje de camino: salir no lo anula
     LeaveFormOnBack(
         typed = { draft.trim() }, leave = "Salir del chat", detail = "Lo que no se haya enviado se perderá.",
-        stay = "Seguir escribiendo", written = { draft.trim() }, onLeave = onClose
+        stay = "Seguir escribiendo", written = { unsentTexts(draft.trim(), editing?.unsaved.orEmpty()) }, onLeave = onClose
     )
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val rows = remember(lines, myUserId) { chatRows(lines, myUserId, LocalDate.now(), ZoneId.systemDefault()) }
@@ -210,7 +210,8 @@ internal fun ChatSheet(
     // Lo que se estaba editando o borrando puede haber desaparecido desde otro dispositivo
     LaunchedEffect(lines) {
         fun stillThere(line: ChatLine) = lines.any { it.id == line.id && !it.deleted }
-        if (editing?.let(::stillThere) == false) editing = null
+        // Sin ninguno, es que se ha cerrado el chat: lo escrito se enseña aparte
+        if (lines.isNotEmpty() && editing?.let { stillThere(it.line) } == false) editing = null
         deleting?.let { asked ->
             if (!stillThere(asked)) deleting = null
             else if (lines.none { it.id == asked.id && it.body == asked.body }) {
@@ -292,7 +293,7 @@ internal fun ChatSheet(
                     items(rows, key = { it.line.id }) { row ->
                         Column(Modifier.animateItem().fillMaxWidth()) {
                             row.day?.let { DayTag(it, Modifier.align(Alignment.CenterHorizontally)) }
-                            MessageRow(row, onEdit = { editing = row.line.copy() }, onDelete = { deleting = row.line }, onPicture = { viewing = it })
+                            MessageRow(row, onEdit = { editing = Editing(row.line) }, onDelete = { deleting = row.line }, onPicture = { viewing = it })
                         }
                     }
                 }
@@ -303,10 +304,10 @@ internal fun ChatSheet(
     if (confirmClear) {
         ConfirmDialog("Borrar chat para ti", words.clear, "Borrar", onDismiss = { confirmClear = false }, onConfirm = calls.clear)
     }
-    editing?.let { line ->
-        // Una respuesta tardía solo cierra la edición que la pidió: por eso cada una lleva su copia de la línea
-        EditDialog(line, maxLength, onDismiss = { editing = null }) { text, onEnd ->
-            calls.edit(line.id, text) { saved -> if (onEnd(saved) && editing === line) editing = null }
+    editing?.let { edit ->
+        // Una respuesta tardía solo cierra la edición que la pidió
+        EditDialog(edit, maxLength, onDismiss = { editing = null }) { text, onEnd ->
+            calls.edit(edit.line.id, text) { saved -> if (onEnd(saved) && editing === edit) editing = null }
         }
     }
     deleting?.let { line ->
@@ -536,37 +537,46 @@ private fun ConfirmDialog(title: String, text: String, action: String, onDismiss
     )
 }
 
+/** Un mensaje que se está cambiando. Cada vez que se abre es otro. */
+private class Editing(val line: ChatLine) {
+    var draft by mutableStateOf(line.body.orEmpty())
+    var stored by mutableStateOf(line.body.orEmpty()) // lo último que se ha guardado
+    val unsaved get() = draft.trim().takeIf { it != stored.trim() }.orEmpty()
+}
+
+/** Para enseñarlo al cerrarse el chat solo: si están los dos, se dice cuál es cuál. */
+private fun unsentTexts(message: String, edited: String) =
+    if (message.isEmpty() || edited.isEmpty()) message + edited else "Mensaje nuevo\n$message\n\nMensaje que cambiabas\n$edited"
+
 @Composable
-private fun EditDialog(line: ChatLine, maxLength: Int, onDismiss: () -> Unit, onSave: (String, onEnd: (Boolean) -> Boolean) -> Unit) {
-    var draft by remember(line.id) { mutableStateOf(line.body.orEmpty()) }
-    var saving by remember(line.id) { mutableStateOf(false) }
-    var stored by remember(line.id) { mutableStateOf(line.body.orEmpty()) } // lo último que se ha guardado
+private fun EditDialog(edit: Editing, maxLength: Int, onDismiss: () -> Unit, onSave: (String, onEnd: (Boolean) -> Boolean) -> Unit) {
+    var saving by remember(edit) { mutableStateOf(false) }
     // Lo que se añade mientras se guarda no se pierde: se cierra solo si se ha guardado lo que hay escrito
     fun save(text: String) {
         if (saving) return
         saving = true
         onSave(text) { saved ->
             saving = false
-            if (saved) stored = text
-            saved && draft.trim() == text
+            if (saved) edit.stored = text
+            saved && edit.draft.trim() == text
         }
     }
-    val text = draft.trim()
+    val text = edit.draft.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar mensaje") },
         text = {
             OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it.take(maxLength) },
-                supportingText = { Text("${draft.length}/$maxLength") },
+                value = edit.draft,
+                onValueChange = { edit.draft = it.take(maxLength) },
+                supportingText = { Text("${edit.draft.length}/$maxLength") },
                 colors = paperFields(),
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 5
             )
         },
         confirmButton = {
-            TextButton(enabled = !saving && text.isNotEmpty() && text != stored, onClick = { save(text) }) { Text("Guardar") }
+            TextButton(enabled = !saving && text.isNotEmpty() && text != edit.stored, onClick = { save(text) }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )

@@ -186,12 +186,11 @@ fun RecetasApp(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
 
 /** Si [family] cambia sola, lo que se estuviera escribiendo se cierra con ella: se enseña para copiarlo. Nunca pasa a la otra. */
 @Composable
-private fun KeepWritten(family: Any) {
+private fun KeepWritten(family: Any, lost: String, onLost: (String) -> Unit) {
     val unfinished = LocalUnfinished.current
-    var lost by rememberSaveable { mutableStateOf("") }
     // Aquí, y no en un efecto: cuando corriese, la pantalla en la que se escribía ya no estaría
     val written = remember(family) { Snapshot.withoutReadObservation { unfinished.written() } }
-    LaunchedEffect(family) { if (written.isNotEmpty()) lost = written }
+    LaunchedEffect(family) { if (written.isNotEmpty()) onLost(written) }
     if (lost.isEmpty()) return
     val context = androidx.compose.ui.platform.LocalContext.current
     AlertDialog(
@@ -199,7 +198,7 @@ private fun KeepWritten(family: Any) {
         title = { Text("Tenías algo a medio escribir") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Text("Ya no estás en esa familia y no se ha enviado ni guardado. Cópialo si lo necesitas: al cerrar este aviso se pierde.")
+                Text("Se ha cerrado el chat en el que lo escribías. Si habías pulsado Enviar o Guardar, puede que haya llegado. Cópialo si lo necesitas: al cerrar este aviso se pierde.")
                 SelectionContainer { Text(lost) }
             }
         },
@@ -208,7 +207,7 @@ private fun KeepWritten(family: Any) {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, lost))
             }) { Text("Copiar") }
         },
-        dismissButton = { TextButton(onClick = { lost = "" }) { Text("Cerrar") } }
+        dismissButton = { TextButton(onClick = { onLost("") }) { Text("Cerrar") } }
     )
 }
 
@@ -462,9 +461,10 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     // Con la familia como clave: si cambia, el chat de la anterior no se queda abierto.
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
     val noFamily by viewModel.noFamily.collectAsState()
-    var chatOpen by remember(activeFamilyId, noFamily) { mutableStateOf(false) }
-    var conversationsOpen by remember(activeFamilyId, noFamily) { mutableStateOf(false) }
-    var initialConversation by remember(activeFamilyId, noFamily) { mutableStateOf<PrivateConversationDto?>(null) }
+    val chatsClosed by viewModel.chatsClosed.collectAsState()
+    var chatOpen by remember(activeFamilyId, chatsClosed) { mutableStateOf(false) }
+    var conversationsOpen by remember(activeFamilyId, chatsClosed) { mutableStateOf(false) }
+    var initialConversation by remember(activeFamilyId, chatsClosed) { mutableStateOf<PrivateConversationDto?>(null) }
     val privateChatUnread by viewModel.privateChatUnread.collectAsState()
     val recipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     val recipeCovers by viewModel.recipeCovers.collectAsState()
@@ -503,9 +503,11 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
 
     // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
     val familyNotice by viewModel.familyNotice.collectAsState()
-    LaunchedEffect(familyNotice, chatOpen || conversationsOpen) {
+    var lost by rememberSaveable { mutableStateOf("") }
+    val covered = chatOpen || conversationsOpen || lost.isNotEmpty()
+    LaunchedEffect(familyNotice, covered) {
         val notice = familyNotice ?: return@LaunchedEffect
-        if (chatOpen || conversationsOpen) return@LaunchedEffect
+        if (covered) return@LaunchedEffect
         snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
         viewModel.familyNoticeShown(notice)
     }
@@ -548,7 +550,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
 
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
-    KeepWritten(activeFamilyId to noFamily)
+    KeepWritten(activeFamilyId to chatsClosed, lost) { lost = it }
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
     fun closeSearch() { searchActive = false; searchQuery = "" }

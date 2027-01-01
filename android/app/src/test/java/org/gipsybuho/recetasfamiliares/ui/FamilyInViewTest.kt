@@ -300,6 +300,48 @@ class FamilyInViewTest {
         assertNull(viewModel.familyNotice.value)
     }
 
+    /** Aquí no hay otra consulta que la deje atrás: la deja elegir. */
+    @Test
+    fun `elegir una familia deja atras lo que se habia preguntado`() = test {
+        val both = listOf(FamilyDto(id = A, name = "Los García", role = "OWNER"), FamilyDto(id = B, name = "Los López", role = "OWNER"))
+        for (late in listOf(both.take(1), emptyList())) {
+            activeFamily.value = A
+            val stale = CompletableDeferred<List<FamilyDto>>()
+            coEvery { api.families() } returns both
+            viewModel.loadFamilyInfo()
+            runCurrent()
+            coEvery { api.families() } coAnswers { stale.await() }
+            viewModel.loadFamilyInfo()
+            runCurrent()
+            viewModel.switchActiveFamily(B)
+            runCurrent()
+
+            stale.complete(late)
+            runCurrent()
+
+            assertEquals(B, activeFamily.value)
+            assertEquals(false, viewModel.noFamily.value)
+            assertNull(viewModel.familyNotice.value)
+        }
+    }
+
+    @Test
+    fun `una conversacion que se estaba abriendo no se abre si se queda sin familia`() = test {
+        val answer = CompletableDeferred<PrivateConversationDto>()
+        coEvery { api.createOrGetConversation(A, any()) } coAnswers { answer.await() }
+        var shown = false
+        viewModel.createOrGetConversation(A, ANA.userId) { shown = true }
+        runCurrent()
+        coEvery { api.families() } returns emptyList()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+
+        answer.complete(PrivateConversationDto("c-1", ANA.userId, "Ana", null, null, null))
+        runCurrent()
+
+        assertEquals(false, shown)
+    }
+
     /** La expulsaron con la aplicación cerrada: aún no se sabía ni el nombre de la familia. */
     @Test
     fun `quien se quedo sin familia con la aplicacion cerrada se entera al abrirla`() = test {

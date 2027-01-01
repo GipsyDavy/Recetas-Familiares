@@ -545,7 +545,14 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     /** Se ha quedado sin familia: los chats se cierran y no se abren, que el servidor los rechazaría sin fin. */
     val noFamily: StateFlow<Boolean> = _noFamily.asStateFlow()
 
+    private val _chatsClosed = MutableStateFlow(0)
+
+    /** Cuántas veces se han cerrado los chats sin pedirlo. Si se vuelve enseguida a la misma familia, es lo único que cambia. */
+    val chatsClosed: StateFlow<Int> = _chatsClosed.asStateFlow()
+
     private fun leaveFamily() {
+        _chatsClosed.value++
+        chatVisit++ // la conversación que se estuviera abriendo ya no se abre
         closeChat()
         closePrivateChat()
         stopChatBadge()
@@ -577,6 +584,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                 _userMessage.emit("No se pudo cambiar de familia")
                 return@launch
             }
+            familiesShown = ++familiesAsked // lo que se preguntó antes de elegirla ya no cuenta
             enterFamily(target)
             _userMessage.emit("Familia activa: ${target.name}")
         }
