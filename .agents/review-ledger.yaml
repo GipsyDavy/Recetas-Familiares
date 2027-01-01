@@ -1869,8 +1869,8 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "1a029d18c6432788a47cd978f9d4ad8ae4b7751f"
-    validated_commit: "7c797fc0fb0ad089745c1199f9030bab33286b6c"
-    evidence_sha256: "207a0e22ac9dfc0a977c3d4fafe32c4d6d3ab6b86d0c2d4cf7125086f00817a3"
+    validated_commit: "abe9fb149a5033894f17fd92ba6cd7d94cd0b1bc"
+    evidence_sha256: "ce44f9325f9017c4fedc14363225fb7db7ae414d1fbc3659671981cc9cbcbfe4"
     blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
@@ -1900,15 +1900,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: espera entre intentos, aviso de corte o rechazo, hilos, conexiones de otra familia o de otra sesión, y quedarse sin familia y volver"
-        status: "REVISADA"
-        round: 2
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "7c797fc0fb0ad089745c1199f9030bab33286b6c"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué ve la persona a la que se expulsa, avisos, lo que tenga a medias, coherencia entre Android y escritorio, y documentos"
-        status: "REVISADA"
-        round: 2
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "7c797fc0fb0ad089745c1199f9030bab33286b6c"
+        status: "PENDIENTE"
+        round: 3
         requested_by: "Claude Code"
