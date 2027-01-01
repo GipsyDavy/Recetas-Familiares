@@ -7652,7 +7652,8 @@ DESPUES del `204`, en un comando aparte.
 - Al recibir el corte o el rechazo se vuelve a leer la lista de familias, una vez por conexión. Si queda otra, se pasa a ella y se dice. Si no, se cierran los chats, no se abre ninguno hasta volver a tener familia y se dice «Ya no estás en ninguna familia».
 - Lo que se estuviera escribiendo en un chat, también un mensaje que se estuviera cambiando, se enseña para copiarlo: no se guarda ni pasa a la otra familia. El motivo del cierre se dice al cerrar ese aviso, y no asoma antes. Los formularios siguen abiertos con lo escrito, como antes.
 - «Actualizar» mira si ya se está en alguna familia. Al volver, a la misma o a otra, los chats se abren otra vez sin reiniciar. Una respuesta anterior que llega tarde no deshace nada, tampoco si entretanto se ha elegido otra familia. Si se sale y se vuelve a la misma en un momento, el chat se cierra igual: su conexión ya no valía. Mientras espera el aviso de que se ha vuelto a una, elegir otra no deja mezclada la ficha de las dos.
-- Validado: 856 pruebas, 0 fallos; los 53 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
+- Lo recuperado es de quien lo escribió: si Android cierra la aplicación con ello a la vista y después entra otra persona, no lo ve.
+- Validado: 858 pruebas, 0 fallos; los 55 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
 
 ## 2027-01-01 - El chat deja de reconectar en bucle, en el escritorio (6.1)
 
@@ -7662,4 +7663,6 @@ DESPUES del `204`, en un comando aparte.
 - Lo cambiado en un mensaje se recuerda hasta que el servidor lo confirma. Si la expulsan con «Editar mensaje» abierto o con el cambio en camino, se enseña con lo demás; si falla por otra causa, al volver a editarlo sigue ahí.
 - Si al arrancar no se sabe quién es la persona, no se conecta hasta averiguarlo, y se repite cada 10 segundos, con una sola consulta para todo lo que lo necesita: antes se pedían los avisos de nadie y el servidor lo rechazaba sin fin. Con el chat cerrado no se piden mensajes anteriores.
 - «Sincronizar» encuentra la familia si no se estaba en ninguna o si falla porque ya no se está en ella. Al volver, a la misma o a otra, se entra sin reiniciar y con el papel que se tenga entonces.
-- Validado: 361 pruebas, 0 fallos, 1 omitida; recorridos con ventana real y servidor simulado; los 74 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
+- De cada mensaje se guarda un cambio cada vez: mientras hay uno en camino se dice y no se vuelve a abrir. Lo que no se guardó se olvida si el mensaje cambia después, se borra o se vacía el chat.
+- Cambiar de familia a mano, cerrar sesión, cambiar de servidor o cerrar la ventana pregunta si hay una nota, un mensaje o un cambio sin guardar. Antes se perdía sin avisar.
+- Validado: 368 pruebas, 0 fallos, 1 omitida; recorridos con ventana real y servidor simulado; los 99 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
