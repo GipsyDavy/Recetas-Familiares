@@ -7665,4 +7665,4 @@ DESPUES del `204`, en un comando aparte.
 - «Sincronizar» encuentra la familia si no se estaba en ninguna o si falla porque ya no se está en ella. Al volver, a la misma o a otra, se entra sin reiniciar y con el papel que se tenga entonces.
 - De cada mensaje se guarda un cambio cada vez: mientras hay uno en camino se dice y no se vuelve a abrir. Lo que no se guardó se olvida si el mensaje cambia después, se borra o se vacía el chat.
 - Cambiar de familia a mano, cerrar sesión, cambiar de servidor o cerrar la ventana pregunta si hay una nota, un mensaje o un cambio sin guardar. Antes se perdía sin avisar.
-- Validado: 369 pruebas, 0 fallos, 1 omitida; recorridos con ventana real y servidor simulado; los 102 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
+- Validado: 369 pruebas, 0 fallos, 1 omitida; recorridos con ventana real y servidor simulado; los 108 errores a propósito detectados; escaneo sin hallazgos bloqueantes. Sin probar con una expulsión en el servidor real.
