@@ -193,6 +193,27 @@ class MenuShoppingListTest {
         assertEquals(false, viewModel.makingShoppingList.value)
     }
 
+    @Test
+    fun `si queda algo por subir no se hace, pero la que ya hay se ofrece`() = test {
+        coEvery { container.syncRepository.hasPending("fam-a") } returns true
+        make()
+        runCurrent()
+        assertEquals(listOf(MENU_LIST_PENDING), messages)
+        coVerify(exactly = 0) { api.generateShoppingList(any(), any()) }
+
+        saved = listOf(list("hecha", "2026-12-21", "2026-12-27"))
+        make()
+        runCurrent()
+        assertEquals(listOf("hecha"), existing)
+
+        make(another = true)
+        runCurrent()
+        assertEquals(listOf(MENU_LIST_PENDING, MENU_LIST_PENDING), messages)
+        coVerify(exactly = 0) { api.generateShoppingList(any(), any()) }
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(false, viewModel.makingShoppingList.value)
+    }
+
     /** Alguien la ha vaciado, y se sabe al descargar: el servidor haría una lista sin nada. */
     @Test
     fun `si la semana se ha quedado sin recetas no se hace`() = test {

@@ -1162,9 +1162,9 @@ class SyncRepository(
 
     suspend fun pushThenPull(family: String? = null) = syncing(family) { familyId, session -> pushThenPullLocked(familyId, session) }
 
-    /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
-    suspend fun hasPending(): Boolean {
-        val familyId = sessionStore.familyId ?: return false
+    /** Si la familia activa, o [family], tiene algo guardado aquí que aún no está en el servidor. */
+    suspend fun hasPending(family: String? = null): Boolean {
+        val familyId = family ?: sessionStore.familyId ?: return false
         return database.pendingSyncDao().observePending(familyId).first().isNotEmpty()
     }
 
@@ -1172,6 +1172,7 @@ class SyncRepository(
      * Para «Actualizar»: tras un corte por el tope de páginas sigue desde el avance guardado. Devuelve
      * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker. Quien vaya a decidir algo con
      * lo descargado dice de qué [family]: mientras espera turno, o entre dos rondas, se puede cambiar de familia.
+     * True no dice que todo haya subido: tras un conflicto puede quedar algo para la próxima vez ([hasPending]).
      */
     suspend fun syncUntilComplete(family: String? = null): Boolean {
         repeat(MAX_SYNC_ROUNDS) {

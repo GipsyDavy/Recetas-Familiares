@@ -7626,7 +7626,7 @@ DESPUES del `204`, en un comando aparte.
 - Antes sube lo pendiente y después descarga la lista. Si la semana ya tiene una, se elige entre abrirla y crear otra. Sin conexión lo dice y no hace nada.
 - Planificar recuerda si se estaba en «Menú» o en «Compra» al volver de otro apartado.
 - Si la lista se termina mientras se está en otra lista, buscando, en un chat o en otro apartado, no se saca a nadie de allí: se avisa de que está en «Compra». Tampoco si se está eligiendo un plato, si hay un formulario abierto, si se mira otra semana o si se ha salido del menú y se ha vuelto.
-- Si queda algo por descargar no se hace la lista: la de esa semana podría existir ya y se repetiría. La petición va con la sesión de quien la pide, y lo que se descarga es de la familia en la que se pidió, aunque se cambie entretanto. Si al descargar resulta que la semana ya no tiene recetas, lo dice y no hace una lista vacía.
+- Si queda algo por descargar no se hace la lista: la de esa semana podría existir ya y se repetiría. Tampoco si queda algo por subir, por ejemplo porque otra persona cambió lo mismo a la vez: el servidor la haría sin ese cambio (R409). La petición va con la sesión de quien la pide, y lo que se descarga es de la familia en la que se pidió, aunque se cambie entretanto. Si al descargar resulta que la semana ya no tiene recetas, lo dice y no hace una lista vacía.
 - Planificar una comida desde la pizarra de hoy abre siempre el menú, aunque lo último que se viera fuese la compra.
 - Recorrido en el emulador (Android 13) contra el servidor local el 24-12, antes de los últimos arreglos. Las cifras de la validación, en `HANDOFF.md`.
 

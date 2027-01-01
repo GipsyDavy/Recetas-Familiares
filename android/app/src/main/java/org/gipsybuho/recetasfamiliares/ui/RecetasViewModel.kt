@@ -125,6 +125,7 @@ internal const val MENU_LIST_EXISTS = "Esa semana ya tiene lista de la compra. L
 internal const val MENU_LIST_ON_ITS_WAY = "La lista ya está hecha. La verás en la compra cuando vuelva la conexión."
 internal const val MENU_LIST_DOWNLOADING = "La lista ya está hecha. La verás en la compra cuando termine de descargarse."
 internal const val MENU_LIST_INCOMPLETE = "Aún quedan cambios por descargar. Espera unos minutos y vuelve a pedir la lista."
+internal const val MENU_LIST_PENDING = "Aún quedan cambios por subir. Espera un momento y vuelve a pedir la lista."
 internal const val MENU_LIST_EMPTY_WEEK = "Esa semana ya no tiene recetas. Añade alguna al menú y vuelve a probar."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
@@ -1004,6 +1005,8 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                     if (!container.menuItemRepository.hasRecipes(family, monday)) throw NoMenuList(MENU_LIST_EMPTY_WEEK)
                     val found = if (another) null else container.shoppingListRepository.listOfWeek(family, monday)
                     if (found == null) {
+                        // El servidor la hace con lo que tiene: le faltaría lo que aquí siga sin subir
+                        if (container.syncRepository.hasPending(family)) throw NoMenuList(MENU_LIST_PENDING)
                         created = container.shoppingListRepository.generateFromMenu(family, monday, menuShoppingListName(monday))
                         check(container.syncRepository.syncUntilComplete(family)) { "La lista hecha aún no ha llegado" }
                     }
