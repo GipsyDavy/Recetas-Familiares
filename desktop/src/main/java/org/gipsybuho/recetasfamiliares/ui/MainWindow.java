@@ -72,6 +72,8 @@ public class MainWindow {
     private final BorderPane pages = new BorderPane();
     private final SectionTabs tabs = new SectionTabs(this::navigateTo);
     private SideMenu sideMenu;
+    /** Sin familia los chats están cerrados: al volver a entrar en ella hay que rehacer la ventana. */
+    private boolean withoutFamily;
     private Unseen unseen = new Unseen();
     /** A qué pantalla se vuelve al pulsar cada apartado: la última que se vio. */
     private final Map<Section, String> lastViews = new EnumMap<>(Section.class);
@@ -227,11 +229,14 @@ public class MainWindow {
         // hilo de JavaFX antes de tocar la sidebar, igual que los listeners anteriores.
         context.getChatRepository().setActivityListener(
                 sections -> runIfStill(scope, () -> updateActivityBadges(sections)));
+        // Si el servidor corta el chat puede que la persona ya no esté en la familia: al releer la lista se pasa a la que le quede.
+        context.getChatRepository().setRejectedListener(() -> runIfStill(scope, this::loadFamily));
         profileView = new ProfileView(context, stage, status, () -> showLoginFrom(mine));
         settingsList = null;
         activeSettingsTab = SETTINGS_TAB_PROFILE;
         familyMembersView = new FamilyMembersView(context, this::loadFamily, this::openConversationWith);
 
+        withoutFamily = false;
         unseen = new Unseen();
         lastViews.clear();
         sideMenu = buildSideMenu();
@@ -394,10 +399,19 @@ public class MainWindow {
             return;
         }
         FamilyDtos.FamilyResponse active = activeOf(families, scope);
-        if (active == null || active.id().equals(scope.familyId())) {
+        boolean same = active != null && active.id().equals(scope.familyId());
+        if (active == null || (same && !withoutFamily)) {
             asking.showFamilies(families, active, this::switchActiveFamily);
+            if (active == null) {
+                withoutFamily = true;
+                closeChats(); // el servidor los rechazaría una y otra vez
+            }
         } else if (!afterDialog(() -> showFamilies(asking, scope, families, asked))) {
-            switchActiveFamily(active); // ya no está en la que tenía abierta
+            if (same) {
+                showMain(); // ha vuelto a entrar
+            } else {
+                switchActiveFamily(active); // ya no está en la que tenía abierta
+            }
         }
     }
 
@@ -430,13 +444,17 @@ public class MainWindow {
         setStatus("Familia activa: " + selected.name());
     }
 
-    private void closeViews() {
+    private void closeChats() {
         if (chatView != null) {
             chatView.shutdown();
         }
         if (conversationsView != null) {
             conversationsView.shutdown();
         }
+    }
+
+    private void closeViews() {
+        closeChats();
         if (profileView != null) {
             profileView.shutdown();
         }
