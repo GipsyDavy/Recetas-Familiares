@@ -77,8 +77,19 @@ class PendingEditsTest {
     void emptyingAChatForgetsOnlyItsOwn() {
         edits.keep("c-1", "m-1", "Sal gorda", "Ana");
         edits.keep("c-2", "m-2", "Pan duro", "Luis");
-        edits.forgetChat("c-1");
+        edits.emptying("c-1").run();
 
         assertEquals(List.of("Luis\nPan duro"), edits.texts());
+    }
+
+    @Test
+    void whatIsWrittenWhileAChatIsBeingEmptiedStays() {
+        edits.keep("c-1", "m-1", "Sal gorda", "Ana");
+        Runnable emptied = edits.emptying("c-1");
+        edits.keep("c-1", "m-2", "Pan integral", "Ana");
+        assertEquals(List.of("Ana\nSal gorda", "Ana\nPan integral"), edits.texts(), "aún no se ha vaciado");
+        emptied.run();
+
+        assertEquals(List.of("Ana\nPan integral"), edits.texts());
     }
 }

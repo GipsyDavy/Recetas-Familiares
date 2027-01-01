@@ -39,9 +39,14 @@ public final class PendingEdits {
         edits.remove(messageId);
     }
 
-    /** Se ha vaciado el chat: sus mensajes ya no se pueden cambiar. */
-    public void forgetChat(String chatId) {
-        edits.values().removeIf(edit -> edit.chatId().equals(chatId));
+    /**
+     * Se pide vaciar el chat: lo que devuelve hay que llamarlo si sale bien. Solo olvida lo que había al pedirlo:
+     * la respuesta puede tardar, y lo escrito entretanto es de mensajes que siguen ahí.
+     */
+    public Runnable emptying(String chatId) {
+        Set<String> before = new HashSet<>(edits.keySet());
+        before.removeIf(messageId -> !edits.get(messageId).chatId().equals(chatId));
+        return () -> edits.keySet().removeAll(before);
     }
 
     public boolean isSaving(String messageId) {

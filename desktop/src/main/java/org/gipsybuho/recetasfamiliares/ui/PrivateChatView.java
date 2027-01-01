@@ -717,11 +717,12 @@ public class PrivateChatView extends VBox {
         }
         String targetConversation = conversationId;
         onStatus.accept("Borrando conversación...");
+        Runnable emptied = pendingEdits.emptying(targetConversation);
         Thread.ofVirtual().start(() -> {
             try {
                 privateChatRepository().clear(scope, targetConversation);
                 Platform.runLater(() -> {
-                    pendingEdits.forgetChat(targetConversation);
+                    emptied.run();
                     if (!targetConversation.equals(conversationId)) {
                         return;
                     }

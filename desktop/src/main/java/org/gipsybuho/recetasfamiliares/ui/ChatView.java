@@ -833,6 +833,7 @@ public class ChatView extends VBox {
             return; // vaciaría el chat de la otra familia
         }
         onStatus.accept("Borrando chat...");
+        Runnable emptied = pendingEdits.emptying(scope.familyId());
         Thread.ofVirtual().start(() -> {
             try {
                 context.getChatRepository().clear(scope);
@@ -840,7 +841,7 @@ public class ChatView extends VBox {
                     if (closed) {
                         return;
                     }
-                    pendingEdits.clear();
+                    emptied.run();
                     log.emptied();
                     hasMoreOlder = false;
                     nextBefore = null;
