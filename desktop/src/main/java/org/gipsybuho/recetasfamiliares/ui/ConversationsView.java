@@ -242,6 +242,10 @@ public class ConversationsView extends HBox {
         }
     }
 
+    public List<String> unsentTexts() {
+        return detailView.unsentTexts();
+    }
+
     /** Se cambia de cuenta, de familia o de servidor: esta pantalla ya no se usa. */
     public void shutdown() {
         onUnread = total -> {}; // si se vuelve a la misma familia, los avisos los da la pantalla nueva

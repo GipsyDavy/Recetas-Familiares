@@ -262,6 +262,20 @@ public class PrivateChatView extends VBox {
         drafts.clear();
     }
 
+    /** Lo que se está escribiendo a cada persona y aún no se ha enviado. */
+    public List<String> unsentTexts() {
+        List<String> texts = new ArrayList<>();
+        if (conversationId != null) {
+            texts.add(input.getText());
+        }
+        drafts.forEach((conversation, saved) -> {
+            if (!conversation.equals(conversationId)) {
+                texts.add(saved.text());
+            }
+        });
+        return texts.stream().filter(text -> text != null && !text.isBlank()).map(String::strip).toList();
+    }
+
     private void changeConversation(String next) {
         if (Objects.equals(conversationId, next)) {
             return;

@@ -127,6 +127,9 @@ public class ChatView extends VBox {
 
     // ── Build ────────────────────────────────────────────────────────────────
 
+    private final MenuItem exportItem = new MenuItem("Exportar chat");
+    private final MenuItem clearItem = new MenuItem("Borrar chat para mí…");
+
     private void build() {
         retry.setOnFinished(e -> loadInitialHistory());
         whoRetry.setOnFinished(e -> askWho());
@@ -135,9 +138,7 @@ public class ChatView extends VBox {
         setSpacing(0);
 
         updateStatusLabel();
-        MenuItem exportItem = new MenuItem("Exportar chat");
         exportItem.setOnAction(e -> exportChat());
-        MenuItem clearItem = new MenuItem("Borrar chat para mí…");
         clearItem.getStyleClass().add("danger-item");
         clearItem.setOnAction(e -> confirmClear());
         HBox headerRow = ChatSheet.head(new Label("Chat familiar"), statusLabel, exportItem, clearItem);
@@ -252,14 +253,24 @@ public class ChatView extends VBox {
         viewActive = false;
     }
 
-    /** Cierra la conexión en tiempo real al sustituir esta vista o salir. Lo que falte por llegar ya no pide nada. */
-    public void shutdown() {
-        closed = true;
-        log.stopLoading();
+    /** Lo que se está escribiendo y aún no se ha enviado. */
+    public String unsentText() {
+        return input.getText() == null ? "" : input.getText().strip();
+    }
+
+    /** Ya no se está en la familia: el servidor rechazaría la conexión una y otra vez. Lo demás sigue como estaba. */
+    public void disconnect() {
         if (socket != null) {
             socket.disconnect();
             socket = null;
         }
+    }
+
+    /** Cierra la conexión en tiempo real al sustituir esta vista o salir. Lo que falte por llegar ya no pide nada. */
+    public void shutdown() {
+        closed = true;
+        log.stopLoading();
+        disconnect();
         retry.stop();
         setConnected(false);
         viewActive = false;
@@ -268,6 +279,8 @@ public class ChatView extends VBox {
         renderMessages();
         input.clear();
         input.setDisable(true);
+        exportItem.setDisable(true);
+        clearItem.setDisable(true);
     }
 
     /** Listener del contador de mensajes no leidos (badge de la sidebar). */
@@ -1030,6 +1043,10 @@ public class ChatView extends VBox {
     }
 
     private void updateStatusLabel() {
+        if (closed) {
+            statusLabel.setText("Chat cerrado: ya no estás en esta familia");
+            return;
+        }
         String connectivity = connected ? "En línea" : "Sin conexión en tiempo real";
         statusLabel.setText(connectivity + "  ·  " + UserText.count(log.messages().size(), "mensaje", "mensajes"));
     }

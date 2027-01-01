@@ -73,6 +73,31 @@ class ChatRejectedTest {
         assertEquals(1, rejections.get());
     }
 
+    /** Una conexión puede traer varios rechazos, y el corte detrás: con uno basta para volver a mirar las familias. */
+    @Test
+    void variosRechazosDeLaMismaConexionAvisanUnaVez() throws Exception {
+        String rejection = "ERROR\nmessage:Family subscription denied\n\n" + NUL;
+        connect(ws -> {
+            ws.send(rejection + rejection);
+            ws.send(rejection);
+            ws.close(1008, null);
+        });
+        assertEquals(1, rejections.get());
+    }
+
+    /** El intento ya había empezado, y espera al mismo cerrojo que quien cierra. */
+    @Test
+    void siSeCierraJustoCuandoTocabaVolverNoSeConecta() throws Exception {
+        connect(ws -> ws.close(1001, null));
+        int before = server.getRequestCount();
+        synchronized (socket) {
+            Thread.sleep(2_500); // el primer intento sale a los 2 segundos
+            socket.disconnect();
+        }
+        Thread.sleep(500);
+        assertEquals(before, server.getRequestCount());
+    }
+
     @Test
     void unCorteNormalNoAvisa() throws Exception {
         connect(ws -> ws.close(1001, null));

@@ -15,6 +15,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -69,6 +70,7 @@ public class ChatSocket {
 
     private volatile WebSocket webSocket;
     private volatile boolean closedByClient = false;
+    private final AtomicBoolean rejected = new AtomicBoolean();
     private final ReconnectDelay reconnectDelay = new ReconnectDelay(System::nanoTime);
     private ScheduledFuture<?> reconnectFuture;
 
@@ -106,6 +108,7 @@ public class ChatSocket {
 
     public synchronized void connect() {
         closedByClient = false;
+        rejected.set(false);
         cancelReconnect();
         Request request = new Request.Builder().url(wsUrl).build();
         webSocket = apiClient.newWebSocket(request, listener);
@@ -360,9 +363,9 @@ public class ChatSocket {
         return null;
     }
 
-    /** El servidor corta con 1008 al expulsar a alguien, y rechaza sus suscripciones si vuelve. */
+    /** El servidor corta con 1008 al expulsar a alguien, y rechaza sus suscripciones si vuelve. Una vez por conexión. */
     private void reject() {
-        if (!closedByClient) {
+        if (!closedByClient && rejected.compareAndSet(false, true)) {
             onRejected.run();
         }
     }
@@ -374,13 +377,16 @@ public class ChatSocket {
         long delayMillis = reconnectDelay.nextMillis();
         cancelReconnect();
         try {
-            reconnectFuture = scheduler.schedule(() -> {
-                if (!closedByClient) {
-                    connect();
-                }
-            }, delayMillis, TimeUnit.MILLISECONDS);
+            reconnectFuture = scheduler.schedule(this::reconnect, delayMillis, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException ignored) {
             // Scheduler cerrado por disconnect concurrente: no reintentar.
+        }
+    }
+
+    /** Con el mismo cerrojo que disconnect(): si se cierra mientras tocaba volver, no se abre otra conexión. */
+    private synchronized void reconnect() {
+        if (!closedByClient) {
+            connect();
         }
     }
 

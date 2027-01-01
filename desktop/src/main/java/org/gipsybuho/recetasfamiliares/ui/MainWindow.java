@@ -72,8 +72,10 @@ public class MainWindow {
     private final BorderPane pages = new BorderPane();
     private final SectionTabs tabs = new SectionTabs(this::navigateTo);
     private SideMenu sideMenu;
+    private static final String NO_FAMILY = "Ya no estás en ninguna familia";
     /** Sin familia los chats están cerrados: al volver a entrar en ella hay que rehacer la ventana. */
     private boolean withoutFamily;
+    private boolean expelled; // de la familia abierta: su conexión está cortada, aunque el cambio espere a un diálogo
     private Unseen unseen = new Unseen();
     /** A qué pantalla se vuelve al pulsar cada apartado: la última que se vio. */
     private final Map<Section, String> lastViews = new EnumMap<>(Section.class);
@@ -237,6 +239,7 @@ public class MainWindow {
         familyMembersView = new FamilyMembersView(context, this::loadFamily, this::openConversationWith);
 
         withoutFamily = false;
+        expelled = false;
         unseen = new Unseen();
         lastViews.clear();
         sideMenu = buildSideMenu();
@@ -400,19 +403,61 @@ public class MainWindow {
         }
         FamilyDtos.FamilyResponse active = activeOf(families, scope);
         boolean same = active != null && active.id().equals(scope.familyId());
-        if (active == null || (same && !withoutFamily)) {
+        if (!same && !expelled) {
+            expelled = true;
+            chatView.disconnect();
+        }
+        if (same && !expelled) {
             asking.showFamilies(families, active, this::switchActiveFamily);
-            if (active == null) {
-                withoutFamily = true;
-                closeChats(); // el servidor los rechazaría una y otra vez
-            }
         } else if (!afterDialog(() -> showFamilies(asking, scope, families, asked))) {
-            if (same) {
-                showMain(); // ha vuelto a entrar
-            } else {
-                switchActiveFamily(active); // ya no está en la que tenía abierta
+            if (active != null) {
+                String news = same || scope.familyId() == null ? "Familia activa: "
+                        : "Ya no estás en la familia que veías. Ahora ves ";
+                keepingWritten(() -> enterFamily(active, news));
+                return;
+            }
+            asking.showFamilies(families, null, this::switchActiveFamily);
+            if (!withoutFamily) {
+                withoutFamily = true;
+                keepingWritten(this::closeChats);
+                unseen = new Unseen();
+                showUnseen();
+            }
+            if (scope.familyId() != null) {
+                setStatus(NO_FAMILY);
             }
         }
+    }
+
+    /** Lo escrito sin guardar ni enviar en las pantallas que se rehacen al cambiar de familia. */
+    private List<String> written() {
+        List<String> texts = new ArrayList<>();
+        texts.add(notesView.unsavedText());
+        texts.add(chatView.unsentText());
+        texts.addAll(conversationsView.unsentTexts());
+        texts.removeIf(String::isEmpty);
+        return texts;
+    }
+
+    /** El cambio no lo ha pedido la persona: lo que tuviera a medias se le enseña para que pueda copiarlo. */
+    private void keepingWritten(Runnable change) {
+        List<String> texts = written();
+        change.run();
+        if (texts.isEmpty()) return;
+        TextArea text = new TextArea(String.join("\n\n", texts));
+        text.setEditable(false);
+        text.setWrapText(true);
+        text.setPrefRowCount(8);
+        text.setAccessibleText("Lo que tenías a medio escribir");
+        Alert notice = new Alert(Alert.AlertType.INFORMATION);
+        notice.setTitle("Ha cambiado tu familia");
+        notice.setHeaderText("Tenías algo a medio escribir");
+        Label why = new Label("Al cambiar de familia no se guarda. Cópialo si lo necesitas: al cerrar este aviso se pierde.");
+        why.setWrapText(true);
+        notice.getDialogPane().setContent(new VBox(12, why, text));
+        notice.initOwner(stage);
+        DialogStyler.apply(notice);
+        notice.show();
     }
 
     /** Lo que se escribe en un diálogo es para la familia de antes: si hay uno abierto, el cambio espera a que se cierre. */
@@ -431,8 +476,13 @@ public class MainWindow {
     }
 
     private void switchActiveFamily(FamilyDtos.FamilyResponse selected) {
+        if (selected == null || Objects.equals(selected.id(), context.getSession().getFamilyId())) return;
+        enterFamily(selected, "Familia activa: ");
+    }
+
+    /** También al volver a la misma: puede ser con otro papel, y lo guardado es de antes de salir. */
+    private void enterFamily(FamilyDtos.FamilyResponse selected, String news) {
         AppSession.Scope scope = context.getSession().scope();
-        if (selected == null || Objects.equals(selected.id(), scope.familyId())) return;
         if (!context.switchActiveFamily(scope, selected.id(), parseFamilyRole(selected.role()))) {
             setStatus(UserText.SESSION_OVER);
             return;
@@ -441,7 +491,7 @@ public class MainWindow {
         pages.setCenter(null);
         showMain();
         triggerInitialSync();
-        setStatus("Familia activa: " + selected.name());
+        setStatus(news + selected.name());
     }
 
     private void closeChats() {
@@ -636,6 +686,11 @@ public class MainWindow {
         if (menu == null) {
             return; // lo pide algo que ha acabado después de salir
         }
+        if (withoutFamily) {
+            setStatus(NO_FAMILY); // no hay nada que traer: se mira si ya está en alguna
+            loadFamily();
+            return;
+        }
         AppSession.Scope scope = context.getSession().scope();
         menu.syncStarted();
         Thread.ofVirtual().start(() -> {
@@ -661,8 +716,11 @@ public class MainWindow {
                     loadFamily();
                     ExpiryNotificationService.showIfNeeded(
                             context.getStockRepository().getCache().getItems(), stage);
-                } else if (asked) {
-                    showAlert("Error de sincronización", ShoppingListView.loadErrorText(problem));
+                } else {
+                    loadFamily(); // puede ser que ya no esté en la familia
+                    if (asked) {
+                        showAlert("Error de sincronización", ShoppingListView.loadErrorText(problem));
+                    }
                 }
             });
         });
