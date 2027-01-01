@@ -545,11 +545,11 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     KeepWritten(activeFamilyId to chatsClosed, lost) { lost = it }
 
     // Al cambiar sola la familia se cierran los chats: se explica al volver aquí, no dentro de ellos.
-    // Detrás de KeepWritten: así ya se sabe si hay algo que enseñar antes
-    val covered = chatOpen || conversationsOpen || lost.isNotEmpty()
-    LaunchedEffect(familyNotice, covered) {
+    // Detrás de KeepWritten, y preguntando otra vez dentro: así ya se sabe si hay algo que enseñar antes
+    fun covered() = chatOpen || conversationsOpen || lost.isNotEmpty()
+    LaunchedEffect(familyNotice, covered()) {
         val notice = familyNotice ?: return@LaunchedEffect
-        if (covered) return@LaunchedEffect
+        if (covered()) return@LaunchedEffect
         snackbarHostState.showSnackbar(notice, duration = androidx.compose.material3.SnackbarDuration.Long)
         viewModel.familyNoticeShown(notice)
     }
