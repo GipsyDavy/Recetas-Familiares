@@ -262,8 +262,6 @@ public class ChatView extends VBox {
     /** Ya no se está en la familia: el servidor lo rechazaría todo una y otra vez. Lo escrito sigue ahí, y esta vista ya no pide nada más. */
     public void disconnect() {
         expelled = true;
-        log.stopLoading();
-        retry.stop();
         if (socket != null) {
             socket.disconnect();
             socket = null;
@@ -273,7 +271,9 @@ public class ChatView extends VBox {
     /** Cierra la conexión en tiempo real al sustituir esta vista o salir. Lo que falte por llegar ya no pide nada. */
     public void shutdown() {
         closed = true;
+        log.stopLoading();
         disconnect();
+        retry.stop();
         setConnected(false);
         viewActive = false;
         resetUnread();

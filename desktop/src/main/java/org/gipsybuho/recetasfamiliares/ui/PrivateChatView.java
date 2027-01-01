@@ -266,8 +266,6 @@ public class PrivateChatView extends VBox {
     /** Ya no se está en la familia. Lo escrito sigue ahí, pero ni se carga ni se reintenta nada. */
     public void disconnect() {
         expelled = true;
-        log.stopLoading();
-        retry.stop();
     }
 
     /** Lo que se está escribiendo a cada persona y aún no se ha enviado, con su nombre delante. */

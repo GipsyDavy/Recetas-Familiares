@@ -210,8 +210,7 @@ internal fun ChatSheet(
     // Lo que se estaba editando o borrando puede haber desaparecido desde otro dispositivo
     LaunchedEffect(lines) {
         fun stillThere(line: ChatLine) = lines.any { it.id == line.id && !it.deleted }
-        // Sin ninguno, es que se ha cerrado el chat: lo escrito se enseña aparte
-        if (lines.isNotEmpty() && editing?.let { stillThere(it.line) } == false) editing = null
+        if (editing?.let { stillThere(it.line) } == false) editing = null
         deleting?.let { asked ->
             if (!stillThere(asked)) deleting = null
             else if (lines.none { it.id == asked.id && it.body == asked.body }) {

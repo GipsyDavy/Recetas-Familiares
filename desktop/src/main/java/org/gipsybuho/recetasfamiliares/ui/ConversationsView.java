@@ -102,7 +102,6 @@ public class ConversationsView extends HBox {
     public void refresh() {
         shown = true;
         if (expelled) {
-            statusLabel.setText(CLOSED);
             return;
         }
         if (current != null) {
