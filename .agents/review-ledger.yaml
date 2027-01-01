@@ -1850,8 +1850,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: petición atada a la sesión y a la familia, listas duplicadas, cambios de cuenta, familia o apartado con la petición en camino, y las reservas R396 a R399"
-        status: "PENDIENTE"
+        status: "REVISADA"
         round: 3
+        verdict: "APROBADA_CON_RESERVAS"
+        reviewed_commit: "800114accdbee9bda784cb422a45794d346be102"
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué espera la persona al pedir la lista, avisos, permisos, accesibilidad, coherencia entre Android y escritorio, y documentos"

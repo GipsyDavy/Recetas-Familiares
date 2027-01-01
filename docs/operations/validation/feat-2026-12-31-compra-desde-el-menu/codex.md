@@ -1,326 +1,295 @@
-Commit: 752b2ffa9be1d8c055cd640cd33831b2d28b41f9
-Evidencia-SHA256: 522da591dae2bb081b69b7e2043c1b0d77eb4c1e6bcd635f107a548db1be261e
-Veredicto: CAMBIOS_REQUERIDOS
+Commit: 800114accdbee9bda784cb422a45794d346be102
+Evidencia-SHA256: 2fc170cdc33ef5aa57714995d47c7a84520bd6fa1861a5fc7092785b96c303f3
+Veredicto: APROBADA_CON_RESERVAS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `feat-2026-12-31-compra-desde-el-menu` · Ronda 2 de 3.
+**Tarea:** `feat-2026-12-31-compra-desde-el-menu` · Ronda 3 de 3.
 
-**Impide aprobar R409.** Los bloqueantes originales R400 a R404 quedan corregidos en los escenarios que motivaron la primera revisión. He encontrado otro caso en Android que permite generar una lista con ingredientes desactualizados y, bajo determinadas condiciones, duplicarla.
+**Ningún hallazgo impide aprobar. R409 queda corregido en los escenarios que motivaron la ronda 2.** Quedan dos riesgos de concurrencia y una limitación de las pruebas que considero aplazables.
 
-R410 a R413 son aplazables.
+## 1. Dictamen sobre R409
 
-## 1. Hallazgo que impide aprobar
+La corrección se encuentra en `RecetasViewModel.kt:1002-1013` y `Repositories.kt:1163-1169`.
 
-### R409 — Alta · Android puede generar la lista después de una sincronización que dejó cambios pendientes
+He contrastado la consulta de pendientes con las consultas que construyen el lote de sincronización.
 
-**Localización**
-
-- `RecetasViewModel.kt:1001-1008`
-- `Repositories.kt:1176-1185`
-- `Repositories.kt:1388-1395`
-- `Repositories.kt:1622-1631`
-- `Daos.kt:195-206`
-
-**Escenario concreto**
-
-1. En la familia A se modifica sin conexión la cantidad de un ingrediente de una receta planificada. También queda pendiente otro cambio independiente, por ejemplo, en la despensa.
-2. Otro dispositivo modifica ese producto de la despensa.
-3. Se recupera la conexión y se solicita la lista del menú de A.
-4. Mientras se sincroniza, el usuario cambia a la familia B.
-5. El servidor rechaza el lote completo con un 409 por el conflicto de la despensa.
-6. `recoverFromConflict` descarga los cambios de A y conserva correctamente el ingrediente pendiente que nadie más modificó.
-7. `Repositories.kt:1394` omite el reintento porque la familia activa ya es B.
-8. `syncUntilComplete("A")` devuelve `true`. El ViewModel solicita la generación en A, donde el servidor todavía conserva la cantidad anterior.
-
-El resultado es una lista incorrecta. Una sincronización posterior puede subir el ingrediente pendiente, pero la lista ya generada no se recalcula.
-
-Existe una variante que afecta directamente a la prevención de duplicados. Si entre los cambios conservados está el borrado pendiente de la lista anterior de esa semana, `observeShoppingLists` la excluye mediante `deleted = 0`, aunque el servidor todavía la mantiene activa. La generación puede crear una segunda lista sin preguntar. Hasta que se confirme el borrado, ambas existen en el servidor.
-
-También puede quedar trabajo pendiente sin cambiar de familia. Un segundo 409 termina en `Repositories.kt:1391` mediante un retorno normal.
-
-**Evidencia técnica**
-
-- `SyncService.java:269-294` procesa el lote dentro de una transacción.
-- `Repositories.kt:295` conserva el cambio local cuando el servidor sigue en su versión base.
-- `SyncRepositoryTest.kt:596-620` comprueba precisamente esa conservación de cambios independientes.
-- `Repositories.kt:1176-1185` interpreta como éxito cualquier finalización normal de `pushThenPull`.
-- `ShoppingListService.java:85-133` calcula los ingredientes con los datos persistidos en el servidor.
-
-**Origen.** La política de reintento tras conflictos es anterior al sprint. La dependencia nueva consiste en utilizar su resultado como garantía suficiente para generar una lista definitiva.
-
-**Propuesta mínima**
-
-Aprovechar `PendingSyncDao.observePending(familyId)`, existente en `Daos.kt:387-402`, para comprobar si quedan cambios pendientes en la familia solicitada antes del POST. Si quedan, detener la generación y explicar que todavía hay cambios por sincronizar.
-
-Puede ampliarse `hasPending` para admitir la familia explícita, conservando el comportamiento actual de sus demás consumidores. No hace falta modificar el servidor, el esquema de Room ni la política general de resolución de conflictos.
-
-Añadir pruebas que reproduzcan:
-
-- 409 con un ingrediente independiente pendiente y cambio de familia.
-- 409 con borrado pendiente de la lista de esa semana.
-- Segundo 409 durante el reintento.
-- Generación posterior correcta cuando ya se han confirmado los cambios.
-
-En los tres primeros casos debe comprobarse expresamente que no sale el POST de generación mientras persistan los cambios relevantes.
-
-## 2. Hallazgos aplazables
-
-### R410 — Media · Un aviso de la lista puede aparecer en otra familia si ya estaba encolado
-
-**Localización**
-
-- `RecetasViewModel.kt:260-265,728-730,1030`
-- `RecetasApp.kt:457-467,730-734`
-
-**Escenario concreto**
-
-La operación termina en A mientras otro aviso ocupa el `SnackbarHost`. El mensaje de la lista queda esperando. El usuario cambia a B antes de que se muestre.
-
-La comprobación `stillHere()` ya se realizó. El mensaje viaja mediante `_userMessage`, cuyo consumidor permanece activo al cambiar de familia. Puede acabar apareciendo en B el aviso de que la lista está hecha o de que la semana no tiene recetas.
-
-Esto afecta también a los avisos de éxito y de lista existente enviados mediante `teller()`.
-
-Los textos son genéricos. No he identificado una exposición del nombre de la lista, sus ingredientes ni otros datos personales mediante esta ruta. El riesgo es inducir al usuario a buscar o repetir una operación en la familia equivocada.
-
-**Origen.** El canal general de mensajes es anterior. Su utilización para estos resultados pertenece al sprint.
-
-**Propuesta mínima.** Emitir los avisos de la operación por un canal asociado a la familia y cancelar su presentación al cambiarla. Ya existe `_familyMessage` y un consumidor con `LaunchedEffect(activeFamilyId)`. Conservar el comportamiento de los avisos cuando hay un chat abierto.
-
-Añadir una prueba con el consumidor ocupado, resultado de A pendiente y cambio a B antes de liberar el consumidor.
-
-### R411 — Media · Android puede abrir Compra o preguntar mientras se muestran cambios descartados
-
-**Localización**
-
-- `RecetasApp.kt:514-515,728-735`
-- `MenuScreen.kt:117-120`
-- `DiscardedChangesDialog.kt:30-44,49-52`
-
-**Escenario concreto**
-
-La sincronización previa descubre un conflicto y muestra el diálogo «Cambios que no se han guardado». El usuario se encuentra todavía en el menú semanal.
-
-Cuando termina la operación, `waiting()` puede seguir devolviendo `true`. Comprueba el apartado, la búsqueda, la semana y las opciones locales del menú. El diálogo global de cambios descartados queda fuera de dichas comprobaciones.
-
-Puede abrirse Compra por detrás del aviso o solicitarse la elección de una lista existente mientras se está atendiendo el conflicto.
-
-**Origen.** El diálogo global es anterior. La nueva navegación automática introduce esta interacción.
-
-**Propuesta mínima.** Incorporar la visibilidad efectiva del diálogo global a la condición que permite abrir o preguntar. Mientras esté visible, limitarse a comunicar el resultado sin cambiar de pantalla.
-
-Lo considero aplazable porque el diálogo de conflictos permanece protegido y los cambios descartados conservan su registro.
-
-### R412 — Baja · El escritorio puede interrumpir una búsqueda antes de introducir el segundo carácter
-
-**Localización**
-
-- `MainWindow.java:104-112,209-212,489-492`
-- `WeeklyMenuView.java:571-579`
-- `.superpowers/revision-70r2/mutaciones/Compra12.java:43`
-
-**Escenario concreto**
-
-Se pide la lista y, mientras se prepara, se empieza a escribir en el buscador global. Con un solo carácter, `MainWindow` todavía mantiene el menú en el centro y `activeView` sigue siendo `"menu"`.
-
-Si llega entonces la respuesta, `watching()` devuelve `true`. La navegación a Compra ejecuta `globalSearch.clear()` y elimina lo que se estaba escribiendo. Si ya había lista, puede aparecer la pregunta durante la escritura.
-
-El arnés comprueba una búsqueda con `"Pan"` mediante `showSearchResults`. Esa prueba cubre la pantalla de resultados ya abierta.
-
-**Origen.** El umbral del buscador es anterior. La interrupción mediante la generación automática es nueva.
-
-**Propuesta mínima.** Ampliar el `BooleanSupplier` entregado a `WeeklyMenuView` para excluir, como mínimo, una búsqueda con texto pendiente. Añadir al recorrido el primer carácter introducido en el campo real.
-
-### R413 — Baja · La evidencia de mutaciones mejora, pero sigue teniendo limitaciones de clasificación y reproducción
-
-**Localización**
-
-- `.superpowers/revision-70r2/mutaciones/escritorio.mjs:48-52`
-- `.superpowers/revision-70r2/mutaciones/resultados.txt:126,136`
-- `.superpowers/revision-70r2/mutaciones/compra12.sh:3-6`
-- `.superpowers/revision-70r2/mutaciones/s1-suite.sh:3-4`
-
-La clasificación de escritorio ha mejorado. Una excepción aislada del arnés JavaFX ya no basta para considerar detectada una mutación.
-
-Sin embargo, la expresión que reconoce resultados Maven admite tanto `FAILURE!` como `ERROR!`. En los resultados finales aparecen dos casos concretos:
-
-| Mutación | Resultado registrado |
+| Comprobación | Resultado |
 |---|---|
-| `crea aunque cambie` | `ERROR!`, tras 30,07 segundos |
-| `R402 no lo vuelve a leer` | `ERROR!`, tras 0,042 segundos |
+| Ingrediente pendiente después de un 409 | Impide generar la lista. |
+| Borrado pendiente de la lista semanal | Impide generar otra inadvertidamente mientras permanece pendiente. |
+| Cambio de familia durante la recuperación | Se consulta la familia solicitada originalmente. |
+| Segundo 409 | La finalización normal de `syncUntilComplete` ya no basta para autorizar el POST. |
+| Recuperación y subida posterior | Permite volver a solicitar la generación. |
+| «Crear otra» | Pasa por la misma comprobación de pendientes. |
+| Apertura de una lista existente | Se permite aunque existan cambios pendientes. |
+| Cambio de cuenta | Se conserva la vinculación a la sesión original. |
 
-Ambas variantes provocan una prueba en rojo, según el criterio declarado para esta ronda. El registro resumido no permite acreditar que en esas dos se alcanzara una aserción funcional concreta.
+La consulta de `Daos.kt:387-402` incluye los ingredientes pendientes de recetas activas, los borrados de listas y las demás categorías que consume `readPendingBatch` en `Repositories.kt:1220-1238`.
 
-Además, aunque ahora se incluyen las definiciones y los arneses principales, los lanzadores todavía dependen de material externo como `MemPrefs.java`, `w4-cp.txt`, `envb.sh` y `paralelo.gradle`, que no he localizado en el paquete entregado.
+La exclusión del contenido de recetas y listas borradas es coherente con la construcción del lote. Los platos del menú se escriben directamente mediante la API, con el matiz de R415.
 
-**Origen.** Evidencia auxiliar del sprint. Residuo de R408.
+### Posibilidad de bloqueo permanente
 
-**Propuesta mínima.** Distinguir en el resumen las aserciones fallidas de los errores de ejecución y conservar el diagnóstico completo de estos últimos. Adjuntar las dependencias auxiliares restantes o documentar cómo reconstruirlas.
+**No he identificado un bloqueo permanente introducido por la comprobación nueva.**
 
-No invalida la evidencia oficial asociada al commit.
+- `hasPending(family)` obtiene la primera emisión de Room. No espera hasta que desaparezcan los pendientes.
+- El botón vuelve a habilitarse mediante el `finally` de `RecetasViewModel.kt:1029-1031`.
+- Cada solicitud nueva intenta sincronizar otra vez.
+- Se conserva el comportamiento anterior de los consumidores de `hasPending()` sin familia explícita.
 
-## 3. Dictamen de R400 a R408
+Existe una limitación deliberada. Un pendiente persistente de otra categoría, por ejemplo una nota, puede impedir generar la compra aunque los ingredientes estén actualizados. Si la sincronización nunca consigue resolverlo, la generación seguirá indisponible.
 
-| Hallazgo | Estado | Comprobación |
+La causa sería el pendiente irresoluble y la política conservadora de exigir una cola vacía. No he encontrado una categoría contabilizada por la consulta nueva que, por construcción, quede excluida permanentemente del lote correspondiente.
+
+## 2. Hallazgos nuevos
+
+### R414 — Media · Las comprobaciones de lista existente y cambios pendientes pueden observar estados distintos de Room
+
+**Localización**
+
+- `RecetasViewModel.kt:1004-1010`
+- `Repositories.kt:843-852,1116-1135,1166-1169,1389-1396,1624-1626`
+- `Daos.kt:195-206,387-402`
+- `SyncWorker.kt:27-32`
+
+**Escenario concreto**
+
+1. Existe una lista semanal cuyo borrado local permanece pendiente después de un segundo 409.
+2. La sincronización solicitada por el ViewModel termina y libera `syncMutex`.
+3. `listOfWeek` devuelve `null` porque la lista está marcada como borrada.
+4. Otra sincronización del mismo teléfono, por ejemplo la del trabajador en segundo plano, recupera entretanto la versión activa que otro miembro modificó en el servidor.
+5. La recuperación descarta el borrado local y restaura la lista activa con una versión positiva.
+6. `hasPending(family)` devuelve `false`.
+7. El ViewModel conserva el `null` obtenido anteriormente y puede solicitar una segunda lista sin preguntar.
+
+El servidor comprueba la versión antes de aplicar el borrado en `SyncService.java:761-778`. La recuperación puede restaurar la fila activa mediante `mergePulled` en `Repositories.kt:295-298`.
+
+**Comprobación propia.** Ejecuté en SQLite en memoria las dos consultas SQL extraídas de `Daos.kt`, intercalando la restauración de la fila. El resultado fue el siguiente.
+
+| Estado | Lista semanal | Pendientes |
 |---|---|---|
-| R400 | **Cerrado** | `Scope` conserva la cuenta. Las dos altas y la lectura decisoria usan `api.as(scope.account())`. La prueba fuerza el cambio de identidad después de comprobar la generación. |
-| R401 | **Cerrado en su escenario original** | La familia explícita se conserva al esperar el mutex y entre rondas. R409 identifica otra condición durante la recuperación de conflictos. |
-| R402 | **Cerrado** | La lectura decisoria contrasta los identificadores únicos con los totales de las páginas, reintenta y falla si no obtiene un conjunto consistente. |
-| R403 | **Cerrado** | `DisposableEffect` invalida la instancia abandonada. También se comprueban la semana y los selectores de platos. |
-| R404 | **Cerrado** | `activeView` se actualiza al comenzar la navegación. La condición cubre el fundido de salida. |
-| R405 | **Cerrado** | El `finally` libera el botón antes de emitir el aviso que puede suspenderse. |
-| R406 | **Cerrado** | Comprobación y generación forman un único trabajo en segundo plano. Cambiar de apartado conserva la operación. |
-| R407 | **Cerrado funcionalmente** | El aviso consulta de nuevo la receta en Room antes de comunicar que ha cambiado. |
-| R408 | **Parcialmente cerrado** | Se incluyen las mutaciones y los arneses principales. Persisten los límites descritos en R413. |
+| Antes de restaurarla | Ausente | `L` |
+| Después de restaurarla | `L` | Ninguno |
+| Decisión combinando ambas lecturas | Ausente | Ninguno |
 
-## 4. Aislamiento, sincronización y alcance
+La combinación permite el POST. He comprobado el resultado de las consultas y la posibilidad de intercalación mediante lectura del código. No he reproducido la carrera completa con Room y WorkManager.
 
-### Identidad y familia
+**Origen.** La sincronización concurrente y la recuperación de borrados son anteriores. La decisión mediante dos lecturas independientes pertenece al flujo nuevo.
 
-En escritorio, `AppSession.isCurrent` compara la identidad de la sesión de entrada. `accessTokenOf` y `refreshTokenOf` impiden obtener las credenciales de una entrada posterior mediante el ámbito anterior.
+**Propuesta mínima.** Obtener la lista semanal y la existencia de pendientes dentro de una misma transacción de lectura de Room. Mantener la llamada HTTP fuera de la transacción. Añadir una prueba que fuerce la restauración entre las lecturas.
 
-En Android, el `asOneSession` exterior conserva su `RequestSession` durante las sincronizaciones anidadas. `SessionCallFactory` transmite esa identidad a las peticiones y `AuthInterceptor` rechaza la sesión terminada.
+**Clasificación.** Aplazable. Requiere una recuperación concurrente en una ventana reducida y circunstancias adicionales al escenario original de R409. Puede producir una lista redundante dentro de la misma familia. No he identificado pérdida de la lista original ni escritura entre familias.
 
-**No he encontrado una ruta nueva que envíe el POST de generación con las credenciales de otra persona o dirigido a otra familia.**
+### R415 — Media · Una modificación del menú todavía en vuelo puede quedar fuera de la lista
 
-Comparto la reserva H322 de Antigravity sobre `MenuRepository.loadForWeek`. La lectura preliminar del escritorio todavía utiliza la sesión del momento. La generación conserva su ámbito original. Puede abordarse en el sprint 6.2.
+**Localización**
 
-### Room, cursores y avisos
+- `MenuScreen.kt:149-153,173-177,201-209`
+- `RecetasViewModel.kt:987-1011,1412-1425`
+- `Repositories.kt:1873-1890`
+- `WeeklyMenuView.java:464-502,518-547`
 
-He seguido la propagación de `familyId` desde `syncUntilComplete` hasta la lectura de pendientes, el envío, la descarga y la aplicación de resultados.
+**Escenario concreto**
 
-| Elemento | Dictamen |
+Una semana ya tiene una receta. La persona añade otra y pulsa inmediatamente «Generar lista de la compra» mientras la petición de asignación sigue en curso.
+
+En Android, el selector se cierra al lanzar la operación. El botón continúa disponible porque ya había una receta y la modificación del menú no forma parte de la cola de Room.
+
+Si la generación llega al servidor antes de confirmarse la asignación, la lista puede contener únicamente los ingredientes de la primera receta. La asignación puede terminar correctamente después.
+
+Existe el caso inverso al quitar un plato. En escritorio, `change()` también ejecuta la modificación independientemente del trabajo de generación.
+
+**Origen.** Las modificaciones asíncronas del menú son anteriores al sprint. La posibilidad de solicitar inmediatamente una lista calculada con ese menú aparece con esta funcionalidad.
+
+**Propuesta mínima.** Mantener un contador de modificaciones del menú en curso y deshabilitar temporalmente la generación mientras quede alguna correspondiente a la familia y semana solicitadas. Comprobar también la condición al ejecutar la acción.
+
+Añadir una prueba con una asignación retenida y otra con una retirada retenida.
+
+**Clasificación.** Aplazable. Afecta a operaciones que todavía no se han confirmado ni incorporado al menú visible. R409 protege correctamente los cambios ya guardados en la cola local. No he reproducido dinámicamente esta intercalación.
+
+### R416 — Baja · Las pruebas de recuperación acreditan el POST y la apertura solicitada, pero no la descarga efectiva de la lista recién creada
+
+**Localización**
+
+- `MenuListAfterConflictTest.kt:66-81,153-186,197-204`
+- `MenuShoppingListTest.kt:99-112,255-264`
+- `MenuShoppingScreenTest.kt:180-221`
+
+**Escenario concreto**
+
+El servidor fingido devuelve el identificador `nueva` al generar la lista. Sin embargo, su `pullSync` devuelve siempre la página con el producto de despensa.
+
+Las pruebas de recuperación pueden terminar satisfactoriamente con `opened == ["nueva"]` aunque la lista generada no haya llegado a Room.
+
+Esto no invalida las comprobaciones negativas de R409. Sí limita la interpretación de las pruebas positivas como demostración de un recorrido completo.
+
+La llegada posterior de una lista a la interfaz está cubierta separadamente por las pruebas de Compose.
+
+**Origen.** Pruebas nuevas de esta ronda.
+
+**Propuesta mínima.** Hacer que el servidor fingido incluya la lista generada en la descarga posterior y comprobar su presencia en `ShoppingListDao`, además de su identificador, familia y fechas. Comprobar también el borrado confirmado y la ausencia de pendientes después de recuperarse del segundo 409.
+
+**Clasificación.** Aplazable. Es una mejora de cobertura.
+
+## 3. Identidad, familia y duplicados en el rango completo
+
+### Android
+
+He seguido la llamada desde `makeShoppingListFromMenu` hasta la preparación y autenticación de la petición HTTP.
+
+- `RecetasViewModel.kt:993-1004` captura la familia y establece `asOneSession`.
+- `SessionCallFactory.kt:15-23` conserva la sesión exterior durante las operaciones anidadas.
+- `AuthInterceptor.kt:20-24` exige las credenciales de esa sesión.
+- `TokenRefreshAuthenticator.kt:37-55` mantiene la identidad al renovar.
+- `Repositories.kt:846-852,1177-1187` conserva la familia explícita durante la espera y las distintas rondas.
+- `ShoppingListRepository.generateFromMenu`, en `Repositories.kt:1629-1632`, utiliza directamente la familia recibida.
+
+**No he encontrado una ruta nueva que envíe el POST con las credenciales de otra persona o dirigido a otra familia.**
+
+El cambio exclusivo de familia puede permitir que la operación termine en la familia original. Ese comportamiento está declarado y resulta coherente con H324 corregido documentalmente.
+
+### Escritorio
+
+`ShoppingListRepository.java:145-176` conserva la cuenta, la familia y la generación de caché. Tanto el alta manual como la generación utilizan `api.as(scope.account())`.
+
+`ApiClient.java:280-288,298-325` comprueba la identidad de la sesión también durante la renovación. `AppSession.java:110-125` impide recuperar los tokens de una entrada distinta.
+
+La comprobación de listas existentes en `ShoppingListRepository.java:66-100` pagina, contrasta identificadores únicos y totales, reintenta hasta tres veces y rechaza una lectura que continúa siendo inconsistente.
+
+Mantengo H322 sobre la lectura preliminar de `MenuRepository.loadForWeek`. No he encontrado que esa lectura permita generar una lista con la identidad equivocada.
+
+Las demás escrituras del escritorio que ya utilizaban la sesión disponible al ejecutarse siguen fuera del alcance de este sprint.
+
+### Límites de la prevención de duplicados
+
+Continúan existiendo los riesgos ya aceptados en la ronda anterior.
+
+- Dos dispositivos que solicitan simultáneamente la misma semana.
+- Cambios concurrentes durante la paginación que conservan los totales y el número de identificadores únicos.
+- Una petición cuya respuesta se pierde después de haber sido procesada.
+
+El servidor existente genera una lista nueva y no proporciona una garantía general de idempotencia para esta operación. R414 identifica además una mejora posible exclusivamente en el cliente Android.
+
+## 4. Estado de los hallazgos anteriores
+
+| Hallazgo | Dictamen de ronda 3 |
 |---|---|
-| Exclusión mutua | Se conserva el mismo `syncMutex`. |
-| Pendientes y ACK | Se utiliza la familia capturada y se mantienen las comprobaciones de sesión y generación de caché. |
-| Cursor | `lastSyncTimeFor` y `setLastSyncTime` utilizan la familia solicitada. |
-| Escritura en Room | No he encontrado contaminación nueva entre familias por sincronizar una familia inactiva. |
-| Cambios descartados | Se registran con el identificador de la familia sincronizada y se filtran para su presentación. |
-| Recuperación de conflictos | **Insuficiente para garantizar la generación correcta**, según R409. |
-| Avisos propios de la generación | Queda la reserva R410. |
+| R396 | Corregido con la limitación declarada de la descarga inicial de fotos. |
+| R397 | Corregido. Se compara también la identidad de la imagen. |
+| R398 | Corregido. Se comprueba la existencia de la receta y la primera lectura de ingredientes y pasos. |
+| R399 | Corregido. La comparación de productos conserva su identificador. |
+| R400 | Corregido. Las altas de escritorio conservan la cuenta original. |
+| R401 | Corregido. La familia solicitada se mantiene durante la sincronización. |
+| R402 | Corregido en los escenarios revisados de paginación. |
+| R403 | Corregido en los escenarios revisados de navegación Android. |
+| R404 | Corregido respecto al inicio del cambio de apartado. |
+| R405 | Corregido. El botón se libera antes de esperar el aviso. |
+| R406 | Corregido. La generación continúa al abandonar el menú de escritorio. |
+| R407 | Corregido funcionalmente. Se vuelve a consultar la receta antes del aviso. |
+| R408 | Evidencia auxiliar suficiente con las aclaraciones de R413. |
+| **R409** | **Corregido en sus escenarios originales.** |
+| R410 | Aplazable al 6.2. No he revisado la corrección de otra rama. |
+| R411 | Aplazable al 6.2. No he revisado la corrección de otra rama. |
+| R412 | Aplazable al 6.2. |
+| R413 | Subsanada la carencia documental y de diagnóstico. |
 
-### Escrituras anteriores del escritorio
+Sobre R413, he localizado `MemPrefs.java`, `envb.sh`, `paralelo.gradle`, las instrucciones para reconstruir el classpath y los diagnósticos completos.
 
-**Ninguna de las demás escrituras necesita incorporarse a este sprint.**
+Los dos resultados `ERROR!` quedan explicados. Uno corresponde al agotamiento de la espera de una petición que no debía salir a la red. El otro corresponde al rechazo de una lectura de listas que debía reintentarse.
 
-`renameList`, `checkItem`, `addItem`, `updateItem`, `deleteItem` y `deleteList` conservan el riesgo anterior de utilizar la sesión disponible al ejecutar la operación. Deben tratarse en el sprint 6.2, con sus respectivas pruebas de identidad.
+Son detecciones justificadas de las mutaciones, aunque no equivalen a dos aserciones funcionales fallidas. El clasificador del arnés continúa agrupándolas como pruebas en rojo.
 
-No ampliaría esta corrección a todas ellas.
+Las reservas H322, H323 y H325 siguen siendo aplazables. H324 queda aclarada en el relevo.
 
-### Carreras residuales aceptables
+## 5. Evaluación de las pruebas nuevas
 
-Mantengo como aplazables:
+Las cuatro pruebas de `MenuListAfterConflictTest` utilizan Room en memoria, `RoomTransactor`, `SyncRepository`, los repositorios implicados y el ViewModel reales. La sesión, el contenedor y la API están simulados.
 
-- Dos dispositivos que comprueban simultáneamente que no existe lista y después generan una cada uno.
-- La sustitución concurrente de listas durante la paginación cuando el conjunto observado conserva el mismo total y suficientes identificadores distintos.
-- La pérdida del permiso de administración mientras permanece abierta la pregunta del escritorio, con rechazo posterior del servidor.
-
-La garantía absoluta de unicidad concurrente requiere una decisión y un mecanismo en el servidor. R409 sí puede corregirse en el cliente actual.
-
-## 5. Reservas del sprint anterior
-
-| Reserva | Dictamen |
+| Caso | Qué demuestra |
 |---|---|
-| R396 | Corregida dentro del límite documentado de la descarga inicial de fotos. |
-| R397 | Corregida. Se compara la identidad de la foto y las URL de imagen y miniatura. |
-| R398 y H312 | Corregidos para la espera inicial de ingredientes y pasos y para la comprobación de existencia antes del aviso. |
-| R399 | Corregida. La comparación de productos conserva el identificador. |
-| H260 | La corrección evita acceder a una escena inexistente al abrir una nota durante la transición. |
-| H261 | La documentación visual se ha actualizado dentro del alcance previsto. |
+| Ingrediente pendiente y cambio de familia | No se invoca la generación y se conserva la versión pendiente. |
+| Borrado pendiente y cambio de familia | No se invoca la generación y el borrado continúa en la cola. |
+| Segundo 409 y solicitud posterior | Se realizan dos intentos, se bloquea la primera generación, se informa y se permite la siguiente. |
+| Recuperación automática | Se reenvía el ingrediente, desaparecen los pendientes y se solicita una sola generación. |
 
-Permanece la limitación conocida de las fotos añadidas mientras todavía se está realizando la descarga inicial.
+La prueba adicional de `MenuShoppingListTest.kt:197-216` cubre el aviso, la oferta de la lista existente y el bloqueo de «Crear otra».
 
-## 6. Calidad de las pruebas nuevas
+### Mutaciones de R409
 
-### Pruebas que respaldan suficientemente sus afirmaciones
+He contrastado `mutaciones/r409-definiciones.txt` con `mutaciones/r409.txt`.
 
-- **R400.** `ShoppingListRepositoryHttpTest.java:133-159` provoca la sustitución de sesión dentro de `generation()`, verifica el 401 y comprueba que el servidor simulado no recibió solicitudes.
-- **R401.** `SyncRepositoryTest.kt:924-952` fuerza la espera del mutex y el corte entre rondas. Comprueba 52 solicitudes, la familia utilizada y el cursor final.
-- **R402.** `ShoppingListRepositoryHttpTest.java:161-207` cubre movimientos de página, cambios en el total, agotamiento de reintentos y ámbito de la lectura.
-- **R403 y R404.** Las pruebas de Compose y el recorrido JavaFX cubren la salida del menú, el regreso, la selección de platos, otra semana y las transiciones.
-- **R405.** Se bloquea deliberadamente el consumidor de mensajes y se verifica la liberación repetida del botón.
-- **R396 a R399.** Hay pruebas específicas de retraso de las emisiones, incorporación de fotos, sustitución de imagen e identidad de productos.
+| Variante | Pruebas | Fallos | Errores |
+|---|---:|---:|---:|
+| Sin la comprobación | 20 | 4 | 0 |
+| Con `hasPending()` sobre la familia activa | 20 | 3 | 0 |
+| Con la corrección | 20 | 0 | 0 |
 
-### Límites de la demostración
+Los resultados registrados respaldan la sensibilidad de las pruebas.
 
-`MenuShoppingListTest.kt` utiliza un `SyncRepository` simulado. Su prueba de orden confirma que se invoca la sincronización antes y después del POST. No demuestra que todos los cambios pertinentes se hayan confirmado en el servidor.
+Precisión sobre la primera variante: tres diagnósticos muestran explícitamente la invocación prohibida de `generateShoppingList`. El cuarto falla en la comprobación del mensaje esperado antes de alcanzar la verificación posterior del POST.
 
-La nueva prueba del mutex utiliza un escenario sin pendientes. Por ello, ambas pruebas pueden pasar aunque exista R409.
+Las pruebas demuestran suficientemente la corrección solicitada en R409, con la limitación descrita en R416.
 
-La prueba Android de cambio de cuenta comprueba la etiqueta de sesión de la petición. La garantía de rechazo se completa mediante la inspección de `AuthInterceptor`. Su alcance es diferente al de la prueba HTTP del escritorio.
+## 6. Validación ejecutada
 
-En R407, la prueba del ViewModel comprueba receta existente, borrada y ausente. La prueba de interfaz sigue utilizando la desaparición de la receta antes de vaciar los pasos. Añadiría el orden inverso como refuerzo de cobertura, sin exigirlo para esta ronda.
+### Comprobaciones propias
 
-## 7. Validación ejecutada
+- Verificación del commit solicitado y de su base mediante Git.
+- Confirmación de que el escritorio permanece idéntico desde `752b2ff`.
+- Confirmación de que el `HEAD` posterior, `d2b76cc7`, no modifica Android ni escritorio respecto al commit revisado.
+- Comparación de los dos parches entregados con los diffs correspondientes de Git. Coinciden en las rutas incluidas.
+- Revisión de las cinco rutas de coordinación y evidencia excluidas de los parches de producto.
+- Cotejo de las 46 fuentes Java y Kotlin entregadas con el contenido del commit.
+- `git diff --check` sobre Android y escritorio, sin incidencias.
+- Cálculo del SHA-256 de `evidencia.json` y del JSON oficial registrado. Ambos coinciden con la huella solicitada.
+- Comprobación de las tres colas de revisión con Node 24.24.0.
+- Recuento independiente de resultados por clase en `tests.txt`.
+- Inspección de los diagnósticos de mutaciones, incluidas las dos variantes de R409 y los dos errores de ejecución anteriores.
+- Comprobación SQL en SQLite en memoria del escenario de R414.
+- Revisión manual de autorización, aislamiento familiar, vinculación de sesión, integridad de sincronización y tratamiento de errores mediante `owasp-security`.
 
-Revisión exclusivamente de lectura.
+**Limitación de gobernanza.** Ejecuté `validate-review-ledger.mjs --authorship`, pero terminó con `EPERM` al intentar crear un directorio temporal para comprobar los merges. No lo considero superado en esta revisión.
 
-- Comprobado el commit solicitado y el rango desde `f8ecd1f891d2911dc645fe0e8bd7213141d316cb`.
-- Revisados los cambios funcionales, las correcciones desde `d4924b7` y las dependencias directas relevantes.
-- Verificado que Android y escritorio del árbol consultado coinciden con el commit revisado. Los commits posteriores del checkout afectan a coordinación y evidencia.
-- Verificada la huella SHA-256 tanto del `evidencia.json` entregado como de la evidencia oficial del repositorio. Ambas coinciden con la solicitada.
-- `git diff --check` del rango completo con código de salida 0.
-- Consultadas las tres colas con Node 24.24.0. La revisión de Codex figura pendiente.
-- Revisados los resultados de pruebas, escaneo, mutaciones y recorrido de compra.
-- Revisados los controles aplicables de OWASP sobre autorización, sesión, integridad de datos y tratamiento de errores.
-- `git status --porcelain --untracked-files=no` sin modificaciones versionadas listadas.
+`owasp-compliance-checker` no está disponible en este entorno. No atribuyo un PASS automatizado de cumplimiento OWASP.
 
 ### Evidencia aportada y contrastada
 
-He recalculado los totales a partir de las entradas individuales de `tests.txt`.
+| Perfil | Pruebas | Omitidas | Fallos | Errores |
+|---|---:|---:|---:|---:|
+| Android | 821 | 0 | 0 | 0 |
+| Escritorio | 349 | 1 | 0 | 0 |
+| **Total** | **1.170** | **1** | **0** | **0** |
 
-| Módulo | Pruebas | Omitidas | Fallos y errores |
-|---|---:|---:|---:|
-| Android | 816 | 0 | 0 |
-| Escritorio | 349 | 1 | 0 |
-| Total | 1.165 | 1 | 0 |
+La omitida pertenece a `TokenVaultTest`. El JSON oficial registra código de salida cero para ambos perfiles.
 
-La prueba omitida pertenece a `TokenVaultTest`.
+El informe de seguridad aportado registra cero hallazgos de Semgrep y tres coincidencias no verificadas de TruffleHog correspondientes a ejemplos conocidos. No registra bloqueantes.
 
-El piloto registra código de salida 0 para ambos perfiles.
+He contado 108 entradas `cazado` en los resultados de mutaciones anteriores. Las 650 comprobaciones generales y las 95 específicas de compra con ventana real pertenecen igualmente a la ronda 2.
 
-**Mutaciones**
+## 7. Validación no ejecutada
 
-| Grupo | Primera pasada | Repetición | Resultado registrado |
-|---|---:|---:|---:|
-| Android, generación | 53/56 | 3/3 | 56/56 |
-| Android, reservas | 14/14 | — | 14/14 |
-| Escritorio | 35/38 | 3/3 | 38/38 |
-| Total | 102/108 | 6/6 | 108/108 |
+- Gradle, Maven, compilaciones y suites de pruebas, conforme al encargo.
+- Reejecución de las mutaciones y de los escáneres de seguridad.
+- Reproducción completa de R414 con Room y WorkManager o de R415 con peticiones HTTP retenidas.
+- Recorridos con ventana real sobre el nuevo commit.
+- Teléfono físico, Android 15 o posterior y TalkBack.
+- Versión de publicación, instalador y servidor de producción.
+- Revisión de la rama independiente del sprint 6.2.
+- Gate de integración.
 
-He contado 108 entradas `cazado` y seis escapes iniciales. La cifra concuerda con el criterio de clasificación del arnés, con la reserva R413.
+El recorrido de Android 13 del 24 de diciembre es evidencia histórica anterior a los últimos arreglos.
 
-`recorridos-compra.txt` contiene 95 comprobaciones `BIEN`. No he encontrado resultados `MAL` en esa salida. Las 650 comprobaciones generales quedan como evidencia declarada por el implementador, sin recuento independiente de su salida completa.
+No he modificado archivos, realizado commits ni lanzado subagentes.
 
-**Escaneo aportado**
+## 8. Cierre
 
-- Semgrep con cinco paquetes locales y cero hallazgos.
-- TruffleHog con tres coincidencias no verificadas en ejemplos de prueba y documentación.
-- Cero bloqueantes registrados.
+**Bloqueantes de Codex: ninguno.**
 
-## 8. Validación no ejecutada
+**Reservas aplazables:** R410, R411, R412, R414, R415 y R416. Recomiendo priorizar R414 entre las nuevas por afectar a la prevención de duplicados.
 
-- Gradle, Maven, compilaciones y pruebas dinámicas, por instrucción expresa.
-- Reproducción dinámica de R409 a R412.
-- Reejecución de mutaciones y recorridos JavaFX.
-- Semgrep y TruffleHog independientes.
-- Teléfono real, Android 15 o posterior, TalkBack, versión de publicación, instalador y servidor de producción.
-- El recorrido de emulador del 24 de diciembre no acredita los últimos arreglos.
-- El validador `--authorship` se intentó ejecutar, pero falló con `EPERM` al crear el directorio temporal `recetas-merge-tree-*`. No lo considero superado en esta revisión.
-- No está disponible `owasp-compliance-checker`. No declaro un resultado de conformidad automática.
+**Revisión independiente pendiente:** Google Antigravity, ronda 3, sobre el mismo commit y evidencia, según el registro consultado.
 
-No he modificado archivos, creado commits ni lanzado subagentes.
-
-## 9. Condición para la ronda 3
-
-**Única corrección exigida para aprobar: R409.**
-
-La tercera ronda debe acreditar que la generación queda bloqueada cuando la sincronización de la familia solicitada conserva cambios pendientes capaces de alterar los ingredientes o la existencia de la lista semanal.
-
-R410 a R413 pueden registrarse para una tarea posterior, junto con las reservas H322, H323 y H325 de Antigravity.
-
-**Revisiones pendientes:** nueva revisión de Codex sobre R409 y la evidencia actualizada. Al cambiar el código, deberán renovarse las revisiones que exija el registro para mantener vigente la aprobación independiente.
-
-**Cierre de ronda 2.** No recomiendo integrar este commit. Las correcciones anteriores son sustanciales y están bien orientadas. El problema restante afecta a la exactitud de la compra y a la prevención de duplicados, dos garantías centrales del sprint.
+Mi dictamen favorable con reservas cubre el rango completo solicitado. La aprobación global de la tarea H queda sujeta al segundo dictamen independiente y a las comprobaciones de gobernanza correspondientes. No implica autorización de integración.
