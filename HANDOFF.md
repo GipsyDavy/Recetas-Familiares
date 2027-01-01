@@ -17,11 +17,11 @@ La tarea anterior, `feat-2026-12-31-compra-desde-el-menu`, está en `main` (PR 6
 - **Si vuelve a tener familia,** la misma u otra, «Actualizar» o «Sincronizar» la encuentra y los chats se abren otra vez sin reiniciar, con el papel que tenga entonces. En el escritorio se rehace la ventana; si hay un diálogo abierto, la conexión se corta ya y el resto espera a que se cierre.
 - **No se mezcla:** el aviso de una conexión que ya se cerró aquí, de otra familia o de otra persona no cuenta.
 - **Una caída normal** de red no consulta nada: solo espera y vuelve a conectar.
-- **Validado sobre `PENDIENTE`:** sin validar.
+- **Validado sobre `7c797fc`:** piloto oficial con Android 848 pruebas y escritorio 361 (1 omitida), sin fallos. Escaneo sin hallazgos bloqueantes. Los 75 errores a propósito, 39 en Android y 36 en el escritorio, detectados; cuatro escaparon a la primera por falta de prueba, que se añadió. Con ventana real y servidor simulado, las 650 comprobaciones generales y 33 de expulsión y vuelta; dos de las generales (`cuenta7` y `cuenta10`) fallaron con el equipo cargado y pasaron tres veces a solas. Lectura de seguridad del cambio: no toca identidad ni permisos; solo vuelve a preguntar al servidor, y lo escrito se queda en el equipo. Sin probar en teléfono real, con TalkBack, en Android 15 o posterior, la versión que se publica, el instalador ni el servidor de producción.
 - **Residuos:** sin probar con una expulsión en el servidor real. Un corte de red largo puede tardar hasta 30 segundos en recuperarse, como antes.
 - **Reservas de la tarea anterior, para el 6.2:** R410 a R412, R414 a R416, H322, H323 y H325. Están explicadas en su relevo.
 - **Ronda 1:** los dos pidieron cambios (R417 a R424 y H326 a H333). Están todos corregidos.
-- **Siguiente paso:** validar y pedir la ronda 2. Después, el 6.2 (`C:\tmp\w8s`), que toca el servidor: fusionarlo despliega, hay que avisar antes al usuario.
+- **Siguiente paso:** ronda 2 de Codex y Antigravity. Con las dos favorables, abrir la PR y fusionar con la CI en verde. Después, el 6.2 (`C:\tmp\w8s`), que toca el servidor: fusionarlo despliega, hay que avisar antes al usuario.
 - **Relevo completo, para cualquier agente** (los sprints que quedan, con su carpeta y su commit, y herramientas): en `.superpowers/encargos/` del checkout principal, `RELEVO-2027-01-01.md`. Solo está en este ordenador.
 - **Autorizaciones:** la del 2026-12-22 para seguir en ausencia del usuario terminó el 2026-12-23, cuando volvió, y ese mismo día la reactivó con el mismo
   alcance: «vuelvo a no estar presente, activa otra vez los mismos permisos y autorizaciones que te di anteriormente durante la sesion». Hasta que avise de

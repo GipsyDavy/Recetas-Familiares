@@ -1,21 +1,30 @@
 {
-  "commit": "456298cafe15f276eb1461197eb44c2e64450885",
-  "ran_at": "2027-01-01T09:31:30.202Z",
+  "commit": "7c797fc0fb0ad089745c1199f9030bab33286b6c",
+  "ran_at": "2027-01-01T10:37:03.270Z",
   "scope": {
     "base_commit": "1a029d18c6432788a47cd978f9d4ad8ae4b7751f",
     "owned_paths": [
       "CONTINUAR.md",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/ChatSocket.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatSheet.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasApp.kt",
       "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModel.kt",
+      "android/app/src/main/java/org/gipsybuho/recetasfamiliares/ui/SharedComposables.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/remote/ChatSocketReconnectTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/data/remote/RequestSessionTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/BackAndRotationTest.kt",
+      "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyChangeScreenTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/FamilyInViewTest.kt",
       "android/app/src/test/java/org/gipsybuho/recetasfamiliares/ui/RecetasViewModelTest.kt",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ChatSocket.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/api/ReconnectDelay.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRepository.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ChatView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/ConversationsView.java",
       "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/MainWindow.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/NotesView.java",
+      "desktop/src/main/java/org/gipsybuho/recetasfamiliares/ui/PrivateChatView.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/api/ReconnectDelayTest.java",
       "desktop/src/test/java/org/gipsybuho/recetasfamiliares/data/repository/ChatRejectedTest.java",
       "docs/roadmap.md"
@@ -27,13 +36,13 @@
       "profile": "desktop",
       "command": "mvn -B -f desktop/pom.xml test",
       "exit_code": 0,
-      "duration_ms": 16710
+      "duration_ms": 25991
     },
     {
       "profile": "android",
       "command": "gradle testDebugUnitTest --rerun-tasks",
       "exit_code": 0,
-      "duration_ms": 360610
+      "duration_ms": 457588
     }
   ]
 }
