@@ -1,6 +1,8 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.compose.material3.LocalTextStyle
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.layout
@@ -50,6 +52,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.rememberCoroutineScope
@@ -120,6 +125,7 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Kitchen
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.work.WorkManager
 import org.gipsybuho.recetasfamiliares.R
 import org.gipsybuho.recetasfamiliares.core.SoundEffect
@@ -176,6 +182,34 @@ fun RecetasApp(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
             MainShell(viewModel, initialRecipeId = initialRecipeId)
         }
     }
+}
+
+/** Si [family] cambia sola, lo que se estuviera escribiendo se cierra con ella: se enseña para copiarlo. Nunca pasa a la otra. */
+@Composable
+private fun KeepWritten(family: Any) {
+    val unfinished = LocalUnfinished.current
+    var lost by rememberSaveable { mutableStateOf("") }
+    // Aquí, y no en un efecto: cuando corriese, la pantalla en la que se escribía ya no estaría
+    val written = remember(family) { Snapshot.withoutReadObservation { unfinished.written() } }
+    LaunchedEffect(family) { if (written.isNotEmpty()) lost = written }
+    if (lost.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Tenías algo a medio escribir") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text("Ya no estás en esa familia y no se ha enviado ni guardado. Cópialo si lo necesitas: al cerrar este aviso se pierde.")
+                SelectionContainer { Text(lost) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, lost))
+            }) { Text("Copiar") }
+        },
+        dismissButton = { TextButton(onClick = { lost = "" }) { Text("Cerrar") } }
+    )
 }
 
 @Composable
@@ -427,9 +461,10 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     var showThemePicker by remember { mutableStateOf(false) }
     // Con la familia como clave: si cambia, el chat de la anterior no se queda abierto.
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
-    var chatOpen by remember(activeFamilyId) { mutableStateOf(false) }
-    var conversationsOpen by remember(activeFamilyId) { mutableStateOf(false) }
-    var initialConversation by remember(activeFamilyId) { mutableStateOf<PrivateConversationDto?>(null) }
+    val noFamily by viewModel.noFamily.collectAsState()
+    var chatOpen by remember(activeFamilyId, noFamily) { mutableStateOf(false) }
+    var conversationsOpen by remember(activeFamilyId, noFamily) { mutableStateOf(false) }
+    var initialConversation by remember(activeFamilyId, noFamily) { mutableStateOf<PrivateConversationDto?>(null) }
     val privateChatUnread by viewModel.privateChatUnread.collectAsState()
     val recipes = viewModel.recipes.collectOf(activeFamilyId, RecipeEntity::familyId)
     val recipeCovers by viewModel.recipeCovers.collectAsState()
@@ -513,6 +548,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
 
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
+    KeepWritten(activeFamilyId to noFamily)
 
     if (tab != MainTab.RECIPES) BackHandler { tab = MainTab.RECIPES }
     fun closeSearch() { searchActive = false; searchQuery = "" }
@@ -754,8 +790,8 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                     ) {
                         FamilyChats(
                             chatUnread, privateChatUnread.values.sum(),
-                            onOpenChat = { chatOpen = true },
-                            onOpenConversations = { conversationsOpen = true }
+                            onOpenChat = { if (noFamily) viewModel.teller()(NO_FAMILY) else chatOpen = true },
+                            onOpenConversations = { if (noFamily) viewModel.teller()(NO_FAMILY) else conversationsOpen = true }
                         )
                     }
                     MainTab.PROFILE -> ProfileScreen(

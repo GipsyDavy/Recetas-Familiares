@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.google.gson.Gson
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -59,11 +60,13 @@ class ChatSocket(
 
     private var webSocket: WebSocket? = null
     @Volatile private var closedByClient = false
+    private val rejected = AtomicBoolean()
     private var reconnectAttempt = 0
     @Volatile private var connectedAt: Long? = null
 
     fun connect() {
         closedByClient = false
+        rejected.set(false)
         mainHandler.removeCallbacks(reconnectRunnable)
         val request = Request.Builder().url(wsUrl).build()
         webSocket = httpClient.newWebSocket(request, listener)
@@ -126,9 +129,9 @@ class ChatSocket(
         }
     }
 
-    /** El servidor corta con 1008 al expulsar a alguien, y rechaza sus suscripciones si vuelve. */
+    /** El servidor corta con 1008 al expulsar a alguien, y rechaza sus suscripciones si vuelve. Una vez por conexión. */
     private fun reject() {
-        if (!closedByClient) onRejected()
+        if (!closedByClient && rejected.compareAndSet(false, true)) onRejected()
     }
 
     private fun scheduleReconnect() {

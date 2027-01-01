@@ -118,6 +118,7 @@ internal const val FORBIDDEN_NOTE =
     "Solo quien administra la familia puede cambiar las notas. Lo que has guardado se queda solo en este móvil."
 internal const val FORBIDDEN_DELETE =
     "Solo quien administra la familia puede borrar. Lo que has quitado sigue estando para los demás."
+internal const val NO_FAMILY = "Ya no estás en ninguna familia"
 internal const val MENU_LIST_NEEDS_NETWORK = "Para hacer la compra desde el menú hace falta conexión. Inténtalo cuando la tengas."
 internal const val MENU_LIST_FAILED = "No se ha podido hacer la lista de la compra. Inténtalo de nuevo en un momento."
 internal const val MENU_LIST_READY = "La lista de la compra ya está hecha. La tienes en Planificar, en «Compra»."
@@ -502,11 +503,17 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private var familiesAsked = 0
+    private var familiesShown = 0
+
     private suspend fun refreshFamiliesFromServer(): List<FamilyDto> {
         val account = account() ?: return _families.value
+        val asked = ++familiesAsked
         runCatching { container.familyMemberRepository.families() }
             .onSuccess { families ->
-                if (account() != account) return@onSuccess
+                // Una anterior que llega después puede no saber que ya se ha vuelto a entrar
+                if (account() != account || asked < familiesShown) return@onSuccess
+                familiesShown = asked
                 _families.value = families
                 val currentFamilyId = container.sessionStore.familyId
                 val active = families.firstOrNull { it.id == currentFamilyId }
@@ -521,12 +528,11 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
                         container.familyMemberRepository.setActiveFamily(active)
                     }
                     _familyInfo.value = active
-                } else {
-                    // Si se vuelve a preguntar antes de que se vea el aviso, no se pierde
-                    val notice = if (_familyInfo.value != null) "Ya no estás en ninguna familia" else _familyNotice.value
+                } else if (withoutFamily != account) {
                     leaveFamily()
-                    _familyNotice.value = notice
                     withoutFamily = account
+                    _noFamily.value = true
+                    if (currentFamilyId != null) _familyNotice.value = NO_FAMILY
                 }
             }
         return _families.value
@@ -534,6 +540,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     /** La cuenta que se ha quedado sin familia, mientras siga así. */
     private var withoutFamily: Any? = null
+    private val _noFamily = MutableStateFlow(false)
+
+    /** Se ha quedado sin familia: los chats se cierran y no se abren, que el servidor los rechazaría sin fin. */
+    val noFamily: StateFlow<Boolean> = _noFamily.asStateFlow()
 
     private fun leaveFamily() {
         closeChat()
@@ -541,12 +551,13 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         stopChatBadge()
         clearFamilyScopedState()
         _familyNotice.value = null
+        withoutFamily = null
+        _noFamily.value = false
     }
 
     /** Entra en [family], la haya elegido la persona o sea la que le queda: nada de la anterior sigue abierto. */
     private fun enterFamily(family: FamilyDto) {
         leaveFamily()
-        withoutFamily = null
         container.familyMemberRepository.setActiveFamily(family)
         _familyInfo.value = family
         refresh()
@@ -790,6 +801,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
+                if (_noFamily.value) {
+                    // No hay nada que traer: se mira si ya está en alguna, y al entrar en ella se vuelve a llamar aquí
+                    refreshFamiliesFromServer()
+                    if (_noFamily.value) _userMessage.emit(NO_FAMILY)
+                    return@launch
+                }
                 container.recipeRepository.refresh()
                 container.stockRepository.refresh()
                 // Sube lo pendiente antes de traer cambios: un pull solo adelantaría el cursor
@@ -1597,7 +1614,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
      * contar mensajes nuevos de otros miembros con el chat cerrado.
      */
     fun startChatBadge() {
-        if (chatBadgeSocket != null || !_isLoggedIn.value) return
+        if (chatBadgeSocket != null || !_isLoggedIn.value || _noFamily.value) return
         val family = container.sessionStore.familyId ?: return
         val connection = Any()
         chatBadgeConnection = connection
@@ -1714,6 +1731,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     /** Abre una conversacion: conexion propia y efimera (a diferencia del chat familiar, sin polling de respaldo). */
     fun openPrivateChat(conversationId: String) {
         closePrivateChat()
+        if (_noFamily.value) return
         chatVisit++
         val chat = OpenPrivateChat(container.sessionStore.familyId ?: return, conversationId, account())
         privateChat = chat
@@ -1926,6 +1944,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Abre el chat: carga la pagina reciente, conecta en tiempo real y arranca el polling de respaldo. */
     fun openChat() {
+        if (_noFamily.value) return
         val chat = OpenFamilyChat(container.sessionStore.familyId ?: return, account())
         familyChat = chat
         chatVisit++
@@ -2212,6 +2231,7 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     override fun onCleared() {
         closeChat()
         closePrivateChat()
+        stopChatBadge()
         super.onCleared()
     }
 

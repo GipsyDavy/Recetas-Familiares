@@ -1,6 +1,7 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.ViewModelStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.gipsybuho.recetasfamiliares.MainDispatcherRule
@@ -205,6 +207,136 @@ class FamilyInViewTest {
         viewModel.loadFamilyInfo()
         runCurrent()
         assertEquals("Y no se rehace más", 2, opened.size)
+    }
+
+    /** El servidor los rechazaría sin fin: no se abren hasta volver a tener familia. */
+    @Test
+    fun `sin familia no se abre ningun chat y al volver si`() = test {
+        val garcia = listOf(FamilyDto(id = A, name = "Los García", role = "MEMBER"))
+        coEvery { api.families() } returns emptyList()
+        viewModel.startChatBadge()
+        opened.single().rejected()
+        runCurrent()
+        assertEquals(true, viewModel.noFamily.value)
+
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        viewModel.startChatBadge()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, opened.size)
+        coVerify(exactly = 0) { api.chatMessages(any(), any(), any()) }
+        coVerify(exactly = 0) { api.privateMessages(any(), any(), any(), any()) }
+
+        coEvery { api.families() } returns garcia
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        assertEquals(false, viewModel.noFamily.value)
+        viewModel.openChat()
+        viewModel.openPrivateChat("c-1")
+        assertEquals("El de avisos, el familiar y el privado", 4, opened.size)
+    }
+
+    /** Dos rechazos seguidos preguntan dos veces: la primera respuesta puede llegar la última, y ya no vale. */
+    @Test
+    fun `una respuesta anterior no cierra lo que ya se ha recuperado`() = test {
+        for (staleLast in listOf(true, false)) {
+            val stale = CompletableDeferred<List<FamilyDto>>()
+            val fresh = CompletableDeferred<List<FamilyDto>>()
+            coEvery { api.families() } coAnswers { stale.await() } coAndThen { fresh.await() }
+            viewModel.startChatBadge()
+            val socket = opened.last()
+            viewModel.loadFamilyInfo()
+            runCurrent()
+            viewModel.loadFamilyInfo()
+            runCurrent()
+
+            val answers = listOf(
+                { fresh.complete(listOf(FamilyDto(id = A, name = "Los García", role = "OWNER"))) },
+                { stale.complete(emptyList()) }
+            )
+            for (answer in if (staleLast) answers else answers.reversed()) { answer(); runCurrent() }
+
+            assertEquals("la anterior, la última: $staleLast", false, viewModel.noFamily.value)
+            assertEquals("Los García", viewModel.familyInfo.value?.name)
+            if (staleLast) verify(exactly = 0) { socket.socket.disconnect() }
+            assertNull(viewModel.familyNotice.value)
+        }
+    }
+
+    /** Y si entretanto la persona ha elegido otra, no se la saca de ella. */
+    @Test
+    fun `una respuesta anterior no deshace la familia elegida mientras tanto`() = test {
+        val both = listOf(FamilyDto(id = A, name = "Los García", role = "OWNER"), FamilyDto(id = B, name = "Los López", role = "OWNER"))
+        val stale = CompletableDeferred<List<FamilyDto>>()
+        coEvery { api.families() } coAnswers { stale.await() } coAndThen { both }
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        viewModel.switchActiveFamily(B)
+        runCurrent()
+
+        stale.complete(both.take(1))
+        runCurrent()
+
+        assertEquals(B, activeFamily.value)
+        assertNull(viewModel.familyNotice.value)
+    }
+
+    /** La expulsaron con la aplicación cerrada: aún no se sabía ni el nombre de la familia. */
+    @Test
+    fun `quien se quedo sin familia con la aplicacion cerrada se entera al abrirla`() = test {
+        coEvery { api.families() } returns emptyList()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        assertEquals("Ya no estás en ninguna familia", viewModel.familyNotice.value)
+    }
+
+    @Test
+    fun `a quien nunca ha tenido familia no se le dice que ya no la tiene`() = test {
+        activeFamily.value = null
+        coEvery { api.families() } returns emptyList()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        assertNull(viewModel.familyNotice.value)
+    }
+
+    @Test
+    fun `sin familia actualizar mira si ya se esta en alguna`() = test {
+        val told = mutableListOf<String>()
+        backgroundScope.launch { viewModel.userMessage.collect { told += it } }
+        coEvery { api.families() } returns emptyList()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+
+        val recipes = container.recipeRepository
+        viewModel.refresh()
+        runCurrent()
+        assertEquals(listOf("Ya no estás en ninguna familia"), told)
+        assertEquals(false, viewModel.isRefreshing.value)
+        coVerify(exactly = 0) { recipes.refresh() }
+
+        for (family in listOf(A, B)) {
+            coEvery { api.families() } returns emptyList()
+            viewModel.loadFamilyInfo()
+            runCurrent()
+            coEvery { api.families() } returns listOf(FamilyDto(id = family, name = "Familia $family", role = "MEMBER"))
+            viewModel.refresh()
+            runCurrent()
+            assertEquals(family, activeFamily.value)
+            assertEquals("Familia activa: Familia $family", told.last())
+            assertEquals(family, opened.last().family)
+            assertEquals(false, viewModel.isRefreshing.value)
+        }
+    }
+
+    @Test
+    fun `al destruirse no queda ninguna conexion`() = test {
+        viewModel.startChatBadge()
+        viewModel.openChat()
+        ViewModelStore().apply { put("principal", viewModel) }.clear()
+        opened.forEach { verify { it.socket.disconnect() } }
     }
 
     @Test

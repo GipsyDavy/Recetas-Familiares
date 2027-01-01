@@ -189,7 +189,7 @@ internal fun ChatSheet(
     // Vale también con un mensaje de camino: salir no lo anula
     LeaveFormOnBack(
         typed = { draft.trim() }, leave = "Salir del chat", detail = "Lo que no se haya enviado se perderá.",
-        stay = "Seguir escribiendo", onLeave = onClose
+        stay = "Seguir escribiendo", written = { draft.trim() }, onLeave = onClose
     )
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val rows = remember(lines, myUserId) { chatRows(lines, myUserId, LocalDate.now(), ZoneId.systemDefault()) }

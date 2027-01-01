@@ -1,6 +1,8 @@
 package org.gipsybuho.recetasfamiliares.ui
 
 import androidx.activity.ComponentActivity
+import android.content.ClipboardManager
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,6 +90,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import org.gipsybuho.recetasfamiliares.data.remote.dto.ChatHistoryDto
 
 private const val NOW = "2026-12-25T10:00:00Z"
 
@@ -345,6 +348,99 @@ class FamilyChangeScreenTest {
     }
 
     /** El de versión nueva no se quita solo: si no cede el sitio, no se sabe por qué ha cambiado la familia. */
+    /** Al quedarse sin familia el identificador no cambia: el chat se cierra igual, y no se vuelve a abrir. */
+    @Test
+    fun alQuedarseSinFamiliaSeCierraElChatYNoSeVuelveAAbrir() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        compose.onNodeWithText("Buscar notas").assertDoesNotExist()
+
+        coEvery { api.families() } returns emptyList()
+        compose.runOnUiThread { viewModel.loadFamilyInfo() }
+        compose.waitUntil(5_000) { viewModel.noFamily.value }
+        compose.onNodeWithText("Buscar notas").assertExists()
+        compose.onNodeWithText("Ya no estás en ninguna familia").assertExists()
+
+        for (chat in listOf("Chat familiar", "Chat privado")) {
+            compose.onNodeWithText(chat).performClick()
+            compose.onNodeWithText("Buscar notas").assertExists()
+        }
+    }
+
+    /** R421: la familia cambia sola mientras se escribe. El texto no va a la familia nueva: se enseña para copiarlo. */
+    @Test
+    fun loQueSeEscribiaEnElChatNoSePierdeSiLaFamiliaCambiaSola() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        for (left in listOf(listOf(FamilyDto("fam-b", "Los de B", role = "OWNER")), emptyList())) {
+            val viewModel = RecetasViewModel(container)
+            activeFamily.value = "fam-a"
+            if (left.isEmpty()) compose.activity.runOnUiThread { compose.activity.setContent { RecetasApp(viewModel) } }
+            else compose.setContent { RecetasApp(viewModel) }
+            compose.waitForIdle()
+            compose.onNodeWithText("Familia").performClick()
+            compose.onNodeWithText("Chat familiar").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("¿Quién trae el pan?")
+            coEvery { api.families() } returns left
+            compose.runOnUiThread { viewModel.loadFamilyInfo() }
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Tenías algo a medio escribir").assertExists()
+            compose.onNodeWithText("¿Quién trae el pan?").assertExists()
+            compose.onNodeWithText("Copiar").performClick()
+            val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+            assertEquals("¿Quién trae el pan?", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            compose.onNodeWithText("Cerrar").performClick()
+            compose.onNodeWithText("¿Quién trae el pan?").assertDoesNotExist()
+            coEvery { api.families() } returns listOf(FamilyDto("fam-a", "Los de A", role = "OWNER"))
+        }
+    }
+
+    @Test
+    fun loQueSeEscribiaEnUnaConversacionPrivadaTampocoSePierde() {
+        coEvery { container.privateChatRepository.listConversations("fam-a") } returns listOf(PrivateConversationDto("c-1", "ana", "Ana", null, null, null))
+        coEvery { container.privateChatRepository.loadHistory(any(), any(), any()) } returns PrivateMessageHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat privado").performClick()
+        compose.onNodeWithText("Ana").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Solo para Ana")
+        coEvery { api.families() } returns emptyList()
+        compose.runOnUiThread { viewModel.loadFamilyInfo() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertExists()
+        compose.onNodeWithText("Solo para Ana").assertExists()
+    }
+
+    @Test
+    fun conElChatVacioNoSeEnsenaNadaAlCambiarLaFamilia() {
+        coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(emptyList(), false)
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithText("Chat familiar").performClick()
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
+
+    /** Un formulario no se cierra al cambiar: guarda de qué familia era, y el texto sigue donde estaba. */
+    @Test
+    fun laNotaQueSeEscribiaSigueAbiertaSiLaFamiliaCambiaSola() {
+        val viewModel = RecetasViewModel(container)
+        compose.setContent { RecetasApp(viewModel) }
+        compose.onNodeWithText("Familia").performClick()
+        compose.onNodeWithContentDescription("Nueva nota").performClick()
+        compose.onNodeWithText("Título").performTextInput("El truco del arroz")
+        activeFamily.value = "fam-b"
+        compose.waitForIdle()
+        compose.onNodeWithText("El truco del arroz").assertExists()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
+    }
+
     @Test
     fun elCambioDeFamiliaSeExplicaAunqueHayaAvisoDeVersionNueva() {
         val update = "Hay una versión nueva: 9.9.9"

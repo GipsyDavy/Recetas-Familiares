@@ -103,6 +103,7 @@ internal fun shellViewModel(steps: Flow<List<RecipeStepEntity>> = flowOf(emptyLi
     every { chatUnread } returns MutableStateFlow(0)
     every { updateAvailable } returns MutableStateFlow(null)
     every { familyNotice } returns MutableStateFlow(null)
+    every { noFamily } returns MutableStateFlow(false)
     every { favoriteIds } returns MutableStateFlow(emptySet())
     every { ingredientNames } returns MutableStateFlow(emptyMap())
     every { household } returns MutableStateFlow(null)

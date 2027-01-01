@@ -96,6 +96,22 @@ class ChatSocketReconnectTest {
         assertEquals("Suscripción rechazada", 2, rejections)
     }
 
+    /** Una conexión puede traer varios rechazos, y el corte detrás: con uno basta para volver a mirar las familias. */
+    @Test
+    fun `varios rechazos de la misma conexion avisan una vez`() {
+        socket.connect()
+        accept()
+        listeners.last().onMessage(transport, "ERROR\nmessage:no\n\n\u0000ERROR\nmessage:no\n\n\u0000")
+        listeners.last().onMessage(transport, "ERROR\nmessage:no\n\n\u0000")
+        close(1008)
+        assertEquals(1, rejections)
+
+        secondsUntilNextAttempt()
+        accept()
+        close(1008)
+        assertEquals("La conexión siguiente sí vuelve a avisar", 2, rejections)
+    }
+
     @Test
     fun `el repositorio pasa el aviso`() {
         var notified = 0
