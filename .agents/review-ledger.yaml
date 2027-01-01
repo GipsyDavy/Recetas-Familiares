@@ -1970,7 +1970,7 @@ tasks:
     name: "Mientras se vacía un chat no se cambian sus mensajes, así que no se pierde lo que se escriba entretanto; con todo lo de fix-2027-01-01-chat-expulsion-completa"
     risk: "H"
     subsystem: "Android y escritorio"
-    status: "VALIDADA"
+    status: "APROBADA"
     implementer: "Claude Code"
     base_commit: "1a029d18c6432788a47cd978f9d4ad8ae4b7751f"
     validated_commit: "b610033548b6964639c7794a8bccdd51c2ec3ccb"
