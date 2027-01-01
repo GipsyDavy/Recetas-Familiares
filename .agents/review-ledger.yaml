@@ -1920,8 +1920,8 @@ tasks:
     status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "1a029d18c6432788a47cd978f9d4ad8ae4b7751f"
-    validated_commit: "09cec2c3e3d94bec6988e901c9093cbc337d5708"
-    evidence_sha256: "4692c21480ee8ed52c1a63d6f05c0e3276138506e4dfc44a5e8f3e49e1da446f"
+    validated_commit: "24510ae9368575a538180aeb05296ac07e03094a"
+    evidence_sha256: "552cd44701fc410f98540ee118476b8a663ae8f18b870d6a8ddfc4848777de08"
     blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
@@ -1953,15 +1953,11 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Rango completo, con foco en la corrección de R432 a R435 de fix-2027-01-01-chat-sin-bucle: conexión sin identidad, edición de mensajes durante la expulsión o en camino, mensajes anteriores tras el cierre y ficha de la familia en Android"
-        status: "REVISADA"
-        round: 1
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "09cec2c3e3d94bec6988e901c9093cbc337d5708"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Rango completo. Diseño y riesgo: qué ve la persona a la que se expulsa o a la que le falla el cambio de un mensaje, avisos, lo que tenga a medias, coherencia entre Android y escritorio, y documentos"
-        status: "REVISADA"
-        round: 1
-        verdict: "APROBADA_CON_RESERVAS"
-        reviewed_commit: "09cec2c3e3d94bec6988e901c9093cbc337d5708"
+        status: "PENDIENTE"
+        round: 2
         requested_by: "Claude Code"
