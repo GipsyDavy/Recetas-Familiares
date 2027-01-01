@@ -264,6 +264,22 @@ class FamilyInViewTest {
         }
     }
 
+    /** Sin red para la segunda, lo que dijo la primera sigue siendo lo último que se sabe. */
+    @Test
+    fun `si la ultima consulta falla vale la anterior`() = test {
+        val first = CompletableDeferred<List<FamilyDto>>()
+        coEvery { api.families() } coAnswers { first.await() } coAndThen { throw java.io.IOException("sin red") }
+        viewModel.loadFamilyInfo()
+        runCurrent()
+        viewModel.loadFamilyInfo()
+        runCurrent()
+
+        first.complete(emptyList())
+        runCurrent()
+
+        assertEquals(true, viewModel.noFamily.value)
+    }
+
     /** Y si entretanto la persona ha elegido otra, no se la saca de ella. */
     @Test
     fun `una respuesta anterior no deshace la familia elegida mientras tanto`() = test {

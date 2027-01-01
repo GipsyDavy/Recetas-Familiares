@@ -85,6 +85,19 @@ class ChatRejectedTest {
         assertEquals(1, rejections.get());
     }
 
+    /** Si las familias no se pudieron leer la primera vez, el rechazo siguiente da otra ocasión. */
+    @Test
+    void laConexionSiguienteVuelveAAvisar() throws Exception {
+        server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
+            @Override
+            public void onMessage(WebSocket ws, String text) {
+                if (text.startsWith("CONNECT")) ws.close(1008, null);
+            }
+        }));
+        connect(ws -> ws.close(1008, null));
+        assertEquals(2, rejections.get());
+    }
+
     /** El intento ya había empezado, y espera al mismo cerrojo que quien cierra. */
     @Test
     void siSeCierraJustoCuandoTocabaVolverNoSeConecta() throws Exception {
