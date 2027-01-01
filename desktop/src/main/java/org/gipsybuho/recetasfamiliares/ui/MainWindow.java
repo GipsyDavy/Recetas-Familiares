@@ -406,20 +406,21 @@ public class MainWindow {
         if (!same && !expelled) {
             expelled = true;
             chatView.disconnect();
+            conversationsView.disconnect();
         }
         if (same && !expelled) {
             asking.showFamilies(families, active, this::switchActiveFamily);
         } else if (!afterDialog(() -> showFamilies(asking, scope, families, asked))) {
             if (active != null) {
-                String news = same || scope.familyId() == null ? "Familia activa: "
+                String news = same || withoutFamily || scope.familyId() == null ? "Familia activa: "
                         : "Ya no estás en la familia que veías. Ahora ves ";
-                keepingWritten(() -> enterFamily(active, news));
+                keepingWritten(written(), () -> enterFamily(active, news));
                 return;
             }
             asking.showFamilies(families, null, this::switchActiveFamily);
             if (!withoutFamily) {
                 withoutFamily = true;
-                keepingWritten(this::closeChats);
+                keepingWritten(unsent(), this::closeChats); // las notas siguen abiertas
                 unseen = new Unseen();
                 showUnseen();
             }
@@ -432,16 +433,23 @@ public class MainWindow {
     /** Lo escrito sin guardar ni enviar en las pantallas que se rehacen al cambiar de familia. */
     private List<String> written() {
         List<String> texts = new ArrayList<>();
-        texts.add(notesView.unsavedText());
-        texts.add(chatView.unsentText());
+        String note = notesView.unsavedText();
+        if (!note.isEmpty()) texts.add("Nota\n" + note);
+        texts.addAll(unsent());
+        return texts;
+    }
+
+    /** Lo escrito sin enviar en los chats, cada texto con su sitio delante: juntos se confundirían. */
+    private List<String> unsent() {
+        List<String> texts = new ArrayList<>();
+        String message = chatView.unsentText();
+        if (!message.isEmpty()) texts.add("Chat familiar\n" + message);
         texts.addAll(conversationsView.unsentTexts());
-        texts.removeIf(String::isEmpty);
         return texts;
     }
 
     /** El cambio no lo ha pedido la persona: lo que tuviera a medias se le enseña para que pueda copiarlo. */
-    private void keepingWritten(Runnable change) {
-        List<String> texts = written();
+    private void keepingWritten(List<String> texts, Runnable change) {
         change.run();
         if (texts.isEmpty()) return;
         TextArea text = new TextArea(String.join("\n\n", texts));
@@ -450,9 +458,10 @@ public class MainWindow {
         text.setPrefRowCount(8);
         text.setAccessibleText("Lo que tenías a medio escribir");
         Alert notice = new Alert(Alert.AlertType.INFORMATION);
-        notice.setTitle("Ha cambiado tu familia");
+        notice.setTitle("Lo que escribías");
         notice.setHeaderText("Tenías algo a medio escribir");
-        Label why = new Label("Al cambiar de familia no se guarda. Cópialo si lo necesitas: al cerrar este aviso se pierde.");
+        Label why = new Label("Se ha cerrado la pantalla en la que lo escribías. Si habías pulsado Enviar o Guardar, puede que haya llegado. "
+                + "Cópialo si lo necesitas: al cerrar este aviso se pierde.");
         why.setWrapText(true);
         notice.getDialogPane().setContent(new VBox(12, why, text));
         notice.initOwner(stage);

@@ -50,7 +50,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,13 +96,14 @@ public class PrivateChatView extends VBox {
     private String myUserId;
     private final PauseTransition retry = new PauseTransition(Duration.seconds(10));
     private boolean open = false;
+    private boolean expelled = false; // ya no se está en la familia: no se pide nada más
     private boolean closed = false; // esta vista ya no se usa: la sustituye otra
     /** Lo que se estaba escribiendo a cada persona: al cambiar de conversación no puede acabar en otra. */
-    private final Map<String, Draft> drafts = new HashMap<>();
+    private final Map<String, Draft> drafts = new LinkedHashMap<>();
     /** Cambia con cada letra: solo se quita lo enviado si nadie ha escrito desde entonces. */
     private Object draft = new Object();
 
-    private record Draft(String text, Object id) {}
+    private record Draft(String text, Object id, String who) {}
 
     /** La cuenta y la familia de esta pantalla. No cambian: al cambiar de familia o de cuenta se crea otra. */
     private final AppSession.Scope scope;
@@ -262,18 +263,21 @@ public class PrivateChatView extends VBox {
         drafts.clear();
     }
 
-    /** Lo que se está escribiendo a cada persona y aún no se ha enviado. */
+    /** Ya no se está en la familia. Lo escrito sigue ahí, pero ni se carga ni se reintenta nada. */
+    public void disconnect() {
+        expelled = true;
+        log.stopLoading();
+        retry.stop();
+    }
+
+    /** Lo que se está escribiendo a cada persona y aún no se ha enviado, con su nombre delante. */
     public List<String> unsentTexts() {
-        List<String> texts = new ArrayList<>();
+        Map<String, Draft> all = new LinkedHashMap<>(drafts);
         if (conversationId != null) {
-            texts.add(input.getText());
+            all.put(conversationId, new Draft(input.getText(), draft, headerLabel.getText()));
         }
-        drafts.forEach((conversation, saved) -> {
-            if (!conversation.equals(conversationId)) {
-                texts.add(saved.text());
-            }
-        });
-        return texts.stream().filter(text -> text != null && !text.isBlank()).map(String::strip).toList();
+        return all.values().stream().filter(saved -> saved.text() != null && !saved.text().isBlank())
+                .map(saved -> "Privado · " + saved.who() + "\n" + saved.text().strip()).toList();
     }
 
     private void changeConversation(String next) {
@@ -281,7 +285,7 @@ public class PrivateChatView extends VBox {
             return;
         }
         if (conversationId != null) {
-            drafts.put(conversationId, new Draft(input.getText(), draft));
+            drafts.put(conversationId, new Draft(input.getText(), draft, headerLabel.getText()));
         }
         conversationId = next;
         Draft saved = drafts.get(next);
@@ -307,7 +311,7 @@ public class PrivateChatView extends VBox {
     // ── Carga de historial ─────────────────────────────────────────────────────
 
     private void loadInitialHistory() {
-        Object asked = conversationId == null || !open ? null : log.startLoading();
+        Object asked = conversationId == null || !open || expelled ? null : log.startLoading();
         if (asked == null) {
             return;
         }

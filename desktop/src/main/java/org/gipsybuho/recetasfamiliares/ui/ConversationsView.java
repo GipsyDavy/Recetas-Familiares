@@ -41,6 +41,8 @@ public class ConversationsView extends HBox {
     private final PrivateUnread privateUnread = new PrivateUnread();
     private IntConsumer onUnread = total -> {};
     private boolean shown = false;
+    private static final String CLOSED = "Chats cerrados: ya no estás en esta familia";
+    private boolean expelled; // no se pide nada más
     private Object opening;
     private Object listAsked;
     /** La que enseña el panel. No siempre es la fila marcada: desde Miembros se abre sin pasar por la lista. */
@@ -99,6 +101,10 @@ public class ConversationsView extends HBox {
     /** Al entrar en esta pantalla o al pulsar «Actualizar»: vuelve a abrir la conversación que hubiera. */
     public void refresh() {
         shown = true;
+        if (expelled) {
+            statusLabel.setText(CLOSED);
+            return;
+        }
         if (current != null) {
             detailView.open(current);
         }
@@ -160,6 +166,10 @@ public class ConversationsView extends HBox {
      * Mientras tanto no queda abierta la anterior: se podría escribir a quien no es.
      */
     public void openWith(String otherUserId) {
+        if (expelled) {
+            leaveCurrent(CLOSED);
+            return;
+        }
         leaveCurrent("Abriendo la conversación...");
         Object asked = new Object();
         opening = asked;
@@ -246,11 +256,21 @@ public class ConversationsView extends HBox {
         return detailView.unsentTexts();
     }
 
+    /** Ya no se está en la familia: lo que falte por llegar no abre nada, y no se pide más. Lo escrito sigue ahí. */
+    public void disconnect() {
+        expelled = true;
+        opening = null;
+        listAsked = null;
+        detailView.disconnect();
+    }
+
     /** Se cambia de cuenta, de familia o de servidor: esta pantalla ya no se usa. */
     public void shutdown() {
         onUnread = total -> {}; // si se vuelve a la misma familia, los avisos los da la pantalla nueva
+        disconnect();
         onHidden();
         current = null;
+        statusLabel.setText(CLOSED);
         listView.getItems().clear();
         detailView.shutdown();
     }

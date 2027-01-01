@@ -93,6 +93,7 @@ public class ChatView extends VBox {
 
     private ChatSocket socket;
     private boolean starting = false;
+    private boolean expelled = false; // ya no se está en la familia: no se conecta ni se carga nada más
     private boolean closed = false; // esta vista ya no se usa: la sustituye otra
     private boolean connected = false;
     private boolean sending = false;
@@ -228,14 +229,14 @@ public class ChatView extends VBox {
      * poder contar mensajes no leidos y avisar en la sidebar.
      */
     public void startRealtime() {
-        if (socket != null || starting || closed) {
+        if (socket != null || starting || expelled) {
             return;
         }
         starting = true;
         setConnected(false);
         ensureUserIdThen(() -> {
             starting = false;
-            if (closed) {
+            if (expelled) { // tarda en saberse quién es: entretanto puede haber salido
                 return;
             }
             socket = context.getChatRepository().openRealtime(
@@ -258,8 +259,11 @@ public class ChatView extends VBox {
         return input.getText() == null ? "" : input.getText().strip();
     }
 
-    /** Ya no se está en la familia: el servidor rechazaría la conexión una y otra vez. Lo demás sigue como estaba. */
+    /** Ya no se está en la familia: el servidor lo rechazaría todo una y otra vez. Lo escrito sigue ahí, y esta vista ya no pide nada más. */
     public void disconnect() {
+        expelled = true;
+        log.stopLoading();
+        retry.stop();
         if (socket != null) {
             socket.disconnect();
             socket = null;
@@ -269,9 +273,7 @@ public class ChatView extends VBox {
     /** Cierra la conexión en tiempo real al sustituir esta vista o salir. Lo que falte por llegar ya no pide nada. */
     public void shutdown() {
         closed = true;
-        log.stopLoading();
         disconnect();
-        retry.stop();
         setConnected(false);
         viewActive = false;
         resetUnread();
@@ -279,6 +281,7 @@ public class ChatView extends VBox {
         renderMessages();
         input.clear();
         input.setDisable(true);
+        setSending(sending);
         exportItem.setDisable(true);
         clearItem.setDisable(true);
     }
@@ -334,7 +337,7 @@ public class ChatView extends VBox {
 
     /** Una consulta cada vez, y con espera si la anterior ha fallado. */
     private void askWho() {
-        if (askingWho || whoRetry.getStatus() == Animation.Status.RUNNING || undecided.isEmpty() || closed) {
+        if (askingWho || whoRetry.getStatus() == Animation.Status.RUNNING || undecided.isEmpty() || expelled) {
             return;
         }
         askingWho = true;
@@ -349,7 +352,7 @@ public class ChatView extends VBox {
                     undecided.stream().map(log::latest).filter(Objects::nonNull).toList();
             messages.forEach(message -> undecided.remove(message.id())); // los demás esperan al historial
             countUnread(messages);
-        } else if (!undecided.isEmpty() && !closed) {
+        } else if (!undecided.isEmpty() && !expelled) {
             whoRetry.playFromStart();
         }
     }
@@ -396,7 +399,7 @@ public class ChatView extends VBox {
     // ── Carga de historial ─────────────────────────────────────────────────────
 
     private void loadInitialHistory() {
-        Object asked = closed ? null : log.startLoading();
+        Object asked = expelled ? null : log.startLoading();
         if (asked == null) {
             return;
         }
@@ -1038,8 +1041,8 @@ public class ChatView extends VBox {
 
     private void setSending(boolean isSending) {
         this.sending = isSending;
-        sendBtn.setDisable(isSending);
-        attachBtn.setDisable(isSending);
+        sendBtn.setDisable(isSending || closed);
+        attachBtn.setDisable(isSending || closed);
     }
 
     private void updateStatusLabel() {
