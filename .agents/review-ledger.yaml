@@ -1866,9 +1866,11 @@ tasks:
     name: "Cuando el servidor corta o rechaza el chat de alguien, Android y el escritorio dejan de reconectar en bucle y comprueban si sigue en la familia"
     risk: "H"
     subsystem: "Android y escritorio"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "1a029d18c6432788a47cd978f9d4ad8ae4b7751f"
+    validated_commit: "456298cafe15f276eb1461197eb44c2e64450885"
+    evidence_sha256: "9d5d72f9a17e44ef29033104196889dec38c5444af7acc58912323b24934be48"
     blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
