@@ -1898,5 +1898,8 @@ tasks:
         requested_by: "Claude Code"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué ve la persona a la que se expulsa, avisos, lo que tenga a medias, coherencia entre Android y escritorio, y documentos"
-        status: "PENDIENTE"
+        status: "REVISADA"
+        round: 1
+        verdict: "CAMBIOS_REQUERIDOS"
+        reviewed_commit: "456298cafe15f276eb1461197eb44c2e64450885"
         requested_by: "Claude Code"
