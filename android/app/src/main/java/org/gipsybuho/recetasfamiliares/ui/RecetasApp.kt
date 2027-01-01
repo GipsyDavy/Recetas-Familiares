@@ -542,7 +542,7 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
     // Antes de los chats: se ve esté la pantalla que esté
     DiscardedChanges(viewModel)
     // Con su dueño: Android puede cerrar la aplicación con esto a la vista y devolverlo cuando ya ha entrado otra persona
-    val me = viewModel.myUserId
+    val me = viewModel.whoIsWriting
     var kept by rememberSaveable { mutableStateOf(me to "") }
     fun lost() = if (kept.first == me) kept.second else ""
     KeepWritten(activeFamilyId to chatsClosed, lost()) { kept = me to it }

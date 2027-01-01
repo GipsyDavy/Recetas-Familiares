@@ -1017,8 +1017,8 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText("Invitar miembro a la familia").assertExists()
     }
 
-    /** Android puede cerrar la aplicación con lo recuperado a la vista. [next]: quién entra después; null si la sesión sigue. */
-    private fun restoreWithSomethingRecovered(next: String?) {
+    /** Android puede cerrar la aplicación con lo recuperado a la vista. [next]: quién entra después, y en qué servidor; null si la sesión sigue. */
+    private fun restoreWithSomethingRecovered(next: String?, server: String = "https://recetas.test/") {
         coEvery { container.chatRepository.loadHistory(any(), any()) } returns ChatHistoryDto(listOf(mine), false)
         var viewModel = RecetasViewModel(container)
         val restoration = StateRestorationTester(compose)
@@ -1029,6 +1029,7 @@ class FamilyChangeScreenTest {
         compose.onNodeWithText("Pan, leche y huevos").assertExists()
 
         every { container.authRepository.isLoggedIn } returns (next == null)
+        every { container.serverUrlStore.baseUrl } returns server
         viewModel = RecetasViewModel(container)
         restoration.emulateSavedInstanceStateRestore()
         if (next != null) {
@@ -1045,6 +1046,14 @@ class FamilyChangeScreenTest {
     fun loRecuperadoSigueAlVolverALaAplicacion() {
         restoreWithSomethingRecovered(next = null)
         compose.onNodeWithText("Pan, leche y huevos").assertExists()
+    }
+
+    /** Otro servidor puede haber dado el mismo identificador a otra persona. */
+    @Test
+    fun loRecuperadoNoLoVeElMismoIdentificadorEnOtroServidor() {
+        restoreWithSomethingRecovered(next = session.userId, server = "https://otro.example.test/")
+        compose.onNodeWithText("Pan, leche y huevos").assertDoesNotExist()
+        compose.onNodeWithText("Tenías algo a medio escribir").assertDoesNotExist()
     }
 
     @Test

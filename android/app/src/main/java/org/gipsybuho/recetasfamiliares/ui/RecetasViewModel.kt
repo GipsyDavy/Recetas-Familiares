@@ -200,6 +200,9 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
 
     val myUserId: String? get() = container.sessionStore.userId
+
+    /** Quién y dónde: dos servidores pueden dar el mismo identificador a personas distintas. */
+    val whoIsWriting: String get() = "${container.serverUrlStore.baseUrl} $myUserId"
     val isAdmin: StateFlow<Boolean> = container.sessionStore.familyRoleFlow
         .map(::canManage)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
