@@ -1,402 +1,326 @@
-Commit: d4924b7d9702ecfd2b65818f3eed845e40bebda3
-Evidencia-SHA256: 6606b4c99446a3b6866ff11134059caa3dbecbff0a871d5739cfcc6c285e1f6d
+Commit: 752b2ffa9be1d8c055cd640cd33831b2d28b41f9
+Evidencia-SHA256: 522da591dae2bb081b69b7e2043c1b0d77eb4c1e6bcd635f107a548db1be261e
 Veredicto: CAMBIOS_REQUERIDOS
 
 > **[Agente: Codex | Modelo: DESCONOCIDO | Esfuerzo: DESCONOCIDO | Nivel: H]**
 
 [Modelo recomendado: gpt-6.3-astra high]
 
-**Tarea:** `feat-2026-12-31-compra-desde-el-menu` · Ronda 1 de 3.
+**Tarea:** `feat-2026-12-31-compra-desde-el-menu` · Ronda 2 de 3.
 
-**Impiden aprobar R400, R401, R402, R403 y R404.** Los demás hallazgos son aplazables. He revisado el rango completo solicitado, incluidas las reservas del sprint anterior.
+**Impide aprobar R409.** Los bloqueantes originales R400 a R404 quedan corregidos en los escenarios que motivaron la primera revisión. He encontrado otro caso en Android que permite generar una lista con ingredientes desactualizados y, bajo determinadas condiciones, duplicarla.
 
-Los escenarios de concurrencia descritos a continuación proceden de la inspección del código. No los he reproducido ejecutando las aplicaciones.
+R410 a R413 son aplazables.
 
-## Hallazgos que impiden aprobar
+## 1. Hallazgo que impide aprobar
 
-### R400 — Bloqueante · El escritorio puede enviar el POST con la cuenta de otra persona
-
-**Localización**
-
-- `ShoppingListRepository.java:112-117,132-136`
-- `ApiClient.java:91-96,271-289`
-- `AppSession.java:110-121`
-- `WeeklyMenuView.java:510-514,532-536`
-
-**Escenario**
-
-1. Una administradora solicita la lista de su familia.
-2. `generateFromMenu()` comprueba que la generación de caché sigue vigente.
-3. El hilo queda suspendido después de esa comprobación.
-4. La administradora sale y entra otra persona que también administra esa familia.
-5. El hilo continúa y ejecuta `api.post()`.
-6. `ApiClient.authorized()` obtiene la sesión actual mediante `account()` y utiliza el token de la segunda persona.
-
-La familia permanece fijada en la URL. La identidad que autoriza la escritura se resuelve posteriormente.
-
-La comprobación de generación al recibir el resultado evita mostrarlo en la sesión nueva, pero la escritura ya puede haberse realizado.
-
-El servidor aceptaría esa petición si la segunda persona también es `OWNER` o `ADMIN` de la familia.
-
-**Origen.** El patrón existía en `createList()`. Esta tarea lo reutiliza para una nueva escritura y, por tanto, introduce el riesgo en la generación desde el menú.
-
-**Propuesta mínima.** Capturar también `AppSession.Scope` al pulsar y utilizar `api.as(scopeDeSesion)` para las peticiones de la operación. Conservar la generación para invalidar resultados y cachés.
-
-El mecanismo ya existe en `ApiClient.java:64-67`.
-
-**Prueba necesaria.** Intercalar un cambio real de cuenta después de superar la comprobación de generación y antes de construir la petición HTTP. Comprobar que ninguna petición sale con las credenciales de la segunda persona.
-
-Las pruebas de `ShoppingListRepositoryHttpTest.java:113-130` comprueban cambios de familia y generación, pero no esta intercalación.
-
-### R401 — Alta · Android puede comprobar los duplicados después de sincronizar otra familia
+### R409 — Alta · Android puede generar la lista después de una sincronización que dejó cambios pendientes
 
 **Localización**
 
-- `RecetasViewModel.kt:983-1002`
-- `Repositories.kt:846-851,1175-1185,1622-1631`
-- `SessionCallFactory.kt:14-23`
+- `RecetasViewModel.kt:1001-1008`
+- `Repositories.kt:1176-1185`
+- `Repositories.kt:1388-1395`
+- `Repositories.kt:1622-1631`
+- `Daos.kt:195-206`
 
-**Escenario**
+**Escenario concreto**
 
-1. Se solicita la lista de la familia A. En el teléfono todavía falta descargar una lista de esa semana.
-2. Otra sincronización mantiene ocupado `syncMutex`.
-3. Mientras la generación espera, se cambia a la familia B.
-4. Al conseguir el mutex, `syncing()` consulta `sessionStore.familyId` y sincroniza B.
-5. `syncUntilComplete()` devuelve `true`.
-6. `listOfWeek(family, monday)` consulta A, cuya descarga sigue incompleta.
-7. Si no encuentra la lista localmente, el POST genera otra en A.
+1. En la familia A se modifica sin conexión la cantidad de un ingrediente de una receta planificada. También queda pendiente otro cambio independiente, por ejemplo, en la despensa.
+2. Otro dispositivo modifica ese producto de la despensa.
+3. Se recupera la conexión y se solicita la lista del menú de A.
+4. Mientras se sincroniza, el usuario cambia a la familia B.
+5. El servidor rechaza el lote completo con un 409 por el conflicto de la despensa.
+6. `recoverFromConflict` descarga los cambios de A y conserva correctamente el ingrediente pendiente que nadie más modificó.
+7. `Repositories.kt:1394` omite el reintento porque la familia activa ya es B.
+8. `syncUntilComplete("A")` devuelve `true`. El ViewModel solicita la generación en A, donde el servidor todavía conserva la cantidad anterior.
 
-También puede ocurrir entre dos rondas de `syncUntilComplete()` cuando la primera alcanza el límite de páginas.
+El resultado es una lista incorrecta. Una sincronización posterior puede subir el ingrediente pendiente, pero la lista ya generada no se recalcula.
 
-`asOneSession` protege correctamente la identidad de la sesión. El cambio de familia dentro de esa misma sesión sigue siendo posible.
+Existe una variante que afecta directamente a la prevención de duplicados. Si entre los cambios conservados está el borrado pendiente de la lista anterior de esa semana, `observeShoppingLists` la excluye mediante `deleted = 0`, aunque el servidor todavía la mantiene activa. La generación puede crear una segunda lista sin preguntar. Hasta que se confirme el borrado, ambas existen en el servidor.
 
-`stillHere()` se comprueba después del POST. Evita abrir la lista en B, pero llega tarde para impedir la duplicación en A.
+También puede quedar trabajo pendiente sin cambiar de familia. Un segundo 409 termina en `Repositories.kt:1391` mediante un retorno normal.
 
-**Origen.** La sincronización de la familia activa es anterior. La nueva operación utiliza su resultado como garantía de que se ha descargado completamente una familia concreta.
+**Evidencia técnica**
 
-**Propuesta mínima.** Vincular las sincronizaciones previa y posterior a la familia capturada, incluidas todas las rondas y la espera del mutex. Si se decide cancelar al cambiar de familia, efectuar esa comprobación dentro de la sincronización y antes de generar.
+- `SyncService.java:269-294` procesa el lote dentro de una transacción.
+- `Repositories.kt:295` conserva el cambio local cuando el servidor sigue en su versión base.
+- `SyncRepositoryTest.kt:596-620` comprueba precisamente esa conservación de cambios independientes.
+- `Repositories.kt:1176-1185` interpreta como éxito cualquier finalización normal de `pushThenPull`.
+- `ShoppingListService.java:85-133` calcula los ingredientes con los datos persistidos en el servidor.
 
-**Prueba necesaria.** Bloquear la primera sincronización, cambiar de familia mientras espera y comprobar que la lista existente en A impide el POST. Repetir el cambio entre rondas de descarga.
+**Origen.** La política de reintento tras conflictos es anterior al sprint. La dependencia nueva consiste en utilizar su resultado como garantía suficiente para generar una lista definitiva.
 
-`MenuShoppingListTest.kt:200-212` cambia de familia dentro de la generación simulada. Para entonces ya ha terminado la comprobación de duplicados.
+**Propuesta mínima**
 
-### R402 — Alta · La paginación del escritorio puede repetir una lista y omitir precisamente la que se busca
+Aprovechar `PendingSyncDao.observePending(familyId)`, existente en `Daos.kt:387-402`, para comprobar si quedan cambios pendientes en la familia solicitada antes del POST. Si quedan, detener la generación y explicar que todavía hay cambios por sincronizar.
 
-**Localización**
+Puede ampliarse `hasPending` para admitir la familia explícita, conservando el comportamiento actual de sus demás consumidores. No hace falta modificar el servidor, el esquema de Room ni la política general de resolución de conflictos.
 
-- `ShoppingListRepository.java:53-66`
-- `WeeklyMenuView.java:512-526`
-- `ShoppingListService.java:55-65` del servidor existente.
-- `ShoppingListRepositoryHttpTest.java:309-334`
+Añadir pruebas que reproduzcan:
 
-**Escenario**
+- 409 con un ingrediente independiente pendiente y cambio de familia.
+- 409 con borrado pendiente de la lista de esa semana.
+- Segundo 409 durante el reintento.
+- Generación posterior correcta cuando ya se han confirmado los cambios.
 
-1. Una familia tiene 51 listas. La correspondiente a la semana solicitada ocupa la posición 51.
-2. El escritorio descarga las primeras 50.
-3. Otro dispositivo modifica la lista número 51. Su `updatedAt` pasa a situarla al principio.
-4. La segunda página devuelve la antigua número 50.
-5. El escritorio acumula 51 elementos, pero solo 50 identificadores distintos.
-6. La lista de la semana queda fuera del resultado y se genera otra sin preguntar.
+En los tres primeros casos debe comprobarse expresamente que no sale el POST de generación mientras persistan los cambios relevantes.
 
-El servidor pagina por desplazamiento y ordena únicamente por `updatedAt DESC`. El cliente añade todos los resultados sin comprobar identificadores repetidos, número de página ni coherencia con `totalItems`.
+## 2. Hallazgos aplazables
 
-Este caso puede producirse con una sola solicitud de generación. Basta con editar una lista existente durante la consulta.
-
-**Origen.** El criterio de ordenación del servidor es anterior. Esta tarea introduce la lectura multipágina y utiliza su resultado para autorizar una creación automática.
-
-**Propuesta mínima.** Comprobar la coherencia de las páginas, los identificadores únicos y los totales. Si hay indicios de desplazamiento, repetir la lectura de forma acotada o cancelar la generación con aviso.
-
-Eliminar duplicados sin verificar la integridad del resultado seguiría permitiendo perder la lista buscada.
-
-**Prueba necesaria.** Simular el desplazamiento de la lista 51 a la primera página entre peticiones. Verificar que no se genera otra automáticamente.
-
-La prueba `cambiarDeFamiliaAMediasNoMezclaLasListas()` devuelve precisamente el mismo identificador en ambas páginas y comprueba las URL, sin comprobar el resultado acumulado.
-
-### R403 — Alta · Android puede interrumpir una selección de plato después de abandonar el menú y volver
+### R410 — Media · Un aviso de la lista puede aparecer en otra familia si ya estaba encolado
 
 **Localización**
 
-- `RecetasApp.kt:690-698,712-736`
-- `MainSections.kt:67-69`
-- `MenuScreen.kt:110-114,146,167-188`
-- `MenuShoppingScreenTest.kt:194-287`
+- `RecetasViewModel.kt:260-265,728-730,1030`
+- `RecetasApp.kt:457-467,730-734`
 
-**Escenario**
+**Escenario concreto**
 
-1. Se solicita una lista y se demora la respuesta.
-2. Se cambia al apartado Familia y se espera a que termine la animación.
-3. Se vuelve a Planificar y se empieza a elegir un plato.
-4. Llega la respuesta de la solicitud original.
+La operación termina en A mientras otro aviso ocupa el `SnackbarHost`. El mensaje de la lista queda esperando. El usuario cambia a B antes de que se muestre.
 
-El callback conserva `free` de la primera instancia de `MenuScreen`. Esa instancia ya salió de la composición. La nueva tiene sus propios estados `assigning` y `options`.
+La comprobación `stillHere()` ya se realizó. El mensaje viaja mediante `_userMessage`, cuyo consumidor permanece activo al cambiar de familia. Puede acabar apareciendo en B el aviso de que la lista está hecha o de que la semana no tiene recetas.
 
-Por tanto, `waiting()` puede encontrar el apartado Planificar activo y el antiguo `free()` disponible aunque haya un selector abierto en el menú actual.
+Esto afecta también a los avisos de éxito y de lista existente enviados mediante `teller()`.
 
-Si la lista es nueva, puede cambiar a Compra y cerrar el selector. Si ya existía, el callback puede escribir en el antiguo `alreadyMade`, sin mostrar la pregunta ni emitir el aviso.
+Los textos son genéricos. No he identificado una exposición del nombre de la lista, sus ingredientes ni otros datos personales mediante esta ruta. El riesgo es inducir al usuario a buscar o repetir una operación en la familia equivocada.
 
-El cambio entre Menú y Compra y el regreso al Menú también permite recrear ese estado local.
+**Origen.** El canal general de mensajes es anterior. Su utilización para estos resultados pertenece al sprint.
 
-**Origen.** Introducido por los callbacks de generación de esta tarea.
+**Propuesta mínima.** Emitir los avisos de la operación por un canal asociado a la familia y cancelar su presentación al cambiarla. Ya existe `_familyMessage` y un consumidor con `LaunchedEffect(activeFamilyId)`. Conservar el comportamiento de los avisos cuando hay un chat abierto.
 
-**Propuesta mínima.** Asociar cada solicitud a la instancia vigente del menú. Invalidar la disposición a navegar al salir de la composición y utilizar el aviso cuando la instancia ya no sea la original. Otra opción es mantener la disponibilidad de la pantalla en un estado compartido actualizado por la instancia activa.
+Añadir una prueba con el consumidor ocupado, resultado de A pendiente y cambio a B antes de liberar el consumidor.
 
-**Prueba necesaria.** Solicitar, salir, esperar a que desaparezca el menú original, regresar, abrir el selector y entregar la respuesta. Comprobar las dos ramas, lista existente y lista nueva.
-
-Las pruebas actuales cubren permanecer fuera del apartado y abrir un selector en la misma instancia. Falta combinar ambos recorridos.
-
-### R404 — Media · El escritorio puede cancelar una navegación ya iniciada durante el fundido
+### R411 — Media · Android puede abrir Compra o preguntar mientras se muestran cambios descartados
 
 **Localización**
 
-- `WeeklyMenuView.java:542-563`
-- `MainWindow.java:209-211,481-497,562-589`
+- `RecetasApp.kt:514-515,728-735`
+- `MenuScreen.kt:117-120`
+- `DiscardedChangesDialog.kt:30-44,49-52`
 
-**Escenario**
+**Escenario concreto**
 
-1. La petición de generación está pendiente.
-2. La persona pulsa Notas, Recetas u otro apartado.
-3. `navigateTo()` cambia inmediatamente `activeView`.
-4. Durante los siguientes 180 ms, el menú anterior sigue conectado a la escena mientras se desvanece.
-5. Llega la lista generada.
-6. `stillHere()` devuelve `true` porque `getScene()` sigue siendo distinto de `null`.
-7. La apertura de Compra inicia otra navegación y cancela la transición que se había solicitado.
+La sincronización previa descubre un conflicto y muestra el diálogo «Cambios que no se han guardado». El usuario se encuentra todavía en el menú semanal.
 
-La misma ventana temporal permite presentar la pregunta de lista existente cuando la persona ya ha elegido otro apartado.
+Cuando termina la operación, `waiting()` puede seguir devolviendo `true`. Comprueba el apartado, la búsqueda, la semana y las opciones locales del menú. El diálogo global de cambios descartados queda fuera de dichas comprobaciones.
 
-**Origen.** La animación es anterior. La nueva operación utiliza la presencia en la escena como indicador de que se sigue esperando el resultado.
+Puede abrirse Compra por detrás del aviso o solicitarse la elección de una lista existente mientras se está atendiendo el conflicto.
 
-**Propuesta mínima.** Comprobar también el apartado lógico activo mediante una condición proporcionada por `MainWindow`, o invalidar la solicitud de navegación inmediatamente al abandonar el menú.
+**Origen.** El diálogo global es anterior. La nueva navegación automática introduce esta interacción.
 
-**Prueba necesaria.** Con animaciones activas, entregar la respuesta después de solicitar el cambio de apartado y antes de finalizar el primer fundido.
+**Propuesta mínima.** Incorporar la visibilidad efectiva del diálogo global a la condición que permite abrir o preguntar. Mientras esté visible, limitarse a comunicar el resultado sin cambiar de pantalla.
 
-Lo considero necesario para aprobar porque afecta directamente al requisito explícito de respetar la navegación en curso.
+Lo considero aplazable porque el diálogo de conflictos permanece protegido y los cambios descartados conservan su registro.
 
-## Hallazgos aplazables
-
-### R405 — Media · El botón de Android puede permanecer en «Preparando la lista…» después de fallar la operación
+### R412 — Baja · El escritorio puede interrumpir una búsqueda antes de introducir el segundo carácter
 
 **Localización**
 
-- `RecetasViewModel.kt:257-258,1006-1017`
-- `RecetasApp.kt:457-460,485-504`
-- `MenuScreen.kt:145-155`
+- `MainWindow.java:104-112,209-212,489-492`
+- `WeeklyMenuView.java:571-579`
+- `.superpowers/revision-70r2/mutaciones/Compra12.java:43`
 
-En la rama de error se ejecuta `_userMessage.emit()` antes de alcanzar el `finally` que libera `_makingShoppingList`.
+**Escenario concreto**
 
-El flujo dispone de una posición adicional de búfer. Su consumidor espera a que termine `showSnackbar()`. Además, el aviso de actualización puede permanecer indefinidamente en ese mismo `SnackbarHostState`.
+Se pide la lista y, mientras se prepara, se empieza a escribir en el buscador global. Con un solo carácter, `MainWindow` todavía mantiene el menú en el centro y `activeView` sigue siendo `"menu"`.
 
-Con el consumidor ocupado y el búfer lleno, la emisión de otro error puede quedar suspendida. Durante esa espera, la operación de red ya ha terminado y el botón sigue deshabilitado.
+Si llega entonces la respuesta, `watching()` devuelve `true`. La navegación a Compra ejecuta `globalSearch.clear()` y elimina lo que se estaba escribiendo. Si ya había lista, puede aparecer la pregunta durante la escritura.
 
-**Origen.** La infraestructura de avisos es anterior. La dependencia entre la entrega del aviso y la liberación del nuevo botón se introduce aquí.
+El arnés comprueba una búsqueda con `"Pan"` mediante `showSearchResults`. Esa prueba cubre la pantalla de resultados ya abierta.
 
-**Propuesta mínima.** Liberar el estado de preparación antes de una emisión potencialmente suspendida, conservando el `finally` para cancelaciones y excepciones.
+**Origen.** El umbral del buscador es anterior. La interrupción mediante la generación automática es nueva.
 
-**Prueba propuesta.** Mantener ocupado el consumidor de mensajes, llenar el búfer y provocar un fallo de generación. Comprobar que el botón vuelve a estar disponible sin tener que cerrar otros avisos.
+**Propuesta mínima.** Ampliar el `BooleanSupplier` entregado a `WeeklyMenuView` para excluir, como mínimo, una búsqueda con texto pendiente. Añadir al recorrido el primer carácter introducido en el campo real.
 
-Es aplazable porque existe una vía de recuperación y no compromete los datos.
-
-### R406 — Baja · El escritorio puede abandonar silenciosamente la operación antes de crear la lista
+### R413 — Baja · La evidencia de mutaciones mejora, pero sigue teniendo limitaciones de clasificación y reproducción
 
 **Localización**
 
-- `WeeklyMenuView.java:512-538,546-549`
-- `HANDOFF.md`, apartado «No interrumpe».
-- `CONTINUAR.md`, apartado del sprint 5 de escritorio.
+- `.superpowers/revision-70r2/mutaciones/escritorio.mjs:48-52`
+- `.superpowers/revision-70r2/mutaciones/resultados.txt:126,136`
+- `.superpowers/revision-70r2/mutaciones/compra12.sh:3-6`
+- `.superpowers/revision-70r2/mutaciones/s1-suite.sh:3-4`
 
-La operación tiene dos etapas. La primera consulta el menú y las listas existentes. La segunda realiza el POST.
+La clasificación de escritorio ha mejorado. Una excepción aislada del arnés JavaFX ya no basta para considerar detectada una mutación.
 
-Si se abandona el apartado durante la primera etapa, `shoppingStep()` descarta el resultado y ejecuta `shoppingDone()`. Incluso cuando la semana tenía recetas y ninguna lista previa, nunca se inicia el POST.
+Sin embargo, la expresión que reconoce resultados Maven admite tanto `FAILURE!` como `ERROR!`. En los resultados finales aparecen dos casos concretos:
 
-Esto limita la afirmación documental de que, al cambiar de apartado, la lista queda en Compra.
-
-**Origen.** Introducido en esta tarea.
-
-**Propuesta mínima.** Diferenciar la autorización para continuar la operación de la autorización para navegar. Si la semana no tenía lista y siguen vigentes la familia y la sesión, puede continuarse sin abrir Compra. También sería admisible documentar expresamente que abandonar el menú durante la comprobación inicial cancela la solicitud.
-
-### R407 — Baja · La corrección de R398 depende del orden de las emisiones
-
-**Localización**
-
-- `RecipeBookScreen.kt:101-106,182`
-- `RecipeDetailScreen.kt:190-193,331-337`
-- `RecetasViewModel.kt:865-875`
-- `DetailsAndDialogsTest.kt:337-352`
-
-La nueva comprobación de existencia funciona cuando la colección de recetas refleja primero la desaparición.
-
-Ingredientes, pasos y recetas se observan mediante flujos independientes. Si los pasos desaparecen antes de que `allRecipes` deje de contener la receta, la comparación todavía recibe `exists = true` y puede emitir el aviso de modificación.
-
-La prueba elimina primero la receta, espera expresamente a que Compose quede en reposo y después vacía los pasos. Ese orden demuestra la corrección de una rama, pero deja abierta la inversa.
-
-**Origen.** Residuo de R398 y H312. El nuevo código mejora el comportamiento anterior.
-
-**Propuesta mínima.** Confirmar la existencia actual de la receta antes de comunicar el cambio detectado en sus componentes, o utilizar una lectura coherente del conjunto para esta decisión. Añadir la prueba con las emisiones en orden inverso.
-
-El impacto continúa siendo un aviso impreciso, sin pérdida de datos.
-
-### R408 — Baja · La evidencia de mutaciones del escritorio no es completamente autocontenida
-
-**Localización**
-
-- `.superpowers/revision-70/mutaciones/mutad6.mjs:5,14-18`
-- `.superpowers/revision-70/mutaciones/mutad6.txt`
-- `.superpowers/revision-70/mutaciones/mutad6b.txt`
-
-El generador incorpora parte de las mutaciones desde `C:/tmp/mut5d.mjs` y utiliza un arnés externo en `C:/tmp/w5-arnes/run2.sh`. Esos archivos no están incluidos en el paquete entregado.
-
-Además, la detección del escritorio admite cualquier línea coincidente con `Exception`. Entre los resultados figuran una `NoSuchElementException`, una `NullPointerException` y una prueba HTTP terminada con error tras unos 30 segundos.
-
-Esos resultados acreditan que las variantes alteraron la ejecución. Por sí solos no demuestran que cada variante haya sido detectada mediante la comprobación funcional concreta que se pretendía evaluar.
-
-**Origen.** Evidencia auxiliar de esta tarea.
-
-**Propuesta mínima.** Adjuntar las definiciones y el arnés necesarios para reproducir la tanda, diferenciando fallos de aserción, excepciones esperadas y errores de infraestructura.
-
-No invalida la evidencia oficial firmada por la huella indicada.
-
-## Dictamen de las reservas anteriores
-
-| Reserva | Dictamen | Fundamentación |
-|---|---|---|
-| R396 | **Cerrada con el residuo declarado** | Se distinguen las fotografías conocidas al preguntar y las de la descarga inicial. Una fotografía posterior ajena a ambos conjuntos invalida la confirmación. |
-| R397 | **Cerrada** | Se compara el identificador, la URL de imagen y la miniatura. Los cambios exclusivamente de sincronización no invalidan la pregunta. |
-| R398 | **Parcialmente cerrada** | Resuelta la primera lectura tardía de ingredientes y pasos. La desaparición de la receta conserva el caso de R407. |
-| H312 | **Parcialmente cerrada** | Misma reserva que R407. |
-| R399 | **Cerrada en implementación** | La comparación conserva el identificador del producto. La prueba de confirmación ordinaria mantiene ese identificador. Falta una prueba aislada de sustitución exclusiva del ID. |
-
-### R396
-
-`Repositories.kt:1918-1925`, `RecetasViewModel.kt:1311-1316`, `RecipeDetailScreen.kt:205-209,331-337` y `DetailsAndDialogsTest.kt:306-335`.
-
-La prueba contempla fotografías que llegan antes y después de terminar la descarga, una retirada, una incorporación posterior y una sustitución de imagen.
-
-Acepto el residuo declarado mientras la descarga inicial permanece pendiente. También es coherente que retirar una fotografía no invalide el borrado de la receta.
-
-### R397
-
-`RecipeScreens.kt:56-70`, `SharedComposables.kt:183` y `DetailsAndDialogsTest.kt:383-400`.
-
-La comparación mediante `Triple(id, url, thumbnailUrl)` responde al caso solicitado. La prueba cambia la imagen y después la miniatura bajo el mismo identificador.
-
-### R398 y H312
-
-`DetailsAndDialogsTest.kt:356-379` comprueba los dos órdenes de llegada inicial de ingredientes y pasos. Esa parte queda resuelta.
-
-La desaparición de la receta tiene la limitación descrita en R407.
-
-### R399
-
-`SharedComposables.kt:179`, `DetailsAndDialogsTest.kt:434-482`, `SyncService.java:838-847` y `ShoppingListItemEntity.java:75-85`.
-
-He contrastado el comportamiento del servidor. Recibe `item.id()` y solo genera otro identificador si el recibido es nulo.
-
-La corrección se ajusta al contrato. Recomiendo añadir una variante que sustituya exclusivamente el identificador manteniendo exactamente el mismo producto, posición y contenido.
-
-## Contrato, permisos y decisiones de diseño
-
-| Decisión | Dictamen |
+| Mutación | Resultado registrado |
 |---|---|
-| POST `generate-from-menu` | Compatible en ambos clientes. |
-| Fechas de lunes a domingo | Correctas, incluido el cambio de mes y de año. |
-| Nombre y nota opcional | Compatibles con el DTO del servidor. |
-| Permiso de escritura | Correctamente exigido por el servidor para `OWNER` y `ADMIN`. |
-| Android cancela ante descarga incompleta | Decisión favorable, pendiente de R401. |
-| Android utiliza `asOneSession` | Favorable respecto a la identidad de la petición. |
-| Escritorio utiliza `Scope` | Insuficiente para garantizar la identidad por R400. |
-| Dos dispositivos generan simultáneamente | Residuo previo del servidor, aplazable. |
-| Paginación de listas del escritorio | La URL mantiene la familia durante el recorrido. Falta detectar resultados incoherentes, R402. |
-| No interrumpir otras actividades | Parcialmente conseguido. Pendientes R403 y R404. |
-| Liberación del botón | Correcta en las salidas ordinarias, con la reserva R405. |
+| `crea aunque cambie` | `ERROR!`, tras 30,07 segundos |
+| `R402 no lo vuelve a leer` | `ERROR!`, tras 0,042 segundos |
 
-El servidor existente comprueba los permisos en `ShoppingListService.java:85-87,262-270`, utiliza las fechas recibidas y agrupa los ingredientes por nombre y unidad normalizados.
+Ambas variantes provocan una prueba en rojo, según el criterio declarado para esta ronda. El registro resumido no permite acreditar que en esas dos se alcanzara una aserción funcional concreta.
 
-La carrera entre dos dispositivos que comprueban simultáneamente la ausencia de lista y después generan una cada uno requiere una garantía atómica del servidor si se quiere eliminar completamente. Acepto aplazarla. Es distinta de las duplicaciones evitables descritas en R401 y R402.
+Además, aunque ahora se incluyen las definiciones y los arneses principales, los lanzadores todavía dependen de material externo como `MemPrefs.java`, `w4-cp.txt`, `envb.sh` y `paralelo.gradle`, que no he localizado en el paquete entregado.
 
-No he encontrado cambios de servidor, migraciones ni modificaciones del esquema local en el rango.
+**Origen.** Evidencia auxiliar del sprint. Residuo de R408.
 
-## Validación ejecutada
+**Propuesta mínima.** Distinguir en el resumen las aserciones fallidas de los errores de ejecución y conservar el diagnóstico completo de estos últimos. Adjuntar las dependencias auxiliares restantes o documentar cómo reconstruirlas.
 
-### Integridad y alcance
+No invalida la evidencia oficial asociada al commit.
 
-- Comprobado el rango `f8ecd1f891d2911dc645fe0e8bd7213141d316cb..d4924b7d9702ecfd2b65818f3eed845e40bebda3`.
-- Revisados los cuatro commits del rango.
-- Comprobados los 38 archivos modificados, con 1.269 inserciones y 110 eliminaciones.
-- Contrastados los 36 archivos del parche entregado con el diff de Git. Coinciden. Los dos archivos adicionales del rango son el registro y `HANDOFF.md`.
-- Comprobado que el commit posterior `a174b8bc` únicamente modifica coordinación y evidencia.
-- Contrastadas las copias entregadas de fuentes Java y Kotlin con las del repositorio.
-- Verificada la huella SHA-256 de `evidencia.json`, de la evidencia del repositorio y de su contenido versionado.
-- `git diff --check` del rango, salida 0.
-- Consultadas las tres colas de revisión con Node 24.24.0.
-- Revisado el contrato y el control de acceso del servidor existente.
-- Inspeccionada la captura del diálogo de lista existente.
-- Comprobado el estado final del árbol mediante `git status --porcelain`, sin cambios listados.
+## 3. Dictamen de R400 a R408
 
-### Pruebas registradas
+| Hallazgo | Estado | Comprobación |
+|---|---|---|
+| R400 | **Cerrado** | `Scope` conserva la cuenta. Las dos altas y la lectura decisoria usan `api.as(scope.account())`. La prueba fuerza el cambio de identidad después de comprobar la generación. |
+| R401 | **Cerrado en su escenario original** | La familia explícita se conserva al esperar el mutex y entre rondas. R409 identifica otra condición durante la recuperación de conflictos. |
+| R402 | **Cerrado** | La lectura decisoria contrasta los identificadores únicos con los totales de las páginas, reintenta y falla si no obtiene un conjunto consistente. |
+| R403 | **Cerrado** | `DisposableEffect` invalida la instancia abandonada. También se comprueban la semana y los selectores de platos. |
+| R404 | **Cerrado** | `activeView` se actualiza al comenzar la navegación. La condición cubre el fundido de salida. |
+| R405 | **Cerrado** | El `finally` libera el botón antes de emitir el aviso que puede suspenderse. |
+| R406 | **Cerrado** | Comprobación y generación forman un único trabajo en segundo plano. Cambiar de apartado conserva la operación. |
+| R407 | **Cerrado funcionalmente** | El aviso consulta de nuevo la receta en Room antes de comunicar que ha cambiado. |
+| R408 | **Parcialmente cerrado** | Se incluyen las mutaciones y los arneses principales. Persisten los límites descritos en R413. |
+
+## 4. Aislamiento, sincronización y alcance
+
+### Identidad y familia
+
+En escritorio, `AppSession.isCurrent` compara la identidad de la sesión de entrada. `accessTokenOf` y `refreshTokenOf` impiden obtener las credenciales de una entrada posterior mediante el ámbito anterior.
+
+En Android, el `asOneSession` exterior conserva su `RequestSession` durante las sincronizaciones anidadas. `SessionCallFactory` transmite esa identidad a las peticiones y `AuthInterceptor` rechaza la sesión terminada.
+
+**No he encontrado una ruta nueva que envíe el POST de generación con las credenciales de otra persona o dirigido a otra familia.**
+
+Comparto la reserva H322 de Antigravity sobre `MenuRepository.loadForWeek`. La lectura preliminar del escritorio todavía utiliza la sesión del momento. La generación conserva su ámbito original. Puede abordarse en el sprint 6.2.
+
+### Room, cursores y avisos
+
+He seguido la propagación de `familyId` desde `syncUntilComplete` hasta la lectura de pendientes, el envío, la descarga y la aplicación de resultados.
+
+| Elemento | Dictamen |
+|---|---|
+| Exclusión mutua | Se conserva el mismo `syncMutex`. |
+| Pendientes y ACK | Se utiliza la familia capturada y se mantienen las comprobaciones de sesión y generación de caché. |
+| Cursor | `lastSyncTimeFor` y `setLastSyncTime` utilizan la familia solicitada. |
+| Escritura en Room | No he encontrado contaminación nueva entre familias por sincronizar una familia inactiva. |
+| Cambios descartados | Se registran con el identificador de la familia sincronizada y se filtran para su presentación. |
+| Recuperación de conflictos | **Insuficiente para garantizar la generación correcta**, según R409. |
+| Avisos propios de la generación | Queda la reserva R410. |
+
+### Escrituras anteriores del escritorio
+
+**Ninguna de las demás escrituras necesita incorporarse a este sprint.**
+
+`renameList`, `checkItem`, `addItem`, `updateItem`, `deleteItem` y `deleteList` conservan el riesgo anterior de utilizar la sesión disponible al ejecutar la operación. Deben tratarse en el sprint 6.2, con sus respectivas pruebas de identidad.
+
+No ampliaría esta corrección a todas ellas.
+
+### Carreras residuales aceptables
+
+Mantengo como aplazables:
+
+- Dos dispositivos que comprueban simultáneamente que no existe lista y después generan una cada uno.
+- La sustitución concurrente de listas durante la paginación cuando el conjunto observado conserva el mismo total y suficientes identificadores distintos.
+- La pérdida del permiso de administración mientras permanece abierta la pregunta del escritorio, con rechazo posterior del servidor.
+
+La garantía absoluta de unicidad concurrente requiere una decisión y un mecanismo en el servidor. R409 sí puede corregirse en el cliente actual.
+
+## 5. Reservas del sprint anterior
+
+| Reserva | Dictamen |
+|---|---|
+| R396 | Corregida dentro del límite documentado de la descarga inicial de fotos. |
+| R397 | Corregida. Se compara la identidad de la foto y las URL de imagen y miniatura. |
+| R398 y H312 | Corregidos para la espera inicial de ingredientes y pasos y para la comprobación de existencia antes del aviso. |
+| R399 | Corregida. La comparación de productos conserva el identificador. |
+| H260 | La corrección evita acceder a una escena inexistente al abrir una nota durante la transición. |
+| H261 | La documentación visual se ha actualizado dentro del alcance previsto. |
+
+Permanece la limitación conocida de las fotos añadidas mientras todavía se está realizando la descarga inicial.
+
+## 6. Calidad de las pruebas nuevas
+
+### Pruebas que respaldan suficientemente sus afirmaciones
+
+- **R400.** `ShoppingListRepositoryHttpTest.java:133-159` provoca la sustitución de sesión dentro de `generation()`, verifica el 401 y comprueba que el servidor simulado no recibió solicitudes.
+- **R401.** `SyncRepositoryTest.kt:924-952` fuerza la espera del mutex y el corte entre rondas. Comprueba 52 solicitudes, la familia utilizada y el cursor final.
+- **R402.** `ShoppingListRepositoryHttpTest.java:161-207` cubre movimientos de página, cambios en el total, agotamiento de reintentos y ámbito de la lectura.
+- **R403 y R404.** Las pruebas de Compose y el recorrido JavaFX cubren la salida del menú, el regreso, la selección de platos, otra semana y las transiciones.
+- **R405.** Se bloquea deliberadamente el consumidor de mensajes y se verifica la liberación repetida del botón.
+- **R396 a R399.** Hay pruebas específicas de retraso de las emisiones, incorporación de fotos, sustitución de imagen e identidad de productos.
+
+### Límites de la demostración
+
+`MenuShoppingListTest.kt` utiliza un `SyncRepository` simulado. Su prueba de orden confirma que se invoca la sincronización antes y después del POST. No demuestra que todos los cambios pertinentes se hayan confirmado en el servidor.
+
+La nueva prueba del mutex utiliza un escenario sin pendientes. Por ello, ambas pruebas pueden pasar aunque exista R409.
+
+La prueba Android de cambio de cuenta comprueba la etiqueta de sesión de la petición. La garantía de rechazo se completa mediante la inspección de `AuthInterceptor`. Su alcance es diferente al de la prueba HTTP del escritorio.
+
+En R407, la prueba del ViewModel comprueba receta existente, borrada y ausente. La prueba de interfaz sigue utilizando la desaparición de la receta antes de vaciar los pasos. Añadiría el orden inverso como refuerzo de cobertura, sin exigirlo para esta ronda.
+
+## 7. Validación ejecutada
+
+Revisión exclusivamente de lectura.
+
+- Comprobado el commit solicitado y el rango desde `f8ecd1f891d2911dc645fe0e8bd7213141d316cb`.
+- Revisados los cambios funcionales, las correcciones desde `d4924b7` y las dependencias directas relevantes.
+- Verificado que Android y escritorio del árbol consultado coinciden con el commit revisado. Los commits posteriores del checkout afectan a coordinación y evidencia.
+- Verificada la huella SHA-256 tanto del `evidencia.json` entregado como de la evidencia oficial del repositorio. Ambas coinciden con la solicitada.
+- `git diff --check` del rango completo con código de salida 0.
+- Consultadas las tres colas con Node 24.24.0. La revisión de Codex figura pendiente.
+- Revisados los resultados de pruebas, escaneo, mutaciones y recorrido de compra.
+- Revisados los controles aplicables de OWASP sobre autorización, sesión, integridad de datos y tratamiento de errores.
+- `git status --porcelain --untracked-files=no` sin modificaciones versionadas listadas.
+
+### Evidencia aportada y contrastada
 
 He recalculado los totales a partir de las entradas individuales de `tests.txt`.
 
-| Plataforma | Clases registradas | Pruebas | Omitidas | Fallos | Errores |
-|---|---:|---:|---:|---:|---:|
-| Android | 56 | 806 | 0 | 0 | 0 |
-| Escritorio | 49 | 344 | 1 | 0 | 0 |
-| **Total** | **105** | **1.150** | **1** | **0** | **0** |
+| Módulo | Pruebas | Omitidas | Fallos y errores |
+|---|---:|---:|---:|
+| Android | 816 | 0 | 0 |
+| Escritorio | 349 | 1 | 0 |
+| Total | 1.165 | 1 | 0 |
 
-La omitida pertenece a `TokenVaultTest` del escritorio.
+La prueba omitida pertenece a `TokenVaultTest`.
 
-La evidencia oficial contiene los dos perfiles con código de salida 0 y está vinculada al commit solicitado.
+El piloto registra código de salida 0 para ambos perfiles.
 
-### Mutaciones
+**Mutaciones**
 
-He comprobado los resultados disponibles de las tandas originales y repeticiones.
+| Grupo | Primera pasada | Repetición | Resultado registrado |
+|---|---:|---:|---:|
+| Android, generación | 53/56 | 3/3 | 56/56 |
+| Android, reservas | 14/14 | — | 14/14 |
+| Escritorio | 35/38 | 3/3 | 38/38 |
+| Total | 102/108 | 6/6 | 108/108 |
 
-| Grupo | Detectadas inicialmente | Resultado acumulado |
-|---|---:|---:|
-| Android, generación | 38/39 | 39/39 |
-| Android, reservas de borrado | 12/14 | 14/14 |
-| Escritorio | 21/22 | 22/22 |
-| **Total** | **71/75** | **75/75** |
+He contado 108 entradas `cazado` y seis escapes iniciales. La cifra concuerda con el criterio de clasificación del arnés, con la reserva R413.
 
-Los registros contienen 76 detecciones y 75 nombres distintos. Una mutación del escritorio se repitió adicionalmente. Las cuatro que escaparon inicialmente aparecen posteriormente como detectadas.
+`recorridos-compra.txt` contiene 95 comprobaciones `BIEN`. No he encontrado resultados `MAL` en esa salida. Las 650 comprobaciones generales quedan como evidencia declarada por el implementador, sin recuento independiente de su salida completa.
 
-**La cifra de 75/75 concuerda con los registros**, con las limitaciones de R408. No demuestra cobertura de las intercalaciones de concurrencia señaladas en esta revisión.
+**Escaneo aportado**
 
-### Seguridad
+- Semgrep con cinco paquetes locales y cero hallazgos.
+- TruffleHog con tres coincidencias no verificadas en ejemplos de prueba y documentación.
+- Cero bloqueantes registrados.
 
-Revisión estática centrada en aislamiento familiar, identidad de sesión, autorización, integridad de sincronización y tratamiento de errores.
+## 8. Validación no ejecutada
 
-El `scan.txt` aportado registra:
-
-- Semgrep, cero hallazgos.
-- TruffleHog, tres coincidencias no verificadas en ejemplos de prueba y documentación.
-- Cero bloqueantes detectados por el escaneo.
-
-Esas coincidencias están fuera de las modificaciones funcionales revisadas. El escaneo no descarta R400, que depende del orden de ejecución entre hilos.
-
-## Validación no ejecutada
-
-- Gradle y Maven, conforme a la restricción expresa de solo lectura.
-- Compilaciones, instalación y ejecución de los clientes.
-- Reejecución de las mutaciones y de los recorridos JavaFX.
-- Reproducción dinámica de los escenarios R400 a R407.
-- Semgrep, TruffleHog y comprobador automático de cumplimiento OWASP.
+- Gradle, Maven, compilaciones y pruebas dinámicas, por instrucción expresa.
+- Reproducción dinámica de R409 a R412.
+- Reejecución de mutaciones y recorridos JavaFX.
+- Semgrep y TruffleHog independientes.
 - Teléfono real, Android 15 o posterior, TalkBack, versión de publicación, instalador y servidor de producción.
-- El recorrido de emulador del 24 de diciembre no se considera validación de los últimos cambios.
-
-`validate-review-ledger.mjs --authorship` no pudo completar su ejecución. El entorno de solo lectura rechazó la creación del directorio temporal `recetas-merge-tree-*` con `EPERM`. No atribuyo un resultado favorable a esa comprobación.
+- El recorrido de emulador del 24 de diciembre no acredita los últimos arreglos.
+- El validador `--authorship` se intentó ejecutar, pero falló con `EPERM` al crear el directorio temporal `recetas-merge-tree-*`. No lo considero superado en esta revisión.
+- No está disponible `owasp-compliance-checker`. No declaro un resultado de conformidad automática.
 
 No he modificado archivos, creado commits ni lanzado subagentes.
 
-## Condiciones para la segunda ronda
+## 9. Condición para la ronda 3
 
-1. **R400.** Vincular la generación del escritorio a la identidad original de la sesión hasta la construcción de la petición HTTP.
-2. **R401.** Garantizar que la sincronización utilizada para descartar duplicados corresponde a la familia solicitada.
-3. **R402.** Impedir la creación automática cuando la paginación entregue un conjunto incoherente.
-4. **R403.** Invalidar los callbacks de navegación asociados a instancias del menú que ya han desaparecido.
-5. **R404.** Respetar inmediatamente el cambio de apartado durante las transiciones JavaFX.
-6. Incorporar pruebas deterministas de esos escenarios y generar evidencia vigente del nuevo commit.
+**Única corrección exigida para aprobar: R409.**
 
-R405 a R408 pueden quedar registrados para una tarea posterior.
+La tercera ronda debe acreditar que la generación queda bloqueada cuando la sincronización de la familia solicitada conserva cambios pendientes capaces de alterar los ingredientes o la existencia de la lista semanal.
 
-**Revisiones pendientes:** nueva ronda de Codex sobre las correcciones y revisión independiente de Google Antigravity sobre su ámbito.
+R410 a R413 pueden registrarse para una tarea posterior, junto con las reservas H322, H323 y H325 de Antigravity.
 
-**Cierre de ronda 1:** no recomiendo integrar este commit. Los riesgos de identidad, duplicación y navegación justifican solicitar cambios antes de aprobar la tarea H.
+**Revisiones pendientes:** nueva revisión de Codex sobre R409 y la evidencia actualizada. Al cambiar el código, deberán renovarse las revisiones que exija el registro para mantener vigente la aprobación independiente.
+
+**Cierre de ronda 2.** No recomiendo integrar este commit. Las correcciones anteriores son sustanciales y están bien orientadas. El problema restante afecta a la exactitud de la compra y a la prevención de duplicados, dos garantías centrales del sprint.
