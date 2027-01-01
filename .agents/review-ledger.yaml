@@ -1917,10 +1917,12 @@ tasks:
     name: "El chat no reconecta en bucle aunque al arrancar no se sepa quién es la persona, y un mensaje que se cambiaba al ser expulsada no se pierde; con todo lo de fix-2027-01-01-chat-sin-bucle"
     risk: "H"
     subsystem: "Android y escritorio"
-    status: "PLANIFICADA"
+    status: "VALIDADA"
     implementer: "Claude Code"
     base_commit: "1a029d18c6432788a47cd978f9d4ad8ae4b7751f"
-    blockers_open: 1
+    validated_commit: "09cec2c3e3d94bec6988e901c9093cbc337d5708"
+    evidence_sha256: "4692c21480ee8ed52c1a63d6f05c0e3276138506e4dfc44a5e8f3e49e1da446f"
+    blockers_open: 0
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/ChatSocket.kt"
