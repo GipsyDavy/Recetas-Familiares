@@ -417,6 +417,11 @@ private fun Modifier.covered() = layout { measurable, constraints ->
 internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = null) {
     // Se guarda: Android puede cerrar la aplicación mientras se elige una foto, y la recibe la pestaña que la pidió.
     var tab by rememberSaveable { mutableStateOf(MainTab.RECIPES) }
+    var planShowsShopping by rememberSaveable { mutableStateOf(false) }
+    var shoppingListToOpen by remember { mutableStateOf<String?>(null) }
+    fun openShoppingList(id: String) { shoppingListToOpen = id; planShowsShopping = true; tab = MainTab.PLAN }
+    val canEditShopping by viewModel.isAdmin.collectAsState()
+    val makingShoppingList by viewModel.makingShoppingList.collectAsState()
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -699,11 +704,12 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                         onRecipeOpened = { navigateToRecipeId = null },
                         filterByStock = filterByStock,
                         onToggleStockFilter = viewModel::toggleStockFilter,
-                        onPlan = { tab = MainTab.PLAN },
+                        onPlan = { planShowsShopping = false; tab = MainTab.PLAN },
                         onFullScreen = { recipeFullScreen = it },
                         covered = searchActive || tab != MainTab.RECIPES
                     )
                     MainTab.PLAN    -> PlanScreen(
+                        planShowsShopping, { planShowsShopping = it },
                         Modifier.padding(padding),
                         menu = {
                             key(activeFamilyId) {
@@ -716,11 +722,27 @@ internal fun MainShell(viewModel: RecetasViewModel, initialRecipeId: String? = n
                                     onNavigateToRecipe = { recipeId ->
                                         navigateToRecipeId = recipeId
                                         tab = MainTab.RECIPES
-                                    }
+                                    },
+                                    canMakeShoppingList = canEditShopping,
+                                    makingShoppingList = makingShoppingList,
+                                    onMakeShoppingList = { monday, another, free, onExisting ->
+                                        // Si ya se está en otra cosa, puede haber algo a medias: se dice, sin sacar de allí ni preguntar encima
+                                        fun waiting() = tab == MainTab.PLAN && !planShowsShopping && !searchActive && free()
+                                        viewModel.makeShoppingListFromMenu(
+                                            monday, another,
+                                            onExisting = { if (waiting()) onExisting(it) else viewModel.teller()(MENU_LIST_EXISTS) }
+                                        ) { id -> if (waiting()) openShoppingList(id) else viewModel.teller()(MENU_LIST_READY) }
+                                    },
+                                    onOpenShoppingList = ::openShoppingList
                                 )
                             }
                         },
-                        shopping = { ShoppingListScreen(shoppingLists, Modifier, viewModel, snackbarHostState) }
+                        shopping = {
+                            ShoppingListScreen(
+                                shoppingLists, Modifier, viewModel, snackbarHostState,
+                                openListId = shoppingListToOpen, onListOpened = { shoppingListToOpen = null }
+                            )
+                        }
                     )
                     MainTab.PANTRY  -> StockList(
                         stockItems, Modifier.padding(padding), viewModel,
@@ -798,7 +820,9 @@ internal fun ShoppingListScreen(
     lists: List<ShoppingListEntity>,
     modifier: Modifier,
     viewModel: RecetasViewModel,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    openListId: String? = null,
+    onListOpened: () -> Unit = {}
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
@@ -807,6 +831,9 @@ internal fun ShoppingListScreen(
     val canEdit by viewModel.isAdmin.collectAsState()
     val activeFamilyId by viewModel.activeFamilyId.collectAsState()
     var selectedListId by rememberSaveable(activeFamilyId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(openListId) {
+        if (openListId != null) { selectedListId = openListId; onListOpened() }
+    }
     val selectedList = lists.firstOrNull { it.id == selectedListId }
     // Con el permiso como clave: sin él, lo que se guardase aquí lo rechazaría el servidor
     var renaming by remember(activeFamilyId, canEdit) { mutableStateOf<ShoppingListEntity?>(null) }

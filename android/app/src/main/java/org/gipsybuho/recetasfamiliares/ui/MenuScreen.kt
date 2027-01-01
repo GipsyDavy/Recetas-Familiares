@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.ShoppingBasket
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +77,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.gipsybuho.recetasfamiliares.data.local.MenuItemEntity
 import org.gipsybuho.recetasfamiliares.data.local.RecipeEntity
+import org.gipsybuho.recetasfamiliares.data.local.ShoppingListEntity
 import org.gipsybuho.recetasfamiliares.shopping.ShoppingSuggestions
 import org.gipsybuho.recetasfamiliares.ui.theme.LocalBoardColors
 
@@ -93,7 +99,11 @@ internal fun MenuScreen(
     onRefresh: () -> Unit,
     onAssignToMenu: (date: String, recipeId: String, mealType: String) -> Unit,
     onRemoveFromMenu: (MenuItemEntity) -> Unit,
-    onNavigateToRecipe: (String) -> Unit
+    onNavigateToRecipe: (String) -> Unit,
+    canMakeShoppingList: Boolean,
+    makingShoppingList: Boolean,
+    onMakeShoppingList: (monday: LocalDate, another: Boolean, free: () -> Boolean, onExisting: (ShoppingListEntity) -> Unit) -> Unit,
+    onOpenShoppingList: (String) -> Unit
 ) {
     var weekOffset by remember { mutableIntStateOf(0) }
     val today = LocalDate.now()
@@ -101,6 +111,13 @@ internal fun MenuScreen(
     val week = remember(menuItems, monday) { weekMenu(menuItems, monday) }
     var assigning by remember { mutableStateOf<Slot?>(null) }
     var options by remember { mutableStateOf<MenuItemEntity?>(null) }
+    // Con el permiso como clave: sin él, «Crear otra» lo rechazaría el servidor
+    var alreadyMade by remember(canMakeShoppingList) { mutableStateOf<Pair<LocalDate, ShoppingListEntity>?>(null) }
+    // Al salir de aquí y volver, esta pantalla es otra: lo que se pidió desde la de antes ya no sabe qué se está haciendo
+    var here by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { here = false } }
+    fun free(week: LocalDate): () -> Boolean =
+        { here && assigning == null && options == null && week == today.with(DayOfWeek.MONDAY).plusWeeks(weekOffset.toLong()) }
 
     PullToRefreshBox(isRefreshing, onRefresh, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl)) {
@@ -129,6 +146,27 @@ internal fun MenuScreen(
             AnimatedVisibility(weekOffset != 0, Modifier.align(Alignment.CenterHorizontally)) {
                 TextButton({ weekOffset = 0 }) { Text("Volver a esta semana") }
             }
+            if (canMakeShoppingList) {
+                val hasRecipes = week.any { day -> day.dishes.any { it.recipeId != null } }
+                Button(
+                    onClick = { onMakeShoppingList(monday, false, free(monday)) { alreadyMade = monday to it } },
+                    enabled = hasRecipes && !makingShoppingList,
+                    modifier = Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 54.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Outlined.ShoppingBasket, contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (makingShoppingList) "Preparando la lista…" else "Generar lista de la compra",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
+                    )
+                }
+                Text(
+                    if (hasRecipes) "Junta los ingredientes de lo planificado." else "Antes, planifica alguna receta esta semana.",
+                    Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 
@@ -137,6 +175,22 @@ internal fun MenuScreen(
             onAssignToMenu(slot.date.toString(), recipe.id, slot.type)
             assigning = null
         }
+    }
+    alreadyMade?.let { (week, list) ->
+        AlertDialog(
+            onDismissRequest = { alreadyMade = null },
+            title = { Text("Ya hay una lista de esta semana: «${list.name}»") },
+            text = { Text("Si añades recetas al menú, la lista que ya tienes no cambia sola.") },
+            confirmButton = {
+                TextButton(onClick = { alreadyMade = null; onOpenShoppingList(list.id) }) { Text("Abrir lista") }
+            },
+            dismissButton = {
+                FlowRow(horizontalArrangement = Arrangement.End) { // con la letra grande no caben los dos en una línea
+                    TextButton(onClick = { alreadyMade = null }) { Text("Cancelar") }
+                    TextButton(onClick = { alreadyMade = null; onMakeShoppingList(week, true, free(week)) {} }) { Text("Crear otra") }
+                }
+            }
+        )
     }
     options?.let { item ->
         val recipe = recipes.firstOrNull { it.id == item.recipeId }

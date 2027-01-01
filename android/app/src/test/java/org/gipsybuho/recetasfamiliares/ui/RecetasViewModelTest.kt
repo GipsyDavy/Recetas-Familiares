@@ -863,6 +863,20 @@ class RecetasViewModelTest {
         assertEquals("el siguiente sí se guarda", 2, closed)
     }
 
+    /** La ficha de la receta espera a que acabe para saber qué fotos acaba de añadir otra persona. */
+    @Test
+    fun `la descarga de fotos avisa al acabar aunque falle`() = runTest(mainDispatcherRule.dispatcher) {
+        val photo = org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity("f1", "r1", 0, "/f1.jpg", null, null, null, null, "", "", 1L, false)
+        coEvery { container.recipePhotoRepository.loadPhotos("r1") } returns listOf(photo) andThenThrows java.io.IOException()
+        val viewModel = buildViewModel()
+        val ended = mutableListOf<List<org.gipsybuho.recetasfamiliares.data.local.RecipePhotoEntity>>()
+
+        repeat(2) { viewModel.loadPhotos("r1") { ended += it } }
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf(photo), emptyList()), ended)
+    }
+
     private fun givenStockAndNotesAnswer(problem: String?) {
         coEvery { stockRepository.create(any(), any(), any(), any(), any(), any(), any()) } returns problem
         coEvery { stockRepository.update(any(), any(), any(), any(), any(), any(), any()) } returns problem

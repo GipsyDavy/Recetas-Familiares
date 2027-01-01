@@ -137,7 +137,7 @@ letra de rótulo de comercio de siempre: neutra, legible y con todas las tildes 
 - **Label** (600, 12 y 14 sp; 400, 11 sp): botones, etiquetas y pestañas.
 
 En el escritorio, Vollkorn está en los títulos de pantalla, de receta y de la barra lateral. La letra del texto la elige cada
-persona en Ajustes; por defecto, Libre Franklin.
+persona en Perfil > Apariencia; por defecto, Libre Franklin.
 
 ### Reglas con nombre
 - **La regla de las cifras.** Vollkorn trae cifras antiguas, de altura desigual. En Android se piden las alineadas (`lnum`).
@@ -179,7 +179,7 @@ Las esquinas son las de Material 3 en Android y las que ya tenía `style.css` en
 
 ### Fichas
 - Papel sobre kraft, sin ficha dentro de ficha.
-- La fila elegida de una lista del escritorio va en menta clara (`#A8E0C6`): con el color del kraft no se distinguía del fondo.
+- En el escritorio, la ficha elegida de una lista lleva el borde en tinta. En las listas sin fichas, la fila elegida va en menta clara (`#A8E0C6`): con el color del kraft no se distinguía del fondo.
 
 ### Recetas sin foto
 - Pizarra con el dibujo en tiza y un toque de oro, como en la maqueta; nunca un fondo de color. Las etiquetas de tiempo, dificultad y raciones, en kraft.

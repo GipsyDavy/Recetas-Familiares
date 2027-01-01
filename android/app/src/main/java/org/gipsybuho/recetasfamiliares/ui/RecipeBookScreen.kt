@@ -178,7 +178,8 @@ internal fun RecipeList(
                                 editingRecipe = current(currentRecipe)
                             },
                             onDelete = { viewModel.deleteRecipe(current(currentRecipe)); selectedRecipe = null },
-                            onCookingMode = { cookingMode = true }
+                            onCookingMode = { cookingMode = true },
+                            exists = allRecipes.any { it.id == currentRecipe.id }
                         )
                     }
                 }

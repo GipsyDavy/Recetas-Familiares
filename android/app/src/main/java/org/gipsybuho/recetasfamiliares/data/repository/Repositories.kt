@@ -40,8 +40,10 @@ import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyActivityDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.FamilyNoteDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListItemRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateShoppingListRequestDto
+import org.gipsybuho.recetasfamiliares.data.remote.dto.GenerateShoppingListRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.UpdateShoppingListRequestDto
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CopyRecipeRequestDto
 import org.gipsybuho.recetasfamiliares.data.remote.dto.CreateFamilyRequestDto
@@ -840,11 +842,11 @@ class SyncRepository(
     /** El worker y «Actualizar» comparten instancia: dos push con la misma cola se pisarían los ACK. */
     private val syncMutex = Mutex()
 
-    /** Una sincronización a la vez, y toda con la sesión con la que empieza. */
-    private suspend fun syncing(block: suspend (familyId: String, session: SyncSession) -> Unit) = syncMutex.withLock {
+    /** Una sincronización a la vez, y toda con la sesión con la que empieza. De [family], o de la que esté puesta al llegarle el turno. */
+    private suspend fun syncing(family: String? = null, block: suspend (familyId: String, session: SyncSession) -> Unit) = syncMutex.withLock {
         sessionStore.asOneSession {
             val session = currentSession() ?: return@asOneSession
-            val familyId = sessionStore.familyId ?: return@asOneSession
+            val familyId = family ?: sessionStore.familyId ?: return@asOneSession
             block(familyId, session)
         }
     }
@@ -1158,22 +1160,24 @@ class SyncRepository(
         return lists.conflict || items.conflict
     }
 
-    suspend fun pushThenPull() = syncing { familyId, session -> pushThenPullLocked(familyId, session) }
+    suspend fun pushThenPull(family: String? = null) = syncing(family) { familyId, session -> pushThenPullLocked(familyId, session) }
 
-    /** Si la familia activa tiene algo guardado aquí que aún no está en el servidor. */
-    suspend fun hasPending(): Boolean {
-        val familyId = sessionStore.familyId ?: return false
+    /** Si la familia activa, o [family], tiene algo guardado aquí que aún no está en el servidor. */
+    suspend fun hasPending(family: String? = null): Boolean {
+        val familyId = family ?: sessionStore.familyId ?: return false
         return database.pendingSyncDao().observePending(familyId).first().isNotEmpty()
     }
 
     /**
      * Para «Actualizar»: tras un corte por el tope de páginas sigue desde el avance guardado. Devuelve
-     * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker.
+     * false si aún falta tras [MAX_SYNC_ROUNDS] rondas; lo que queda lo completa el worker. Quien vaya a decidir algo con
+     * lo descargado dice de qué [family]: mientras espera turno, o entre dos rondas, se puede cambiar de familia.
+     * True no dice que todo haya subido: tras un conflicto puede quedar algo para la próxima vez ([hasPending]).
      */
-    suspend fun syncUntilComplete(): Boolean {
+    suspend fun syncUntilComplete(family: String? = null): Boolean {
         repeat(MAX_SYNC_ROUNDS) {
             try {
-                pushThenPull()
+                pushThenPull(family)
                 return true
             } catch (e: IncompletePullException) {
                 // Sigue la siguiente ronda desde el avance guardado
@@ -1586,7 +1590,8 @@ class SyncRepository(
 class ShoppingListRepository(
     private val database: RecetasDatabase,
     private val sessionStore: SessionStore,
-    private val transactor: Transactor
+    private val transactor: Transactor,
+    private val api: RecetasApi
 ) {
     val shoppingLists: Flow<List<ShoppingListEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.shoppingListDao().observeShoppingLists(familyId) }
@@ -1614,6 +1619,17 @@ class ShoppingListRepository(
         listDao.upsertAll(listOf(ShoppingListEntity(id, familyId, cleanName, null, null, null, false, now, now, 0L, false)))
         return id
     }
+
+    /** La lista que ya se hizo con el menú de esa semana, si está en el teléfono. */
+    suspend fun listOfWeek(familyId: String, monday: LocalDate): ShoppingListEntity? =
+        listDao.observeShoppingLists(familyId).first()
+            .firstOrNull { it.plannedFrom == monday.toString() && it.plannedTo == monday.plusDays(6).toString() }
+
+    /** La hace el servidor con las recetas del menú de esa semana. Llega al teléfono al sincronizar. */
+    suspend fun generateFromMenu(familyId: String, monday: LocalDate, name: String): String =
+        api.generateShoppingList(
+            familyId, GenerateShoppingListRequestDto(name, monday.toString(), monday.plusDays(6).toString())
+        ).id
 
     suspend fun renameList(list: ShoppingListEntity, name: String): Boolean {
         val familyId = sessionStore.familyId ?: return false
@@ -1853,6 +1869,12 @@ class MenuItemRepository(
     private val database: RecetasDatabase,
     private val sessionStore: SessionStore
 ) {
+    /** Si en el teléfono queda alguna receta planificada en esa semana. */
+    suspend fun hasRecipes(familyId: String, monday: LocalDate): Boolean {
+        val week = monday.toString()..monday.plusDays(6).toString()
+        return database.menuItemDao().observeMenuItems(familyId).first().any { it.recipeId != null && it.plannedDate.take(10) in week }
+    }
+
     suspend fun assign(recipeId: String, plannedDate: String, mealType: String) {
         val familyId = sessionStore.familyId ?: return
         if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
@@ -1901,11 +1923,13 @@ class RecipePhotoRepository(
     fun photosFor(recipeId: String): Flow<List<RecipePhotoEntity>> =
         sessionStore.familyScopedListFlow { familyId -> database.recipePhotoDao().observePhotos(recipeId, familyId) }
 
-    suspend fun loadPhotos(recipeId: String) {
-        val familyId = sessionStore.familyId ?: return
-        if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return
-        val dtos = api.photos(familyId, recipeId)
-        database.recipePhotoDao().upsertAll(dtos.filter { !it.deleted }.map { it.toEntity() })
+    /** Descarga las de la receta y dice cuáles son. */
+    suspend fun loadPhotos(recipeId: String): List<RecipePhotoEntity> {
+        val familyId = sessionStore.familyId ?: return emptyList()
+        if (database.recipeDao().findByIdForFamily(recipeId, familyId) == null) return emptyList()
+        val photos = api.photos(familyId, recipeId).filter { !it.deleted }.map { it.toEntity() }
+        database.recipePhotoDao().upsertAll(photos)
+        return photos
     }
 
     suspend fun upload(familyId: String, recipeId: String, bytes: ByteArray, contentType: String, caption: String?) {

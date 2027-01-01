@@ -9,6 +9,7 @@ import org.gipsybuho.recetasfamiliares.core.AppSession;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -34,6 +35,7 @@ public class ShoppingListRepository {
     // La cantidad es numeric(10,3) en el servidor: se compara tras redondear a tres decimales.
     private static final BigDecimal MAX_QUANTITY = new BigDecimal("9999999.999");
     private static final int ITEMS_PAGE_SIZE = 100;
+    private static final int MAX_READS = 3;
 
     private final ApiClient api;
     private final AppSession session;
@@ -51,13 +53,50 @@ public class ShoppingListRepository {
 
     public List<ShoppingListDto> loadAll() throws ApiException {
         long started = generation();
-        String path = basePath() + "?page=0&size=50";
-        SyncDtos.ShoppingDtos.ShoppingPageResponse page =
-                api.get(path, SyncDtos.ShoppingDtos.ShoppingPageResponse.class);
-        if (page.items() == null) return List.of();
-        List<ShoppingListDto> lists = page.items().stream().filter(l -> !l.deleted()).toList();
+        List<ShoppingListDto> lists = readAll(api, basePath()).lists();
         rememberLists(lists, started);
         return lists;
+    }
+
+    /**
+     * Para decidir que una lista no existe no basta con {@link #loadAll}: el servidor las ordena por fecha de cambio, y si
+     * otra persona toca una mientras se leen las páginas, unas se repiten y otra queda sin ver. Se vuelve a leer, y si no se
+     * consigue entera, falla.
+     */
+    public List<ShoppingListDto> loadAllForSure(Scope scope) throws ApiException {
+        for (int attempt = 0; attempt < MAX_READS; attempt++) {
+            Reading read = readAll(api.as(scope.account()), pathOf(scope));
+            if (read.complete()) {
+                rememberLists(read.lists(), scope.generation());
+                return read.lists();
+            }
+        }
+        throw new ApiException(409, "Las listas han cambiado mientras se leían");
+    }
+
+    /** Las listas leídas, y si están todas: ninguna repetida y tantas como dice el servidor en cada página. */
+    private record Reading(List<ShoppingListDto> lists, boolean complete) {
+    }
+
+    /** Todas las páginas, de la misma familia aunque se cambie entretanto. */
+    private static Reading readAll(ApiClient api, String base) throws ApiException {
+        List<ShoppingListDto> lists = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        Set<Long> totals = new HashSet<>();
+        int totalPages = 1;
+        for (int pageIndex = 0; pageIndex < totalPages; pageIndex++) {
+            String path = base + "?page=" + pageIndex + "&size=50";
+            SyncDtos.ShoppingDtos.ShoppingPageResponse page =
+                    api.get(path, SyncDtos.ShoppingDtos.ShoppingPageResponse.class);
+            if (page.items() != null) {
+                for (ShoppingListDto list : page.items()) {
+                    if (ids.add(list.id()) && !list.deleted()) lists.add(list);
+                }
+            }
+            totals.add(page.totalItems());
+            totalPages = page.totalPages();
+        }
+        return new Reading(List.copyOf(lists), totals.equals(Set.of((long) ids.size())));
     }
 
     /** Todas las páginas: marcar la lista como cargada con solo la primera dejaría el historial a medias. */
@@ -102,24 +141,39 @@ public class ShoppingListRepository {
         return updated;
     }
 
-    /** Familia y generación de caché del momento en que se pide una escritura. */
-    public record Scope(String familyId, long generation) {
+    /** Cuenta, familia y generación de caché del momento en que se pide una escritura. */
+    public record Scope(AppSession.Scope account, long generation) {
+        public String familyId() {
+            return account.familyId();
+        }
     }
 
     /** Se toma en el hilo de JavaFX al pulsar, antes de lanzar el trabajo en segundo plano. */
     public synchronized Scope scope() {
-        return new Scope(session.getFamilyId(), generation);
+        return new Scope(session.scope(), generation);
     }
 
     /**
      * El alta va a la familia en la que se pidió, no a la que tenga la sesión al ejecutarse. Si
-     * entretanto se cambió de familia o se cerró sesión, no se envía y devuelve null.
+     * entretanto se cambió de familia o se cerró sesión, no se envía y devuelve null. Y va con la cuenta
+     * que la pidió: si sale justo después de comprobarlo, falla con 401 en vez de salir con la de quien entre.
      */
     public ShoppingListDto createList(Scope scope, String name) throws ApiException {
         var req = new SyncDtos.ShoppingDtos.CreateShoppingListRequest(validName(name), null, null, null, false);
         if (scope.generation() != generation()) return null;
-        String path = "api/v1/families/" + scope.familyId() + "/shopping-lists";
-        return remember(api.post(path, req, ShoppingListDto.class), scope.generation());
+        return remember(api.as(scope.account()).post(pathOf(scope), req, ShoppingListDto.class), scope.generation());
+    }
+
+    /** El servidor suma los ingredientes de las recetas del menú entre esas dos fechas. Mismas reglas que createList. */
+    public ShoppingListDto generateFromMenu(Scope scope, LocalDate from, LocalDate to, String name) throws ApiException {
+        var req = new SyncDtos.ShoppingDtos.GenerateShoppingListRequest(validName(name), from.toString(), to.toString(), null);
+        if (scope.generation() != generation()) return null;
+        String path = pathOf(scope) + "/generate-from-menu";
+        return remember(api.as(scope.account()).post(path, req, ShoppingListDto.class), scope.generation());
+    }
+
+    private static String pathOf(Scope scope) {
+        return "api/v1/families/" + scope.familyId() + "/shopping-lists";
     }
 
     public ShoppingListDto renameList(ShoppingListDto list, String name) throws ApiException {

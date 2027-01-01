@@ -118,6 +118,15 @@ internal const val FORBIDDEN_NOTE =
     "Solo quien administra la familia puede cambiar las notas. Lo que has guardado se queda solo en este móvil."
 internal const val FORBIDDEN_DELETE =
     "Solo quien administra la familia puede borrar. Lo que has quitado sigue estando para los demás."
+internal const val MENU_LIST_NEEDS_NETWORK = "Para hacer la compra desde el menú hace falta conexión. Inténtalo cuando la tengas."
+internal const val MENU_LIST_FAILED = "No se ha podido hacer la lista de la compra. Inténtalo de nuevo en un momento."
+internal const val MENU_LIST_READY = "La lista de la compra ya está hecha. La tienes en Planificar, en «Compra»."
+internal const val MENU_LIST_EXISTS = "Esa semana ya tiene lista de la compra. La tienes en Planificar, en «Compra»."
+internal const val MENU_LIST_ON_ITS_WAY = "La lista ya está hecha. La verás en la compra cuando vuelva la conexión."
+internal const val MENU_LIST_DOWNLOADING = "La lista ya está hecha. La verás en la compra cuando termine de descargarse."
+internal const val MENU_LIST_INCOMPLETE = "Aún quedan cambios por descargar. Espera unos minutos y vuelve a pedir la lista."
+internal const val MENU_LIST_PENDING = "Aún quedan cambios por subir. Espera un momento y vuelve a pedir la lista."
+internal const val MENU_LIST_EMPTY_WEEK = "Esa semana ya no tiene recetas. Añade alguna al menú y vuelve a probar."
 internal const val INCOMPLETE_SYNC = "Aún quedan cambios por descargar. Se completarán solos en unos minutos."
 
 internal fun parseQuantity(text: String): Double? =
@@ -128,6 +137,13 @@ private val shoppingListDateFormat: DateTimeFormatter =
 
 internal fun defaultShoppingListName(date: LocalDate): String =
     "Compra del " + date.format(shoppingListDateFormat)
+
+/** «Menú del 21 al 27 de diciembre», o con los dos meses si la semana los cruza. */
+internal fun menuShoppingListName(monday: LocalDate): String {
+    val sunday = monday.plusDays(6)
+    val start = if (monday.month == sunday.month) monday.dayOfMonth.toString() else monday.format(shoppingListDateFormat)
+    return "Menú del $start al ${sunday.format(shoppingListDateFormat)}"
+}
 
 class RecetasViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -715,6 +731,12 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
         return { text -> if (account() == account) viewModelScope.launch { _userMessage.emit(text) } }
     }
 
+    /** Se mira en el teléfono si sigue: al borrarla otra persona, a la pantalla puede llegarle antes que ya no tiene pasos. */
+    fun tellRecipeChanged(recipeId: String) {
+        val tell = teller()
+        viewModelScope.launch { if (container.recipeRepository.recipe(recipeId).first()?.deleted == false) tell(CHANGED_MEANWHILE) }
+    }
+
     fun updateDisplayName(newName: String, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching { container.userRepository.updateDisplayName(newName) }
@@ -954,6 +976,65 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
     }
+
+    private val _makingShoppingList = MutableStateFlow(false)
+    val makingShoppingList: StateFlow<Boolean> = _makingShoppingList.asStateFlow()
+
+    /**
+     * La lista la hace el servidor con lo que él tiene: antes se sube lo pendiente y después se descarga.
+     * Si la semana ya tiene una, se avisa con [onExisting] en vez de hacer otra, salvo que se pida con [another].
+     */
+    fun makeShoppingListFromMenu(
+        monday: LocalDate,
+        another: Boolean = false,
+        onExisting: (ShoppingListEntity) -> Unit = {},
+        onReady: (String) -> Unit
+    ) {
+        val family = container.sessionStore.familyId ?: return
+        if (_makingShoppingList.value) return
+        val account = account()
+        fun stillHere() = isActive(family) && account() == account
+        _makingShoppingList.value = true
+        viewModelScope.launch {
+            var created: String? = null
+            val problem = try {
+                // En una sola sesión: si a medias sale esta persona y entra otra, la lista no se hace en su nombre
+                val existing = container.sessionStore.asOneSession {
+                    // Puede haber ya una lista de esa semana entre lo que queda por descargar
+                    if (!container.syncRepository.syncUntilComplete(family)) throw NoMenuList(MENU_LIST_INCOMPLETE)
+                    if (!container.menuItemRepository.hasRecipes(family, monday)) throw NoMenuList(MENU_LIST_EMPTY_WEEK)
+                    val found = if (another) null else container.shoppingListRepository.listOfWeek(family, monday)
+                    if (found == null) {
+                        // El servidor la hace con lo que tiene: le faltaría lo que aquí siga sin subir
+                        if (container.syncRepository.hasPending(family)) throw NoMenuList(MENU_LIST_PENDING)
+                        created = container.shoppingListRepository.generateFromMenu(family, monday, menuShoppingListName(monday))
+                        check(container.syncRepository.syncUntilComplete(family)) { "La lista hecha aún no ha llegado" }
+                    }
+                    found
+                }
+                if (stillHere()) {
+                    if (existing != null) onExisting(existing) else created?.let(onReady)
+                }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when {
+                    created != null -> if (e is java.io.IOException) MENU_LIST_ON_ITS_WAY else MENU_LIST_DOWNLOADING
+                    e is NoMenuList -> e.reason
+                    e is java.io.IOException -> MENU_LIST_NEEDS_NETWORK
+                    e is retrofit2.HttpException && e.code() == 403 -> FORBIDDEN_SHOPPING
+                    else -> MENU_LIST_FAILED
+                }
+            } finally {
+                _makingShoppingList.value = false
+            }
+            // Con el botón ya suelto: si hay otro aviso a la vista, este espera su turno
+            if (problem != null && stillHere()) _userMessage.emit(problem)
+        }
+    }
+
+    private class NoMenuList(val reason: String) : Exception(reason)
 
     fun createShoppingList(onCreated: (String) -> Unit) {
         viewModelScope.launch {
@@ -1245,9 +1326,10 @@ class RecetasViewModel(private val container: AppContainer) : ViewModel() {
     fun photosFor(recipeId: String): Flow<List<RecipePhotoEntity>> =
         container.recipePhotoRepository.photosFor(recipeId)
 
-    fun loadPhotos(recipeId: String) {
+    /** [onEnd] recibe las descargadas; ninguna, si falla. */
+    fun loadPhotos(recipeId: String, onEnd: (List<RecipePhotoEntity>) -> Unit) {
         viewModelScope.launch {
-            runCatching { container.recipePhotoRepository.loadPhotos(recipeId) }
+            onEnd(runCatching { container.recipePhotoRepository.loadPhotos(recipeId) }.getOrDefault(emptyList()))
         }
     }
 
