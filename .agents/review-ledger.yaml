@@ -1871,7 +1871,7 @@ tasks:
     base_commit: "1a029d18c6432788a47cd978f9d4ad8ae4b7751f"
     validated_commit: "abe9fb149a5033894f17fd92ba6cd7d94cd0b1bc"
     evidence_sha256: "ce44f9325f9017c4fedc14363225fb7db7ae414d1fbc3659671981cc9cbcbfe4"
-    blockers_open: 0
+    blockers_open: 1
     owned_paths:
       - "CONTINUAR.md"
       - "android/app/src/main/java/org/gipsybuho/recetasfamiliares/data/remote/ChatSocket.kt"
@@ -1900,11 +1900,10 @@ tasks:
     reviews:
       - agent: "Codex"
         scope: "Código y pruebas: espera entre intentos, aviso de corte o rechazo, hilos, conexiones de otra familia o de otra sesión, y quedarse sin familia y volver"
-        status: "REVISADA"
+        status: "PENDIENTE_INTERVENCION_HUMANA"
         round: 3
-        verdict: "CAMBIOS_REQUERIDOS"
-        reviewed_commit: "abe9fb149a5033894f17fd92ba6cd7d94cd0b1bc"
         requested_by: "Claude Code"
+        escalation_reason: "Ronda 3 agotada con CAMBIOS_REQUERIDOS: dos Altas (R432, el escritorio conecta sin saber quién es la persona y el servidor lo rechaza sin fin; R433, un mensaje que se cambia durante la expulsión se pierde) y dos Medias aplazables (R434 y R435). Decide el usuario"
       - agent: "Google Antigravity"
         scope: "Diseño y riesgo: qué ve la persona a la que se expulsa, avisos, lo que tenga a medias, coherencia entre Android y escritorio, y documentos"
         status: "REVISADA"
